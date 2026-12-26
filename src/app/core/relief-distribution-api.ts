@@ -38,13 +38,20 @@ export interface ReliefDistributionQuery {
   from: string;
   to: string;
   barangay_ids?: string;
+  /** One disaster's releases (by the relief operation's disaster link); none: every release. */
+  event_id?: string;
 }
 
 @Injectable({ providedIn: 'root' })
 export class ReliefDistributionApi {
   private readonly api = inject(ApiClient);
   get(q: ReliefDistributionQuery, signal?: AbortSignal) {
-    const query: Record<string, string> = { from: q.from, to: q.to, ...(q.barangay_ids ? { barangay_ids: q.barangay_ids } : {}) };
+    const query: Record<string, string> = {
+      from: q.from,
+      to: q.to,
+      ...(q.barangay_ids ? { barangay_ids: q.barangay_ids } : {}),
+      ...(q.event_id ? { event_id: q.event_id } : {}),
+    };
     return this.api.get<ReliefDistribution>('/staff/sakuna-analytics/relief-distribution', { query, signal });
   }
 }

@@ -156,6 +156,11 @@ html,
 body {
   margin: 0;
 }
+/* A short page has no scrollbar now that the side menu scrolls by itself (25 Dec 2026). The scrollbar's room is kept, so
+   nothing moves sideways when a page's list arrives and makes it long. */
+html:has(app-shell) {
+  scrollbar-gutter: stable;
+}
 body {
   font-family: 'Inter', system-ui, sans-serif;
   font-size: var(--fs-md);
@@ -366,6 +371,29 @@ th.r,
   margin-inline-start: var(--s-0);
   color: var(--rose);
   font-weight: 500;
+}
+/* After a form's button is pressed with a field missing or wrong, that field turns red and a line under it says
+   what to fix (owner: name the field; no greyed-out button without words). */
+input[aria-invalid='true'],
+select[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+  /* Pages give their fields a border in their own sheets, which outrank this rule (24 Dec 2026: the boxes stayed grey). */
+  border-color: var(--rose) !important;
+  box-shadow: 0 0 0 1px var(--rose);
+}
+/* The line that names what to fix, on pages whose own sheet doesn't style it (as .detail and alerts do). */
+p.note.bad {
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--rose-50);
+  color: var(--rose);
+  font-size: var(--fs-sm);
+}
+.ferr {
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--rose);
 }
 /* A field label stacks its text over its control, and the mark would take a line of its own. While it has one, the
    label is a two-column grid: the text and the mark share the first row, everything else spans both columns below.
@@ -631,8 +659,9 @@ label.field > .req-mark {
     background-color 0.15s ease,
     color 0.15s ease;
 }
-.segbar > button:not(.on):hover,
-.segbar > a:not(.on):hover,
+/* The chosen one keeps its green under the mouse, and on a phone after the tap that chose it, however it is marked
+   (26 Dec 2026: it turned pale and its number vanished). */
+.segbar > :is(button, a):not(.on, [aria-pressed='true'], [aria-current='page'], [aria-selected='true']):hover,
 .segbar > .segmore:not(.on) > summary:hover {
   color: var(--ink);
   background: var(--paper);
@@ -664,7 +693,8 @@ label.field > .req-mark {
 }
 .segbar > .on .n,
 .segbar > [aria-pressed='true'] .n,
-.segbar > [aria-current='page'] .n {
+.segbar > [aria-current='page'] .n,
+.segbar > [aria-selected='true'] .n {
   color: var(--brand-100);
 }
 /* A bar that fills its row, its options sharing the width evenly. */
@@ -712,14 +742,13 @@ label.field > .req-mark {
 .segmenu > a {
   justify-content: space-between;
 }
-.segmenu > button:hover,
-.segmenu > a:hover {
+.segmenu > :is(button, a):not(.on, [aria-pressed='true'], [aria-current='page']):hover {
   background: var(--paper);
   color: var(--ink);
 }
-.segmenu > .on,
-.segmenu > [aria-pressed='true'],
-.segmenu > [aria-current='page'] {
+.segmore .segmenu > .on,
+.segmore .segmenu > [aria-pressed='true'],
+.segmore .segmenu > [aria-current='page'] {
   background: var(--brand-50);
   color: var(--brand-700);
 }
@@ -730,10 +759,12 @@ label.field > .req-mark {
     overflow-x: auto;
     scrollbar-width: none;
   }
+  /* No snapping here: it could pull the bar back from the chosen tab, which it is moved to when the page opens. */
   .segbar.chiprow {
     gap: var(--s-0) !important;
     padding-bottom: var(--s-0);
     mask-image: none;
+    scroll-snap-type: none;
   }
   .segbar > * {
     flex: none;
@@ -766,6 +797,14 @@ label.field > .req-mark {
   gap: var(--s-2) var(--s-3);
   min-width: 0;
 }
+/* An Access control page without tabs or filters has no empty row under the green top (W3, 26 Dec 2026). */
+.viewrow:has(> app-access-tabs:only-child:empty) {
+  display: none;
+}
+/* The green top without a label or a button: no empty box that takes room on a phone. */
+.banner > .wrap:empty {
+  display: none;
+}
 .viewrow > .vfields {
   display: flex;
   flex-wrap: nowrap;
@@ -783,7 +822,29 @@ label.field > .req-mark {
   width: auto;
   min-width: 9rem;
 }
+/* The time with its refresh button (`app-as-of`) comes right after the tabs, at the right end of their line. When the filters
+   don't fit beside them they go to the next line and the time stays, so it never has a line of its own (26 Dec 2026). */
+.viewrow:has(> app-as-of) {
+  justify-content: flex-end;
+}
+.viewrow:has(> app-as-of) > app-board-tabs {
+  margin-right: auto;
+}
+/* Nothing beside the way back yet (the page is still read, or couldn't be): it keeps its place at the left. */
+.viewrow > .pback:has(+ app-as-of) {
+  margin-right: auto;
+}
+.viewrow:has(> app-as-of) > .vfields {
+  margin-left: 0;
+}
+/* With an info button in it, that button stays beside the round one when the words give way. */
+.viewrow > app-as-of:has(app-info) {
+  flex-basis: calc(var(--s-6) + var(--s-1) + var(--ctl-sm));
+}
 @media (max-width: 700px) {
+  .viewrow:has(> app-as-of) {
+    justify-content: flex-start;
+  }
   .viewrow > .vfields {
     flex-wrap: wrap;
     margin-left: 0;
@@ -996,14 +1057,14 @@ label.field > .req-mark {
 /* FE-01 board banners: the second action is an outline on the green ("Export", "Receive stock"). */
 .banner .btn.ghost {
   border-color: var(--on-brand-line);
-  background: var(--on-brand-soft);
+  background: var(--brand-700);
   color: var(--white);
   font-weight: 500;
 }
 @media (hover: hover) and (pointer: fine) {
   .banner .btn.ghost:hover {
     border-color: var(--on-brand-edge);
-    background: var(--on-brand-chip);
+    background: var(--brand-800);
     box-shadow: none;
   }
 }
@@ -1139,6 +1200,8 @@ label.field > .req-mark {
   background: var(--brand);
 }
 .scroll-x {
+  /* Placed from here, a hidden "Open" or "Actions" heading scrolls with its table and never widens the page. */
+  position: relative;
   overflow-x: auto;
 }
 table {
@@ -1254,6 +1317,8 @@ svg.icon {
   line-height: 1.5;
   color: var(--brand-100);
   max-width: 560px;
+  /* No single word on a line of its own. */
+  text-wrap: pretty;
 }
 .banner .chip {
   width: var(--ctl-lg);
@@ -1261,8 +1326,9 @@ svg.icon {
   background: var(--on-brand-soft);
   color: var(--white);
 }
+/* A solid dark ground: on the pale one its small white words had a contrast of 4.1 at the light end of the green (W70, 26 Dec 2026). */
 .banner .pill.on-brand {
-  background: var(--on-brand-soft);
+  background: var(--brand-800);
   color: var(--white);
   font-weight: 400;
 }
@@ -1510,7 +1576,9 @@ svg.icon {
 
 /* Overviews (OVERVIEW-SPEC §3): on a phone a table becomes one card per row, the first cell as the card title and the
    rest as label–value pairs from each cell's data-label. A value in two parts ("0 of 4" and "validated", a tag and
-   its note) stays together at the right instead of being spread across the row (designer, 10 Dec 2026). */
+   its note) stays together at the right instead of being spread across the row (designer, 10 Dec 2026).
+   Live test X1 and X2 (25 Dec 2026): a column's own width (`width: 1%`, `max-width: 0`) is for the table only. Once the
+   row is a card the cell takes the card's width, or its words are squeezed until they can't be read. */
 @media (max-width: 480px) {
   table.as-cards thead {
     display: none;
@@ -1526,6 +1594,8 @@ svg.icon {
     justify-content: space-between;
     gap: var(--s-2);
     padding: 0 var(--s-1);
+    width: auto !important;
+    max-width: none !important;
   }
   table.as-cards td::before {
     content: attr(data-label);
@@ -1550,6 +1620,12 @@ svg.icon {
 .scroll-x.fit.tight {
   container-name: tight;
 }
+/* Just before it turns into cards its cells stand closer, so it doesn't scroll sideways for a few pixels. */
+@container fit (max-width: 680px) {
+  table.as-cards :is(th, td) {
+    padding-inline: var(--s-1);
+  }
+}
 /* Five or more columns turn into cards under 520 px; a four-column table (.tight) only under 470 px. */
 @container fit (max-width: 520px) {
   table.as-cards thead {
@@ -1566,6 +1642,8 @@ svg.icon {
     justify-content: space-between;
     gap: var(--s-2);
     padding: 0 var(--s-1);
+    width: auto !important;
+    max-width: none !important;
   }
   table.as-cards td::before {
     content: attr(data-label);
@@ -1596,6 +1674,8 @@ svg.icon {
     justify-content: space-between;
     gap: var(--s-2);
     padding: 0 var(--s-1);
+    width: auto !important;
+    max-width: none !important;
   }
   table.as-cards td::before {
     content: attr(data-label);
@@ -1612,6 +1692,76 @@ svg.icon {
   }
 }
 
+/* FI-57 (24 Dec 2026): a wide list (.as-cards.wide, six or more columns) turns into the same cards below 60rem of window,
+   in place of a table that scrolls sideways at 800 px with the sidebar. Only tables that opt in change. */
+@media (max-width: 960px) {
+  table.as-cards.wide {
+    min-width: 0 !important;
+  }
+  table.as-cards.wide thead {
+    display: none;
+  }
+  table.as-cards.wide tbody tr {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-1);
+    padding: var(--s-2) 0;
+  }
+  table.as-cards.wide td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--s-2);
+    padding: 0 var(--s-1);
+    border: 0;
+    white-space: normal;
+    width: auto !important;
+    max-width: none !important;
+  }
+  table.as-cards.wide td::before {
+    content: attr(data-label);
+    margin-right: auto;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+  }
+  table.as-cards.wide td:first-child {
+    font-weight: 500;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  table.as-cards.wide td:first-child::before,
+  table.as-cards.wide td:not([data-label])::before {
+    content: none;
+  }
+  /* A cell without a name of its own (its buttons) goes to the right; the first one is the card's title, at the left. */
+  table.as-cards.wide td:not([data-label]):not(:first-child) {
+    justify-content: flex-end;
+  }
+  /* A row whose first cell is a row heading (<th scope="row">): that heading is the card's title. */
+  table.as-cards.wide tbody th {
+    display: block;
+    padding: 0 var(--s-1);
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  table.as-cards.wide tbody tr + tr {
+    border-top: 1px solid var(--line);
+  }
+}
+/* On a tablet each card's facts stand two to a line, so a label and its figure are never a page apart (25 Dec 2026). */
+@media (min-width: 640px) and (max-width: 960px) {
+  table.as-cards.wide tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-1) var(--s-6);
+  }
+  table.as-cards.wide tbody tr > :first-child,
+  table.as-cards.wide tbody tr > [colspan] {
+    grid-column: 1 / -1;
+  }
+}
+
 /* Kim's boards (fidelity pass): the tinted icon tile of a key figure, in the board's tone map. The tile is decorative
    (aria-hidden); the figure's label always says what it is. */
 .kpi-ico {
@@ -1623,6 +1773,22 @@ svg.icon {
   align-items: center;
   justify-content: center;
 }
+/* A row of key figures (app-kpi-card), four at most: four across, or two and two, never three and one with a gap beside
+   it (25 Dec 2026). A window folds its side menu under 1000 px, so the page is narrow twice: just above that and on a phone. */
+.kpirow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  gap: var(--s-3);
+}
+@media (max-width: 762px), (min-width: 1001px) and (max-width: 1027px) {
+  .kpirow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kpirow > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
 /* The key-figure cards themselves (white, a tone line along the top, the icon on a solid tone tile, and since 24 Nov 2026
    the Option B layout) are one component, app-kpi-card (pages/kpi-card.ts). */
 /* A row of key-figure cards where no card has a trend to draw (the main dashboard always, an overview with no days yet)
@@ -1683,6 +1849,14 @@ app-overview-block .body:has(> app-donut-chart) {
   }
   main a.link,
   main a.open {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--ctl-sm);
+  }
+  /* The way back and the other text links (25 Dec 2026): they were one line of small text. A link inside a sentence stays
+     in its line, and a page that hides one keeps it hidden (its own rule is the stronger). */
+  main :is(a.back, .backall, .rlink, .linkbtn, .textlink):not(p *, dd *),
+  main .timeline a {
     display: inline-flex;
     align-items: center;
     min-height: var(--ctl-sm);
@@ -1786,6 +1960,16 @@ app-overview-block .body:has(> app-donut-chart) {
   .print-sheet .ps-empty {
     color: var(--muted);
   }
+  /* A sheet with several parts (core/print.ts `sections`): a heading over each table. */
+  .print-sheet .ps-section {
+    margin-top: var(--s-3);
+  }
+  .print-sheet h2 {
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    margin-bottom: var(--s-1);
+    break-after: avoid;
+  }
 }
 
 /*
@@ -1862,6 +2046,20 @@ app-overview-block .blk > p.say[role='status'] {
   color: var(--muted);
   font-size: var(--fs-sm);
 }
+/* No page could open (25 Dec 2026): why, and the way on, in the middle of the screen. */
+.boot.failed {
+  flex-wrap: wrap;
+  align-content: center;
+  gap: var(--s-3);
+  padding: var(--s-5);
+}
+.boot.failed p {
+  flex: 0 0 100%;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-md);
+  text-align: center;
+}
 .bootdot {
   width: var(--s-2);
   height: var(--s-2);
@@ -1882,7 +2080,8 @@ app-overview-block .blk > p.say[role='status'] {
 
 /* QA (10 Dec 2026): a card that is a fieldset shows its legend inside the card as its heading, like every other card's
    title, instead of cut through by the card's top edge ("Check the resource"). */
-fieldset.card > legend {
+/* Sakuna review (23 Dec 2026): a screen-reader-only legend keeps .sr-only; full width pushed the page sideways. */
+fieldset.card > legend:not(.sr-only) {
   float: left;
   width: 100%;
   margin: 0;
@@ -1892,18 +2091,18 @@ fieldset.card > legend {
   font-weight: 600;
   line-height: 1.3;
 }
-fieldset.card > legend + * {
+fieldset.card > legend:not(.sr-only) + * {
   clear: both;
 }
 /* The same for a bordered group box inside a card ("Service barangays"): its title sits inside the box. */
-fieldset.member > legend {
+fieldset.member > legend:not(.sr-only) {
   float: left;
   width: 100%;
   margin: 0;
   padding: 0;
   grid-column: 1 / -1;
 }
-fieldset.member > legend + * {
+fieldset.member > legend:not(.sr-only) + * {
   clear: both;
 }
 

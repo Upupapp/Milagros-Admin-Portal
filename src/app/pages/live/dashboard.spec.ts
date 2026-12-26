@@ -30,18 +30,19 @@ const data: DashboardSnapshot = {
 function setup(get = vi.fn().mockResolvedValue(data)) {
   const current = signal(person),
     actor = signal<Person | null>(person),
-    scopeFilter = signal('ALL');
+    scopeFilter = signal('ALL'),
+    viewingAs = signal(false);
   TestBed.configureTestingModule({
     imports: [LiveDashboard],
     providers: [
       provideRouter([]),
-      { provide: AccessService, useValue: { current, signedIn: actor, scopeFilter } },
+      { provide: AccessService, useValue: { current, signedIn: actor, scopeFilter, viewingAs } },
       { provide: ApiClient, useValue: { get } },
     ],
   });
   const fixture = TestBed.createComponent(LiveDashboard);
   fixture.detectChanges();
-  return { fixture, page: fixture.componentInstance, get, current, actor, scopeFilter };
+  return { fixture, page: fixture.componentInstance, get, current, actor, scopeFilter, viewingAs };
 }
 async function settled(s: ReturnType<typeof setup>) {
   await Promise.resolve();
@@ -62,6 +63,23 @@ describe('server dashboard totals', () => {
     expect(s.fixture.nativeElement.querySelector('a[href="/support/problem-reports"]')).not.toBeNull();
     expect(s.fixture.nativeElement.textContent).not.toContain('18%');
     expect(s.fixture.nativeElement.textContent).not.toContain('Requests this week');
+  });
+  it('offers Create staff account to exactly those who can finish it on that page (B7, 26 Dec 2026)', async () => {
+    const s = setup();
+    await settled(s);
+    const offered = async (items: Record<string, string[]>) => {
+      s.current.set({ ...person, tabs: { ...person.tabs, access: { subs: ['admin-users'], items } } });
+      await settled(s);
+      const a = (s.fixture.nativeElement as HTMLElement).querySelector('nav.quick a[href="/access/admin-users/create"]');
+      return a ? a.textContent!.trim() : null;
+    };
+    const mayCreate = { 'Admin users': ['View'], Permissions: ['View', 'Grant'] };
+    expect(await offered(mayCreate)).toBe('Create staff account');
+    // Grant on Admin users alone does nothing on that page, nor on the server.
+    expect(await offered({ 'Admin users': ['View', 'Grant'], Permissions: ['View'] })).toBeNull();
+    // Seeing the portal as someone, no account is made.
+    s.viewingAs.set(true);
+    expect(await offered(mayCreate)).toBeNull();
   });
   it('links the command cards to the command queue only for someone who can open Command & response', async () => {
     const sakuna: DashboardSnapshot = {
@@ -98,6 +116,62 @@ describe('server dashboard totals', () => {
     expect(el.textContent).toContain('Active command incidents');
     expect(el.querySelector('a[href="/sakuna/command-and-response/queue"]')).toBeNull();
     expect(el.querySelector('a[href="/sakuna/incident-reports"]')).not.toBeNull();
+  });
+  it('leaves out Active incidents when the person cannot see the command incidents, instead of a wrong 0 (dash-15)', async () => {
+    const one = (key: string, value: number) => ({ tab: 'sakuna', key, label: key, value });
+    const labels = async (cards: ReturnType<typeof one>[]) => {
+      TestBed.resetTestingModule();
+      const s = setup(vi.fn().mockResolvedValue({ ...data, cards }));
+      await settled(s);
+      return s.page.kpis().map((k) => k.label);
+    };
+    expect(await labels([one('open_incidents', 0)])).not.toContain('Active incidents');
+    expect(await labels([one('open_incidents', 2)])).toContain('Active incidents');
+    expect(await labels([one('command_active', 0), one('open_incidents', 0)])).toContain('Active incidents');
+  });
+  it.each([
+    ['only Dokyu has some', 2, 0, ['/dokyu/release-and-pickup']],
+    ['only Tulong has some', 0, 1, ['/tulong/applications?status=Mark%20to%20Release']],
+    ['both have some', 2, 1, ['/dokyu/release-and-pickup', '/tulong/applications?status=Mark%20to%20Release']],
+    ['none has any', 0, 0, ['/dokyu/release-and-pickup']],
+  ])('Ready for pickup opens a list that shows what it counts: %s (O2)', async (_when, dokyu, tulong, hrefs) => {
+    const s = setup(
+      vi.fn().mockResolvedValue({
+        ...data,
+        cards: [
+          { tab: 'dokyu', key: 'mark_to_release', label: 'Ready for pickup', value: dokyu },
+          { tab: 'tulong', key: 'mark_to_release', label: 'Ready for pickup', value: tulong },
+        ],
+      }),
+    );
+    s.current.set({ ...person, superAdmin: true, scope: 'lgu' });
+    s.fixture.detectChanges();
+    await settled(s);
+    const card = Array.from<HTMLElement>(s.fixture.nativeElement.querySelectorAll('app-kpi-card')).find((c) =>
+      c.textContent!.includes('Ready for pickup'),
+    )!;
+    expect(card.querySelector('.val')!.textContent!.trim()).toBe(String(dokyu + tulong));
+    expect(Array.from(card.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual(hrefs);
+    expect(card.textContent).toContain('Dokyu ' + dokyu);
+    expect(card.textContent).toContain('Tulong ' + tulong);
+  });
+  it('Ready for pickup shows a part as plain text when the person cannot open its list (O2)', async () => {
+    const s = setup(
+      vi.fn().mockResolvedValue({
+        ...data,
+        cards: [
+          { tab: 'dokyu', key: 'mark_to_release', label: 'Ready for pickup', value: 2 },
+          { tab: 'tulong', key: 'mark_to_release', label: 'Ready for pickup', value: 1 },
+        ],
+      }),
+    );
+    await settled(s);
+    const pickup = s.page.kpis().find((k) => k.label === 'Ready for pickup')!;
+    expect(pickup.link).toBeNull();
+    expect(pickup.parts.map((p) => [p.text, p.link])).toEqual([
+      ['Dokyu 2', null],
+      ['Tulong 1', null],
+    ]);
   });
   it('treats zero-valued cards separately from an empty response and never invents missing cards', async () => {
     const s = setup(vi.fn().mockResolvedValue({ ...data, cards: [] }));

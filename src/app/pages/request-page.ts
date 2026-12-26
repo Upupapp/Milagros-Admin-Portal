@@ -13,11 +13,12 @@ import { roleByKey } from '../core/roles';
 import { DEFAULT_REJECTION_REASONS, todayIso } from '../core/service-def';
 import { DecisionContext, DecisionKind } from '../core/action-remarks';
 import { ServiceStore } from '../core/service-store';
-import { toneOf } from '../core/status';
+import { statusText, toneOf } from '../core/status';
 import { nextSteps } from '../core/workflow';
 import { NotHere } from './not-here';
 import { RequestHead, stepDone } from './request-head';
-import { ReqRow, RequestRequirements, TICK_NOTE, receivedCount, reqState } from './request-requirements';
+import { releaseNeeds, whoDoesIt } from './step-owner';
+import { ReqRow, RequestRequirements, TICK_NOTE, doneByOffice, receivedCount, reqState } from './request-requirements';
 import { RequestChat } from './request-chat';
 import { ActionDialog, DecisionValues } from './action-dialog';
 import { Toasts } from '../core/toast';
@@ -96,7 +97,7 @@ type Decision = null | { kind: DecisionKind; preselect: string };
             @case ('history') {
               <ol class="hist">
                 @for (h of r.history; track $index) {
-                  <li><span class="pill" [class]="'pill tone-' + tone(h.status)">{{ h.status }}</span><span><b>{{ h.actor }}</b>@if (h.remarks) { · {{ h.remarks }} }</span><span class="muted">{{ h.at }}</span></li>
+                  <li><span class="pill" [class]="'pill tone-' + tone(h.status)">{{ statusText(h.status) }}</span><span><b>{{ h.actor }}</b>@if (h.remarks) { · {{ statusText(h.remarks) }} }</span><span class="muted">{{ h.at }}</span></li>
                 }
               </ol>
             }
@@ -131,17 +132,18 @@ type Decision = null | { kind: DecisionKind; preselect: string };
               @case ('release') {
                 <label class="field">Released to<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [value]="claimant()" (input)="claimant.set($any($event.target).value)" /></label>
                 <span class="muted">Check their Resident ID before handing it over.</span>
-                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="!claimant().trim()" (click)="release()">Mark as released</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
+                <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [attr.aria-describedby]="releaseHint() ? 'rel-needs' : null" [disabled]="!claimant().trim()" (click)="release()">Mark as released</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
+                @if (releaseHint()) { <p class="fill" id="rel-needs">{{ releaseHint() }}</p> }
               }
             }
           } @else {
-            @for (s of steps(); track s.label) {
-              <button type="button" class="btn" [class.primary]="$first && s.allowed && !s.blocked" [class.danger]="s.danger" [disabled]="!s.allowed || !!s.blocked" (click)="take(s)">{{ s.label }}</button>
+            @for (s of openSteps(); track s.label) {
+              <button type="button" class="btn" [class.primary]="$first && !s.blocked" [class.danger]="s.danger" [disabled]="!!s.blocked" (click)="take(s)">{{ s.label }}</button>
               @if (s.blocked) { <span class="muted">{{ s.blocked }}</span> }
             }
             @if (!steps().length) { <p class="muted">{{ r.appeal?.state === 'Denied' ? 'The appeal was denied, so the rejection is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
             @if (wrongLevel()) { <p class="muted">The municipal office handles this service for the whole LGU. People with a barangay role can follow it but not act on it.</p> }
-            @else if (missing()) { <p class="muted">You can view this, but your access does not include: {{ missing() }}.</p> }
+            @else if (lockedLine()) { <p class="muted">{{ lockedLine() }}</p> }
           }
         </section>
       </div>
@@ -153,8 +155,10 @@ type Decision = null | { kind: DecisionKind; preselect: string };
     }
   `,
   styleUrl: './request-page.css',
+  styles: `.fill { margin: 0; font-size: var(--fs-sm); color: var(--gold-800); }`,
 })
 export class RequestPage {
+  protected readonly statusText = statusText;
   private readonly access = inject(AccessService);
   /** DOKYU-TWO-SERVICES (sample build): a request filed under one of the switched-off Dokyu services. */
   protected offService() {
@@ -234,9 +238,17 @@ export class RequestPage {
   protected readonly decision = signal<Decision>(null);
   protected readonly decisionCtx = computed<DecisionContext>(() => {
     const r = this.rec();
-    return { program: r?.item ?? '', reference: r?.id ?? '', noun: r?.tab === 'tulong' ? 'application' : 'request', days: APPEAL_DAYS };
+    return {
+      program: r?.item ?? '',
+      reference: r?.id ?? '',
+      noun: r?.tab === 'tulong' ? 'application' : 'request',
+      days: APPEAL_DAYS,
+      appealUsed: !!r?.appeal,
+    };
   });
-  protected readonly flaggable = computed(() => (this.rec()?.requirements ?? []).map((q) => ({ label: q.label, flagged: !!q.flag })));
+  protected readonly flaggable = computed(() =>
+    (this.rec()?.requirements ?? []).filter((q) => !doneByOffice(q.label, [])).map((q) => ({ label: q.label, flagged: !!q.flag })),
+  );
   /** The "Flag a requirement" step when this person can take it now: the Requirements tab offers it per requirement. */
   protected readonly flagStep = computed(
     () => this.steps().find((s) => s.to === 'Under Review' && s.label === 'Flag a requirement' && s.allowed && !s.blocked) ?? null,
@@ -269,7 +281,7 @@ export class RequestPage {
         if (v.text.length < 10) return;
         this.requests.change(
           r,
-          { adminRemarks: v.text, guidance: v.guidance || 'Submit a new ' + r.item + ' application.' },
+          { adminRemarks: v.text, guidance: v.guidance || 'Submit a new ' + r.item + (r.tab === 'tulong' ? ' application.' : ' request.') },
           { to: 'Rejected', actor, remarks: v.text },
         );
         break;
@@ -339,15 +351,15 @@ export class RequestPage {
       return { ...s, allowed: this.canDo(s.action), blocked };
     });
   });
-  protected readonly missing = computed(() =>
-    Array.from(
-      new Set(
-        this.steps()
-          .filter((s) => !s.allowed)
-          .map((s) => s.action),
-      ),
-    ).join(', '),
-  );
+  /** Kim, 25 Dec 2026: only the steps this person can take; the line under them says who takes the others. */
+  protected readonly openSteps = computed(() => this.steps().filter((s) => s.allowed));
+  protected readonly lockedLine = computed(() => {
+    const r = this.rec();
+    const def = this.services.byKey(r?.serviceKey ?? '');
+    return whoDoesIt(this.steps(), { tab: r?.tab, item: r?.item, office: def?.office, handledBy: def?.handledBy });
+  });
+  /** Under a grey Mark as released button: what is still missing. */
+  protected readonly releaseHint = computed(() => releaseNeeds(this.claimant().trim() ? [] : ['Released to']));
 
   private actor() {
     return this.access.actor();
@@ -498,7 +510,7 @@ export class RequestPage {
   private moved(done: string) {
     this.notice.set(done);
     const r = this.rec();
-    if (r) this.toasts.success((r.tab === 'tulong' ? 'Application ' : 'Request ') + r.id + ' moved to ' + this.status() + '.');
+    if (r) this.toasts.success((r.tab === 'tulong' ? 'Application ' : 'Request ') + r.id + ' moved to ' + statusText(this.status()) + '.');
   }
   private said(done: string) {
     this.notice.set(done);

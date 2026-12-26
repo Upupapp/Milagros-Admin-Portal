@@ -40,10 +40,10 @@ function context(): PhysicalStockSelectionView {
     reference_required: false,
   };
 }
-async function setup() {
+async function setup(c = context()) {
   TestBed.configureTestingModule({ imports: [ReliefStockSelector] });
   const fixture = TestBed.createComponent(ReliefStockSelector);
-  fixture.componentRef.setInput('context', context());
+  fixture.componentRef.setInput('context', c);
   fixture.detectChanges();
   await fixture.whenStable();
   return { fixture, page: fixture.componentInstance };
@@ -110,8 +110,29 @@ describe('explicit physical stock selection presentation', () => {
       { unit: { ...unit, item_version: 2 } },
       { physical_operation: { allowed: false, reasons: [] } },
     ])
-      expect(stockChoiceReservable({ ...c.options[0], ...patch }, c.claim)).toBe(false);
-    expect(stockChoiceReservable({ ...c.options[0], recorded_available: '1' }, c.claim)).toBe(true);
+      expect(stockChoiceReservable({ ...c.options[0], ...patch }, c.claim, c.checked_at)).toBe(false);
+    expect(stockChoiceReservable({ ...c.options[0], recorded_available: '1' }, c.claim, c.checked_at)).toBe(true);
+  });
+  it('never offers a batch the morning after its last day, on a server that still goes by the day in UTC (25 Dec 2026)', async () => {
+    const c = context(),
+      row = { ...c.options[0], expiry_kind: 'known' as const, expires_on: '2026-12-25' };
+    // One minute to midnight in Milagros, then 6:30 the next morning, when it is still 25 December in UTC.
+    expect(stockChoiceReservable(row, c.claim, '2026-12-25T15:59:00.000Z')).toBe(true);
+    expect(stockChoiceReservable(row, c.claim, '2026-12-25T22:30:00.000Z')).toBe(false);
+    const { fixture, page } = await setup();
+    fixture.componentRef.setInput('context', { ...c, options: [row], checked_at: '2026-12-25T22:30:00.000Z' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page.chooseWarehouse(id(6));
+    page.chooseLot(id(5));
+    page.reviewed.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.valid()).toBe(false);
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('expiry: 25 Dec 2026');
+    expect(text).toContain('This batch has expired. Choose another batch.');
+    expect(text).not.toContain('does not have enough stock');
   });
   it('preserves unsent selection/reference on changed stock but requires explicit adoption', async () => {
     const { fixture, page } = await setup();
@@ -187,6 +208,53 @@ describe('explicit physical stock selection presentation', () => {
     expect(text).toContain("This warehouse's record is out of date or closed.");
     expect(text).not.toContain('starting count, available stock or expiry is not recorded');
     expect(page.valid()).toBe(false);
+  });
+  describe('what the grey "Hold the approved amount" waits for (practice run, 26 Dec 2026)', () => {
+    const reader = (fixture: Awaited<ReturnType<typeof setup>>['fixture']) => async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement,
+        button = Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Hold the approved amount')!;
+      return { grey: button.disabled, says: button.parentElement!.querySelector('button + p[role="status"]')?.textContent ?? '' };
+    };
+    it('names it beside the button, in the order of the form, and goes away once the amount can be held', async () => {
+      const { fixture, page } = await setup({ ...context(), reference_required: true }),
+        now = reader(fixture);
+      expect(await now()).toEqual({ grey: true, says: 'Not ready to save: Choose a warehouse.' });
+      page.chooseWarehouse(id(6));
+      expect(await now()).toEqual({ grey: true, says: 'Not ready to save: Choose a batch.' });
+      page.chooseLot(id(5));
+      page.reviewed.set(true);
+      // Everything is filled in except the note: this is where the button stayed grey without a word.
+      expect(await now()).toEqual({
+        grey: true,
+        says: 'Not ready to save: Write the note, such as the hand-out list or logbook page.',
+      });
+      page.updateReference('SYNTHETIC hand-out list, page 2');
+      expect(await now()).toEqual({
+        grey: true,
+        says: 'Not ready to save: Tick the box to say you checked the quantity, the warehouse and the batch.',
+      });
+      page.reviewed.set(true);
+      expect(await now()).toEqual({ grey: false, says: '' });
+    });
+    it('says nothing twice where the batch itself says why it can’t be used', async () => {
+      const c = context();
+      c.options[0].recorded_available = '0.500';
+      const { fixture, page } = await setup(c),
+        now = reader(fixture);
+      page.chooseWarehouse(id(6));
+      page.chooseLot(id(5));
+      expect(await now()).toEqual({ grey: true, says: '' });
+      expect(fixture.nativeElement.textContent).toContain('This batch does not have enough stock for the approved quantity.');
+    });
+    it('says so when no warehouse has a batch of the item, instead of asking for a warehouse that is not in the list', async () => {
+      const { fixture } = await setup({ ...context(), options: [] });
+      expect(await reader(fixture)()).toEqual({
+        grey: true,
+        says: 'Not ready to save: No warehouse you can use has a batch of this item. Check Inventory.',
+      });
+    });
   });
   it('can load additional scoped choices without replacing the unchanged selected lot', async () => {
     const { fixture, page } = await setup();

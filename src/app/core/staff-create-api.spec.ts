@@ -1,43 +1,92 @@
 import { TestBed } from '@angular/core/testing';
-import { APPLY_ROLE_LABELS, StaffCreateApi, barangaysWithRole, postApplyRole, refusedUnknownKey } from './staff-create-api';
+import {
+  APPLY_ROLE_LABELS,
+  StaffCreateApi,
+  barangaysWithRole,
+  emailProblem,
+  plainName,
+  postApplyRole,
+  refusedUnknownKey,
+  sameEmail,
+  sameName,
+} from './staff-create-api';
 import { AdminPermissionsApi } from './admin-permissions-api';
 import { ApiClient, ApiError, describeError } from './api-client';
 import type { Person } from './access';
-const body = { name: 'Synthetic staff', email: 'staff@example.test', role_title: 'Manager label', scope: [] };
-describe('staff existence lookup', () => {
-  it('follows later pages and reads canonical identity without a create', async () => {
-    const permissions = {
-        users: vi
-          .fn()
-          .mockResolvedValueOnce({ items: [], next_cursor: 'next' })
-          .mockResolvedValueOnce({ items: [{ id: 'u', person_id: 'p', name: body.name, email: body.email }], next_cursor: null }),
-        user: vi.fn(async () => ({ id: 'u', person_id: 'p', name: body.name, email: body.email })),
-      },
-      client = { post: vi.fn() };
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: AdminPermissionsApi, useValue: permissions },
-        { provide: ApiClient, useValue: client },
-      ],
-    });
-    const result = await TestBed.inject(StaffCreateApi).lookup(body);
-    expect(result.pages).toBe(2);
-    expect(result.account?.person_id).toBe('p');
-    expect(permissions.user).toHaveBeenCalledWith('p', undefined);
+
+/** The api over a client whose GET is answered by `get`. */
+function withClient(get: (path: string, opts?: { query?: Record<string, unknown> }) => Promise<unknown>) {
+  const client = { get: vi.fn(get), post: vi.fn() };
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: AdminPermissionsApi, useValue: {} },
+      { provide: ApiClient, useValue: client },
+    ],
+  });
+  return { client, api: TestBed.inject(StaffCreateApi) };
+}
+
+describe('everyone with a staff account (N3, N4, 26 Dec 2026)', () => {
+  it('reads every page of the list and makes nothing', async () => {
+    const { client, api } = withClient(async (_path, opts) =>
+      opts?.query?.['cursor'] ? { items: [{ id: 'u2' }], next_cursor: null } : { items: [{ id: 'u1' }], next_cursor: 'next' },
+    );
+    expect((await api.everyone()).map((u) => u.id)).toEqual(['u1', 'u2']);
+    expect(client.get.mock.calls.map(([path, opts]) => [path, opts?.query])).toEqual([
+      ['/staff/users', { limit: 500, cursor: undefined }],
+      ['/staff/users', { limit: 500, cursor: 'next' }],
+    ]);
     expect(client.post).not.toHaveBeenCalled();
   });
-  it('reports bounded incomplete lookup rather than staff absence', async () => {
-    let n = 0;
-    const permissions = { users: vi.fn(async () => ({ items: [], next_cursor: 'page' + ++n })), user: vi.fn() };
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: AdminPermissionsApi, useValue: permissions },
-        { provide: ApiClient, useValue: { post: vi.fn() } },
-      ],
-    });
-    const result = await TestBed.inject(StaffCreateApi).lookup(body);
-    expect(result).toEqual({ account: null, pages: 10, complete: false });
-    expect(permissions.users).toHaveBeenCalledTimes(10);
+  it('gives the whole list or an error, never a part of it', async () => {
+    const { client, api } = withClient(async () => ({ items: [], next_cursor: 'again' }));
+    await expect(api.everyone()).rejects.toMatchObject({ code: 'STAFF_LIST_LIMIT' });
+    expect(client.get).toHaveBeenCalledTimes(20);
+  });
+});
+
+describe('whether a server makes sign-ins for new staff (N1, 26 Dec 2026)', () => {
+  it.each([
+    [{ provider: 'mock' }, true],
+    [{ provider: 'firebase' }, false],
+    [{ provider: 'none' }, false],
+    // A newer server says so itself, whoever signs people in.
+    [{ provider: 'firebase', staff_accounts: true }, true],
+    [{ provider: 'mock', staff_accounts: false }, false],
+    [{ provider: 'something newer' }, null],
+    [undefined, null],
+  ])('%j: %s', async (said, makes) => {
+    const { client, api } = withClient(async () => said);
+    expect(await api.makesSignIns()).toBe(makes);
+    expect(client.get).toHaveBeenCalledWith('/auth/methods', { anonymous: true, signal: undefined });
+  });
+  it('without an answer it is unknown, and no error', async () => {
+    const { api } = withClient(() => Promise.reject(new ApiError(0, 'NETWORK', 'Network error')));
+    expect(await api.makesSignIns()).toBeNull();
+  });
+});
+
+describe('a name and an email as the server takes them (N14, N25, 26 Dec 2026)', () => {
+  it.each(['staff@milagros.gov.ph', 'a.b-c_d+e@x.co', "o'brien@milagros.gov.ph", ''])('takes %s', (email) =>
+    expect(emailProblem(email)).toBe(''),
+  );
+  it.each([
+    ['ni\u00f1o@milagros.gov.ph', "An email can't have “ñ”."],
+    ['two words@milagros.gov.ph', "An email can't have a space."],
+    ['a..b@milagros.gov.ph', "An email can't have two dots together."],
+    ['.a@milagros.gov.ph', 'It needs a name, @ and a domain, like name@milagros.gov.ph.'],
+    ['a.@milagros.gov.ph', 'It needs a name, @ and a domain, like name@milagros.gov.ph.'],
+    ['a@milagros.p', 'It needs a name, @ and a domain, like name@milagros.gov.ph.'],
+    ['a@milagros', 'It needs a name, @ and a domain, like name@milagros.gov.ph.'],
+    ['milagros.gov.ph', 'It needs a name, @ and a domain, like name@milagros.gov.ph.'],
+  ])('says what is wrong with %s', (email, words) => expect(emailProblem(email)).toBe(words));
+  it('tells no capitals and no extra spaces apart', () => {
+    expect(plainName('  MDRRMO   Staff 3 ')).toBe('MDRRMO Staff 3');
+    expect(sameName('mdrrmo staff 3', ' MDRRMO  Staff 3')).toBe(true);
+    expect(sameName('MDRRMO Staff 3', 'MDRRMO Staff 4')).toBe(false);
+    expect(sameEmail('Staff@Milagros.gov.ph', ' staff@milagros.gov.ph ')).toBe(true);
+    expect(sameEmail(null, 'staff@milagros.gov.ph')).toBe(false);
+    expect(sameEmail('', '')).toBe(false);
   });
 });
 

@@ -112,10 +112,11 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
     expect(visibleTabs(ec, ROLES['head'], 'api').map((t) => t.label)).toEqual([]);
     expect(visibleTabs(ec, ROLES['head'], 'local').map((t) => t.label)).toEqual(['Centers', 'Map', 'Configuration']);
     expect(visibleTools(ec, ROLES['desk'], 'api')).toEqual([]);
-    // Centre reviews are decided only by an ordinary named person (backend REVIEW_AUTHORITY), so the Super Admin gets no link.
-    // Owner, 15 Dec 2026: the practice pages are not linked, and the review is a tab.
+    // Owner, 15 Dec 2026: the practice pages are not linked. The administrative review is one too (live run H2.DRRM.3).
     expect(visibleTools(ec, ROLES['sa'], 'api')).toEqual([]);
-    expect(visibleTabs(ec, person(['centre-administrative-review']), 'api').map((t) => t.label)).toContain('Administrative review');
+    expect(visibleTabs(ec, person(['centre-administrative-review', 'evacuee-monitoring']), 'api').map((t) => t.label)).not.toContain(
+      'Administrative review',
+    );
     const ir = SAKUNA_GROUPS.find((g) => g.key === 'incident-reports')!;
     expect(visibleTabs(ir, ROLES['tawad1'], 'api').map((t) => t.label)).toEqual(['Reports']);
     expect(visibleTabs(ir, ROLES['head'], 'api').map((t) => t.label)).toEqual([
@@ -123,8 +124,11 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
       'Incident queue',
       'Command overview',
       'Teams & assets',
-      'Add a report',
     ]);
+    // Test matrix C5.2: "Add a report" opens the intake, which needs Edit on Command & response; without it the tab is hidden.
+    const head = ROLES['head'];
+    const writer = { ...head, tabs: { sakuna: { ...head.tabs['sakuna'], items: { 'Command & response': ['View', 'Edit'] } } } };
+    expect(visibleTabs(ir, writer, 'api').map((t) => t.label)).toContain('Add a report');
   });
 
   it('keeps every sub somewhere: a sub no group knows gets its own entry', () => {

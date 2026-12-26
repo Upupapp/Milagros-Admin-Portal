@@ -1,4 +1,3 @@
-import { stepLatest } from './relief-step-time';
 import { computed, signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
 import { assessmentBodyHash, canonicalAssessmentJSON } from './relief-intake-assessment';
@@ -11,9 +10,10 @@ import type { PhysicalPending } from './relief-physical-pending';
 import { physicalAtoms, physicalKinds, physicalUnit, verifyPhysicalContext, verifyPhysicalOriginal } from './relief-physical-checks';
 import { operationDate, operationUUID, operationVersion, requireOperation, sameOperationValue } from './relief-operation-checks';
 import { exactDecimalEquivalent, exactDecimalValid } from './relief-stock-api';
-import { stockChoiceReservable } from './relief-stock-selection';
+import { batchExpired, stockChoiceReservable } from './relief-stock-selection';
 import { reliefReferenceValid } from './relief-qr';
 import { reliefQrReason } from './relief-qr-copy';
+import { reasonDetailTexts, reasonText } from './relief-reason-text';
 import type * as T from './relief-physical-extension';
 
 type Transport = Pick<ReliefPhysicalApi, 'actor' | 'context' | 'stock' | 'history' | 'command' | 'original'>;
@@ -25,6 +25,17 @@ const eqQuantity = (a: string, b: string, u: T.B2Context['approved']['unit']) =>
 const eqInstant = (a: string | undefined, b: unknown) => operationDate(a) && operationDate(b) && Date.parse(a!) === Date.parse(b as string);
 
 /**
+ * A1 (25 Dec 2026): several desks hand out from one batch all day. A hold's batch is read live, so every family served at
+ * another desk moves its version and its counts. Those alone never stop a step: it is sent with the number just read,
+ * and the server checks that number exactly. What was taken off Free to give still counts while the held stock is in the
+ * warehouse: no hold or release changes it, so it moves only when someone puts stock of this batch aside.
+ */
+const holdBasis = (r: T.B2Context['reservation']) =>
+  r && {
+    ...r,
+    lot: { ...r.lot, lot_version: null, balance: r.state === 'active' ? (r.lot.balance?.quarantined ?? null) : null },
+  };
+/**
  * The parts of the physical basis a staff member reads, named as the page names them. Left out: the binding, its
  * validity window and the read time. The server renews those about once a minute, and a renewal alone changes nothing
  * the person saw (Final-QA F-3b).
@@ -35,7 +46,7 @@ const PHYSICAL_BASIS: [string, (c: T.B2Context) => unknown][] = [
   ['your assignment', (c) => [c.actor, c.applicable_assignment]],
   ['the approved decision', (c) => [c.manual_decision, c.approved]],
   ['the coverage claim', (c) => c.current_claim],
-  ['the physical records', (c) => [c.physical, c.reservation, c.release, c.delivery, c.receipt, c.variance, c.cancellation]],
+  ['the physical records', (c) => [c.physical, holdBasis(c.reservation), c.release, c.delivery, c.receipt, c.variance, c.cancellation]],
   ['the recipients', (c) => c.recipients],
   ['what you may record', (c) => c.capabilities],
 ];
@@ -48,8 +59,40 @@ export function physicalBasis(c: T.B2Context) {
   return canonicalAssessmentJSON(PHYSICAL_BASIS.map(([, part]) => part(c)));
 }
 type StockRow = T.B2StockOptions['items'][number];
-/** A stock choice without its time-bound selection binding. */
-const stockRowBasis = (r: StockRow | undefined) => (r ? { ...r, selection_binding: null } : null);
+/**
+ * A stock choice without its time-bound selection binding, and without what other desks move all day (A1): the batch's
+ * version and its free amount. A batch that ran out, expired or can't be used is told by `physical_operation`.
+ */
+const stockRowBasis = (r: StockRow | undefined) =>
+  r ? { ...r, selection_binding: null, lot_version: null, recorded_available: null } : null;
+/** Why the chosen batch can't be held any more, in plain words; '' while it can (A1). `readAt` is when its list was read. */
+function batchGone(row: StockRow | undefined, readAt: string): string {
+  if (!row) return 'The batch you chose is no longer in the list. Choose another batch to go on.';
+  const expired = batchExpired(row, readAt);
+  if (row.physical_operation.allowed && !expired) return '';
+  const why = new Set(row.physical_operation.reasons.flatMap((r) => reasonDetailTexts(r)));
+  if (expired) why.add(reasonText('LOT_EXPIRED'));
+  return ([...why].join(' ') || "This batch can't be used right now.") + ' Choose another batch to go on.';
+}
+/** The batch held for the family has expired. A cancelled relief can't be held again, so the family needs a new request. */
+export const HELD_BATCH_EXPIRED =
+  "The batch held for this family has expired, so it can't be released. Don't hand it out. Cancel this relief, then make a new request for the family.";
+/**
+ * Why the batch held for the family can't be released as it was reviewed, in plain words (A1); '' when the batch is not the
+ * reason, or not the only one, so everything that changed is named.
+ */
+function heldBatchGone(before: T.B2Context, now: T.B2Context, changes: string[]): string {
+  const was = before.reservation?.lot,
+    lot = now.reservation?.lot;
+  if (!was || !lot || now.reservation?.state !== 'active') return '';
+  if (changes.some((part) => part !== 'the physical records' && part !== 'what you may record')) return '';
+  if (batchExpired(lot, now.server_time)) return HELD_BATCH_EXPIRED;
+  // Stock put back to Free is named with the rest: nothing was taken off then.
+  const aside = (l: T.B2Lot) => (l.balance ? physicalAtoms(l.balance.quarantined, l.unit.precision) : 0n);
+  if (aside(lot) > aside(was))
+    return 'Some of the batch held for this family was taken off Free to give. Check the batch before you release it.';
+  return '';
+}
 /** A stamp that is equal for two reads of the same stock choices. */
 export function physicalStockBasis(p: T.B2StockOptions) {
   return canonicalAssessmentJSON([p.items.map(stockRowBasis), p.next_cursor !== null]);
@@ -57,19 +100,57 @@ export function physicalStockBasis(p: T.B2StockOptions) {
 /** How many stock pages a reservation re-reads to find its chosen batch again. */
 const STOCK_PAGES = 10;
 
+/** The staff permission each hand-out step needs, by its name on Permissions. */
+export const physicalPermissions: Record<T.B2Kind, string> = {
+  reserve: 'Approve relief',
+  cancel: 'Approve relief',
+  expire: 'Approve relief',
+  release: 'Release relief',
+  deliver: 'Distribute relief',
+  receive: 'Receive relief',
+  resolve_variance: 'Approve relief',
+};
+/** The same person, as the server compares two staff members: the same account or the same staff record. */
+const samePerson = (a: T.B2Context['actor'] | undefined, b: T.B2Context['actor']) =>
+  !!a && (a.user_id === b.user_id || a.person_id === b.person_id);
+/**
+ * Why someone else must take this step, where the program keeps two steps apart (25 Dec 2026); '' when this person may. The
+ * server only says that the step is closed.
+ */
+export function anotherPersonFor(c: T.B2Context, kind: T.B2Kind): string {
+  const { separate_approver_issuer, separate_issuer_receiver } = c.approved.policy.actors;
+  if (kind === 'release' && separate_approver_issuer && samePerson(c.manual_decision.actor, c.actor))
+    return 'You approved this relief, and this program needs a different person to release it. Ask another staff member to open this request and record the release.';
+  if (kind === 'receive' && separate_issuer_receiver && samePerson(c.release?.actor, c.actor))
+    return 'You released this relief, and this program needs a different person to record the receipt. Ask another staff member to open this request and record it.';
+  return '';
+}
 /**
  * Improvements (14 Dec 2026): why "Hand over now" (reserve, release and the family's full receipt in one confirmation) is
  * not offered for this record, in plain words; empty when it is. It is for a family at the counter only: nothing may be
- * saved yet, and the program must need no separate delivery record and let the issuer record the receipt. Anything else
- * keeps the separate steps.
+ * saved yet, the program must need no separate delivery record and let the issuer record the receipt, and this person must
+ * be able to take all three steps (25 Dec 2026: the stock was held first, and only then the release was refused). Anything
+ * else keeps the separate steps.
  */
 export function handOverBlockers(c: T.B2Context): string[] {
-  const out: string[] = [];
+  const out: string[] = [],
+    lacks = (['release', 'receive'] as const).filter((k) => c.capabilities[k].reasons.some((r) => r.code === 'MISSING_ACTION'));
   if (c.reservation || c.release || c.delivery || c.receipt || c.cancellation) out.push('A hand-out step is already saved.');
   if (!c.capabilities.reserve.allowed) out.push('Holding stock is not open to you for this request.');
-  if (c.approved.policy.delivery.distinct_record_required) out.push('This program needs a separate delivery record.');
-  if (c.approved.policy.actors.separate_issuer_receiver) out.push('This program needs a different staff member to record the receipt.');
-  if (!c.recipients.length) out.push('No verified family member is listed to receive it.');
+  if (anotherPersonFor(c, 'release'))
+    out.push(
+      'You approved this relief, and this program needs a different person to hand it out. Ask another staff member to open this request and press Hand over now.',
+    );
+  if (lacks.length)
+    out.push(
+      `Handing out needs the ${lacks.map((k) => physicalPermissions[k]).join(' and ')} permission${lacks.length > 1 ? 's' : ''}. Ask a colleague who has ${lacks.length > 1 ? 'them' : 'it'}, or the Super Admin.`,
+    );
+  if (c.approved.policy.delivery.distinct_record_required)
+    out.push('This program needs a separate delivery record, so use the steps below.');
+  if (c.approved.policy.actors.separate_issuer_receiver)
+    out.push('This program needs a different staff member to record the receipt, so use the steps below.');
+  if (!c.recipients.length)
+    out.push('No family member is listed to receive this relief. Ask the barangay to correct the family record first.');
   return out;
 }
 /**
@@ -98,6 +179,9 @@ const handOverWords: Record<'reserve' | 'release' | 'receive', string> = {
   receive: 'received by the family',
 };
 
+/** How many times one step may go out, each time after the server's proof that the last one saved nothing. */
+const SENDS = 4;
+
 /** Current sources and exact actor-owned receipts only; never posts a recovery or mutates stock locally. */
 export class ReliefPhysicalModel {
   readonly context = signal<T.B2Context | null>(null);
@@ -116,6 +200,8 @@ export class ReliefPhysicalModel {
   readonly storageError = signal(false);
   readonly blockingEarlier = signal(false);
   readonly error = signal('');
+  /** Why the last step was not sent, without the words around it, for "Hand over now" to say in its own sentence. */
+  private notSent = '';
   /** True while "Hand over now" is between its three steps, so nothing else starts in the gaps. */
   readonly handingOver = signal(false);
   readonly locked = computed(
@@ -151,18 +237,13 @@ export class ReliefPhysicalModel {
   }
   private fail(error: unknown) {
     this.error.set(
-      error instanceof ApiError && error.code === 'PHYSICAL_COMMAND_UNRESOLVED'
-        ? 'The original physical result is not confirmed. Keep its reference; another action remains blocked.'
-        : error instanceof ApiError && error.code.startsWith('RELIEF_QR_')
-          ? reliefQrReason(error.code)
-          : error instanceof ApiError
-            ? describeError(error)
-            : 'The physical records could not be verified. Refresh and review before another action.',
+      error instanceof ApiError && error.code.startsWith('RELIEF_QR_')
+        ? reliefQrReason(error.code)
+        : error instanceof ApiError
+          ? describeError(error)
+          : 'The physical records could not be verified. Refresh and review before another action.',
     );
-    if (
-      error instanceof ApiError &&
-      ([401, 403].includes(error.status) || (error.status === 404 && error.code !== 'PHYSICAL_COMMAND_UNRESOLVED'))
-    ) {
+    if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
       this.context.set(null);
       this.options.set(null);
       this.history.set(null);
@@ -227,19 +308,23 @@ export class ReliefPhysicalModel {
     this.busy.set(true);
     this.error.set('');
     try {
-      const c = await this.api.context(this.id, this.controller.signal);
-      if (epoch !== this.epoch) return;
-      verifyPhysicalContext(c, this.personId, this.id);
-      requireOperation(sameOperationValue(c.actor, this.actor));
-      this.context.set(c);
-      this.history.set(null);
-      this.conflict.set(false);
-      this.earlier();
+      await this.read(epoch);
     } catch (error) {
       if (epoch === this.epoch) this.fail(error);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+  }
+  /** Reads the request again. */
+  private async read(epoch: number) {
+    const c = await this.api.context(this.id, this.controller.signal);
+    if (epoch !== this.epoch) return;
+    verifyPhysicalContext(c, this.personId, this.id);
+    requireOperation(sameOperationValue(c.actor, this.actor));
+    this.context.set(c);
+    this.history.set(null);
+    this.conflict.set(false);
+    this.earlier();
   }
   async refreshStock() {
     if (this.busy() || this.pending()) return;
@@ -305,7 +390,8 @@ export class ReliefPhysicalModel {
   async loadHistory() {
     const c = this.context(),
       old = this.history();
-    if (this.busy() || this.pending() || !c || old?.next_cursor === null) return;
+    // Looking back waits only for this request's own unconfirmed step, not for another request's (26 Dec 2026).
+    if (this.busy() || this.pending()?.intake_id === this.id || !c || old?.next_cursor === null) return;
     const epoch = this.epoch;
     this.busy.set(true);
     try {
@@ -337,12 +423,15 @@ export class ReliefPhysicalModel {
       if (epoch === this.epoch) this.busy.set(false);
     }
   }
-  /** `timed` is false for the basis the person reviewed: its binding may have renewed since, and is replaced before sending. */
-  private fields<K extends T.B2Kind>(kind: K, f: PhysicalFields<K>, c: T.B2Context, p: T.B2StockOptions | null, timed: boolean) {
+  /**
+   * The step fits the records it is checked against. Whether they are still in time, and whether the step is dated in the
+   * future, is the server's to say, by its own clock (its binding covers `valid_until`): a computer whose clock runs a
+   * minute fast would refuse every step here (25 Dec 2026).
+   */
+  private fields<K extends T.B2Kind>(kind: K, f: PhysicalFields<K>, c: T.B2Context, p: T.B2StockOptions | null) {
     requireOperation(
       c.capabilities[kind].allowed &&
         !!c.applicable_assignment &&
-        (!timed || Date.parse(c.valid_until) > Date.now()) &&
         f.expected_intake_version === c.intake.version &&
         f.expected_operation_version === c.operation.version &&
         f.expected_claim_id === c.current_claim.id &&
@@ -369,12 +458,7 @@ export class ReliefPhysicalModel {
     }
     if (['reserve', 'release', 'deliver', 'receive'].includes(kind)) requireOperation(sameOperationValue(body['unit'], c.approved.unit));
     if (['release', 'deliver', 'receive'].includes(kind))
-      requireOperation(
-        body['physical_confirmed'] === true &&
-          operationDate(body['occurred_at']) &&
-          Date.parse(body['occurred_at'] as string) <= stepLatest(c) &&
-          text(body['source']),
-      );
+      requireOperation(body['physical_confirmed'] === true && operationDate(body['occurred_at']) && text(body['source']));
     if (['cancel', 'expire', 'release'].includes(kind))
       requireOperation(
         sameOperationValue(body['expected_reservation'], expectedReservation) &&
@@ -386,15 +470,18 @@ export class ReliefPhysicalModel {
       const r = p?.items.find((r) => r.lot_id === body['lot_id'] && r.warehouse.id === body['warehouse_id']);
       requireOperation(
         !!p &&
-          (!timed || Date.parse(p.valid_until) > Date.now()) &&
           !!r &&
-          stockChoiceReservable(r, {
-            id: c.current_claim.id,
-            version: c.current_claim.version,
-            item_id: c.approved.item_id,
-            quantity: c.approved.quantity,
-            unit: c.approved.unit,
-          }) &&
+          stockChoiceReservable(
+            r,
+            {
+              id: c.current_claim.id,
+              version: c.current_claim.version,
+              item_id: c.approved.item_id,
+              quantity: c.approved.quantity,
+              unit: c.approved.unit,
+            },
+            p.server_time,
+          ) &&
           r.expected_claim_version === c.current_claim.version &&
           body['selection_binding'] === r.selection_binding &&
           body['expected_lot_version'] === r.lot_version &&
@@ -449,14 +536,17 @@ export class ReliefPhysicalModel {
     const epoch = this.epoch;
     this.busy.set(true);
     this.error.set('');
+    this.notSent = '';
     // F-3b: the physical binding (and a stock choice's selection binding) renews about once a minute, so a form filled at a
-    // human pace outlives it. Read the basis again just before sending; if only the bindings renewed, send with the current
-    // ones. If anything the person saw changed, send nothing, keep the entries and name what changed. The server still
-    // rechecks everything atomically, and a retry needs its proof that nothing was recorded.
+    // human pace outlives it. Read the basis again just before sending; if only the bindings renewed, or another desk moved
+    // the batch's version and free amount (A1), send with the current ones. If anything else the person saw changed, send
+    // nothing, keep the entries and name what changed. The server still rechecks everything atomically, and a retry needs
+    // its proof that nothing was recorded. On a slow line at a busy counter several can be needed: the minute turns, or
+    // another desk saves, while the step is on its way (25 Dec 2026).
     try {
       this.earlier();
       requireOperation(!this.blockingEarlier());
-      this.fields(kind, fields, c, reviewedStock, false);
+      this.fields(kind, fields, c, reviewedStock);
       for (let attempt = 0; ; attempt++) {
         const fresh = await this.api.context(this.id, this.controller.signal);
         if (epoch !== this.epoch) return false;
@@ -464,6 +554,7 @@ export class ReliefPhysicalModel {
         requireOperation(sameOperationValue(fresh.actor, this.actor));
         const changes = physicalBasisChanges(c, fresh);
         let stock: T.B2StockOptions | null = null,
+          batch = kind === 'release' ? heldBatchGone(c, fresh, changes) : '',
           next = fields;
         if (kind === 'reserve' && !changes.length) {
           const f = fields as PhysicalFields<'reserve'>,
@@ -471,23 +562,31 @@ export class ReliefPhysicalModel {
           stock = await this.findStock(fresh, f.lot_id, epoch);
           if (epoch !== this.epoch) return false;
           const row = stock?.items.find(same);
+          batch = batchGone(row, stock?.server_time ?? fresh.server_time);
           if (!stock || !row || !sameOperationValue(stockRowBasis(row), stockRowBasis(reviewedStock?.items.find(same))))
             changes.push('the selected stock batch');
-          else next = { ...f, selection_binding: row.selection_binding } as unknown as PhysicalFields<K>;
-        }
+          else
+            next = {
+              ...f,
+              expected_lot_version: row.lot_version,
+              selection_binding: row.selection_binding,
+            } as unknown as PhysicalFields<K>;
+        } else if (kind === 'release' || kind === 'cancel' || kind === 'expire')
+          next = { ...next, expected_lot_version: fresh.reservation?.lot.lot_version ?? null };
         this.context.set(fresh);
         this.earlier();
-        if (changes.length) {
+        if (batch || changes.length) {
           if (stock) this.options.set(stock);
+          this.notSent = batch || `Changed since you reviewed it: ${changes.join(', ')}.`;
           this.error.set(
-            `Nothing was sent. Changed since you reviewed it: ${changes.join(', ')}. Your entries are kept; review the current records, then record again.`,
+            `Nothing was sent. ${this.notSent} Your entries are kept${batch ? '' : '; review the current records, then record again'}.`,
           );
           return false;
         }
         if (this.blockingEarlier()) return false;
         next = { ...next, expected_binding: fresh.binding };
-        this.fields(kind, next, fresh, stock, true);
-        const sent = await this.send(kind, next, fresh, epoch, attempt === 0);
+        this.fields(kind, next, fresh, stock);
+        const sent = await this.send(kind, next, fresh, epoch, attempt < SENDS - 1);
         if (sent !== 'renew') return sent;
       }
     } catch (error) {
@@ -508,15 +607,24 @@ export class ReliefPhysicalModel {
     at: HandOverAt,
   ): Promise<{ saved: ('reserve' | 'release' | 'receive')[]; stopped: 'reserve' | 'release' | 'receive' | null }> {
     const saved: ('reserve' | 'release' | 'receive')[] = [],
-      first = this.context();
+      first = this.context(),
+      epoch = this.epoch;
     if (this.locked() || !first || handOverBlockers(first).length) return { saved, stopped: 'reserve' };
     const stop = (kind: 'reserve' | 'release' | 'receive') => {
-      if (saved.length) {
-        const done = saved.map((k) => handOverWords[k]).join(' and ');
-        const why = this.error() ? ' ' + this.error() : '';
-        this.error.set(
-          `Hand over stopped. Saved: ${done}. Not saved: ${handOverWords[kind]}.${why} Carry on with the steps below; what is saved stays saved.`,
-        );
+      const done = saved.length ? ` Saved: ${saved.map((k) => handOverWords[k]).join(' and ')}.` : '',
+        why = this.notSent || this.error();
+      // Staff went on to another request meanwhile: nothing of this family is said on that one.
+      if (epoch === this.epoch) {
+        // The step went out and no answer came back: it may be saved, so it is not called "Not saved", and the check comes
+        // before anything else (every step stays locked until then).
+        if (this.pending())
+          this.error.set(
+            `Hand over stopped.${done} Not confirmed yet: ${handOverWords[kind]}. Press Check if it was saved before doing anything else.`,
+          );
+        else if (saved.length)
+          this.error.set(
+            `Hand over stopped.${done} Not saved: ${handOverWords[kind]}.${why ? ' ' + why : ''}${why === HELD_BATCH_EXPIRED ? '' : ' Carry on with the steps below; what is saved stays saved.'}`,
+          );
       }
       return { saved, stopped: kind };
     };
@@ -604,7 +712,10 @@ export class ReliefPhysicalModel {
     }
     return page;
   }
-  /** One dispatch. `'renew'` means the server proved it recorded nothing because the binding renewed while this was in flight. */
+  /**
+   * One dispatch. `'renew'` means the server proved it recorded nothing because the binding renewed, or another desk moved
+   * or used up the batch (A1), while this was in flight: the records are read again before anything else is sent.
+   */
   private async send<K extends T.B2Kind>(
     kind: K,
     fields: PhysicalFields<K>,
@@ -657,7 +768,8 @@ export class ReliefPhysicalModel {
             this.fail(storageError);
             return false;
           }
-          if (mayRenew && error instanceof ApiError && error.code === 'PHYSICAL_CHANGED') return 'renew';
+          const moved = error instanceof ApiError ? error.code : '';
+          if (mayRenew && (moved === 'PHYSICAL_CHANGED' || (kind === 'reserve' && moved === 'PHYSICAL_STOCK_UNAVAILABLE'))) return 'renew';
         } else if (p && !dispatched) this.storageError.set(true);
         this.fail(error);
       }
@@ -833,17 +945,47 @@ export class ReliefPhysicalModel {
     this.error.set('');
     this.earlier();
   }
-  async recover() {
+  /** The kept step as the server saved it; null when the server doesn't know it. No answer, or any other one, is thrown. */
+  private async find(p: PhysicalPending): Promise<T.B2Outcome | null> {
+    try {
+      return await this.api.original(p.uuid, this.controller.signal);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404 && error.code === 'PHYSICAL_COMMAND_UNRESOLVED') return null;
+      throw error;
+    }
+  }
+  /**
+   * "Check if it was saved": true when it was. A step that never reached the server used to stay unconfirmed for good, and
+   * locked the desk for every next family (25 Dec 2026). One the server doesn't know is let go once the request was read
+   * again, and can be done again. If it still comes in late, nothing is given twice: both servers save a step only on the
+   * versions it was made from, so of the late one and the one done again they take the first and refuse the other.
+   */
+  async recover(): Promise<boolean> {
     const p = this.pending();
-    if (this.busy() || !p || p.intake_id !== this.id || !sameOperationValue(p.actor, this.actor)) return;
+    if (this.busy() || !p || p.intake_id !== this.id || !sameOperationValue(p.actor, this.actor)) return false;
     const epoch = this.epoch;
     this.busy.set(true);
     this.error.set('');
     try {
-      const result = await this.api.original(p.uuid, this.controller.signal);
-      if (epoch === this.epoch) this.accept(result, p);
+      let saved = await this.find(p);
+      if (epoch !== this.epoch) return false;
+      if (!saved) {
+        const before = this.context()?.physical.version;
+        await this.read(epoch);
+        // The records moved since: the step may have come in between the two answers.
+        if (epoch === this.epoch && this.context()?.physical.version !== before) saved = await this.find(p);
+        if (epoch !== this.epoch) return false;
+      }
+      if (saved) {
+        this.accept(saved, p);
+        return true;
+      }
+      this.remove(p);
+      this.error.set('It was not saved. You can do it again.');
+      return false;
     } catch (error) {
       if (epoch === this.epoch) this.fail(error);
+      return false;
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }

@@ -7,6 +7,7 @@ import { ApiError } from '../../core/api-client';
 import type { ReliefContext, ReliefCycle, ReliefItem, ReliefWarehouse } from '../../core/relief-api';
 import { ReliefApi } from '../../core/relief-api';
 import { ReliefStockApi } from '../../core/relief-stock-api';
+import { until } from '../../../testing/until';
 import {
   ReliefReferencesPanel,
   ReferenceDraft,
@@ -442,6 +443,20 @@ describe('ReliefReferencesPanel', () => {
     expect(x.render()).toContain('Warehouse saved');
   });
 
+  it('P3-7 (26 Dec 2026): when the list can’t be read again after a save, it says so and from when it is', async () => {
+    const x = await setup();
+    fill(x.panel, draft());
+    x.api.createWarehouse.mockImplementation(echo);
+    x.api.context.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'x'));
+    await x.panel.save();
+    await until(
+      () => x.text().includes('The list could not be read again.'),
+      () => x.render(),
+    );
+    expect(x.text()).toContain('What you see is from');
+    expect(x.text()).toContain('Warehouse saved');
+  });
+
   it('marks the field at fault and sends nothing when the entries are incomplete', async () => {
     const x = await setup();
     x.panel.choose('item');
@@ -564,6 +579,17 @@ describe('ReliefReferencesPanel', () => {
     expect(x.el().querySelector('[role=alert]')).toBeNull();
   });
 
+  it('look check (25 Dec 2026): Edit moves the page to the form it opens under the list', async () => {
+    const x = await setup();
+    x.api.item.mockResolvedValue(item());
+    await x.panel.edit('item', itemId);
+    await until(
+      () => document.activeElement?.tagName === 'LEGEND',
+      () => x.render(),
+    );
+    expect(document.activeElement!.textContent).toBe('Edit item');
+  });
+
   it('edits an item at its read version with the full data, and a retry reuses the same UUID', async () => {
     const x = await setup();
     x.api.item.mockResolvedValue(item());
@@ -574,7 +600,7 @@ describe('ReliefReferencesPanel', () => {
     expect(x.render()).not.toContain('version 2');
     x.panel.set('name', 'Sample item renamed (synthetic)');
     x.api.editItem.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Offline'));
-    await x.panel.save();
+    await x.panel.save(true);
     const first = x.api.editItem.mock.calls[0];
     expect(first[0]).toBe(itemId);
     expect(first[1]).toEqual({
@@ -603,13 +629,164 @@ describe('ReliefReferencesPanel', () => {
     expect(x.emitted).toEqual(['item:' + itemId]);
   });
 
+  it('R2 (25 Dec 2026): asks before a change to an item, because packs already approved with it may be refused', async () => {
+    const x = await setup();
+    x.api.item.mockResolvedValue(item());
+    x.api.editItem.mockImplementation(async (id: string, b: { data: object }) => ({ ...b.data, ...row, id, version: 3 }));
+    const box = () => x.el().querySelector('[role=alertdialog]'),
+      press = (label: string) => {
+        [...x.el().querySelectorAll('button')].find((b) => b.textContent!.trim() === label)!.click();
+        x.render();
+      };
+    await x.panel.edit('item', itemId);
+    x.panel.set('low_buffer', '12.000');
+    await x.panel.save();
+    x.render();
+    expect(x.api.editItem).not.toHaveBeenCalled();
+    expect(box()!.textContent).toContain('Save this change to Sample item (synthetic)?');
+    expect(box()!.textContent).toContain('Packs already approved with this item may be refused at the hand-out after this change.');
+    expect(box()!.textContent).toContain('If families are waiting for their packs, hand those out first.');
+    press('Not now');
+    expect(box()).toBeNull();
+    expect(x.panel.draft().low_buffer).toBe('12.000');
+    // Out of use: every server refuses the packs then, so it is said outright.
+    x.panel.set('active', false);
+    await x.panel.save();
+    x.render();
+    expect(box()!.textContent).toContain('Packs already approved with it can’t be handed out after that.');
+    press('Not now');
+    x.panel.set('active', true);
+    await x.panel.save();
+    x.render();
+    press('Save anyway');
+    await until(
+      () => x.panel.notice() === 'Item saved.',
+      () => x.render(),
+    );
+    expect(box()).toBeNull();
+    expect(x.api.editItem).toHaveBeenCalledOnce();
+    expect(x.api.editItem.mock.calls[0][1].data).toMatchObject({ low_buffer: '12.000', active: true });
+  });
+
+  it('R2: does not ask when nothing changed, or when an item out of use is put back', async () => {
+    const x = await setup();
+    x.api.editItem.mockImplementation(async (id: string, b: { data: object }) => ({ ...b.data, ...row, id, version: 3 }));
+    x.api.item.mockResolvedValueOnce(item()).mockResolvedValue(item({ active: false }));
+    await x.panel.edit('item', itemId);
+    await x.panel.save();
+    expect(x.panel.asking()).toBeNull();
+    expect(x.api.editItem).toHaveBeenCalledTimes(1);
+    await x.panel.edit('item', itemId);
+    x.panel.set('active', true);
+    await x.panel.save();
+    expect(x.panel.asking()).toBeNull();
+    expect(x.api.editItem).toHaveBeenCalledTimes(2);
+  });
+
+  it('live run L2.18 (25 Dec 2026): a record past its “Check again by” says so, offers it in one press, and saves the unit', async () => {
+    const x = await setup();
+    const due = { source: 'Sample source', checked_at: at(-40 * DAY), expires_at: at(-DAY) };
+    x.api.item.mockResolvedValue(item({ provenance: due }));
+    await x.panel.edit('item', itemId);
+    expect(x.render()).toContain('and that time has passed');
+    x.panel.set('unit_code', 'pack');
+    // As before, nothing the server would refuse is sent; now the reason is beside Save, with the focus on it.
+    await x.panel.save();
+    await until(
+      () => document.activeElement?.id === 'ref-error',
+      () => x.render(),
+    );
+    expect(x.api.editItem).not.toHaveBeenCalled();
+    expect(document.activeElement!.textContent).toContain('press “Still right today”, then save. Nothing was sent.');
+    const save = [...x.el().querySelectorAll('button')].find((b) => /^Save/.test(b.textContent!.trim()))!,
+      said = x.el().querySelector('#ref-error')!;
+    expect(said.closest('form')).not.toBeNull();
+    expect(said.closest('form')).toBe(save.closest('form'));
+    [...x.el().querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Still right today')!.click();
+    expect(x.render()).not.toContain('and that time has passed');
+    expect(x.panel.error()).toBe('');
+    x.api.editItem.mockResolvedValueOnce(item({ version: 3, unit_code: 'pack' }));
+    await x.panel.save();
+    const sent = x.api.editItem.mock.calls[0][1].data;
+    expect(sent.unit_code).toBe('pack');
+    expect(Date.parse(sent.provenance.expires_at)).toBeGreaterThan(Date.now() + 300 * DAY);
+    expect(Date.parse(sent.provenance.checked_at)).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('N3 (25 Dec 2026): a record due within 60 days can be said to be still right before its day, one due later says nothing', async () => {
+    const x = await setup(),
+      still = () => [...x.el().querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Still right today');
+    x.api.item
+      .mockResolvedValueOnce(item({ provenance: { ...source, expires_at: at(90 * DAY) } }))
+      .mockResolvedValue(item({ provenance: { ...source, expires_at: at(40 * DAY) } }));
+    await x.panel.edit('item', itemId);
+    expect(x.render()).toContain('Edit item');
+    expect(still()).toBeUndefined();
+    await x.panel.edit('item', itemId);
+    expect(x.render()).toContain('after that, it can’t be approved or handed out. If they are still right, say so here, then save.');
+    still()!.click();
+    expect(x.render()).not.toContain('say so here, then save');
+    expect(Date.parse(x.panel.draft().expires_at)).toBeGreaterThan(Date.now() + 300 * DAY);
+    // Packs approved with it may be waiting, so saving still asks first (R2).
+    await x.panel.save();
+    expect(x.panel.asking()?.text).toContain('Packs already approved with this item may be refused');
+    expect(x.api.editItem).not.toHaveBeenCalled();
+  });
+
+  it('live run L2.18: Cancel and leaving ask before a changed record is lost, and an unchanged one closes at once', async () => {
+    const x = await setup(),
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    x.api.item.mockResolvedValue(item());
+    await x.panel.edit('item', itemId);
+    x.render();
+    // A form's box answers to typing only once Angular has registered it, just after it is drawn.
+    await x.fixture.whenStable();
+    const name = () => x.el().querySelector<HTMLInputElement>('form input[name="ref-name"]')!;
+    name().dispatchEvent(new Event('click', { bubbles: true }));
+    expect(x.panel.typed.leave()).toBe(true);
+    name().value = 'Sample item renamed (synthetic)';
+    name().dispatchEvent(new Event('input', { bubbles: true }));
+    expect(x.panel.typed.leave()).toBe(false);
+    const cancel = () => [...x.el().querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Cancel')!.click();
+    cancel();
+    expect(x.panel.editing()).not.toBeNull();
+    ask.mockReturnValue(true);
+    cancel();
+    expect(x.panel.editing()).toBeNull();
+    ask.mockRestore();
+  });
+
+  it('A8 (25 Dec 2026): Edit on another row asks before what was typed on the open form is lost', async () => {
+    const x = await setup(),
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false),
+      other = '00000000-0000-4000-8000-0000000000f9';
+    x.api.item.mockResolvedValueOnce(item()).mockResolvedValue(item({ id: other, name: 'Second sample item (synthetic)' }));
+    await x.panel.edit('item', itemId);
+    x.render();
+    await x.fixture.whenStable();
+    const name = x.el().querySelector<HTMLInputElement>('form input[name="ref-name"]')!;
+    name.value = 'Sample item renamed (synthetic)';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    await x.panel.edit('item', other);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(x.api.item).toHaveBeenCalledTimes(1);
+    expect(x.panel.draft().name).toBe('Sample item renamed (synthetic)');
+    ask.mockReturnValue(true);
+    await x.panel.edit('item', other);
+    expect(x.panel.draft().name).toBe('Second sample item (synthetic)');
+    // Nothing was typed on this one yet: the next Edit asks nothing.
+    await x.panel.edit('item', other);
+    expect(ask).toHaveBeenCalledTimes(2);
+    ask.mockRestore();
+  });
+
   it('confirms an unanswered edit that did apply by reading the record', async () => {
     const x = await setup();
     x.api.item.mockResolvedValue(item());
     await x.panel.edit('item', itemId);
     x.panel.set('low_buffer', '2.000');
     x.api.editItem.mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'Down'));
-    await x.panel.save();
+    await x.panel.save(true);
     x.api.item.mockResolvedValueOnce(item({ version: 3, low_buffer: '2.000' }));
     await x.panel.confirm();
     expect(x.panel.pending()).toBeNull();
@@ -624,7 +801,7 @@ describe('ReliefReferencesPanel', () => {
     x.panel.set('name', 'My new name (synthetic)');
     x.api.editItem.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'Stale', { expected: 2, actual: 3 }));
     x.api.item.mockResolvedValueOnce(item({ version: 3, active: false }));
-    await x.panel.save();
+    await x.panel.save(true);
     expect(x.panel.draft().name).toBe('My new name (synthetic)');
     expect(x.panel.editing()?.record.version).toBe(3);
     expect(x.panel.error()).toBe(
@@ -648,7 +825,7 @@ describe('ReliefReferencesPanel', () => {
     x.api.editItem.mockRejectedValueOnce(
       new ApiError(409, 'RELIEF_ITEM_IN_USE', 'In use', { fields: ['unit_code', 'precision'], referenced_by: ['stock_batches'] }),
     );
-    await x.panel.save();
+    await x.panel.save(true);
     expect(x.panel.draft().unit_code).toBe('kg');
     expect(x.panel.draft().name).toBe('Renamed (synthetic)');
     expect(x.panel.error()).toBe(
@@ -664,7 +841,7 @@ describe('ReliefReferencesPanel', () => {
     expect(unit.getAttribute('aria-describedby')).toBe('ref-unit-help ref-lock');
     expect(x.text()).toContain('Fixed while in use: Unit, Decimal places.');
     x.api.editItem.mockImplementationOnce(async (id: string, b: { data: object }) => ({ ...b.data, ...row, id, version: 3 }));
-    await x.panel.save();
+    await x.panel.save(true);
     expect(x.api.editItem.mock.calls[1][1].data).toMatchObject({ unit_code: 'kg', precision: 3, name: 'Renamed (synthetic)' });
     expect(x.panel.lock()).toBeNull();
   });
@@ -755,6 +932,50 @@ describe('Remove warehouse on the Warehouses list (Ella, 22 Dec 2026)', () => {
     expect(x.el().querySelector('.segbar')).toBeNull();
     expect(buttonIn(rowOf(x, 'Spare warehouse'), 'Remove')).toBeUndefined();
     expect(x.stock.inventory).not.toHaveBeenCalled();
+  });
+
+  it('P3-7 (26 Dec 2026): Refresh lists that fails keeps the list and says from when it is; Try again brings the new warehouse', async () => {
+    const x = await setup({ only: 'warehouse', ctx, onHand: { 'w-north': '10' } });
+    await ready(x);
+    const names = () => [...x.el().querySelectorAll('ul.records li b')].map((b) => b.textContent!.trim());
+    x.api.context.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'x'));
+    x.el().querySelector<HTMLButtonElement>('[aria-label="Refresh lists"]')!.click();
+    await until(
+      () => !!x.panel.listsNote() && !x.panel.busy(),
+      () => x.render(),
+    );
+    const note = x.el().querySelector('.rnote.bad')!;
+    expect(note.textContent).toContain('The list could not be read again.');
+    expect(note.textContent).toContain('What you see is from');
+    expect(names()).toEqual(['North warehouse', 'Spare warehouse']);
+    x.api.context.mockResolvedValue(
+      context({ inventory: { ...ctx.inventory!, warehouses: [...ctx.inventory!.warehouses, wh('w-new', 'New warehouse')] } }),
+    );
+    buttonIn(note, 'Try again')!.click();
+    await until(
+      () => names().includes('New warehouse') && !x.panel.busy(),
+      () => x.render(),
+    );
+    expect(x.panel.listsNote()).toBe('');
+  });
+
+  it('P3-7: stock that can’t be read again keeps “Holds stock” with its time; stock never read says that none can be removed yet', async () => {
+    const x = await setup({ only: 'warehouse', ctx, onHand: { 'w-north': '10' } });
+    await ready(x);
+    x.stock.inventory.mockRejectedValue(new ApiError(0, 'NETWORK', 'x'));
+    await x.panel.refreshLists();
+    x.render();
+    expect(rowOf(x, 'North warehouse')!.textContent).toContain('Holds stock, so it can’t be removed yet');
+    expect(x.text()).toContain('Which warehouses still hold stock could not be read again.');
+    expect(x.text()).toContain('What you see is from');
+    // Someone else signs in: nothing was read for them yet.
+    x.current.set(person());
+    await until(
+      () => x.text().includes('so none can be removed yet'),
+      () => x.render(),
+    );
+    expect(buttonIn(rowOf(x, 'Spare warehouse'), 'Remove')).toBeUndefined();
+    expect(x.text()).not.toContain('What you see is from');
   });
 
   it('asks first, then reads the warehouse and its stock and sends active: false with the rest as read', async () => {

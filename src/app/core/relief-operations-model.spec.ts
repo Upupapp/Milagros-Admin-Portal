@@ -3,6 +3,7 @@ import { assessmentBodyHash } from './relief-intake-assessment';
 import { ReliefRuleModel } from './relief-rule-model';
 import { ReliefOperationModel } from './relief-operation-model';
 import { ReliefOperationsApi } from './relief-operations-api';
+import { projectRules } from './relief-operation-projections';
 import { ruleDraftToForm, ruleFormToDraft } from './relief-rule-form';
 import { blankRuleDraft, completeRuleMaterial } from './relief-rule-editor';
 import { ruleEditorFixture } from '../pages/relief-rule-preview';
@@ -251,6 +252,11 @@ const selection = {
   quantity: '1.000',
 };
 describe('normal relief rule and mapping command boundaries', () => {
+  it('R2 (25 Dec 2026): the published allowance still names its item after an edit of the item', () => {
+    const c = rules();
+    c.options.items[0]!.unit.item_version = 2;
+    expect(projectRules(c, 'Sample staff').record?.active?.item_label).toBe('SYNTHETIC rice');
+  });
   it('round-trips unfinished Unicode draft tokens exactly and keeps active publication unchanged on save', async () => {
     const c = rules(),
       api = ruleApi(c),
@@ -420,6 +426,94 @@ describe('normal relief rule and mapping command boundaries', () => {
     expect(m.conflict()).toBe(matched);
     expect(api.saveRule).toHaveBeenCalledTimes(1);
   });
+  it('matrix S S7.11 (25 Dec 2026): moves a program in one step on a server that has it, and only there', async () => {
+    const older = rules(),
+      oldApi = ruleApi(older),
+      plain = new ReliefRuleModel(oldApi, storage(), 'synthetic-api');
+    await plain.initialize('sa', older.program.key);
+    // An older server leaves draft_pending out: the move is not offered, and nothing is sent.
+    expect(plain.canMoveInOneStep()).toBe(false);
+    expect(await plain.move(id(12))).toBe(false);
+    const c = { ...rules(), draft_pending: null },
+      api = { ...ruleApi(c), moveRule: vi.fn<ReliefOperationsApi['moveRule']>() },
+      s = storage(),
+      m = new ReliefRuleModel(api, s, 'synthetic-api');
+    api.moveRule.mockImplementation(async (_, b) => {
+      const current = clone(c),
+        h = current.head!;
+      // Saved and published together: two record versions on, the draft and the published allowance in the new operation.
+      h.version += 2;
+      h.publication_sequence++;
+      h.draft = { ...h.draft!, version: 2, form: { ...h.draft!.form, cycle_id: b.cycle_id } };
+      h.active = { ...h.active!, id: id(13), revision: 2, material: { ...h.active!.material, cycle_id: b.cycle_id } };
+      return {
+        original: {
+          namespace: b.contract,
+          client_uuid: b.client_uuid,
+          attempt_id: b.attempt_id,
+          kind: 'publish',
+          actor_user_id: actor.user_id,
+          acting_person_id: actor.person_id,
+          program_key: c.program.key,
+          record_id: h.id,
+          before_version: 1,
+          record_version: 3,
+          draft_id: h.draft.id,
+          draft_version: 2,
+          publication_id: id(13),
+          publication_revision: 2,
+          material_hash: hash,
+          recorded_at: stamp,
+        },
+        current,
+      };
+    });
+    await m.initialize('sa', c.program.key);
+    expect(m.canMoveInOneStep()).toBe(true);
+    expect(await m.move(id(12))).toBe(true);
+    expect(api.moveRule.mock.calls[0][1]).toMatchObject({
+      contract: 'S07-PROGRAM-RULES-2',
+      expected_record_version: 1,
+      expected_draft_version: 1,
+      expected_active_revision: 1,
+      cycle_id: id(12),
+    });
+    expect(api.saveRule).not.toHaveBeenCalled();
+    expect(api.publishRule).not.toHaveBeenCalled();
+    expect(m.context()!.head!.active!.material.cycle_id).toBe(id(12));
+    expect(m.pending()).toBeNull();
+    expect([...s.values.keys()]).toEqual([]);
+  });
+
+  it('matrix S S7.11: a refused move with the server’s proof clears its marker and says the change waiting, in plain words', async () => {
+    const c = { ...rules(), draft_pending: null },
+      api = { ...ruleApi(c), moveRule: vi.fn<ReliefOperationsApi['moveRule']>() },
+      s = storage(),
+      m = new ReliefRuleModel(api, s, 'synthetic-api');
+    await m.initialize('sa', c.program.key);
+    api.moveRule.mockImplementation(async (_, b) => {
+      throw new ApiError(409, 'RELIEF_ALLOWANCE_DRAFT_PENDING', 'x', {
+        rejection: {
+          namespace: b.contract,
+          kind: 'move',
+          actor_user_id: actor.user_id,
+          acting_person_id: actor.person_id,
+          target: { program_key: c.program.key },
+          client_uuid: b.client_uuid,
+          attempt_id: b.attempt_id,
+          request_hash: await assessmentBodyHash(b),
+          invocation: 'rejected_no_commit',
+          original_uuid: 'not_resolved_by_this_proof',
+          first_dispatch_only: true,
+        },
+      });
+    });
+    expect(await m.move(id(12))).toBe(false);
+    expect(m.pending()).toBeNull();
+    expect([...s.values.keys()]).toEqual([]);
+    expect(m.error()).toContain('A change to what families get is saved but not published.');
+  });
+
   it('restores an uncertain rule marker after reload and accepts an older original separately from a newer current draft', async () => {
     const c = rules(),
       api = ruleApi(c),

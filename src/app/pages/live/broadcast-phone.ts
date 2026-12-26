@@ -60,7 +60,7 @@ const ICON_OF: Record<string, string> = { advisories: 'alert', events: 'calendar
   styles: `
     :host { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
     .pvtabs { align-self: stretch; flex-wrap: nowrap; } .pvtabs > button { flex: 1 1 0; justify-content: center; }
-    .phone { width: min(100%, var(--phone-w)); aspect-ratio: var(--phone-ratio); padding: var(--s-2); border-radius: var(--r-phone); background: var(--ink); box-shadow: var(--shadow-sm); box-sizing: border-box; }
+    .phone { width: min(100%, var(--phone-w)); aspect-ratio: var(--phone-ratio); min-height: 0; overflow: hidden; padding: var(--s-2); border-radius: var(--r-phone); background: var(--ink); box-shadow: var(--shadow-sm); box-sizing: border-box; }
     .screen { position: relative; height: 100%; border-radius: var(--r-phone-in); overflow: hidden; display: flex; flex-direction: column; font-size: var(--fs-xs); overflow-wrap: anywhere;
       background: radial-gradient(circle at 100% 0, var(--brand-100) 0, var(--gold-50) 22%, transparent 45%), var(--paper); color: var(--text); }
     .screen.lock { background: linear-gradient(160deg, var(--brand-700), var(--brand-900)); color: var(--white); }

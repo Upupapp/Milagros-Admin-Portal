@@ -4,7 +4,7 @@ import { unitFor } from '../../core/relief-qty';
 import { STOCK_STATUS } from '../../core/relief-stock-status';
 import { countText, heldLine, tallyLines, type ItemRow, type TallyRow, type TallyState } from '../../core/relief-stock-tally';
 import { Pager, pageOf } from '../pager';
-import { STOCK_BASE } from './stock-list';
+import { STOCK_BASE, STOCK_BLOCK_CSS } from './stock-list';
 
 /** The page of one item in one warehouse: what came in and what went out (plain tally, 22 Dec 2026). */
 export const tallyLink = (r: Pick<ItemRow, 'item' | 'warehouse'>) => [STOCK_BASE, 'items', r.item.id, r.warehouse.id];
@@ -20,7 +20,7 @@ export const tallyLink = (r: Pick<ItemRow, 'item' | 'warehouse'>) => [STOCK_BASE
   imports: [RouterLink, Pager],
   template: `
     <div class="scroll-x fit">
-      <table class="as-cards">
+      <table class="as-cards" [class.few]="!ledger()">
         <caption class="sr-only">
           {{ caption() }}
         </caption>
@@ -78,6 +78,11 @@ export const tallyLink = (r: Pick<ItemRow, 'item' | 'warehouse'>) => [STOCK_BASE
                           Try again
                         </button></span
                       >
+                    </td>
+                  } @else if (t?.state === 'long') {
+                    <!-- More than 2,000 entries (25 Dec 2026): trying again can't help, and the item's own page says the rest. -->
+                    <td data-label="Received" class="fit" colspan="2">
+                      <span class="two"><span class="muted">Too many entries</span>&ngsp;<small>to add up here</small></span>
                     </td>
                   } @else {
                     <td data-label="Received" class="fit num"><span class="muted" role="status" aria-label="Counting">…</span></td>
@@ -141,7 +146,8 @@ export const tallyLink = (r: Pick<ItemRow, 'item' | 'warehouse'>) => [STOCK_BASE
       <div class="foot"><app-pager [total]="rows().length" [(page)]="page" [label]="'Pages of ' + caption().toLowerCase()" /></div>
     }
   `,
-  styles: `
+  styles: [
+    `
     :host { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
     /* The table reaches the card's edges; its first and last cells keep the card's inner padding. */
     .scroll-x { margin: 0 calc(-1 * var(--s-4)); }
@@ -170,6 +176,16 @@ export const tallyLink = (r: Pick<ItemRow, 'item' | 'warehouse'>) => [STOCK_BASE
     .muted { color: var(--muted); }
     .foot { display: flex; }
   `,
+    STOCK_BLOCK_CSS,
+    // On a phone: where it is and when it expires on one line, then Received, Handed out and In stock side by side.
+    `
+    @container fit (max-width: 520px) {
+      tbody td[data-label='Expires'] { grid-area: 2 / 3; }
+      tbody td[data-label='Received'][colspan] { grid-column: span 2; }
+      .few tbody tr:not(.none) td[data-label='Where'] { grid-column: 1; }
+    }
+  `,
+  ],
 })
 export class StockTallyList {
   readonly rows = input.required<readonly TallyRow[]>();

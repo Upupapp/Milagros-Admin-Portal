@@ -1,12 +1,14 @@
 import { TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { Component, signal } from '@angular/core';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { API_CONFIG } from '../../core/api-config';
+import { NavHistory } from '../../core/nav-history';
 import { DisastersApi, EvacueeRecord, EvacueeRecords } from '../../core/disasters-api';
 import { DisasterEvacueeListsPage } from './disaster-evacuee-lists';
+import { until } from '../../../testing/until';
 
 // Sakuna history imports (Kim, 20 Nov 2026): the past evacuee lists imported for a disaster. Sample data only.
 const person = (items: Record<string, string[]>): Person => ({
@@ -114,12 +116,18 @@ const empty = (): EvacueeRecords => ({
   },
 });
 
-async function open(opts: { who?: Person; reply?: () => Promise<EvacueeRecords> } = {}) {
+@Component({ template: '' })
+class Elsewhere {}
+
+async function open(opts: { who?: Person; reply?: () => Promise<EvacueeRecords>; query?: string } = {}) {
   const who = opts.who ?? person({ 'Evacuee monitoring': ['View'] });
   const api = { evacueeRecords: vi.fn().mockImplementation(opts.reply ?? (async () => page())) };
   TestBed.configureTestingModule({
     providers: [
-      provideRouter([{ path: 'sakuna/disasters/:id/evacuee-lists', component: DisasterEvacueeListsPage }]),
+      provideRouter([
+        { path: 'sakuna/disasters/:id/evacuee-lists', component: DisasterEvacueeListsPage },
+        { path: 'elsewhere', component: Elsewhere },
+      ]),
       {
         provide: AccessService,
         useValue: { current: signal(who), signedIn: signal({ id: 'p' }), viewingAs: signal(null), scopeFilter: signal(null), mode: 'api' },
@@ -129,13 +137,13 @@ async function open(opts: { who?: Person; reply?: () => Promise<EvacueeRecords> 
     ],
   });
   const harness = await RouterTestingHarness.create();
-  await harness.navigateByUrl('/sakuna/disasters/d1/evacuee-lists', DisasterEvacueeListsPage);
+  await harness.navigateByUrl('/sakuna/disasters/d1/evacuee-lists' + (opts.query ?? ''), DisasterEvacueeListsPage);
   await new Promise((r) => setTimeout(r));
   const el = () => {
     harness.fixture.detectChanges();
     return harness.routeNativeElement as HTMLElement;
   };
-  return { api, el, text: () => el().textContent?.replace(/\s+/g, ' ') ?? '' };
+  return { harness, api, el, text: () => el().textContent?.replace(/\s+/g, ' ') ?? '' };
 }
 /** An element's text pieces joined by single spaces (cells and tiles keep their parts apart). */
 const words = (e: Element) => {
@@ -152,6 +160,12 @@ const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 describe('Sakuna history imports: a disaster’s evacuee lists', () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it('N4: a link to no disaster shows the not-here panel with the way back, not a Try again', async () => {
+    const s = await open({ reply: () => Promise.reject(new ApiError(404, 'NOT_FOUND', 'Not found')) });
+    expect(s.text()).toContain('That disaster is not here');
+    expect(s.text()).not.toContain('Try again');
+    expect(s.el().querySelector('app-not-here a')!.getAttribute('href')).toBe('/sakuna/disasters');
+  });
   it('shows the figures, the by-centre table and the people with their notes', async () => {
     const s = await open();
     expect(s.api.evacueeRecords).toHaveBeenCalledWith('d1', { centre: undefined, q: undefined, cursor: null, limit: 50 });
@@ -193,13 +207,48 @@ describe('Sakuna history imports: a disaster’s evacuee lists', () => {
     expect(s.api.evacueeRecords).toHaveBeenLastCalledWith('d1', { centre: undefined, q: 'Mother', cursor: null, limit: 50 });
   });
 
+  it('Edge matrix O7 (25 Dec 2026): the center stays in the address, “No center named” too; a name searched for never does', async () => {
+    const s = await open({ query: '?center=&q=Mother' });
+    expect(s.api.evacueeRecords).toHaveBeenLastCalledWith('d1', { centre: '', q: 'Mother', cursor: null, limit: 50 });
+    const select = s.el().querySelector<HTMLSelectElement>('#ev-centre')!;
+    expect(select.selectedOptions[0].textContent!.trim()).toBe('No center named');
+    const box = () => s.el().querySelector<HTMLInputElement>('input[type=search]')!;
+    expect(box().value).toBe('Mother');
+    const router = TestBed.inject(Router),
+      at = '/sakuna/disasters/d1/evacuee-lists';
+    // An older link's name works once, then it is taken out of the address.
+    await until(
+      () => router.url === at + '?center=',
+      () => s.el(),
+    );
+    select.value = 'all';
+    select.dispatchEvent(new Event('change'));
+    await until(
+      () => router.url === at,
+      () => s.el(),
+    );
+    expect(s.api.evacueeRecords).toHaveBeenLastCalledWith('d1', { centre: undefined, q: 'Mother', cursor: null, limit: 50 });
+    // Back brings it back, from memory; another disaster's lists start with none.
+    await s.harness.navigateByUrl('/elsewhere');
+    expect(JSON.stringify(Object.entries(sessionStorage))).not.toContain('Mother');
+    expect(TestBed.inject(NavHistory).back()).toBe(true);
+    await until(
+      () => router.url === at && box()?.value === 'Mother',
+      () => s.el(),
+    );
+    expect(s.api.evacueeRecords).toHaveBeenLastCalledWith('d1', { centre: undefined, q: 'Mother', cursor: null, limit: 50 });
+    await s.harness.navigateByUrl('/sakuna/disasters/d2/evacuee-lists');
+    expect(box().value).toBe('');
+  });
+
   it('says when no list is imported, with the import link only for people who import Sakuna records', async () => {
     const importer = await open({ reply: async () => empty(), who: person({ 'Reports & executive': ['View', 'Import records'] }) });
     expect(importer.text()).toContain('No evacuee list has been imported for this disaster yet.');
     const link = Array.from(importer.el().querySelectorAll<HTMLAnchorElement>('a')).find((a) =>
       a.textContent?.includes('Import an evacuee list'),
     )!;
-    expect(link.getAttribute('href')).toBe('/sakuna/imports/new?kind=evacuees');
+    // Connected modules: the import starts on this disaster.
+    expect(link.getAttribute('href')).toBe('/sakuna/imports/new?kind=evacuees&event=d1');
     TestBed.resetTestingModule();
     const reader = await open({ reply: async () => empty(), who: person({ 'Reports & executive': ['View'] }) });
     expect(reader.text()).toContain('No evacuee list has been imported for this disaster yet.');

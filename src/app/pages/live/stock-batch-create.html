@@ -1,5 +1,5 @@
 @if (canView()) {
-  <app-relief-tabs active="inventory" sub="batch" desc="Add a batch to a warehouse before stock goes into it." />
+  <app-relief-tabs scope="none" active="inventory" sub="batch" desc="Add a batch to a warehouse before stock goes into it." />
 }
 <header class="rhead">
   <a class="rlink" appBackLink="/sakuna/relief-and-logistics/inventory" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Inventory') }}</a>
@@ -7,7 +7,7 @@
   <span class="lead">An empty batch. Add goods to it with Receive stock.</span>
 </header>
 @if (error()) {
-  <p class="rnote bad" role="alert">{{ error() }}</p>
+  <p class="rnote bad" role="alert" data-reveal>{{ error() }}</p>
 }
 @if (notice()) {
   <p [appDidNote]="notice()" role="status">{{ notice() }}</p>
@@ -57,20 +57,34 @@
             <p class="rhint">Counted in {{ i.unit_code }}{{ i.precision ? ', up to ' + i.precision + ' decimal places' : ', whole numbers' }}.</p>
           }
           <div class="rgrid2">
-            <label class="rfield">Batch code<span class="req-mark" aria-hidden="true">*</span><input name="batch-code" placeholder="For example FFP-2026-12-B" maxlength="2000" required aria-required="true" [ngModel]="form().code" (ngModelChange)="set('code', $event)" /></label>
+            <label class="rfield">Batch code<span class="req-mark" aria-hidden="true">*</span><input name="batch-code" placeholder="For example FFP-2026-12-B" maxlength="2000" required aria-required="true" aria-describedby="batch-code-hint" [ngModel]="form().code" (ngModelChange)="set('code', $event)" (focus)="selectSuggested($event)" /></label>
             <label class="rfield"
-              >Expiry<span class="req-mark" aria-hidden="true">*</span><select name="batch-expiry" required aria-required="true" [ngModel]="form().expiry" (ngModelChange)="set('expiry', $event)">
+              >Expiry<span class="req-mark" aria-hidden="true">*</span><select name="batch-expiry" required aria-required="true" aria-describedby="batch-expiry-why" [ngModel]="form().expiry" (ngModelChange)="set('expiry', $event)">
                 <option value="">Choose expiry</option>
                 <option value="known">Has an expiry date</option>
                 <option value="not_applicable">Doesn't expire</option>
-                <option value="unknown">Not known yet</option>
               </select></label
             >
           </div>
+          @if (suggestedCode() && form().code === suggestedCode()) {
+            <p class="rhint" id="batch-code-hint">The batch code follows this item’s last batch here. Type to replace it.</p>
+          }
+          @if (joinedCode(); as tail) {
+            <!-- Test matrix G4.6 (24 Dec 2026): a code typed after the suggestion ran together. -->
+            <p class="rnote warn" role="status">
+              This code reads as {{ suggestedCode() }} and {{ tail }} run together.
+              <button type="button" class="rlink" (click)="set('code', tail)">Use {{ tail }} only</button>
+            </p>
+          }
+          <!-- Bug seen in passing (24 Dec 2026): "Not known yet" was offered, but the server refuses to receive or move stock in a batch with no expiry, skips it at hand-out, and the expiry can't be added later. -->
+          <p class="rhint" id="batch-expiry-why">No date on the pack? Find it out before you make the batch: stock with no expiry date can’t be received, moved or handed out, and the date can’t be added later.</p>
           @if (form().expiry === 'known') {
             <label class="rfield"
               >Expiry date<span class="req-mark" aria-hidden="true">*</span><input name="batch-date" type="date" required aria-required="true" [ngModel]="form().date" (ngModelChange)="set('date', $event)"
             /></label>
+            @if (pastExpiry()) {
+              <p class="notice warning" role="status">This date has already passed. A batch past its expiry date can’t be moved or handed out, so check the date on the pack.</p>
+            }
           }
           @if (warehouse(); as w) {
             @if (item(); as i) {
@@ -98,7 +112,10 @@
       </form>
       }
       }
+      <!-- Walkthrough (23 Dec 2026): not while the batch is being saved and read back, nor once it is read back; only
+           when the save ended without that, so a normal save never flashes "We could not confirm". -->
       @if (pending(); as p) {
+        @if (!writing() && !current()) {
         <section class="rcard" aria-labelledby="batch-pending">
           <h2 id="batch-pending">We could not confirm the new batch</h2>
           <dl class="rrows">
@@ -120,6 +137,7 @@
             <span class="sp"></span><button class="btn" [disabled]="busy() || writing()" (click)="readCurrent()">Check if it was created</button>
           </div>
         </section>
+        }
       }
       @if (current(); as cur) {
         @if (!pending() && !unitDrift() && balance(); as b) {

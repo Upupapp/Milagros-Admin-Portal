@@ -36,6 +36,12 @@ export class ReliefOperationsApi {
       retryUnauthorized: false,
     });
   }
+  /** Matrix S S7.11 (25 Dec 2026): a newer server only; the rule context's `draft_pending` says it is there. */
+  moveRule(key: string, body: T.MoveRule) {
+    return this.client.post<T.RuleOutcome>('/staff/relief-programs/' + encodeURIComponent(key) + '/rules/move', body, {
+      retryUnauthorized: false,
+    });
+  }
   revokeRule(key: string, body: T.RevokeRule) {
     return this.client.post<T.RuleOutcome>('/staff/relief-programs/' + encodeURIComponent(key) + '/rules/revoke', body, {
       retryUnauthorized: false,

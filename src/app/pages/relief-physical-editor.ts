@@ -2,31 +2,41 @@ import { batchName } from '../core/relief-batch-name';
 import { plainQty, qtyUnit, unitFor } from '../core/relief-qty';
 import { familyTitle } from '../core/relief-family';
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
-import { ManilaPipe, fmtDate } from '../core/dates';
+import { ManilaPipe, dateTime, fmtDate } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { ReliefStockSelector } from './relief-stock-selector';
 import type { StockSelectionIntent } from './relief-stock-selector';
-import { firstExpiryFirst, stockChoiceReservable } from '../core/relief-stock-selection';
+import { batchExpired, firstExpiryFirst, stockChoiceReservable } from '../core/relief-stock-selection';
 import type { PhysicalStockSelectionView } from '../core/relief-stock-selection';
 import { exactDecimalValid } from '../core/relief-stock-api';
 import { reliefLocalTime, reliefTimeFromPHT } from '../core/relief-time';
-import { stepLatest, stepStart } from '../core/relief-step-time';
+import { serverNow, stepLatest, stepStart } from '../core/relief-step-time';
 import { sameOperationValue } from '../core/relief-operation-checks';
 import { distributionPhaseLabel } from '../core/relief-distribution-view';
 import type { PhysicalFields } from '../core/relief-physical-api';
 import type * as T from '../core/relief-physical-extension';
-import { handOverBlockers, physicalBasis, physicalBasisChanges, physicalStockBasis } from '../core/relief-physical-model';
+import {
+  HELD_BATCH_EXPIRED,
+  anotherPersonFor,
+  handOverBlockers,
+  physicalBasis,
+  physicalBasisChanges,
+  physicalPermissions,
+  physicalStockBasis,
+} from '../core/relief-physical-model';
 import type { HandOverAt } from '../core/relief-physical-model';
 import { reasonText } from '../core/relief-reason-text';
+import { typedPart } from '../core/typed-work';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../core/ui';
 import { reliefAppWord, reliefStageTone } from './relief-steps';
+import { keepProof, keptProof } from '../core/handout-desk';
 
 type CommandIntent = { [K in T.B2Kind]: { kind: K; fields: PhysicalFields<K> } }[T.B2Kind];
 export type PhysicalEditorIntent =
   | CommandIntent
   | { kind: 'handover'; reserve: PhysicalFields<'reserve'>; at: HandOverAt }
-  | { kind: 'refresh' | 'stock' | 'stock_more' | 'history' | 'recover' | 'compare' };
+  | { kind: 'refresh' | 'stock' | 'stock_load' | 'stock_more' | 'history' | 'recover' | 'compare' };
 type FormKind = Exclude<T.B2Kind, 'reserve'>;
 const physicalActionLabels: Record<FormKind, string> = {
   cancel: 'Cancel approved relief',
@@ -44,16 +54,6 @@ export const physicalRecordLabels: Record<T.B2Kind, string> = {
   deliver: 'Delivered',
   receive: 'Received by the family',
   resolve_variance: 'Damaged or missing items resolved',
-};
-/** The portal permission each step needs, so a missing-permission reason can name it. */
-const physicalPermissions: Record<T.B2Kind, string> = {
-  reserve: 'Approve relief',
-  cancel: 'Approve relief',
-  expire: 'Approve relief',
-  release: 'Release relief',
-  deliver: 'Distribute relief',
-  receive: 'Receive relief',
-  resolve_variance: 'Approve relief',
 };
 const textValid = (value: string, required = true) => value.length <= 2000 && (!required || !!value.trim());
 const ref = (value: { id: string; version: number }) => ({ id: value.id, version: value.version });
@@ -85,6 +85,8 @@ export class ReliefPhysicalEditor {
   /** Relief plan B8 (18 Dec 2026): the page shows the history once it is read, so this card's button then goes. */
   readonly historyShown = input(false);
   readonly embedded = input(false);
+  /** FI-13: the family member the scanned relief QR names; chosen for the hand-over when the family has them. */
+  readonly preferRecipient = input('');
   readonly action = output<PhysicalEditorIntent>();
   readonly kind = signal<FormKind | ''>('');
   readonly source = signal('');
@@ -122,10 +124,26 @@ export class ReliefPhysicalEditor {
   readonly closedKinds = computed(() => this.formKinds.filter((k) => !this.context().capabilities[k].allowed));
   /** Inside the request page the next step has its own button in the progress list, so only the others are listed here. */
   readonly otherKinds = computed(() => this.openKinds().filter((k) => !this.embedded() || k !== this.nextKind()));
+  /** When this computer got the record on screen, by its own clock, and the time now by the server's (25 Dec 2026). */
+  private since = Date.now();
+  private now() {
+    return serverNow(this.context(), this.since);
+  }
   /** Fills "When it happened" with the time now, in Philippine time, to the second (never before the step it follows). */
   useNow() {
-    this.update('occurredAt', reliefLocalTime(new Date(stepLatest(this.context())).toISOString()));
+    this.update('occurredAt', reliefLocalTime(new Date(stepLatest(this.context(), this.now())).toISOString()));
   }
+  /**
+   * Why the approval may not hold any more. Once the relief is received or cancelled nothing is left to check: "The approval
+   * must be checked again" stood above "All done for this family" (look check, 25 Dec 2026). Nor once it left the warehouse:
+   * a pack that stands on the table is still given and its receipt recorded, whatever became of its program (26 Dec 2026).
+   */
+  readonly approvalNotes = computed(() => {
+    const c = this.context();
+    return c.release || c.receipt || c.cancellation ? [] : c.approved.reasons;
+  });
+  /** Nothing can be held for this approval as it stands; the note above the steps says why, and what can be done. */
+  readonly holdStopped = computed(() => !!this.approvalNotes().length && !this.context().capabilities.reserve.allowed);
   /** A server reason in plain words, chosen by its code. */
   readonly text = reasonText;
   private baseline = '';
@@ -159,6 +177,11 @@ export class ReliefPhysicalEditor {
         }
       : null;
   });
+  /** The batch held for the family is past its date (25 Dec 2026): it can't be released, and the page says what can be done. */
+  readonly heldExpired = computed(() => {
+    const c = this.context();
+    return c.reservation?.state === 'active' && batchExpired(c.reservation.lot, c.server_time);
+  });
   readonly receiptValid = computed(() => {
     const c = this.context(),
       p = c.approved.unit.precision,
@@ -175,6 +198,49 @@ export class ReliefPhysicalEditor {
       (a(this.usable()) === a(issued) && a(this.damaged()) === 0n && a(this.missing()) === 0n)
     );
   });
+  /**
+   * Edge matrix J26 (24 Dec 2026): why the three receipt amounts can't be saved yet, in words: an empty box, a number the
+   * unit can't take (2.5 packs, a space), or a sum that is not the quantity released. '' when they can.
+   */
+  readonly receiptProblem = computed(() => {
+    const c = this.context(),
+      p = c.approved.unit.precision,
+      values = [this.usable(), this.damaged(), this.missing()];
+    if (this.receiptValid()) return '';
+    if (values.some((v) => !v.trim())) return 'Fill in all three amounts, using 0 where there are none.';
+    if (values.some((v) => !exactDecimalValid(v, p, true)))
+      return p === 0
+        ? `Enter whole numbers of ${unitFor('2', c.approved.unit.unit_code)}, like 2 or 0, with no spaces.`
+        : `Enter numbers with at most ${p} decimal places, like 2 or 0, with no spaces.`;
+    if (c.approved.policy.receipt.mode === 'full_usable_only' && exactDecimalValid(this.usable(), p, true))
+      return 'Damaged and missing must be 0 for this program.';
+    return 'The three amounts do not add up to the quantity released yet.';
+  });
+  /** S8 (25 Dec 2026): the amounts are marked wrong once all three are typed and still can't be saved, not while one is empty. */
+  readonly receiptWrong = computed(() => !!this.receiptProblem() && [this.usable(), this.damaged(), this.missing()].every((v) => v.trim()));
+  /**
+   * Edge matrix J27 and I34 (24 Dec 2026): why "When it happened" can't be used, in words, before anything is sent: it
+   * is in the future, or before the step it follows (the server's rule: the same second is allowed). '' when it can.
+   */
+  readonly timeProblem = computed(() => {
+    const k = this.kind(),
+      c = this.context(),
+      typed = this.occurredAt();
+    if (!this.physicalEvent() || !typed) return '';
+    const at = reliefTimeFromPHT(typed);
+    if (!at) return 'Enter the whole date and time in When it happened.';
+    if (Date.parse(at) > stepLatest(c, this.now())) return "When it happened can't be in the future. Press Now if it happened just now.";
+    const prior =
+      k === 'release'
+        ? c.reservation?.created_at
+        : k === 'deliver'
+          ? c.release?.occurred_at
+          : (c.delivery?.occurred_at ?? c.release?.occurred_at);
+    const floor = prior ? Math.floor(Date.parse(prior) / 1000) * 1000 : NaN;
+    if (Date.parse(at) < floor)
+      return `When it happened can't be before the step it follows, ${dateTime(new Date(floor).toISOString())}. Check the time.`;
+    return '';
+  });
   readonly canSubmit = computed(() => {
     const k = this.kind(),
       c = this.context();
@@ -184,8 +250,8 @@ export class ReliefPhysicalEditor {
       return !c.release && !!c.reservation && c.reservation.state === 'active' && c.reservation.due && textValid(this.source());
     if (k === 'resolve_variance') return !!c.receipt && c.variance?.state === 'follow_up_pending' && textValid(this.source());
     const at = reliefTimeFromPHT(this.occurredAt());
-    if (!this.physical() || !textValid(this.source()) || !at || Date.parse(at) > stepLatest(c)) return false;
-    if (k === 'release') return !!c.reservation && c.reservation.state === 'active' && !c.reservation.due;
+    if (!this.physical() || !textValid(this.source()) || !at || this.timeProblem()) return false;
+    if (k === 'release') return !!c.reservation && c.reservation.state === 'active' && !c.reservation.due && !this.heldExpired();
     if (k === 'deliver') return !!c.release;
     return (
       !!c.release &&
@@ -194,13 +260,36 @@ export class ReliefPhysicalEditor {
       c.recipients.some((r) => r.member_id === this.recipient())
     );
   });
+  /** N2 (25 Dec 2026): what the grey button still waits for, in the form's order. A wrong time or amount says so at its box. */
+  readonly stepBlocker = computed(() => {
+    const k = this.kind();
+    if (!k || this.locked() || !this.context().capabilities[k].allowed || this.canSubmit()) return '';
+    if (k === 'cancel' && !this.reason().trim()) return 'Write the staff reason for cancelling.';
+    if (this.physicalEvent() && !this.occurredAt()) return 'Fill in when it happened.';
+    if (this.timeProblem() || (k === 'release' && this.heldExpired())) return '';
+    if (k === 'receive' && !this.recipient()) return 'Choose the family member who received it.';
+    if (k === 'receive' && this.receiptProblem()) return '';
+    if (k !== 'cancel' && !this.source().trim()) return 'Write the proof, such as a logbook page or form.';
+    if (k === 'cancel' && !this.citizenReason().trim()) return 'Write the reason the resident will see.';
+    if (this.physicalEvent() && !this.physical()) return 'Tick the box to say you saw it happen.';
+    return this.reviewed() ? '' : 'Tick the box to say you checked the records.';
+  });
+  /** The person typed or chose something here; what the form opens with (times, amounts, the only member) is not theirs. */
+  private mine = false;
+  private entered(): unknown[] | null {
+    if (!this.mine) return null;
+    const at = [this.kind(), this.source(), this.reason(), this.citizenReason(), this.occurredAt(), this.recipient()];
+    return [...at, this.usable(), this.damaged(), this.missing(), this.handLot(), this.handRecipient()];
+  }
   // The stamp leaves out the time-bound binding and read times, so a renewal keeps the entries (F-3b).
   constructor() {
+    typedPart(() => this.entered());
     effect(() => {
       const c = this.context(),
         identity = JSON.stringify([c.actor, c.intake.id]),
         stamp = physicalBasis(c);
       untracked(() => {
+        this.since = Date.now();
         if (identity !== this.identity) {
           this.identity = identity;
           this.clear();
@@ -233,6 +322,7 @@ export class ReliefPhysicalEditor {
     });
   }
   private clear() {
+    this.mine = false;
     this.kind.set('');
     this.source.set('');
     this.reason.set('');
@@ -269,13 +359,18 @@ export class ReliefPhysicalEditor {
   readonly handSource = signal('');
   readonly handSeen = signal(false);
   readonly handBlockers = computed(() => handOverBlockers(this.context()));
+  /** Said before anything is held (25 Dec 2026): why "Hand over now" is not offered here, and what to do. */
+  readonly handWhy = computed(() => {
+    const c = this.context();
+    return !c.reservation && c.capabilities.reserve.allowed ? this.handBlockers().join(' ') : '';
+  });
   /**
    * The batches that can cover the approved amount, the one that expires first at the top (first expiry, first out,
    * 19 Dec 2026). Batches that do not expire come after the dated ones; equal dates keep the server's order.
    */
   readonly handRows = computed(() => {
     const s = this.stock();
-    return s ? firstExpiryFirst(s.options.filter((r) => stockChoiceReservable(r, s.claim))) : [];
+    return s ? firstExpiryFirst(s.options.filter((r) => stockChoiceReservable(r, s.claim, s.checked_at))) : [];
   });
   private readonly handRow = computed(() => {
     const key = (r: { lot_id: string; warehouse: { id: string } }) => r.lot_id + '|' + r.warehouse.id;
@@ -291,13 +386,37 @@ export class ReliefPhysicalEditor {
   private readonly handDefaults = effect(() => {
     const rows = this.handRows(),
       people = this.context().recipients,
-      site = this.options()?.site_warehouse_id;
+      site = this.options()?.site_warehouse_id,
+      prefer = this.preferRecipient(),
+      person = this.context().actor.person_id;
     untracked(() => {
       if (!this.handLot() && rows.length) {
         const first = rows.find((r) => r.warehouse.id === site) ?? rows[0]!;
         this.handLot.set(first.lot_id + '|' + first.warehouse.id);
       }
-      if (!this.handRecipient() && people.length === 1) this.handRecipient.set(people[0]!.member_id);
+      // FI-13: the person the relief QR names comes first, so staff don't pick them again after a scan.
+      if (!this.handRecipient()) {
+        const pick = people.find((r) => r.member_id === prefer) ?? (people.length === 1 ? people[0] : undefined);
+        if (pick) this.handRecipient.set(pick.member_id);
+      }
+      // FI-13: the proof typed for the last family ("Logbook page 12") stays for the next one in this session.
+      if (!this.handSource()) this.handSource.set(keptProof(person));
+    });
+  });
+  /**
+   * FI-13: the batches are read as soon as the hand-over card shows, so a family at the counter needs no extra press.
+   * Once per request: if the read fails, "Choose the stock batch" tries again.
+   */
+  private stockAskedFor = '';
+  private readonly autoStock = effect(() => {
+    const id = this.context().intake.id,
+      offered = !this.handBlockers().length && !this.stepwise(),
+      have = !!this.stock(),
+      locked = this.locked();
+    untracked(() => {
+      if (!offered || have || locked || this.stockAskedFor === id) return;
+      this.stockAskedFor = id;
+      this.action.emit({ kind: 'stock_load' });
     });
   });
   readonly canHandOver = computed(
@@ -309,6 +428,14 @@ export class ReliefPhysicalEditor {
       textValid(this.handSource()) &&
       this.handSeen(),
   );
+  /** What the grey "Hand over now" still waits for (26 Dec 2026). With no batch to give, the line at the batch says so. */
+  readonly handWaits = computed(() => {
+    if (this.locked() || this.canHandOver() || !this.handRows().length) return '';
+    if (!this.handRow()) return 'Choose the batch you are handing out.';
+    if (!this.context().recipients.some((r) => r.member_id === this.handRecipient())) return 'Choose the family member who receives it.';
+    if (!this.handSource().trim()) return 'Write the proof, such as a logbook page or form.';
+    return this.handSeen() ? '' : 'Tick the box to say the family is here and you checked who receives it.';
+  });
   /** A batch's expiry for the batch list: "expires 10 Jan 2027", "expiry not recorded" or "does not expire". */
   expiry(r: { expiry_kind: string; expires_on: string | null }) {
     if (r.expiry_kind === 'known' && r.expires_on) return 'expires ' + fmtDate(r.expires_on + 'T00:00:00+08:00');
@@ -317,6 +444,9 @@ export class ReliefPhysicalEditor {
   setHand(field: 'lot' | 'recipient' | 'source', value: string) {
     if (this.locked()) return;
     (field === 'lot' ? this.handLot : field === 'recipient' ? this.handRecipient : this.handSource).set(value);
+    if (field === 'source') keepProof(this.context().actor.person_id, value);
+    // The proof is kept for this session (FI-13), so leaving doesn't lose it.
+    else this.mine = true;
     this.handSeen.set(false);
   }
   handOverNow() {
@@ -348,7 +478,7 @@ export class ReliefPhysicalEditor {
   acknowledgeRecorded() {
     this.handLot.set('');
     this.handRecipient.set('');
-    this.handSource.set('');
+    this.handSource.set(keptProof(this.context().actor.person_id));
     this.handSeen.set(false);
     this.clear();
     this.baseline = this.stamp();
@@ -368,13 +498,34 @@ export class ReliefPhysicalEditor {
    */
   protected readonly oneGo = computed(() => !this.handBlockers().length && !this.stepwise());
   protected readonly appWord = reliefAppWord;
+  /** Stock is held for the family, or already left with it. A hold that ended and was freed holds nothing. */
+  readonly held = computed(() => {
+    const c = this.context();
+    return !!c.reservation && (c.reservation.state === 'active' || !!c.release);
+  });
   readonly nextKind = computed<T.B2Kind | null>(() => {
     const c = this.context();
     if (c.cancellation || c.receipt) return null;
-    if (!c.reservation) return 'reserve';
+    if (!this.held()) return 'reserve';
     if (!c.release) return 'release';
     if (!c.delivery && c.approved.policy.delivery.distinct_record_required) return 'deliver';
     return 'receive';
+  });
+  /**
+   * Why the next step's button is grey (25 Dec 2026); '' when it can be pressed. Inside the request page and the QR desk the
+   * list of closed steps is not shown, so nobody was told that another person must release. A closed hold says why below.
+   */
+  readonly nextWhy = computed(() => {
+    const c = this.context(),
+      k = this.nextKind();
+    if (!k || k === 'reserve') return '';
+    if (k === 'release' && this.heldExpired()) return HELD_BATCH_EXPIRED;
+    if (c.capabilities[k].allowed) return '';
+    // The approval can't be handed out as it stands: the note above the steps says so.
+    if (k === 'release' && this.approvalNotes().length) return '';
+    if (k === 'release' && c.reservation?.due) return 'This hold has ended. Free the stock, or cancel the relief.';
+    const reasons = c.capabilities[k].reasons.map((r) => reasonText(r.code, physicalPermissions[k]));
+    return anotherPersonFor(c, k) || [...new Set(reasons)].join(' ') || reasonText('PHYSICAL_ACTION_UNAVAILABLE');
   });
   /** Reserve stock: show the batches that can cover the approved amount, under "Stock held for this family". */
   goReserve() {
@@ -398,9 +549,11 @@ export class ReliefPhysicalEditor {
     // Owner (17 Dec 2026, "fill in what can be"): the time starts at now, the only family member is chosen, and a
     // receipt starts as everything released, usable. Staff change only what differs, then tick the checks.
     if (['release', 'deliver', 'receive'].includes(kind))
-      this.occurredAt.set(reliefLocalTime(new Date(stepStart(this.context())).toISOString()));
-    const people = this.context().recipients;
-    if (people.length === 1) this.recipient.set(people[0]!.member_id);
+      this.occurredAt.set(reliefLocalTime(new Date(stepStart(this.context(), this.now())).toISOString()));
+    const people = this.context().recipients,
+      prefer = people.find((r) => r.member_id === this.preferRecipient());
+    if (prefer) this.recipient.set(prefer.member_id);
+    else if (people.length === 1) this.recipient.set(people[0]!.member_id);
     const issued = this.context().release?.quantity;
     if (kind === 'receive' && issued) {
       this.usable.set(issued);
@@ -414,6 +567,7 @@ export class ReliefPhysicalEditor {
   update(field: 'source' | 'reason' | 'citizenReason' | 'occurredAt' | 'recipient' | 'usable' | 'damaged' | 'missing', value: string) {
     if (this.locked()) return;
     this[field].set(value);
+    this.mine = true;
     this.dirty.set(true);
     this.reviewed.set(false);
     this.physical.set(false);
@@ -452,7 +606,7 @@ export class ReliefPhysicalEditor {
       !sameOperationValue(p.actor, c.actor) ||
       !row ||
       !claim ||
-      !stockChoiceReservable(row, claim) ||
+      !stockChoiceReservable(row, claim, p.server_time) ||
       f.expected_intake_version !== c.intake.version ||
       f.expected_operation_version !== c.operation.version ||
       f.claim_id !== c.current_claim.id ||

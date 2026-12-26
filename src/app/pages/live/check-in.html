@@ -11,9 +11,12 @@
 } @else if (!canView()) {
   <section class="card" role="alert"><h2>You can’t check in families</h2><p class="fine">Use your own account, with View and View evacuee needs on Evacuee monitoring.</p></section>
 } @else {
+  <!-- Test matrix S2.22 (25 Dec 2026): Add family closes as soon as the family is saved and says so here. -->
+  @if (addedNote()) { <p class="did-note" role="status">{{ addedNote() }}</p> }
   @switch (stage()) {
     @case ('center') {
       <section class="card">
+        @if (linkNote()) { <p class="fine" role="status">{{ linkNote() }}</p> }
         <label class="field">Which center are you at?<select name="ci-center" [ngModel]="centreId()" (ngModelChange)="chooseCentre($event)"><option value="" disabled>Choose a center</option>@for (c of centres(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
         <div class="row"><p class="fine grow">This computer remembers it for next time.</p>@if (choosing() && centreId()) { <button type="button" class="btn" (click)="choosing.set(false)">Cancel</button> }</div>
       </section>
@@ -26,10 +29,12 @@
       </div></section>
     }
     @case ('search') {
-      @if (notReady(); as why) { <p class="note warn" role="status">{{ why }}</p> }
+      <!-- FI-1 (24 Dec 2026): who approves it again, and its readiness page, beside the reason check-in is closed. -->
+      @if (notReady(); as why) { <p class="note warn" role="status">{{ why }}@if (approverWords(); as who) { {{ ' ' + who }} }@if (readinessLink(); as l) { {{ ' ' }}<a [routerLink]="l">Open its readiness</a> }@if (stopped()) { {{ ' ' }}<a routerLink="/sakuna/evacuee-monitoring" [queryParams]="{ center: centreId(), status: 'inside' }">See who is inside</a> }</p> }
+      @if (attention(); as who) { <p class="note warn" role="status">{{ who }}{{ ' ' }}<a routerLink="/sakuna/evacuee-monitoring" [queryParams]="{ center: centreId(), status: 'inside' }">See who is inside</a></p> }
       <section class="card">
         @if (!canSearch()) { <p class="fine">Finding a family needs Register evacuees on Evacuee monitoring. Ask an administrator, or open the family from Evacuees.</p> } @else {
-          @if (officesRead() && !offices().length && !searchError()) { <app-office-assignment-hint domain="evacuation" /> }
+          @if (officesRead() && !offices().length) { <app-office-assignment-hint domain="evacuation" /> }
           @if (officesRead() && offices().length > 1 && !office()) { <label class="field">Your office<select name="ci-office" [ngModel]="office()" (ngModelChange)="office.set($event); search()"><option value="" disabled>Choose your office</option>@for (o of offices(); track o.id) { <option [value]="o.id">{{ o.name }}</option> }</select></label> }
           <form class="find" role="search" (ngSubmit)="search()">
             <label for="ci-find">Find the family</label>
@@ -38,6 +43,7 @@
               <app-family-record-capture [compact]="true" [imageAfterFailure]="true" [context]="'' + camera()" [disabled]="!!opening()" (decoded)="scanned($event)" />
             </div>
           </form>
+          @if (officesError(); as why) { <div class="row"><p class="note bad grow" role="alert">{{ why }}</p><button type="button" class="btn small" [disabled]="officesBusy()" (click)="readOffices()">Try again</button></div> }
           @if (searchError()) { <p class="note bad" role="alert">{{ searchError() }}</p> }
           @if (results().length || searching() || searched()) {
           <div class="sec found" aria-live="polite" [attr.aria-busy]="searching()">
@@ -52,10 +58,10 @@
               }</ul>
               @if (searched() && canAddFamily()) { <p class="fine">Not them? <button type="button" class="linkish" (click)="adding.set(true)">Add family</button></p> }
             } @else if (searching()) { <p class="fine">Searching…</p> } @else {
-              <div class="row"><div class="t grow"><b>No family found for “{{ searched() }}”</b><span>{{ partly() ? 'Looked at part of the list. Type more of the name.' : 'Looked at every member’s name. Try another name, or ' + (canAddFamily() ? 'add them now.' : 'ask an administrator to add them.') }}</span></div>
+              <div class="row"><div class="t grow"><b>No family found for “{{ searched() }}”</b><span>{{ partly() ? 'Looked at part of the list. Type more of the name.' : 'Looked at every member’s name. Try another name, or ' + (canAddFamily() ? 'add them now.' : 'ask someone who may record arrivals to add them. Until then, write their names on paper.') }}</span></div>
               @if (canAddFamily()) { <button type="button" class="btn primary" (click)="adding.set(true)">Add family</button> }</div>
             }
-            @if (leftOut()) { <p class="fine">{{ plural(leftOut(), 'family', 'families') }} with this name can’t be checked in: the household record needs correcting first.</p> }
+            @if (leftOut() && !searching()) { <p class="fine">{{ plural(leftOut(), 'family', 'families') }} with {{ byPart() ? 'part of this name' : 'this name' }} can’t be checked in: {{ results().length || partly() || !canAddFamily() ? 'the household record needs correcting first.' : 'their account was closed, or the household record needs correcting. Add them as a new family, so that nobody waits at the door.' }}</p> }
           </div>
           }
           @if (!canManage()) { <p class="fine">You can look families up. Recording an arrival needs Manage evacuation.</p> }
@@ -84,7 +90,7 @@
     @case ('family') {
       @if (starting()) { <section class="card"><p class="fine" role="status">Opening the family…</p></section> } @else {
         @if (model.storageError()) { <section class="card" role="alert"><h2>This browser can’t keep a save safe</h2><p class="fine">Nothing can be recorded from here. Open the portal in another browser.</p></section> }
-        @if (pending(); as p) {
+        @if (stuck(); as p) {
           <section class="card warn" role="alert"><div class="row">
             <div class="t grow"><b>An earlier check-in didn’t finish clearly</b><span>{{ pendingElsewhere() ? 'It is for another family. Check that one first.' : 'Check what was saved before recording again. Nothing is sent twice.' }}</span></div>
             @if (pendingElsewhere()) { <button type="button" class="btn primary" (click)="openRegistration(p.aggregate_id)">Open that family</button> } @else { <button type="button" class="btn primary" [disabled]="model.busy()" (click)="recover()">Check what was saved</button> }
@@ -95,6 +101,7 @@
         } @else {
         <form class="card" (ngSubmit)="record()" aria-labelledby="ci-family">
           <div class="row"><div class="t grow"><h2 id="ci-family" tabindex="-1">{{ familyTitle() }}</h2><span>@if (canArrive()) { Tick who is here.<span class="req-mark" aria-hidden="true">*</span> Anyone left out can be checked in later. } @else { Everyone in this family is checked in already. }</span></div>
+          @if (!canArrive() && aggregateId(); as id) { <a class="btn small" [routerLink]="['/sakuna/evacuee-monitoring/family', id]">Open family</a> }
           @if (canSearch()) { <button type="button" class="linkish" [disabled]="recording()" (click)="searchAgain()">Search again</button> }</div>
           @if (!canManage()) { <p class="note">You can look, but recording an arrival needs Manage evacuation.</p> }
           <fieldset class="list" [disabled]="recording() || !canManage() || !!pending()">
@@ -110,15 +117,15 @@
           @if (canArrive() && canManage()) {
             @if (unknownPeople().length) {
               <div class="sec"><h3>Does anyone need help?<span class="req-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></h3>
-              @if (!canRecordNeeds()) { <p class="note warn">Not recorded yet for {{ plural(unknownPeople().length, 'person', 'people') }}. Ask someone with Household vulnerability access to record it first.</p> }
+              @if (!canRecordNeeds()) { <div class="row"><p class="note warn grow">Not recorded yet for {{ plural(unknownPeople().length, 'person', 'people') }}. Ask someone who may register evacuees, or the Super Admin, to record it. Then press Check again.</p><button type="button" class="btn small" [disabled]="reading() || recording() || !!pending()" (click)="checkRooms()">Check again</button></div> }
               @else if (toAsk().length) { <div class="row"><button type="button" [class]="'btn pick' + (noneNeeds() ? ' on' : '')" [attr.aria-pressed]="noneNeeds()" [disabled]="recording()" (click)="noneNeeds.set(!noneNeeds()); problem.set('')">{{ (noneNeeds() ? '✓ ' : '') + 'No one ' + (someNeed() ? 'else ' : '') + 'needs help' }}</button><span class="fine grow">If someone does, click “Add a need” beside their name.</span></div> }
               @else { <p class="fine">Answered for everyone ticked.</p> }</div>
             }
             <div class="sec two">
               @if (centreId()) {
                 <label class="field">Room<span class="req-mark" aria-hidden="true">*</span><select name="ci-room" aria-required="true" [disabled]="recording() || !rooms().length" [ngModel]="room()?.id ?? ''" (ngModelChange)="chooseRoom($event)">
-                  @if (!room()) { <option value="">{{ !picked().length ? 'Tick who is here first' : reading() ? 'Reading the rooms…' : 'No room can take them' }}</option> }
-                  @for (r of rooms(); track r.id) { <option [value]="r.id" [disabled]="r.off">{{ r.name + (r.off ? ' · can’t take them' : r.free === null ? '' : ' · ' + r.free + ' free') }}</option> }
+                  @if (!room()) { <option value="">{{ !picked().length ? 'Tick who is here first' : reading() ? 'Reading the rooms…' : roomsUnread() ? (pending() ? 'Check what was saved first' : 'The rooms couldn’t be read') : 'No room can take them' }}</option> }
+                  @for (r of rooms(); track r.id) { <option [value]="r.id" [disabled]="r.off">{{ roomLabel(r) }}</option> }
                 </select></label>
               } @else {
                 <label class="field">Center<span class="req-mark" aria-hidden="true">*</span><select name="ci-center-2" aria-required="true" [disabled]="recording() || !optionCentres().length" [ngModel]="centreId()" (ngModelChange)="chooseCentre($event)"><option value="" disabled>{{ picked().length ? 'Choose a center' : 'Tick who is here first' }}</option>@for (c of optionCentres(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
@@ -133,13 +140,40 @@
                 }
               </div>
             </div>
-            @if (noRoom(); as why) { <p class="note bad" role="status">{{ why }}</p> }
+            <!-- Test matrix S6.10 (25 Dec 2026): a room that lacks help someone needs, or places for everyone ticked, can't be picked (the server refuses it); the room chosen earlier was, so say which room is used instead. -->
+            @if (roomWarning(); as warn) { <p class="note warn" role="status">{{ warn }}</p> }
+            <!-- 25 Dec 2026: the reason is in the line at the end of the form. -->
+            @if (roomsUnread() && !pending()) { <div class="row"><button type="button" class="btn small" (click)="checkRooms()">Check again</button></div> }
+            @if (noRoom(); as why) { <p class="note bad" role="status">{{ why }}</p>
+              <!-- FA-2 (25 Dec 2026): while a relative's center is not in order no center takes the rest, so none is offered: the ways out are shown instead. -->
+              <div class="row">
+                @if (heldElsewhere(); as held) {
+                  @if (held.leave) { <a class="btn small" [routerLink]="['/sakuna/evacuee-monitoring/checkout', aggregateId()]">Check out {{ held.leave }}</a> }
+                  @if (held.readiness) { <a class="btn small" [routerLink]="['/sakuna/centre-readiness', held.readiness]" [attr.aria-label]="'Open its readiness' + (held.centre ? ': ' + held.centre : '')">Open its readiness</a> }
+                }
+                <button type="button" class="btn small" (click)="checkRooms()">Check again</button>
+              </div>
+              @if (!heldElsewhere()) {
+                <div class="sec others" aria-labelledby="ci-others">
+                  <h3 id="ci-others">Other centers that can take them</h3>
+                  @if (otherCentres().length) {
+                    <ul class="list">@for (c of otherCentres(); track c.id) {
+                      <li class="opt">
+                        <span class="t grow">@if (canOpenCentre()) { <a class="cname" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]">{{ c.name }}</a> } @else { <b>{{ c.name }}</b> }<span>{{ centreLine(c) }}</span></span>
+                        <button type="button" class="btn small" [attr.aria-label]="'Check in there: ' + c.name" (click)="chooseCentre(c.id)">Check in there</button>
+                      </li>
+                    }</ul>
+                  } @else { <p class="fine">No other center you check families in at can take them now. Ask the MDRRMO where to send them.</p> }
+                </div>
+              }
+            }
             <div class="sec row">
               <label class="here grow"><input type="checkbox" name="ci-here" aria-required="true" [disabled]="recording()" [ngModel]="inPerson()" (ngModelChange)="inPerson.set($event); problem.set('')" /><span>They are here in person, in this room.<span class="req-mark" aria-hidden="true">*</span></span></label>
               <button type="submit" class="btn primary" [disabled]="recording() || !!pending() || model.storageError()">{{ recording() ? 'Recording…' : 'Record arrival' + (picked().length ? ' · ' + plural(picked().length, 'person', 'people') : '') }}</button>
             </div>
-            @if (problem() || (!recording() && model.error()); as text) { <p class="note bad" role="alert">{{ text }}</p> }
           }
+          <!-- 25 Dec 2026: outside the block above, which goes once another desk has checked in the whole family: the answer to the press went with it. -->
+          @if (problem() || (!recording() && model.error()); as text) { <p class="note bad" role="alert">{{ text }}</p> }
         </form>
         }
       }
@@ -148,7 +182,10 @@
       @if (done(); as d) {
         <section class="card">
           <div class="row"><span class="ok" aria-hidden="true">✓</span><div class="t grow"><h2 id="ci-done" tabindex="-1">{{ d.family }} checked in</h2><span>{{ d.who }} · {{ d.room }} · {{ d.at }}</span></div></div>
+          <app-admission-reference [reference]="d.reference" />
           <div class="sec row"><span class="fine grow">{{ d.inside }}</span>
+          <a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/family', d.registration]">Open family</a>
+          @if (canOpenNeeds()) { <a class="btn" [routerLink]="['/residents/household-vulnerability/edit', d.needsFamily]">Update needs</a> }
           @if (d.rest.length) { <button type="button" class="btn" (click)="checkInRest()">{{ restLabel(d.rest) }}</button> }
           @if (canSearch()) { <button type="button" class="btn primary" (click)="searchAgain()">Next family</button> }</div>
         </section>
@@ -156,17 +193,18 @@
     }
   }
   @if (needsForm(); as f) {
-    <div class="scrim" (click)="closeNeeds()"></div>
-    <form class="dlg" role="dialog" aria-modal="true" aria-labelledby="ci-need" (ngSubmit)="saveNeeds()" (keydown.escape)="closeNeeds()">
-      <div class="t"><h2 id="ci-need" tabindex="-1">What does {{ given(needsFor()) }} need?</h2><span>Saved to the family’s record. Don’t write a diagnosis.</span></div>
-      @if (needsProblem()) { <p class="note bad" role="alert">{{ needsProblem() }}</p> }
+    <div class="scrim" (click)="dismissNeeds()"></div>
+    <form class="dlg" role="dialog" aria-modal="true" aria-labelledby="ci-need" appDialog (dismiss)="dismissNeeds()" (ngSubmit)="saveNeeds()">
+      <div class="t"><h2 id="ci-need" tabindex="-1" data-dialog-start>What does {{ given(needsFor()) }} need?</h2><span>Saved to the family’s record. Don’t write a diagnosis.</span></div>
       @for (k of kinds; track k) {
         <div class="two"><label class="field">{{ needLabels[k] }}<select [name]="'ci-n-' + k" [ngModel]="f[k].status" (ngModelChange)="setNeed(k, { status: $event })"><option value="none">No help needed</option><option value="required">Needs help</option></select></label>
-        @if (f[k].status === 'required') { <label class="field">What help?<span class="req-mark" aria-hidden="true">*</span><input [name]="'ci-h-' + k" aria-required="true" maxlength="500" autocomplete="off" placeholder="e.g. wheelchair, someone to assist" [ngModel]="f[k].help" (ngModelChange)="setNeed(k, { help: $event })" /></label> }</div>
+        @if (f[k].status === 'required') { <label class="field">What help?<span class="req-mark" aria-hidden="true">*</span><input [name]="'ci-h-' + k" aria-required="true" maxlength="1000" autocomplete="off" placeholder="e.g. wheelchair, someone to assist" [ngModel]="f[k].help" (ngModelChange)="setNeed(k, { help: $event })" /></label> }</div>
+        <!-- 25 Dec 2026: beside the box it is about; at the top it was a phone's half screen away from it. -->
+        @if (needsGap() === k) { <p class="note bad" role="alert">{{ needsProblem() }}</p> }
       }
-      <div class="foot"><button type="button" class="btn" (click)="closeNeeds()">Cancel</button><button type="submit" class="btn primary">Save</button></div>
+      <div class="foot"><button type="button" class="btn" (click)="dismissNeeds()">Cancel</button><button type="submit" class="btn primary">Save</button></div>
     </form>
   }
-  @if (adding()) { <app-add-family [searched]="searched()" (done)="added($event)" (closed)="adding.set(false)" /> }
+  @if (adding()) { <app-add-family [searched]="searched()" [barangay]="centreBarangay()" (done)="added($event)" (closed)="adding.set(false)" /> }
 }
 </div>

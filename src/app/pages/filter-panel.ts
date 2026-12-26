@@ -1,5 +1,6 @@
 import { Component, ElementRef, computed, inject, input, output, signal } from '@angular/core';
 import { Icon } from '../core/ui';
+import { listHasKey } from './dialog';
 
 let next = 0;
 
@@ -14,7 +15,7 @@ let next = 0;
 @Component({
   selector: 'app-filter-panel',
   imports: [Icon],
-  host: { class: 'fpanel', '(document:click)': 'outside($event)', '(document:keydown.escape)': 'close(true)' },
+  host: { class: 'fpanel', '(document:click)': 'outside($event)', '(document:keydown.escape)': 'escape($event)' },
   template: `
     <button type="button" class="fbtn" [class.on]="active() > 0" [attr.aria-expanded]="open()" [attr.aria-controls]="id" (click)="toggle()">
       <app-icon name="sliders" [size]="16" /><span>{{ label() }}</span>@if (active() > 0) {
@@ -41,7 +42,7 @@ let next = 0;
     .fpop[hidden] { display: none; }
     .fbody { display: flex; flex-direction: column; align-items: stretch; gap: var(--s-3); }
     .ffoot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
-    .fclear { padding: 0; border: 0; background: none; color: var(--brand-700); font: inherit; font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
+    .fclear { min-height: var(--ctl-sm); padding: 0; border: 0; background: none; color: var(--brand-700); font: inherit; font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
     .fclear[disabled] { color: var(--muted); cursor: default; }
     /* The page's controls, laid out as a form inside the panel. */
     :host ::ng-deep .fbody > * { max-width: 100%; }
@@ -97,6 +98,10 @@ export class FilterPanel {
 
   protected outside(e: Event) {
     if (this.open() && e.target instanceof Node && !this.host.contains(e.target)) this.open.set(false);
+  }
+  /** Escape closes a list that is open in the panel, or the side menu open over the page, first; then the panel. */
+  protected escape(e: Event) {
+    if (!e.defaultPrevented && !listHasKey(e)) this.close(true);
   }
   protected close(focus: boolean) {
     if (!this.open()) return;

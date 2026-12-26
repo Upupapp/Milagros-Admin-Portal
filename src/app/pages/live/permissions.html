@@ -1,188 +1,69 @@
-<app-page-frame
-  [tab]="accessTab"
-  active="permissions"
-  [title]="fromPerson ? 'What they can do' : 'Staff permissions'"
-  [desc]="fromPerson && target() ? 'What ' + target()!.name + ' can open and do. Their role gives the starting point; changes here are just for them.' : 'Choose a staff member, change what they can open and do, then save.'"
-  [live]="true"
-  [backTo]="personBack()"
-/>
-@if(error()){
-<p class="note bad" role="alert">{{error()}}</p>
-}@if(notice()){
-<p [appDidNote]="notice()" role="status">{{notice()}}</p>
-}@if(busy()||writing()){
-<p role="status">{{writing()?'Saving permission changes…':'Loading current access…'}}</p>
-} @if(!canView()){
-<section class="card">
-  <h2>Permissions access required</h2>
-  <p>Your current account cannot open the Permissions page.</p>
-</section>
-}@else{ @if(access.viewingAs()){
-<aside class="note warn">Viewing as another person. Permission changes are disabled; return to your own staff identity.</aside>
-} @if(!catalog()&&!busy()){
-<section class="card">
-  <h2>Permission catalog unavailable</h2>
-  <p>The current server catalog is required. No sample actions or locally saved grants are substituted.</p>
-  <button class="btn" (click)="refreshCatalogue()">Retry current catalog</button>
-</section>
-} @if(catalog();as c){
-<!-- One person page (owner, 18 Dec 2026): opened from a person in Admin users, the person is shown, not chosen again. -->
-@if(fromPerson&&!target()&&!busy()){
-<p class="note warn">This staff member can’t be changed here. The Super Admin and your own account aren’t changed on this page.</p>
-} @if(!fromPerson){
-<section class="card stack">
-  <h2>Choose a staff member</h2>
-  @if(!canDiscover()){
-  <p class="note warn">
-    Choosing a staff member also needs View on Access control › Admin users. Ask the Super Admin to add it.
-  </p>
-  }@else{
-  <label class="field"
-    >Staff member<select [ngModel]="target()?.id??''" (ngModelChange)="select($event)" [disabled]="locked()||dirty()">
-      <option value="">Choose a staff member</option>
-      @for(u of editable();track u.id){
-      <option [value]="u.id">{{u.name}}, {{w(u.role)}}{{u.disabled_at?', turned off':''}}</option>
+<!-- One staff member (26 Dec 2026): the name in the green top, their tabs beside the way back, one bar for everything not saved. -->
+<app-page-frame [tab]="accessTab" active="permissions" [title]="title()" [desc]="about()" [live]="true" [backTo]="back()">
+  @if (about()) {<span inBanner class="who">{{ about() }}</span>}
+  @if (target(); as t) {<app-person-tabs besideTabs [person]="t.person_id" [active]="tab()" [reviews]="mayReview()" [unsaved]="unsaved()" />}
+</app-page-frame>
+
+@if (gate()) {
+  <section class="card"><p>{{ gate() }}</p></section>
+} @else if (!person()) {
+  <section class="card"><p>Open a staff member from <a routerLink="/access/admin-users">Admin users</a> first.</p></section>
+} @else if (state() === 'reading') {
+  <app-list-state [loading]="true" what="this staff member" />
+} @else if (state() === 'gone') {
+  <section class="card"><p>This person is no longer in the list. Choose someone else under <a routerLink="/access/admin-users">Admin users</a>.</p></section>
+} @else if (state() === 'failed') {
+  <app-list-state [error]="'This staff member couldn’t be read. ' + error()" (retry)="load()" />
+} @else if (target(); as t) {
+  @if (note()) { <p [appDidNote]="note()" role="status">{{ note() }}</p> }
+  @if (why()) { <section class="card"><p>{{ why() }}</p></section> }
+  @if (needs().length || along() || differText()) {
+    <section class="card needs" [attr.aria-label]="needs().length ? 'What this still needs' : 'What goes with these ticks'">
+      @if (needs().length) { <h2>What this still needs</h2> }
+      @for (n of needs(); track n.key) {
+        <div class="rw">
+          <span>{{ n.text }}</span>
+          @if (n.button && (n.again || !why())) { <button type="button" class="btn small" [disabled]="busy()" (click)="n.run!()">{{ n.button }}</button> }
+        </div>
       }
-    </select></label
-  >
-  @if(!editable().length&&!busy()){
-  <p>No staff you can edit on this page. Protected accounts aren’t listed.</p>
-  }@if(cursor()){<button class="btn" [disabled]="busy()||writing()" (click)="moreUsers()">Load more staff</button>}
-  <p class="hint">
-    Your own account and the Super Admin aren’t listed.@if(target()){ Changes are saved only when you press Save under Review and save.}
-  </p>
-  @if(dirty()&&!pending()){
-  <p class="hint">Save or discard your changes before choosing someone else.</p>
-  } @if(target()?.disabled_at){
-  <p class="note warn">This account is disabled. Changing its access doesn’t turn it back on.</p>
-  } }
-  <p class="hint">
-    Sakuna lists also need office assignments: staff see only their assigned offices’ queues.
-    <a routerLink="/access/permissions/office-access" [queryParams]="target()?{person:target()!.person_id}:{}">Office assignments</a>
-  </p>
-</section>
-} } @if(pending();as p){
-<section class="card stack">
-  <h2>Earlier save needs server readback</h2>
-  <p>The previous response is unresolved. This page will not repeat that save or send a replacement while it is pending.</p>
-  <p>Current matching access shows the effective state; it does not prove which administrator’s earlier request changed it.</p>
-  <button class="btn primary" [disabled]="busy()||writing()" (click)="compare()">Read current server access</button>
-</section>
-} @if(target();as u){ @if(gone().length){
-<p class="note info" role="status">
-  No longer in the portal, so {{gone().length===1?'it comes':'they come'}} off {{u.name}}’s access when you save: {{gone().join(',
-  ')}}.@if(!catalog()?.capabilities?.revoke){ Taking access away needs the Revoke action.}
-</p>
-} @if(!fromPerson){
-<section class="card stack">
-  <h2>Where they work</h2>
-  <fieldset class="member stack" [disabled]="locked()">
-    <label class="check"
-      ><input
-        type="checkbox"
-        [disabled]="!canToggle(draft().scope==='lgu')"
-        [checked]="draft().scope==='lgu'"
-        (change)="scopeLGU($any($event.target).checked)"
-      />Whole LGU</label
-    >@if(draft().scope!=='lgu'){
-    <p>Choose the barangays this staff member works in. If none is chosen, they can’t see any residents.</p>
-    <div class="choices">
-      @for(b of catalog()?.barangays??[];track b.id){<label class="check"
-        ><input
-          type="checkbox"
-          [disabled]="!canToggle(scopeHas(b.id,b.name))"
-          [checked]="scopeHas(b.id,b.name)"
-          (change)="toggleBarangay(b.id,b.name)"
-        />{{b.name}}</label
-      >}
-    </div>
+      @if (along(); as names) {
+        <div class="rw">
+          <label><input type="checkbox" [checked]="offices.takeAlong()" [disabled]="busy()" (change)="offices.takeAlong.set($any($event.target).checked)" /><span>Also take off {{ names }}: with these ticks they don’t need them any more.</span></label>
+        </div>
+      }
+      @if (differText()) {
+        <div class="rw">
+          <span><b>Different from their role, {{ t.role }}:</b> {{ differText() }}</span>
+          <button type="button" class="btn small" [attr.aria-expanded]="differOpen()" (click)="differOpen.set(!differOpen())">{{ differOpen() ? 'Close' : 'See them' }}</button>
+        </div>
+        @if (differOpen()) {
+          @for (p of extra(); track part(p)) {
+            <div class="rw one"><span>Extra: {{ part(p) }}</span>@if (mayPart(p, false)) { <button type="button" class="btn small" [disabled]="busy()" [attr.aria-label]="'Take off ' + part(p)" (click)="putPart(p, false)">Take off</button> }</div>
+          }
+          @for (p of less(); track part(p)) {
+            <div class="rw one"><span>Taken away: {{ part(p) }}</span>@if (mayPart(p, true)) { <button type="button" class="btn small" [disabled]="busy()" [attr.aria-label]="'Give back ' + part(p)" (click)="putPart(p, true)">Give back</button> }</div>
+          }
+        }
+      }
+    </section>
+  }
+
+  @if (!t.super_admin) {
+    @switch (tab()) {
+      @case ('offices') { <app-person-offices [store]="offices" [busy]="busy()" [self]="self()" [focus]="domain()" /> }
+      @case ('contacts') { <app-person-contacts [store]="contacts" [person]="t.person_id" [busy]="busy()" [self]="self()" /> }
+      @default {
+        <section class="card" aria-label="What they can do">
+          <app-grant-editor [catalog]="catalog()!" [(draft)]="draft" [saved]="saved()" subject="they" [limited]="t.scope !== 'lgu'" [base]="base()" [canToggle]="canToggle" [locked]="busy()" [look]="!!why()" [(selected)]="section" />
+        </section>
+      }
     }
-  </fieldset>
-</section>
+  }
+
+  <app-save-bar [waits]="waits()" [list]="parts()" [busy]="saving()" [off]="off()" [problem]="problem()" [stays]="!!lost()" (save)="save()" (discard)="discard()">
+    @if (lost()) { <button type="button" class="btn" [disabled]="saving()" (click)="check()">Check now</button> }
+  </app-save-bar>
+  @if (question()) {
+    <app-confirm-dialog title="Save this?" confirmLabel="Save anyway" (confirm)="save(true)" (cancel)="question.set('')"><p>{{ question() }}</p></app-confirm-dialog>
+  }
 }
-<section class="card stack">
-  <h2>{{fromPerson?'What they can do':'Tabs, functions and actions'}}</h2>
-  @if(catalog();as cat){<app-grant-editor
-    [catalog]="cat"
-    [(draft)]="draft"
-    [(selected)]="selectedTab"
-    [canToggle]="toggleCheck"
-    [locked]="locked()"
-  />}
-  <p class="hint">Unticking a section takes away everything in it; you see the list before saving.</p>
-</section>
-<section class="card stack">
-  <h2>Review and save</h2>
-  <p>{{addedLines().length}} to give and {{removedLines().length}} to take away. Everything else stays as it is.</p>
-  <div class="change-list">
-    @if(addedLines().length){
-    <h3>Give access</h3>
-    <ul>
-      @for(a of addedLines();track a){
-      <li>{{a}}</li>
-      }
-    </ul>
-    }@if(removedLines().length){
-    <h3>Take access away</h3>
-    <ul>
-      @for(a of removedLines();track a){
-      <li>{{a}}</li>
-      }
-    </ul>
-    }
-  </div>
-  @if(changes().added.length&&!catalog()?.capabilities?.grant){
-  <p class="note warn">Your current permission does not include Grant. These additions cannot be saved.</p>
-  }@if(changes().removed.length&&!catalog()?.capabilities?.revoke){
-  <p class="note warn">Your current permission does not include Revoke. These removals cannot be saved.</p>
-  }
-  <div class="wrap">
-    <button class="btn primary" [disabled]="!saveAllowed()" (click)="save()">Save</button
-    ><button class="btn" [disabled]="!dirty()||locked()" (click)="discard()">Discard changes</button>
-  </div>
-  <p class="hint">They see the change {{ changeShows }}.</p>
-</section>
-} @if(conflict()||(requiresReadback()&&!writing())){
-<section class="note warn">
-  <h2>{{conflict()?'Someone changed their access; your edits are kept':'Check their current access'}}</h2>
-  @if(conflict()){
-  <p>
-    Someone else changed this staff member’s access, so nothing was saved. Reload their current access, compare it with your changes, then
-    edit again.
-  </p>
-  } @else{
-  <!-- A save that went through but could not be read back: it was saved, so it never says "nothing was saved". -->
-  <p>Your change was saved, but their access couldn't be read back. Read it again before making another change.</p>
-  }
-  <button class="btn" [disabled]="busy()||writing()" (click)="compare()">Read latest profile</button>
-</section>
-} @if(latest();as current){
-<section class="card stack">
-  <h2>Current server access comparison</h2>
-  <p>
-    {{current.name}} · {{current.scope==='lgu'?'Whole LGU':current.scope.join(', ')||'No barangays selected'}} · {{tabCount(current)}} tabs
-  </p>
-  <p>Your entered changes remain above. Using the current access discards that draft and does not repeat the earlier save.</p>
-  <div class="change-list">
-    <h3>Draft compared with current server access</h3>
-    @if(!comparison().added.length&&!comparison().removed.length){
-    <p>Your draft matches the current access. This does not identify which earlier request changed it.</p>
-    }@if(comparison().added.length){
-    <p>Only in your draft</p>
-    <ul>
-      @for(a of lines(comparison().added);track a){
-      <li>{{a}}</li>
-      }
-    </ul>
-    }@if(comparison().removed.length){
-    <p>Only on the current server profile</p>
-    <ul>
-      @for(a of lines(comparison().removed);track a){
-      <li>{{a}}</li>
-      }
-    </ul>
-    }
-  </div>
-  <button class="btn" [disabled]="busy()||writing()" (click)="adopt()">Use the current access and discard my changes</button>
-</section>
-} }

@@ -117,6 +117,8 @@ describe('staff operational overview semantics', () => {
     expect(section('stock-title').textContent).toContain('7.000');
     expect(section('stock-title').textContent).toContain('opening stock known for 1 of 1 batches');
     expect(section('stock-title').textContent).toContain('Free to release');
+    // 25 Dec 2026: true whether the server counts the centers assigned to the person or every center they oversee.
+    expect(section('centres-title').textContent).toContain('Centers you can see');
     // Ella, 22 Dec 2026: stock kept back is never shown, even when the server reports some.
     expect(section('stock-title').textContent).not.toMatch(/quarantin|set aside|set-aside/i);
     // UI review FE-06: none of the developer words are left.
@@ -199,7 +201,9 @@ describe('staff operational overview semantics', () => {
     const { p, section } = await setup(o);
     expect(p.countsCurrent()).toBe(false);
     expect(section('stock-title').textContent).toContain('Partly available');
-    expect(section('stock-title').textContent).toContain('evaluation limit');
+    expect(section('stock-title').textContent).toContain(
+      'Too many batches to add up here. Open Inventory under Relief & logistics instead.',
+    );
     expect(p.stock()?.data?.groups[0].ledger_unheld).toBe('7.000');
   });
   it('does not turn a legacy null projection or malformed quantity into zero', async () => {
@@ -251,9 +255,9 @@ describe('staff operational overview semantics', () => {
     o.stock!.data!.groups[0].lots[0].reasons = ['UNKNOWN_NEW_REASON'];
     o.advisory_coverage!.reasons = ['COMMUNITY_SOURCE_UNAVAILABLE_OR_EXPIRED'];
     const { f, p, section } = await setup(o);
-    expect(section('centres-title').textContent).toContain('Readiness configuration is missing');
-    expect(section('stock-title').textContent).toContain('those lot quantities are excluded');
-    expect(section('advisories-title').textContent).toContain('targeting totals exclude them');
+    expect(section('centres-title').textContent).toContain('A center’s setup is not finished');
+    expect(section('stock-title').textContent).toContain('A batch has no starting count, so it is not in these totals.');
+    expect(section('advisories-title').textContent).toContain('Some audience lists are out of date, so they are not counted here.');
     for (const code of [
       'COMMAND_ACTIVE_LOCAL_LIMIT',
       'READINESS_CONFIGURATION_REQUIRED',
@@ -265,7 +269,78 @@ describe('staff operational overview semantics', () => {
     ])
       expect(f.nativeElement.textContent).not.toContain(code);
     for (const unknown of ['UNKNOWN_NEW_REASON', 'constructor', '__proto__'])
-      expect(p.reasonText(unknown)).toBe('Some source details could not be evaluated. Review the source page.');
+      expect(p.reasonText(unknown)).toBe('Some of these figures could not be checked. Open the page itself to see them.');
+  });
+  it('25 Dec 2026: the yellow notes say what is wrong and what to do, with no office words', async () => {
+    const o = overview();
+    o.centres!.reasons = ['EXPLICIT_MDRRMO_APPROVAL_REQUIRED'];
+    o.stock!.reasons = ['EXPIRED', 'EXPIRY_UNKNOWN'];
+    o.advisory_coverage = {
+      status: 'denied',
+      checked_at: stamp,
+      scope: null,
+      complete: false,
+      reasons: ['ALERT_OFFICE_UNASSIGNED'],
+      can_drilldown: false,
+      data: null,
+    };
+    o.dependencies = ['Resource aggregate unavailable: empty office scope or local500-resource/13500-area limit'];
+    const { f, section } = await setup(o);
+    const notes = (id: string) => Array.from(section(id).querySelectorAll('.note.warn')).map((n) => n.textContent);
+    expect(notes('centres-title')).toEqual(['A center’s readiness is not approved yet.']);
+    expect(notes('stock-title')).toEqual([
+      'A batch has expired. Don’t give it out. It is still counted in these totals.',
+      'A batch has no expiry date on record. Check it before giving it out.',
+    ]);
+    expect(notes('advisories-title')).toEqual(['Your access doesn’t include this.']);
+    expect(section('overview-title').querySelector('details p')!.textContent).toContain('Open Resources to see them.');
+    // An older or broken answer has no figures from the other pages.
+    delete o.contract;
+    f.componentRef.setInput('overview', { ...o });
+    f.detectChanges();
+    expect(notes('overview-title')).toEqual([
+      'Centers, relief stock and advisories can’t be read now. Incidents and response resources are still shown below.',
+    ]);
+    expect(f.nativeElement.textContent).not.toMatch(/Cross-module|monitoring|aggregate|ledger|\blot\b|eligibility|evaluation limit/i);
+  });
+
+  it('25 Dec 2026: a center left out says why in Center readiness’s words, each sentence once', async () => {
+    const over = 'More people are present or expected than the center’s person limit. Check the counts or the limit.';
+    const o = overview();
+    o.centres!.status = 'partial';
+    o.centres!.complete = false;
+    o.centres!.reasons = [
+      'CENTRE_OVER_CAPACITY',
+      'APPROVED_MATERIAL_CHANGED',
+      'EXPLICIT_MDRRMO_APPROVAL_REQUIRED',
+      'FUTURE_CODE',
+      'ANOTHER_FUTURE_CODE',
+    ];
+    o.centres!.data!.excluded = [
+      { centre_id: 'a', label: 'Sample school', reasons: ['CENTRE_OVER_CAPACITY', 'CENTRE_OVER_CAPACITY'] },
+      { centre_id: 'b', label: 'Sample covered court', reasons: ['APPROVED_MATERIAL_CHANGED'] },
+    ];
+    const { section } = await setup(o);
+    const card = section('centres-title');
+    expect(Array.from(card.querySelectorAll('.note.warn')).map((n) => n.textContent)).toEqual([
+      over,
+      'A center changed after it was approved, so it has to be approved again.',
+      'A center’s readiness is not approved yet.',
+      // Codes no page has words for are said once, and never shown.
+      'Readiness could not be confirmed. Review the source and current center details before you continue.',
+    ]);
+    const details = Array.from(card.querySelectorAll('details p')).map((p) => p.textContent);
+    expect(details).toContain('Sample school: ' + over);
+    expect(details).toContain('Sample covered court: A center changed after it was approved, so it has to be approved again.');
+    expect(card.textContent).not.toContain('could not be checked');
+  });
+  it('25 Dec 2026: someone with no office assigned is told who can assign one', async () => {
+    const o = overview();
+    o.dependencies = ['Resource aggregate unavailable: empty office scope or local500-resource/13500-area limit'];
+    const { section } = await setup(o);
+    expect(section('overview-title').querySelector('details p')!.textContent).toContain(
+      'Open Resources to see them. If it is empty, ask an administrator to assign an office to you.',
+    );
   });
 
   it('marks each phase count that rose since the person looked, and nothing without a baseline (P1-PRE-05)', async () => {
@@ -274,11 +349,17 @@ describe('staff operational overview semantics', () => {
     const { f, p } = await setup(o);
     expect(p.rise('received')).toBe(0);
     expect(f.nativeElement.textContent).not.toContain('when you looked');
+    // Look check P2 (25 Dec 2026): the line that explains the + is there only with a +.
+    expect(f.nativeElement.querySelector('.ohint')).toBeNull();
+    f.componentRef.setInput('seen', { received: 3, responding: 2 });
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.ohint')).toBeNull();
     f.componentRef.setInput('seen', { received: 1, responding: 2 });
     f.detectChanges();
     expect(p.rise('received')).toBe(2);
     expect(p.rise('responding')).toBe(0);
     expect(f.nativeElement.textContent).toMatch(/Received\s*3\s*\+2 more in this phase than when you looked/);
+    expect(f.nativeElement.querySelector('.ohint').textContent).toBe('The + shows how many more than when you last looked');
     expect(f.nativeElement.textContent).not.toMatch(/Responding\s*2\s*\+/);
   });
 
@@ -300,7 +381,7 @@ describe('staff operational overview semantics', () => {
     expect(cards.map((c) => c.querySelector('.sfoot a')!.textContent)).toEqual([
       'Open Resources',
       'Open Center readiness',
-      'Open Stock inventory',
+      'Open Inventory',
       'Open Advisories',
     ]);
     // The state chip sits on each source that has one.

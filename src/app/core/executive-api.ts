@@ -1,12 +1,14 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient } from './api-client';
+import type { EventStatus } from './disaster-states';
 export type ExecutiveKind = 'executive' | 'situation' | 'vulnerability' | 'evacuation' | 'damage' | 'afteraction';
 export interface ExecutiveContext {
   person_id: string;
   offices: { id: string; name: string }[];
   barangays: { id: string; name: string }[];
   roles: { id: string; title: string; office: string }[];
-  events: { id: string; name: string; started_on: string }[];
+  /** Live test F4.1 (24 Dec 2026): each disaster adds `state`, `open` and `ended_on` (absent on an older server). */
+  events: (EventStatus & { id: string; name: string; started_on: string })[];
 }
 export interface ExecutiveParams {
   kind: ExecutiveKind;

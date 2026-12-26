@@ -1,7 +1,9 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { AccessService } from '../core/access';
 import { ApiClient, ApiError, describeError } from '../core/api-client';
+import { FIRST_PAGE_FAILED } from '../core/stale-build';
 import { until } from '../../testing/until';
 import { CALM_MS, INTRO_KEY, INTRO_MS, SignIn } from './sign-in';
 
@@ -20,8 +22,11 @@ async function mount(o: Mount = {}, keep = false) {
     provider === 'unavailable'
       ? vi.fn().mockRejectedValue(new Error('offline'))
       : vi.fn().mockResolvedValue({ provider, dev_accounts: { items: [{ kind: 'staff', email: 'synthetic@example.com' }] } });
-  const endedSet = vi.fn();
+  const endedSet = vi.fn(),
+    me = signal<{ id: string } | null>(null);
   const access = {
+    signedIn: me,
+    signOut: vi.fn(() => me.set(null)),
     mode: o.mode ?? 'api',
     endedReason: Object.assign(() => o.ended ?? null, { set: endedSet }),
     signInWithPassword: vi.fn(o.signInWithPassword ?? (() => Promise.resolve())),
@@ -51,7 +56,7 @@ async function mount(o: Mount = {}, keep = false) {
     fixture.detectChanges();
   };
   const playing = () => root.classList.contains('intro');
-  return { fixture, root, $, type, submit, playing, get, access, endedSet, navigate };
+  return { fixture, root, $, type, submit, playing, get, access, me, endedSet, navigate };
 }
 
 /** Answers the page's media queries: reduced motion, and a desktop with a mouse. */
@@ -217,6 +222,11 @@ describe('signing in (API build)', () => {
     expect(access.signInWithPassword).not.toHaveBeenCalled();
   });
 
+  it('says who to ask about a forgotten password (dash-21)', async () => {
+    const { root } = await mount();
+    expect(root.textContent).toContain('Forgot your password? Ask the Super Admin for help.');
+  });
+
   it('is busy while the API answers, then opens the portal', async () => {
     let answer!: () => void;
     const { fixture, $, type, submit, access, navigate } = await mount({
@@ -254,6 +264,61 @@ describe('signing in (API build)', () => {
     expect(alert.getAttribute('role')).toBe('alert');
     expect(alert.textContent!.trim()).toBe(describeError(err));
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  /** Signed in on a weak connection: the first page's file didn't come, nor an answer from the portal (stale-build.ts). */
+  async function unopened() {
+    const m = await mount(),
+      again = vi.fn(),
+      failed = TestBed.inject(FIRST_PAGE_FAILED);
+    m.access.signInWithPassword.mockImplementation(async () => m.me.set({ id: 'staff' }));
+    m.navigate.mockImplementation(async () => {
+      failed.set(again);
+      throw new TypeError('Failed to fetch dynamically imported module: https://portal/chunk-A.js');
+    });
+    m.type('#signin-id', 'staff@example.test');
+    m.type('#signin-pw', 'secret');
+    await m.submit();
+    const said = () => {
+      m.fixture.detectChanges();
+      return m.$('.note.bad')?.textContent?.trim() ?? '';
+    };
+    await until(() => !!said());
+    const signOut = () => Array.from(m.root.querySelectorAll('button')).find((b) => b.textContent!.trim() === 'Sign out');
+    return { ...m, again, failed, said, signOut };
+  }
+  const NOT_OPENED = "You're signed in, but the first page couldn't load. Check your connection, then press Sign in again.";
+
+  it('says so when the first page doesn’t come on a weak connection; Sign in again asks for the page, not a second sign-in', async () => {
+    const { submit, access, again, failed, said } = await unopened();
+    expect(said()).toBe(NOT_OPENED);
+    await submit();
+    expect(again).toHaveBeenCalledTimes(1);
+    expect(access.signInWithPassword).toHaveBeenCalledTimes(1);
+    expect(said()).toBe('');
+    // Still no answer.
+    failed.set(again);
+    expect(said()).toBe(NOT_OPENED);
+  });
+
+  it('that card has Sign out, for a shared computer: nothing of the person stays', async () => {
+    const { access, $, said, signOut } = await unopened();
+    expect(signOut()!.type).toBe('button');
+    signOut()!.click();
+    expect(access.signOut).toHaveBeenCalledTimes(1);
+    expect(said()).toBe('');
+    expect(signOut()).toBeUndefined();
+    expect($<HTMLInputElement>('#signin-pw')!.value).toBe('');
+  });
+
+  it('another person who signs in on that card gets their own sign-in, never the last one’s', async () => {
+    const { type, submit, access, again } = await unopened();
+    type('#signin-id', 'other@example.test');
+    type('#signin-pw', 'other secret');
+    await submit();
+    expect(access.signOut).toHaveBeenCalledTimes(1);
+    expect(access.signInWithPassword).toHaveBeenLastCalledWith('other@example.test', 'other secret');
+    expect(again).not.toHaveBeenCalled();
   });
 
   it('says once why the last session ended', async () => {

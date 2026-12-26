@@ -1,6 +1,17 @@
 import { Component, computed, input, model } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { PLAN_MAX_ROWS, PlanStock, fromUnits, planKey, toUnits, type PlanRow } from '../../core/relief-plan';
+import {
+  NOTHING_YET,
+  PLAN_MAX_ROWS,
+  PlanStock,
+  fromUnits,
+  notAssigned,
+  planKey,
+  stillToGive,
+  toUnits,
+  type PlanRow,
+  type PlanSoFar,
+} from '../../core/relief-plan';
 import { qtyUnit } from '../../core/relief-qty';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES } from './relief-kit';
@@ -17,7 +28,7 @@ import { RELIEF_STYLES } from './relief-kit';
   // The page draws the card and its heading (a step of app-page-parts is named by its own h2).
   imports: [FormsModule, Icon],
   template: `
-      <p class="rhint">For each barangay: the warehouse, the item, how many, and the hand-out dates.</p>
+      <p class="rhint">For each barangay: the warehouse, the item, how many, and the hand-out dates.{{ keeps() }}{{ soFar().held.size ? ' What is on hold for families is set aside already, so “Still needed” leaves it out.' : '' }}</p>
       @if (stock().error()) {
         <div class="rnote bad" role="alert">
           <p>{{ stock().error() }}</p>
@@ -27,7 +38,7 @@ import { RELIEF_STYLES } from './relief-kit';
         <p class="rhint" role="status">Reading the warehouses and the stock free to give…</p>
       } @else {
         @if (!stock().warehouses().length || !stock().items().length) {
-          <p class="rnote warn" role="status">No warehouse or item yet. Add them in Inventory, or start without a plan.</p>
+          <p class="rnote warn" role="status">{{ none() }}</p>
         } @else {
           <!-- Ella (22 Dec 2026), "how can I know where the stock for an operation will come from": each warehouse in use
                with what it can give now, and how much of it this plan already uses. -->
@@ -40,7 +51,7 @@ import { RELIEF_STYLES } from './relief-kit';
                   <th scope="col">Warehouse</th>
                   <th scope="col">Item</th>
                   <th scope="col" class="num">Free now</th>
-                  <th scope="col" class="num">In this plan</th>
+                  <th scope="col" class="num">{{ running() ? 'Still needed' : 'In this plan' }}</th>
                   <th scope="col"><span class="sr-only">Use in a row</span></th>
                 </tr>
               </thead>
@@ -52,8 +63,8 @@ import { RELIEF_STYLES } from './relief-kit';
                         <th scope="row" class="wh" [attr.rowspan]="w.lines.length">{{ w.name }}</th>
                       }
                       <td>{{ l.item }}</td>
-                      <td class="num">{{ q(l.free, l.unit) }}</td>
-                      <td class="num">{{ q(l.planned, l.unit) }}</td>
+                      <td class="num" data-label="Free now">{{ q(l.free, l.unit) }}</td>
+                      <td class="num" [attr.data-label]="running() ? 'Still needed' : 'In this plan'">{{ q(l.planned, l.unit) }}</td>
                       <td class="act">
                         <button class="btn small" type="button" [attr.aria-label]="'Use ' + w.name + ', ' + l.item + ' in a row'" [disabled]="disabled() || !canUse()" (click)="use(w.id, l.itemId)">Use</button>
                       </td>
@@ -78,31 +89,44 @@ import { RELIEF_STYLES } from './relief-kit';
             </div>
             @for (r of rows(); track r.id; let i = $index) {
               <div class="prow" role="listitem">
-                <select [attr.name]="'plan-b-' + i" [attr.aria-label]="'Barangay, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.barangay_id" (ngModelChange)="set(i, 'barangay_id', $event)">
+                <select [attr.name]="'plan-b-' + i" [attr.aria-label]="'Barangay, row ' + (i + 1)" [disabled]="disabled() || stays(r) || elsewhere(r)" [ngModel]="r.barangay_id" (ngModelChange)="set(i, 'barangay_id', $event)">
                   <option value="">Choose</option>
                   @for (b of stock().barangays(); track b.id) {
                     <option [value]="b.id">{{ b.name }}</option>
                   }
                 </select>
-                <select [attr.name]="'plan-w-' + i" [attr.aria-label]="'Warehouse, row ' + (i + 1)" [attr.title]="nameOf(stock().warehouses(), r.warehouse_id)" [disabled]="disabled()" [ngModel]="r.warehouse_id" (ngModelChange)="set(i, 'warehouse_id', $event)">
+                <select [attr.name]="'plan-w-' + i" [attr.aria-label]="'Warehouse, row ' + (i + 1)" [attr.title]="elsewhere(r) ? 'A warehouse not assigned to you' : nameOf(stock().warehouses(), r.warehouse_id)" [disabled]="disabled() || elsewhere(r)" [ngModel]="r.warehouse_id" (ngModelChange)="set(i, 'warehouse_id', $event)">
+                  @if (elsewhere(r)) {
+                    <option [value]="r.warehouse_id">A warehouse not assigned to you</option>
+                  }
                   <option value="">Choose</option>
                   @for (w of stock().warehouses(); track w.id) {
                     <option [value]="w.id">{{ w.name }}</option>
                   }
                 </select>
-                <select [attr.name]="'plan-i-' + i" [attr.aria-label]="'Item, row ' + (i + 1)" [attr.title]="nameOf(stock().items(), r.item_id)" [disabled]="disabled()" [ngModel]="r.item_id" (ngModelChange)="set(i, 'item_id', $event)">
+                <select [attr.name]="'plan-i-' + i" [attr.aria-label]="'Item, row ' + (i + 1)" [attr.title]="nameOf(stock().items(), r.item_id)" [disabled]="disabled() || stays(r) || elsewhere(r)" [ngModel]="r.item_id" (ngModelChange)="set(i, 'item_id', $event)">
+                  @if (elsewhere(r) && !nameOf(stock().items(), r.item_id)) {
+                    <option [value]="r.item_id">An item from there</option>
+                  }
                   <option value="">Choose</option>
                   @for (it of stock().items(); track it.id) {
                     <option [value]="it.id">{{ it.name }}</option>
                   }
                 </select>
-                <span class="num" [attr.aria-label]="'Free now, row ' + (i + 1) + ': ' + free(r)">{{ free(r) }}</span>
-                <input class="qty" [attr.name]="'plan-q-' + i" inputmode="decimal" maxlength="25" [attr.aria-label]="'Quantity, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.planned_quantity" (ngModelChange)="set(i, 'planned_quantity', $event)" />
+                <span class="num" data-label="Free now" [attr.aria-label]="'Free now, row ' + (i + 1) + ': ' + free(r)">{{ free(r) }}</span>
+                <span class="qbox" data-label="Quantity"><input class="qty" [attr.name]="'plan-q-' + i" inputmode="decimal" maxlength="25" [attr.aria-label]="'Quantity, row ' + (i + 1)" [disabled]="disabled() || elsewhere(r)" [ngModel]="r.planned_quantity" (ngModelChange)="set(i, 'planned_quantity', $event)" /></span>
                 <div class="pdates">
-                  <label>Hand out from <input [attr.name]="'plan-f-' + i" type="date" [attr.aria-label]="'Hand out from, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.from" (ngModelChange)="set(i, 'from', $event)" /></label>
-                  <label>to <input [attr.name]="'plan-t-' + i" type="date" [attr.aria-label]="'Hand out to, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.to" (ngModelChange)="set(i, 'to', $event)" /></label>
+                  <label>Hand out from <input [attr.name]="'plan-f-' + i" type="date" [attr.aria-label]="'Hand out from, row ' + (i + 1)" [disabled]="disabled() || elsewhere(r)" [ngModel]="r.from" (ngModelChange)="set(i, 'from', $event)" /></label>
+                  <label>to <input [attr.name]="'plan-t-' + i" type="date" [attr.aria-label]="'Hand out to, row ' + (i + 1)" [disabled]="disabled() || elsewhere(r)" [ngModel]="r.to" (ngModelChange)="set(i, 'to', $event)" /></label>
                   <span class="sp"></span>
-                  <button type="button" class="btn small" [attr.aria-label]="'Remove row ' + (i + 1)" [disabled]="disabled()" (click)="remove(i)"><app-icon name="x" [size]="14" />Remove</button>
+                  @if (elsewhere(r)) {
+                    <span>This row stays as it is. The Super Admin can change it.</span>
+                  } @else if (stays(r)) {
+                    <span>{{ given(r) }}</span>
+                    @if (tooFew(r); as why) {<span class="few" role="status">{{ why }}</span>}
+                  } @else {
+                    <button type="button" class="btn small" [attr.aria-label]="'Remove row ' + (i + 1)" [disabled]="disabled()" (click)="remove(i)"><app-icon name="x" [size]="14" />Remove</button>
+                  }
                 </div>
               </div>
             }
@@ -137,13 +161,18 @@ import { RELIEF_STYLES } from './relief-kit';
     .prow select,.prow input{height:var(--ctl-sm);min-width:0;width:100%;max-width:100%;box-sizing:border-box}
     /* A chosen warehouse or item stays on one line; a long name ends in "…" inside its select. */
     .prow select{white-space:nowrap;text-overflow:ellipsis}
+    .prow input{padding:0 var(--s-2);border:1px solid var(--muted);border-radius:var(--r-md);background:var(--white);color:var(--ink);font-size:var(--fs-sm)}
     .prow .num{white-space:nowrap;color:var(--ink)}
     .pdates{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-1) var(--s-3);color:var(--muted);font-size:var(--fs-xs)}
     .pdates label{display:inline-flex;align-items:center;gap:var(--s-2);white-space:nowrap}
     .pdates input{width:auto}
     .pdates .sp{flex:1 1 auto}
-    @container (max-width: 30rem){.phead{display:none}.prow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
-    .free{display:flex;flex-direction:column;gap:var(--s-1);padding:var(--s-2) var(--s-3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--paper);min-width:0;overflow-x:auto}
+    .pdates .few{flex:1 1 100%;color:var(--gold-800)}
+    .prow .qbox{display:contents}
+    /* On a phone the row of titles is gone, so the figure and the quantity carry their own. */
+    @container (max-width: 30rem){.phead{display:none}.prow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+      .prow .qbox{display:block}.prow .num::before,.prow .qbox::before{content:attr(data-label);display:block;color:var(--muted);font-size:var(--fs-xs)}}
+    .free{display:flex;flex-direction:column;gap:var(--s-1);padding:var(--s-2) var(--s-3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--paper);min-width:0;overflow-x:auto;container-type:inline-size}
     .free h3{margin:0;font-size:var(--fs-sm);font-weight:600;color:var(--ink)}
     .ftable{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
     .ftable thead th{text-align:left;font-weight:500;font-size:var(--fs-xs);color:var(--muted);padding:0 var(--s-2) var(--s-1);white-space:nowrap}
@@ -152,7 +181,17 @@ import { RELIEF_STYLES } from './relief-kit';
     .ftable .num{white-space:nowrap}
     .ftable .act{width:1%}
     .ftable td.none{color:var(--muted)}
-    .ftable tr.over td{color:var(--rose)}`,
+    .ftable tr.over td{color:var(--rose)}
+    /* Look check (25 Dec 2026): on a phone "Use" stood past the right edge. Each item is a short card there, with it in sight. */
+    @container (max-width: 30rem){
+      .ftable,.ftable tbody{display:block}
+      .ftable thead{display:none}
+      .ftable tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:center;gap:var(--s-1) var(--s-2);padding:var(--s-2) 0;border-top:1px solid var(--line)}
+      .ftable td,.ftable th.wh{padding:0;border-top:0}
+      .ftable th.wh,.ftable td:not(.num):not(.act){grid-column:1/-1}
+      .ftable .act{width:auto}
+      .ftable td.num::before{content:attr(data-label);display:block;color:var(--muted);font-size:var(--fs-xs)}
+    }`,
   ],
 })
 export class ReliefPlanEditor {
@@ -160,10 +199,37 @@ export class ReliefPlanEditor {
   readonly office = input.required<string>();
   readonly rows = model<PlanRow[]>([]);
   readonly disabled = input(false);
+  /** R6 (25 Dec 2026), the plan of an operation that is running: what already left the warehouse, and what is on hold there. */
+  readonly soFar = input<PlanSoFar>(NOTHING_YET);
+  /**
+   * A row whose packs left, or are on hold for families, keeps its barangay and item and can't be removed, or its hand-outs
+   * would leave the plan and the closing report. Its warehouse, quantity and days can still change.
+   */
+  protected stays(r: PlanRow) {
+    return this.soFar().out.has(r.id) || this.soFar().holds.has(r.id);
+  }
+  /** Said above the rows: why some of them can't be taken out. */
+  protected readonly keeps = computed(() => {
+    const { out, holds } = this.soFar();
+    if (holds.size) return ' A barangay that already got some, or has packs on hold, keeps its row.';
+    return out.size ? ' A barangay that already got some keeps its row.' : '';
+  });
+  /** The operation runs already, so "start without a plan" is no way out. */
+  readonly running = input(false);
   protected readonly max = PLAN_MAX_ROWS;
+  /** Why no row can be added: someone with no warehouse of their own can't add one in Inventory either. */
+  protected readonly none = computed(() =>
+    this.stock().unassigned()
+      ? 'You aren’t assigned to a warehouse yet, so you can’t plan from one. Ask the Super Admin.'
+      : 'No warehouse or item you can use yet. Add them in Inventory' + (this.running() ? ' first.' : ', or start without a plan.'),
+  );
+  /** Saved by someone else, from a warehouse that isn't assigned to this person. */
+  protected elsewhere(r: PlanRow) {
+    return notAssigned(r, this.stock().look().known);
+  }
   /** "200 packs", "1 pack": an amount and its unit as people read it. */
   protected readonly q = qtyUnit;
-  /** What the rows plan so far, per warehouse and item (planKey). */
+  /** What the rows take from each warehouse so far, per warehouse and item (planKey). */
   private readonly planned = computed(() => {
     const items = this.stock().items(),
       sums = new Map<string, bigint>();
@@ -171,7 +237,7 @@ export class ReliefPlanEditor {
       const item = items.find((i) => i.id === r.item_id);
       if (!r.warehouse_id || !item) continue;
       const k = planKey(r.warehouse_id, r.item_id);
-      sums.set(k, (sums.get(k) ?? 0n) + (toUnits(r.planned_quantity, item.precision) ?? 0n));
+      sums.set(k, (sums.get(k) ?? 0n) + stillToGive(r, item.precision, this.soFar()));
     }
     return sums;
   });
@@ -215,7 +281,7 @@ export class ReliefPlanEditor {
         .warehouses()
         .map((w) => w.id),
     );
-    return this.rows().findIndex((r) => !r.warehouse_id || !inUse.has(r.warehouse_id));
+    return this.rows().findIndex((r) => (!r.warehouse_id || !inUse.has(r.warehouse_id)) && !this.elsewhere(r) && !this.stays(r));
   }
   readonly canUse = computed(() => this.openRow() >= 0 || this.rows().length < this.max);
   /** Fills a warehouse and item into the first row without a warehouse, or adds a row with them. */
@@ -245,11 +311,33 @@ export class ReliefPlanEditor {
   nameOf(list: readonly { id: string; name: string }[], id: string): string | null {
     return list.find((x) => x.id === id)?.name ?? null;
   }
+  /** "120 packs already handed out · 40 packs on hold for its families", in place of Remove. */
+  given(r: PlanRow) {
+    const item = this.stock()
+        .items()
+        .find((i) => i.id === r.item_id),
+      say = (n: bigint | undefined, what: string, uncounted: string) =>
+        n === undefined ? [] : [item && n > 0n ? `${qtyUnit(fromUnits(n, item.precision), item.unit_code)} ${what}` : uncounted];
+    return [
+      ...say(this.soFar().out.get(r.id), 'already handed out', 'Already handed out to some families'),
+      ...say(this.soFar().holds.get(r.id), 'on hold for its families', 'On hold for some families'),
+    ].join(' · ');
+  }
+  /** 26 Dec 2026: fewer planned than this barangay got or has on hold was saved without a word. Save still takes it. */
+  tooFew(r: PlanRow) {
+    const item = this.stock()
+        .items()
+        .find((i) => i.id === r.item_id),
+      done = (this.soFar().out.get(r.id) ?? 0n) + (this.soFar().holds.get(r.id) ?? 0n),
+      planned = item ? toUnits(r.planned_quantity, item.precision) : null;
+    if (!item || planned === null || planned >= done) return '';
+    return `The quantity is lower than that. To keep the plan right, enter at least ${fromUnits(done, item.precision)}.`;
+  }
   free(r: PlanRow) {
     const s = this.stock(),
       item = s.items().find((i) => i.id === r.item_id),
       free = s.giveable();
-    if (!r.warehouse_id || !item || !free) return '–';
+    if (!r.warehouse_id || !item || !free || this.elsewhere(r)) return '–';
     return qtyUnit(fromUnits(free.get(planKey(r.warehouse_id, r.item_id)) ?? 0n, item.precision), item.unit_code);
   }
   set(i: number, key: keyof PlanRow, value: string) {
@@ -257,14 +345,18 @@ export class ReliefPlanEditor {
   }
   add() {
     const last = this.rows().at(-1),
+      // The warehouse and item above are copied, but not from a row whose warehouse isn't this person's.
+      own = this.rows()
+        .filter((r) => !this.elsewhere(r))
+        .at(-1),
       s = this.stock();
     this.rows.update((list) => [
       ...list,
       {
         id: crypto.randomUUID(),
         barangay_id: '',
-        warehouse_id: last?.warehouse_id ?? (s.warehouses().length === 1 ? s.warehouses()[0]!.id : ''),
-        item_id: last?.item_id ?? (s.items().length === 1 ? s.items()[0]!.id : ''),
+        warehouse_id: own?.warehouse_id ?? (s.warehouses().length === 1 ? s.warehouses()[0]!.id : ''),
+        item_id: own?.item_id ?? (s.items().length === 1 ? s.items()[0]!.id : ''),
         planned_quantity: '',
         from: last?.from ?? '',
         to: last?.to ?? '',

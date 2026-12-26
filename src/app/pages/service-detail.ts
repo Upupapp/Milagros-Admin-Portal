@@ -9,7 +9,7 @@ import { QUEUE_SLUG, RequestStore } from '../core/request-store';
 import { STATUS_IN_CATALOGUE, closedReason, todayIso, describeGets, describeWhen, describeWho } from '../core/service-def';
 import { ServiceStore } from '../core/service-store';
 import { Icon } from '../core/ui';
-import { toneOf } from '../core/status';
+import { statusText, toneOf } from '../core/status';
 import { FormPreview } from './form-preview';
 import { NotHere } from './not-here';
 import { Toasts } from '../core/toast';
@@ -89,7 +89,7 @@ type View = 'overview' | 'form' | 'requests' | 'staff' | 'history';
           <section class="card stack" style="gap: var(--s-2)">
             <div class="wrap" style="justify-content: space-between; align-items: center"><h2>Requests for this {{ d.kind === 'dokyu' ? 'service' : 'program' }}</h2><span class="muted">{{ requests().length }} filed</span></div>
             @for (r of requests(); track r.id) {
-              <a class="row" [routerLink]="['/requests', r.tab, r.id]"><span><b>{{ r.resident }}</b><small>{{ r.id }} · Brgy. {{ r.barangay }} · {{ r.filedAt }} · version {{ r.version }}</small></span><span class="pill" [class]="'pill tone-' + tone(reqs.statusOf(r))">{{ reqs.statusOf(r) }}</span></a>
+              <a class="row" [routerLink]="['/requests', r.tab, r.id]"><span><b>{{ r.resident }}</b><small>{{ r.id }} · Brgy. {{ r.barangay }} · {{ r.filedAt }} · version {{ r.version }}</small></span><span class="pill" [class]="'pill tone-' + tone(reqs.statusOf(r))">{{ statusText(reqs.statusOf(r)) }}</span></a>
             }
             @if (!requests().length) { <p class="muted">None yet. Requests from the app will appear here once the app is live; a walk-in request can be filed now.</p> }
           </section>
@@ -123,6 +123,7 @@ type View = 'overview' | 'form' | 'requests' | 'staff' | 'history';
   ],
 })
 export class ServiceDetail {
+  protected readonly statusText = statusText;
   private readonly store = inject(ServiceStore);
   private readonly toasts = inject(Toasts);
   protected readonly reqs = inject(RequestStore);

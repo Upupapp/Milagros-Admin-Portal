@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { RedirectCommand, provideRouter } from '@angular/router';
 import { AccessService, SidebarTab, tabsFromSidebar } from './access';
 import { TABS } from './nav';
 import { homeRedirect, subGuard } from './guards';
@@ -40,6 +40,7 @@ describe('S05 canonical API navigation', () => {
     const result = TestBed.runInInjectionContext(() =>
       subGuard({ paramMap: new Map(), data: { tab: 'sakuna', sub: 'centre-profiles' } } as never, {} as never),
     );
-    expect(String(result)).toBe('/no-access');
+    // No access is told which page was refused, so the guard sends more than the address (26 Dec 2026).
+    expect(String((result as RedirectCommand).redirectTo)).toBe('/no-access');
   });
 });

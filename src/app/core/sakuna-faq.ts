@@ -13,7 +13,7 @@ export interface FaqItem {
   /** Stable anchor: `/sakuna/faq#<id>` opens this answer. */
   id: string;
   q: string;
-  /** One paragraph per entry. */
+  /** One paragraph per entry. `[[Name]]` names a page of `FAQ_PAGES`: it is a link for those who can open it (FI-58). */
   a: string[];
   /** The Sakuna screens the answer is about. */
   where: string;
@@ -26,7 +26,82 @@ export interface FaqGroup {
   items: FaqItem[];
 }
 
-export const SAKUNA_FAQ: FaqGroup[] = [
+const FAQ_GROUPS: FaqGroup[] = [
+  {
+    // FI-58 (24 Dec 2026): what to do in the first hour, for every kind of disaster, not only a storm. Each answer names
+    // who starts the disaster record, how often a SitRep is due, centers or staying outside, and the first relief.
+    id: 'first-hour',
+    title: 'First hour, by hazard',
+    items: [
+      {
+        id: 'first-hour-any',
+        q: 'What comes first in any disaster?',
+        a: [
+          'Start the disaster record on [[Disasters]] with Start a disaster record: its name, kind, the day it started, and Active or Monitoring. Only staff who manage disasters for the whole municipality can start one. Incident reports, damage reports, SitReps and relief operations are then tied to it.',
+          'Then: link the incoming reports to it on [[Incident reports]] (open a report, choose the disaster in its Disaster box, press Save); tell residents what to do on [[Advisories & alerts]]; see which centers are open and have room on [[Evacuation centers]]; and press Generate SitRep on the disaster page for the first situation report.',
+          'How often a SitRep is due follows the signal level, set in the SitRep schedule. A disaster without a PAGASA signal is on the slowest pace ("No signal or monitoring"). A SitRep does not have to be due: make one whenever the figures change.',
+        ],
+        where: 'Disasters, Incident reports, Advisories & alerts, Evacuation centers',
+      },
+      {
+        id: 'first-hour-typhoon',
+        q: 'A typhoon is coming. What do I do in the first hour?',
+        a: [
+          'Start the record on [[Disasters]] with the kind Typhoon and the PAGASA signal for Milagros. Change the signal on the disaster page each time PAGASA changes it: Signal no. 3 to 5 is the fastest SitRep pace in the schedule, Signal no. 1 and 2 the middle one.',
+          'Print the lists you need on paper while the portal can still be reached (see "What should I print before a storm?"). Check-in needs a center whose readiness is approved, so check the centers you will open on [[Center readiness]]. Families are counted when they are checked in at a center.',
+          'Relief: start an operation for the typhoon on [[Relief & logistics]] (Operations, New operation) once you know which barangays need packs.',
+        ],
+        where: 'Disasters, Center readiness, Relief & logistics',
+      },
+      {
+        id: 'first-hour-flood',
+        q: 'A flood is rising. What is different?',
+        a: [
+          'Start the record on [[Disasters]] with the kind Flood. A flood has no PAGASA signal, so its SitRep falls due at the slowest pace in the schedule. While the water rises, press Generate SitRep on the disaster page whenever the figures change.',
+          'Reports from residents come in on the [[Incident queue]]; link each one to the flood. Check families in at centers away from the water: [[Evacuation centers]] shows which are open and have room. Families staying with relatives are not counted by check-in, so count them as families affected in the barangay’s [[Damage & needs]] report.',
+        ],
+        where: 'Disasters, Incident queue, Evacuation centers, Damage & needs',
+      },
+      {
+        id: 'first-hour-earthquake',
+        q: 'An earthquake just hit. What do I do in the first hour?',
+        a: [
+          'There is no warning, so start the record on [[Disasters]] at once, with the kind Earthquake and the state Active. An earthquake has no PAGASA signal, so its SitRep falls due at the slowest pace in the schedule: press Generate SitRep on the disaster page as soon as the first figures are in, and again whenever they change.',
+          'Many reports arrive at once: open the [[Incident queue]], validate the urgent ones first, and link each one to the earthquake. A center damaged by the earthquake should take no one: close it on its page in [[Evacuation centers]].',
+          'Barangays record damaged houses and the families affected in [[Damage & needs]]; relief follows on [[Relief & logistics]].',
+        ],
+        where: 'Disasters, Incident queue, Evacuation centers, Damage & needs, Relief & logistics',
+      },
+      {
+        id: 'first-hour-fire',
+        q: 'A fire burned houses in one barangay. What do I do?',
+        a: [
+          'Start the record on [[Disasters]] with the kind Fire, named for the barangay and the day, so others see where it is. A fire has no PAGASA signal; press Generate SitRep on the disaster page once the families are known.',
+          'Families who lost their house often stay with relatives, and check-in counts only families at a center. Record them as families affected, with the houses damaged, in the barangay’s [[Damage & needs]] report. If some need a place tonight, check them in at an open center on [[Evacuation centers]].',
+          'Relief: start an operation for the fire on [[Relief & logistics]] for the families affected.',
+        ],
+        where: 'Disasters, Damage & needs, Evacuation centers, Relief & logistics',
+      },
+      {
+        id: 'first-hour-landslide',
+        q: 'There is a landslide warning for one area. What do I do?',
+        a: [
+          'Start the record on [[Disasters]] with the kind Landslide and the state Monitoring while it is a warning, named for the barangay or sitio at risk: a disaster record does not hold an area of its own. Press Mark as active on the disaster page if the slope fails or families must leave.',
+          'Tell the residents at risk on [[Advisories & alerts]]. If families must leave, check them in at a center outside the area at risk on [[Evacuation centers]].',
+        ],
+        where: 'Disasters, Advisories & alerts, Evacuation centers',
+      },
+      {
+        id: 'first-hour-drought',
+        q: 'A drought is declared. How do I run a long event?',
+        a: [
+          'Start the record on [[Disasters]] with the kind Drought and the state Monitoring. A drought has no PAGASA signal, and its SitRep falls due at the slowest pace for as long as the record stays open, so make one at that pace even when little changes.',
+          'A drought rarely fills centers. Barangays record the families affected in [[Damage & needs]]; relief goes out in rounds, each an operation on [[Relief & logistics]]. Press Mark as completed on the disaster page when the drought is over.',
+        ],
+        where: 'Disasters, Damage & needs, Relief & logistics',
+      },
+    ],
+  },
   {
     id: 'figures',
     title: 'Reading figures',
@@ -38,8 +113,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           'No. Unknown is not zero, and a blank count means unknown. A count is zero only when someone recorded a zero from a source, such as a counted empty batch or a sourced head count. Nothing is assumed: not an empty list, not a zero opening, not a decision. Missing support details mean unknown, not none, and a restriction that is not recorded is no proof that there is none.',
           'When details are withheld from your access, or are offline or not loaded, that says nothing about what exists. There may still be records, original files, history events, sources, people in a center, a policy or an approval.',
         ],
-        where:
-          'Command overview, Center readiness, Center configuration, Original evidence, Relief stock, Stock correction, Damage & needs, the sample tools',
+        where: 'Command overview, Center readiness, Center configuration, Evidence files, Relief stock, Stock correction, Damage & needs',
       },
       {
         id: 'empty-list',
@@ -48,7 +122,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           'No. A list shows only what your offices, barangays and assignment let you see, and what has loaded so far. An empty list does not mean there are no incidents, history events, needs or ledger movements: there may be records outside your access, private drafts, or a read that failed.',
           'A loaded page is not a municipality-wide total. Use Load more for the next page.',
         ],
-        where: 'Incident queue, Submitted relief needs, Relief stock ledger, Damage & needs, Center administrative review',
+        where: 'Incident queue, Submitted relief needs, Relief stock ledger, Damage & needs',
       },
       {
         id: 'as-of',
@@ -57,16 +131,15 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           'No. Each count is what the server held when it was read ("Last checked", "Server checked", "As of"). It is not a live head count or a fresh physical observation, and it may already be out of date. A recorded status is not someone checking the person now.',
           'A lookup or a comparison shows one moment. It is no guarantee that it still holds, and it gives no authority or approval to act. Read again before you rely on a figure, and check the physical records again before any physical action.',
         ],
-        where: 'Family registry, Record departures, relief QR lookup, the sample tools',
+        where: 'Family registry, Record departures, relief QR lookup',
       },
       {
         id: 'drafts',
         q: 'Does a saved draft count as done?',
         a: [
           'No. A saved draft is not a submitted request, a check-in or validated evidence. Saving or opening a draft does not send a command, record an arrival, or approve, reserve, promise or deliver relief. Draft history is not a stock movement ledger.',
-          'In the sample tools, only recorded arrivals change presence and counts. A draft, a confirmation, a planning fit or an unknown result is not a check-in.',
         ],
-        where: 'Relief references & family drafts, Check in, Damage & needs, Sample arrival',
+        where: 'Relief references & family drafts, Check in, Damage & needs',
       },
       {
         id: 'history',
@@ -74,16 +147,16 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         a: [
           'No. A past event is not the current status. A previous review kept as history does not approve a closure now, and old decision text alone does not show that a decision still applies. Open the record to see its current state.',
         ],
-        where: 'Incident closure, Center readiness, Center administrative review',
+        where: 'Incident closure, Center readiness',
       },
       {
         id: 'summed',
         q: 'Do summed counts tell me how many households or people are affected?',
         a: [
-          'No. Reported household and people counts are summed across reports. Reports can overlap and their references are not deduplicated or verified, so a sum is not a count of unique households or people.',
+          'No. The household and people counts of all the reports are added together. Two reports can count the same family, and nobody has taken out the doubles, so the sum is not the number of households or people affected.',
           'When identity coverage is incomplete, the identified count is not the total affected population, and no claim is made that every barangay has reported. Incident counts are recorded cases, not population or hazard coverage.',
         ],
-        where: 'Command overview, Damage & needs summary, the command practice screen',
+        where: 'Command overview, Damage & needs summary',
       },
       {
         id: 'overview-charts',
@@ -109,7 +182,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         id: 'pipeline-open-now',
         q: 'Why does the Incident pipeline count open cases now but Closed only in the date range?',
         a: [
-          'Received, Validated, Dispatched, Responding and Closure review are the incidents open now, whatever the dates. They are the same incidents as the Incident queue, the map and the "active now" figure, so the numbers agree.',
+          'Received, Validated, Dispatched, Responding and Closure review are the incidents open now, whatever the dates. They are the same incidents as the [[Incident queue]], the map and the "active now" figure, so the numbers agree.',
           'Closed counts the cases from the dates chosen above that are closed now, so it changes when you change the range.',
         ],
         where: 'Sakuna overview',
@@ -136,7 +209,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           'Not necessarily. A current readiness check does not certify that a resource is physically suitable, and a resource whose readiness is unknown is not available.',
           'Showing as available is not the same as being assigned: all resources and people are checked together when you dispatch. Resource units assigned to incidents are not a count of responders.',
         ],
-        where: 'Teams & assets, Dispatch, the command practice screen',
+        where: 'Teams & assets, Dispatch',
       },
       {
         id: 'destination',
@@ -153,7 +226,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         a: [
           'Only a completed physical admission (a recorded arrival or destination receipt) linked to the recorded trip. A dispatch, an office acknowledgment or a family registration does not establish physical admission.',
           'Linking evidence does not admit people again or change occupancy, and later movement does not erase an admission already recorded. If current movement is unavailable, that does not mean the people departed or that the center is empty.',
-          'Registrations have no event field, so a missing event does not mean a match.',
+          'A check-in does not say which disaster it was for, so check that yourself.',
         ],
         where: 'Transport manifest and admission evidence',
       },
@@ -163,15 +236,15 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         a: [
           'No. What a caller says does not create or link a family record. Looking up a resident and verifying them are separate steps. A reported ID does not link or copy a family, and gives no access to household or medical details.',
         ],
-        where: 'Add a report, the command practice screen',
+        where: 'Add a report',
       },
       {
         id: 'location',
         q: 'Can I plan a route from the coordinates on a report?',
         a: [
-          'Not on their own. The staff form records where a location came from; it does not request GPS or confirm a device fix, and a manual location stays unverified until checked. No route is worked out for you: map and navigation need authoritative location services. Do not infer a safe route from coordinates.',
+          'Not on their own. The form records where a location came from. It does not read the phone’s own location, and a location typed by hand stays unconfirmed until someone checks it. The portal works out no route: ask people who know the area which way is safe.',
         ],
-        where: 'Add a report, the command practice screen',
+        where: 'Add a report',
       },
       {
         id: 'evidence',
@@ -180,7 +253,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           "No. File details alone do not count as checking or reviewing evidence; open the original. A file's identity does not establish its authenticity or safety, an assessor's qualification or any authority to admit people, and a file on its own is not a qualification. A virus scan result does not prove that a file is clean.",
           'Original files stay private and their history is kept. Copies from the older app are labeled as copies. Saved proposal inputs and original files are administrative evidence only.',
         ],
-        where: 'Incident evidence, Original evidence, Center administrative review',
+        where: 'Incident evidence, Evidence files',
       },
     ],
   },
@@ -201,28 +274,28 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         id: 'readiness-config',
         q: 'Does an approved readiness declaration or a saved configuration open a center for admission?',
         a: [
-          'No. Approving a readiness declaration does not admit, move or reserve anyone; arrivals are still recorded in the arrival screen. Center configuration is administrative only: it is not official approval or certification, and usable capacity and physical admission are not part of it.',
-          'Saving or binding evidence does not certify a claim or verify its authority. A practice administrative review does not open a center, admit people, reserve capacity, place members, or change stock or the app.',
+          'No. Approving a readiness declaration does not admit, move or reserve anyone; arrivals are still recorded in the arrival screen. [[Center configuration]] is administrative only: it is not official approval or certification, and usable capacity and physical admission are not part of it.',
+          'Saving a file as evidence does not mean that what it says is true or official. Someone still has to check it.',
         ],
-        where: 'Center readiness, Center configuration, Center administrative review',
+        where: 'Center readiness, Center configuration',
       },
       {
         id: 'capacity',
         q: 'How much space is really left in a center?',
         a: [
-          'Capacity residual is not a guarantee of assignable beds: room and support requirements may be tighter. On the Command overview, the capacity quantities cover only the comparable centers it counts.',
+          'Capacity residual is not a guarantee of assignable beds: room and support requirements may be tighter. On the [[Command overview]], the capacity quantities cover only the comparable centers it counts.',
           'Bed and family counts are not limits on people, and a center without a known unsupported need is not thereby suitable for every person. No placements, rooms or zones on record does not mean the center is empty or that space is available: a sourced head count is still needed.',
         ],
-        where: 'Command overview, Center readiness, Center configuration, Evacuation planning',
+        where: 'Command overview, Center readiness, Center configuration',
       },
       {
         id: 'registration',
         q: 'A family is registered or found in the registry. Have they arrived?',
         a: [
-          'No. Registration, finding a family, identity verification, a QR check, saved preparation, a readiness approval or a planning fit does not record an arrival or change occupancy. Only the arrival screen records who is in a center. A departure preparation does not prove that the family is present or that a valid transfer exists, and missing center authority is not a placement.',
+          'No. Registration, finding a family, identity verification, a QR check, saved preparation or a readiness approval does not record an arrival or change occupancy. Only the arrival screen records who is in a center. A departure preparation does not prove that the family is present or that a valid transfer exists, and missing center authority is not a placement.',
           'The family registry lists registered identities. It is not an evacuation head count, and an empty registry does not mean there are no evacuees.',
         ],
-        where: 'Family registry, Check in, Family transfer, Sample arrival',
+        where: 'Family registry, Check in, Family transfer',
       },
       {
         id: 'family-reference',
@@ -255,7 +328,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           '"No recorded stay" means the registry has no stay record for that person; it does not prove physical absence. An archived or expired admission source does not by itself require anyone to remain, and when a departure is blocked until the records are reconciled, that does not mean the people must stay.',
           'Admission warnings are separate from the exit rules.',
         ],
-        where: 'Check in, Record departures, Sample checkout',
+        where: 'Check in, Record departures',
       },
       {
         id: 'assistance',
@@ -287,7 +360,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         a: [
           'Operation: one period of giving relief. Program: the kind of relief. Allowance: what each family gets, and how often.',
           'Batch: goods of one item received together. Held: kept for an approved family. Free to give: on hand, minus held.',
-          'A request reads To review, Waiting, Approved, Ready to hand out, Handed out or Declined, on every tab.',
+          'A request reads To review, Waiting, Approved, Ready to hand out, Being handed out, Handed out or Declined, on every tab.',
         ],
         where: 'Every Relief & logistics tab',
       },
@@ -472,6 +545,15 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         where: 'Advisories & alerts',
       },
       {
+        id: 'approve-own',
+        q: 'Why can’t I approve this advisory?',
+        a: [
+          'Nobody approves what they wrote, and changing a word or a time counts as writing it. Another person with approval access approves it.',
+          'If you only changed it, you can approve it again after its writer saves another change. So if you are the only one on duty who can approve, ask the writer to make the correction.',
+        ],
+        where: 'Advisories & alerts',
+      },
+      {
         id: 'delivery',
         q: 'An advisory is published or sent. Did residents get it?',
         a: [
@@ -479,6 +561,25 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           "Queued means waiting to be processed; sent means handed to a provider; delivered needs the provider's receipt. Failed and unknown stay separate. A queued message, prepared text, an inbox notice from an older advisory, or no provider attempts is not proof of delivery, and a community focal person's confirmation never turns a provider status into delivered. While the message provider is not connected, nothing proves that a phone got the message.",
         ],
         where: 'Advisories & alerts, Command overview',
+      },
+      {
+        // WA2 (25 Dec 2026): publishing ends no older advisory, and residents read "prepare to evacuate" beside "evacuate now".
+        id: 'signal-changed',
+        q: 'The signal changed. What do I do with the advisory for the old one?',
+        a: [
+          'Open it on [[Advisories & alerts]] and press Write its replacement. The new one starts as a copy: choose the ready-made draft for the new signal, or change what is different, then save it and send it for review as usual.',
+          'Publishing the new one does not end the old one. Residents have both until someone who can publish ends it: the new advisory’s page lists the older ones still in effect, each with Replace it with this one. An advisory about something else, such as drinking water or a closed road, can stay.',
+        ],
+        where: 'Advisories & alerts',
+      },
+      {
+        id: 'withdraw-wrong',
+        q: 'An advisory went out with a mistake. How do I take it back?',
+        a: [
+          'The words of a published advisory can’t be changed, so it is withdrawn and written again. Someone who can publish opens it on [[Advisories & alerts]], opens Withdraw or replace, writes the reason and presses Withdraw advisory. The app marks it as withdrawn at once and stops showing its message.',
+          'Then press Write a corrected one on the same page. It starts as a copy, so change only what was wrong, save it and send it for review as usual.',
+        ],
+        where: 'Advisories & alerts',
       },
       {
         id: 'targeting',
@@ -493,7 +594,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         id: 'no-office',
         q: 'Advisories & alerts says no advisory office is assigned to me. Is anything live?',
         a: [
-          'You may not be seeing it. The advisory list shows only the advisories of the offices assigned to you, so with none it lists nothing, even while advisories are reaching residents. An administrator assigns offices under Access control › Admin users › Office assignments.',
+          'You may not be seeing it. The advisory list shows only the advisories of the offices assigned to you, so with none it lists nothing, even while advisories are reaching residents. The Super Admin gives offices on your page: Access control › Admin users › your name › Offices.',
         ],
         where: 'Advisories & alerts, Sakuna overview',
       },
@@ -539,6 +640,17 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         ],
         where: 'Coordination directory',
       },
+      {
+        // WA1 (25 Dec 2026): a hotline left the app without a word when somebody corrected its spelling.
+        id: 'contact-gone',
+        q: "Why did a hotline disappear from the residents' app?",
+        a: [
+          'Saving any change to a contact, even its spelling, and pressing Verify again both take it out of the app at once, so residents never get a number nobody has checked since. It also leaves the app when its check runs out.',
+          'To put it back, open it in the [[Coordination directory]], check the number against its source, press Verify, then Put in the app. The last step is for the MDRRMO head, or someone else who can put contacts in the app: it shows in their “Waiting for me” list on the Sakuna overview.',
+          'On a disaster day, change a contact only when its number is wrong, and make sure someone who can put it back is on duty.',
+        ],
+        where: 'Hotlines, Coordination directory',
+      },
     ],
   },
   {
@@ -556,7 +668,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         q: 'What period do report figures cover?',
         a: [
           'Damage indicators are snapshots: the latest observation up to the end of the period that was known at the cutoff. They can include observations from before the period start, so they are not only the damage that happened in the period. Flows over a period include its first and last day.',
-          'With a past cutoff, it is not known whether past files and memberships were current at that time, and recorded values stay Preliminary even if their past stage says validated. Current mode reads the sources when the report is generated; saved values and downloads stay locked until you generate a new report.',
+          'A report on what was recorded by a past time can’t tell whether the files and family members on record then were up to date, so its figures stay Preliminary, even those validated back then. A report on what the system knows now reads the records when you generate it; its figures and downloads do not change until you generate a new one.',
         ],
         where: 'Reports',
       },
@@ -564,7 +676,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         id: 'report-totals',
         q: 'Can I add up the figures in a report?',
         a: [
-          'No. Reported population sums can overlap and are not deduplicated totals. Separate peso loss categories are not added together, statuses and units are never merged, and each status, unit and qualification stays with its value. A relief stock ledger group is not distributed aid.',
+          'No. The same people can be in more than one figure, so adding them counts some of them twice. Keep the kinds of peso loss apart, and never add figures with different statuses or units. Relief stock moved in or out of a warehouse is not relief given to families.',
           'Missing coverage is not zero. No figure rows does not mean zero impact, and an empty report list does not mean there was no disaster activity.',
         ],
         where: 'Reports',
@@ -573,7 +685,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         id: 'report-sources',
         q: 'Why can a saved report differ from what a source shows now?',
         a: [
-          'A saved report is locked at its cutoff. Each source keeps its own authority and the scope it was evaluated in: partial figures cover only the part you were allowed to evaluate, and a denied source shows no counts or hidden scope.',
+          'A saved report keeps the figures as they were at its date and time. A figure marked partial covers only the part your access reached when the report was made, and a part you can’t open shows no counts.',
           'Opening a source now checks it against your current access. It does not change the saved report or show what was current then. Source references do not open private household or incident records.',
         ],
         where: 'Reports',
@@ -595,7 +707,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         id: 'print-before-storm',
         q: 'What should I print before a storm?',
         a: [
-          'Print the evacuation center list, the roster of each center you run, the hotlines and coordination contacts, and the advisories in effect, while the portal can still be reached. Each of those pages has a Print button for those who can open it. A printed list is as of the time at its foot; a printed roster is confidential, so keep it safe and destroy it when it is no longer needed.',
+          'Print the evacuation center list ([[Evacuation centers]]), the roster of each center you run ([[Evacuee family profiling]]), the [[Hotlines]] and the [[Coordination directory]] contacts, and the advisories in effect ([[Advisories & alerts]]), while the portal can still be reached. Each of those pages has a Print button for those who can open it. A printed list is as of the time at its foot; a printed roster is confidential, so keep it safe and destroy it when it is no longer needed.',
           "The residents' app keeps the hotlines, the evacuation centers, the advisories in effect and the family's QR on the phone, so residents can still open them without a connection.",
         ],
         where: 'Evacuation centers, Evacuee family profiling, Hotlines, Coordination directory, Advisories & alerts',
@@ -603,6 +715,84 @@ export const SAKUNA_FAQ: FaqGroup[] = [
     ],
   },
 ];
+
+/**
+ * Sakuna review (23 Dec 2026): the groups follow a disaster from start to finish, so a new staff member starts with what to
+ * do first; how to read odd figures comes last. FI-58 (24 Dec 2026): the first hour of each kind of disaster comes first,
+ * then what to print before a storm.
+ */
+const FAQ_ORDER = [
+  'First hour, by hazard',
+  'Before a storm',
+  'Incidents & response',
+  'Evacuation centers & evacuees',
+  'Relief & stock',
+  'Damage & needs',
+  'Advisories',
+  'Hotlines & directory',
+  'Preparedness & household support',
+  'Reports',
+  'Reading figures',
+];
+export const SAKUNA_FAQ: FaqGroup[] = [...FAQ_GROUPS].sort((a, b) => FAQ_ORDER.indexOf(a.title) - FAQ_ORDER.indexOf(b.title));
+
+/**
+ * FI-58 (24 Dec 2026): the pages the guide names, with where each one opens (a page some people reach at another address
+ * lists both). In an answer, `[[Name]]` is one of these; "Applies to" links the names it holds. The guide page shows a
+ * name as a link only to someone who can open it.
+ */
+export const FAQ_PAGES: Record<string, string[]> = {
+  Disasters: ['/sakuna/disasters'],
+  'Incident reports': ['/sakuna/incident-reports'],
+  'Incident queue': ['/sakuna/command-and-response/queue'],
+  'Command overview': ['/sakuna/command-and-response'],
+  'Teams & assets': ['/sakuna/command-and-response/resources'],
+  'Add a report': ['/sakuna/command-and-response/intake'],
+  Hotlines: ['/sakuna/hotlines'],
+  'Coordination directory': ['/sakuna/coordination-directory', '/sakuna/hotlines/coordination'],
+  'Evacuation centers': ['/sakuna/evacuation-centres'],
+  Centers: ['/sakuna/evacuation-centres'],
+  'Center readiness': ['/sakuna/centre-readiness'],
+  'Center configuration': ['/sakuna/centre-configuration', '/sakuna/centre-configuration/overview'],
+  'Evacuee monitoring': ['/sakuna/evacuee-monitoring'],
+  'Receiving inbox': ['/sakuna/evacuee-monitoring/receiving'],
+  'Evacuee family profiling': ['/sakuna/evacuation-centres/family-profiling'],
+  // Evacuation planning and Administrative review are rehearsals with sample figures, not Sakuna tabs: neither is a link.
+  'Advisories & alerts': ['/sakuna/advisories-and-alerts'],
+  'Barangay preparedness': ['/sakuna/barangay-preparedness'],
+  'Relief & logistics': ['/sakuna/relief-and-logistics'],
+  'Damage & needs': ['/sakuna/damage-and-needs'],
+  Reports: ['/sakuna/reports-and-executive'],
+};
+/** One part of an answer or an "Applies to" line: plain words, or a page name with where it can open. */
+export interface FaqPart {
+  t: string;
+  pages?: string[];
+}
+const PAGE_MARK = /\[\[([^\]]+)\]\]/g;
+/** An answer without the page marks: `[[Hotlines]]` reads "Hotlines" (search lines, snippets). */
+export const plainFaq = (text: string) => text.replace(PAGE_MARK, '$1');
+/** An answer in parts: its words, and each page it names. A `[[Name]]` the list does not hold stays plain words. */
+export function faqParts(text: string): FaqPart[] {
+  const out: FaqPart[] = [];
+  let last = 0;
+  for (const m of text.matchAll(PAGE_MARK)) {
+    if (m.index! > last) out.push({ t: text.slice(last, m.index) });
+    out.push(FAQ_PAGES[m[1]] ? { t: m[1], pages: FAQ_PAGES[m[1]] } : { t: m[1] });
+    last = m.index! + m[0].length;
+  }
+  if (last < text.length) out.push({ t: text.slice(last) });
+  return out;
+}
+/** "Applies to: …" in parts, each listed page that the list holds with where it can open. */
+export function whereParts(where: string): FaqPart[] {
+  const out: FaqPart[] = [{ t: 'Applies to: ' }];
+  where.split(', ').forEach((name, i) => {
+    if (i) out.push({ t: ', ' });
+    out.push(FAQ_PAGES[name] ? { t: name, pages: FAQ_PAGES[name] } : { t: name });
+  });
+  return out;
+}
 
 /** Every answer, with its group, in page order. */
 export const FAQ_ITEMS = SAKUNA_FAQ.flatMap((g) => g.items.map((item) => ({ group: g, item })));
@@ -629,7 +819,7 @@ export interface FaqHit {
 
 /** The first answer line (or "Applies to") holding a word typed, cut to about 150 characters around it. */
 function snippetOf(item: FaqItem, q: string[]): string {
-  const lines = [...item.a, 'Applies to: ' + item.where];
+  const lines = [...item.a.map(plainFaq), 'Applies to: ' + item.where];
   return lineAround(lines.find((l) => holdsAny(l, q)) ?? lines[0], q);
 }
 

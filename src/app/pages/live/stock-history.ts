@@ -37,19 +37,19 @@ import { plainQty, qtyUnit } from '../../core/relief-qty';
                   <small>Before this: not counted yet</small>
                 }
               </th>
-              <td>
+              <td data-label="On hand">
                 <b>{{ q(e.after.on_hand) }}</b>
                 @if (e.before.on_hand !== null && e.before.on_hand !== e.after.on_hand) {
                   <small>was {{ was(e.before.on_hand) }}</small>
                 }
               </td>
-              <td>
+              <td data-label="Held">
                 {{ q(e.after.reserved) }}
                 @if (e.before.reserved !== null && e.before.reserved !== e.after.reserved) {
                   <small>was {{ was(e.before.reserved) }}</small>
                 }
               </td>
-              <td>
+              <td data-label="Proof">
                 {{ e.source }}
                 @if (e.provider) {
                   <small>From {{ e.provider }}</small>
@@ -69,11 +69,14 @@ import { plainQty, qtyUnit } from '../../core/relief-qty';
   `,
   styles: [
     `:host{display:block;min-width:0}
-    .hist{max-width:100%;overflow-x:auto}
+    .hist{max-width:100%;overflow-x:auto;container:hist / inline-size}
     table{width:100%;min-width:34rem;border-collapse:collapse;font-size:var(--fs-sm)}
     th,td{text-align:left;vertical-align:top;padding:var(--s-2) var(--s-3);border-bottom:1px solid var(--line);font-size:var(--fs-sm);color:var(--text)}
     thead th{font-size:var(--fs-xs);font-weight:500;color:var(--muted)}tbody th{font-weight:500;width:32%}tbody tr{border-top:1px solid var(--line)}
-    small{display:block;color:var(--muted);font-size:var(--fs-xs);font-weight:400}b{font-weight:500}`,
+    small{display:block;color:var(--muted);font-size:var(--fs-xs);font-weight:400}b{font-weight:500}
+    /* In a narrow card a change is a short block, two facts to a line, not a table to scroll sideways (25 Dec 2026). */
+    @container hist (max-width: 33rem){table{min-width:0}thead{display:none}tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-2) var(--s-4);padding:var(--s-3) 0}
+      tbody th,tbody td{width:auto;padding:0;border:0}tbody td:last-child{grid-column:1 / -1}td[data-label]::before{content:attr(data-label);display:block;color:var(--muted);font-size:var(--fs-xs)}}`,
   ],
 })
 export class StockHistory {

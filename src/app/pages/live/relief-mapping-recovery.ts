@@ -12,7 +12,7 @@ import { ReliefTabs } from './relief-kit';
   selector: 'app-relief-mapping-recovery',
   imports: [ManilaPipe, RouterLink, ReliefTabs],
   template: `
-@if(allowed()&&enabled){<app-relief-tabs active="requests" desc="Check whether your last program choice was saved." />}
+@if(allowed()&&enabled){<app-relief-tabs scope="none" active="requests" desc="Check whether your last program choice was saved." />}
 
 <!-- Relief plan 5.13 (18 Dec 2026): one sentence, Check again and Back to the request; no versions or IDs on screen. -->
 <header class="rhead"><h2>Check your last program choice</h2></header>

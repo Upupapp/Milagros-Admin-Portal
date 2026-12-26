@@ -2,6 +2,7 @@ import { ReliefIntakeAssessmentModel, canonicalAssessmentJSON, assessmentBodyHas
 import { ReliefIntakeApi, ASSESSMENT_CONTRACT as C } from './relief-intake-api';
 import { ApiError } from './api-client';
 import type * as T from './relief-intake-types';
+import { until } from '../../testing/until';
 const actor = { user_id: '11111111-1111-4111-8111-111111111111', person_id: 'reviewer' };
 const id = '22222222-2222-4222-8222-222222222222',
   time = '2026-10-18T08:00:00.000Z';
@@ -152,6 +153,20 @@ describe('intake assessment command boundaries', () => {
     expect(model.conflict()).toBe(false);
     expect(model.canStart()).toBe(false);
   });
+  it('edge matrix N21 (24 Dec 2026): a wrong or removed request link is gone, a server fault is not', async () => {
+    const { model, api } = fixture();
+    await model.initialize(actor.person_id, 'abc');
+    expect(model.error()).toBe('That link doesn’t lead to a request. Open the request from the list instead.');
+    expect(model.gone()).toBe(true);
+    api.detail.mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'x'));
+    await model.initialize(actor.person_id, id);
+    expect(model.error()).not.toBe('');
+    expect(model.gone()).toBe(true);
+    api.detail.mockRejectedValueOnce(new ApiError(500, 'INTERNAL', 'x'));
+    await model.initialize(actor.person_id, id);
+    expect(model.error()).not.toBe('');
+    expect(model.gone()).toBe(false);
+  });
   it('allows an explicitly assigned reviewer to start without configured ration rules', async () => {
     const { model, api } = fixture();
     await model.initialize(actor.person_id, id);
@@ -296,5 +311,150 @@ describe('intake assessment command boundaries', () => {
         attempt_id: '00000000-0000-4000-8000-000000000004',
       }),
     ).toBe('e483a1384860c83c28a1f527be0656fe84fa51b0d613abf2279e8fc6f7d01ea0');
+  });
+});
+describe('Edge cases L23 (25 Dec 2026): handed out means the family received it', () => {
+  const uid = (n: number) => '88888888-8888-4888-8888-' + String(n).padStart(12, '0');
+  const at = (n: number, stage: T.StaffDetail['intake']['stage']): T.StaffQueue['items'][number] => {
+    const d = detail();
+    return {
+      intake: { ...d.intake, id: uid(n), version: 5, stage, decision: { kind: 'approve', recorded_at: time, citizen_reason: null } },
+      family: { ...d.family, family_id: uid(100 + n) },
+      program: null,
+      applicable_assignment: assignment,
+      assessment: null,
+      capabilities: { start_assessment: { allowed: false, reasons: [] } },
+    };
+  };
+  const reply = (items: T.StaffQueue['items'], more: Partial<T.StaffQueue> = {}): T.StaffQueue => ({
+    contract: C,
+    actor,
+    items,
+    next_cursor: null,
+    complete_page: true,
+    server_time: time,
+    ...more,
+  });
+  const stagesOf = (model: ReliefIntakeAssessmentModel) => model.page()?.items.map((i) => i.intake.stage);
+
+  it('an older server: Approved also shows the packs that left the warehouse, first, and Handed out leaves them out', async () => {
+    const { api, model } = fixture();
+    api.queue.mockImplementation(async (q: T.StaffQueueQuery) =>
+      q.stage === 'approved'
+        ? reply([at(1, 'approved'), at(2, 'reserved')])
+        : q.cursor
+          ? reply([at(5, 'delivery_recorded')])
+          : reply([at(3, 'released'), at(4, 'received')], { next_cursor: 'p2' }),
+    );
+    await model.initialize('reviewer', undefined, { stage: 'approved' });
+    await until(() => stagesOf(model)?.length === 4);
+    expect(stagesOf(model)).toEqual(['released', 'delivery_recorded', 'approved', 'reserved']);
+    expect(model.releasedUnread()).toBe(false);
+    model.filter.update((f) => ({ ...f, stage: 'given_out' }));
+    await model.loadQueue();
+    expect(stagesOf(model)).toEqual(['received']);
+    expect(model.error()).toBe('');
+  });
+  it('an older server: a Handed out page of packs not received yet reads on to the ones that were, at most ten pages', async () => {
+    const { api, model } = fixture();
+    const pages: Record<string, T.StaffQueue> = {
+      first: reply([at(1, 'released')], { next_cursor: 'p2' }),
+      p2: reply([at(2, 'delivery_recorded')], { next_cursor: 'p3' }),
+      p3: reply([at(3, 'released'), at(4, 'received')], { next_cursor: 'p4' }),
+    };
+    api.queue.mockImplementation(async (q: T.StaffQueueQuery) => pages[q.cursor ?? 'first']);
+    await model.initialize('reviewer', undefined, { stage: 'given_out' });
+    expect(stagesOf(model)).toEqual(['received']);
+    // Next goes on after the last page read.
+    expect(model.page()!.next_cursor).toBe('p4');
+    expect(model.error()).toBe('');
+    // Nothing to show for a long way: it stops, and the page still offers Next.
+    api.queue.mockClear();
+    api.queue.mockImplementation(async () => reply([at(1, 'released')], { next_cursor: 'more' }));
+    await model.loadQueue();
+    expect(api.queue).toHaveBeenCalledTimes(11);
+    expect(stagesOf(model)).toEqual([]);
+    expect(model.page()!.next_cursor).toBe('more');
+    expect(model.busy()).toBe(false);
+  });
+  it('a server that lists them under Approved is taken as it is, and nothing more is read', async () => {
+    const { api, model } = fixture();
+    api.queue.mockResolvedValue(reply([at(1, 'approved'), at(3, 'released')]));
+    await model.initialize('reviewer', undefined, { stage: 'approved' });
+    expect(stagesOf(model)).toEqual(['approved', 'released']);
+    expect(api.queue).toHaveBeenCalledTimes(1);
+    // With none released on the page, the stages the server names say the same.
+    api.queue.mockResolvedValue(reply([at(1, 'approved')], { stages: ['approved', 'reserved', 'released', 'delivery_recorded'] }));
+    await model.loadQueue();
+    expect(api.queue).toHaveBeenCalledTimes(2);
+  });
+  it('says so when those packs could not be read, and keeps the list', async () => {
+    const { api, model } = fixture();
+    api.queue.mockImplementation(async (q: T.StaffQueueQuery) => {
+      if (q.stage === 'given_out') throw new Error('lost');
+      return reply([at(1, 'approved')]);
+    });
+    await model.initialize('reviewer', undefined, { stage: 'approved' });
+    await until(() => model.releasedUnread());
+    expect(stagesOf(model)).toEqual(['approved']);
+    expect(model.error()).toBe('');
+  });
+});
+describe('live test M11 (24 Dec 2026): the relief requests list by barangay', () => {
+  const page = (family: Partial<T.CanonicalFamilyDisplay> = {}): T.StaffQueue => ({
+    contract: C,
+    actor,
+    items: [
+      {
+        intake: detail().intake,
+        family: { ...detail().family, ...family },
+        program: null,
+        applicable_assignment: assignment,
+        assessment: null,
+        capabilities: { start_assessment: { allowed: true, reasons: [] } },
+      },
+    ],
+    next_cursor: null,
+    complete_page: true,
+    server_time: time,
+  });
+  it('sends the barangay chosen at the top, and notes a server that names each family’s barangay', async () => {
+    const { api, model } = fixture();
+    api.queue.mockResolvedValue(page({ barangay: 'Tawad', barangay_id: '77777777-7777-4777-8777-777777777777' }));
+    model.barangay.set('Tawad');
+    await model.initialize('reviewer');
+    expect(api.queue.mock.calls[0][0]).toMatchObject({ contract: C, barangay: 'Tawad' });
+    expect(model.page()?.items[0].family.barangay).toBe('Tawad');
+    expect(model.familiesNamed()).toBe(true);
+    expect(model.barangayRefused()).toBe(false);
+    // A reset (a new read) keeps the barangay; the page sets it again when the top filter changes.
+    model.destroy();
+    expect(model.barangay()).toBe('Tawad');
+  });
+  it('sends no barangay while every barangay is chosen', async () => {
+    const { api, model } = fixture();
+    api.queue.mockResolvedValue(page());
+    await model.initialize('reviewer');
+    expect(api.queue.mock.calls[0][0]).not.toHaveProperty('barangay');
+    expect(model.familiesNamed()).toBe(false);
+  });
+  it('a server that refuses the barangay lists without it, and remembers that until the next reset', async () => {
+    for (const refusal of [
+      new ApiError(400, 'VALIDATION_FAILED', 'x', [{ path: '/barangay', message: 'Unknown barangay "Tawad"' }]),
+      new ApiError(403, 'OUT_OF_SCOPE', 'Outside your barangays'),
+    ]) {
+      const { api, model } = fixture();
+      api.queue.mockRejectedValueOnce(refusal).mockResolvedValue(page());
+      model.barangay.set('Tawad');
+      await model.initialize('reviewer');
+      await until(() => !!model.page());
+      expect(api.queue).toHaveBeenCalledTimes(2);
+      expect(api.queue.mock.calls[0][0]).toMatchObject({ barangay: 'Tawad' });
+      expect(api.queue.mock.calls[1][0]).not.toHaveProperty('barangay');
+      expect(model.barangayRefused()).toBe(true);
+      expect(model.error()).toBe('');
+      await model.loadQueue();
+      expect(api.queue.mock.calls[2][0]).not.toHaveProperty('barangay');
+    }
   });
 });

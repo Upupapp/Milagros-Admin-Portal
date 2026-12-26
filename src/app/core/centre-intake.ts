@@ -69,6 +69,28 @@ export function centreTemplateCsv(): string {
     '',
   ].join('\r\n');
 }
+/** "address", "address and manager", "name, address and manager". */
+export const columnList = (cols: readonly string[]) =>
+  cols.length < 2 ? (cols[0] ?? '') : cols.slice(0, -1).join(', ') + ' and ' + cols[cols.length - 1];
+/**
+ * Live test D9.4 (24 Dec 2026): a column row that isn't the template's says how, by the template's column names
+ * ("the address column is missing"), instead of only "the columns don't match".
+ */
+export function columnProblem(header: readonly string[]): string {
+  const known: readonly string[] = INTAKE_COLUMNS;
+  const missing = known.filter((c) => !header.includes(c));
+  const extra = [...new Set(header.filter((c) => c && !known.includes(c)))];
+  const twice = [...new Set(header.filter((c, i) => c && known.includes(c) && header.indexOf(c) !== i))];
+  if (missing.length === known.length) return 'none of the template’s columns are in its first row';
+  const parts = [
+    ...(missing.length ? ['the ' + columnList(missing) + (missing.length === 1 ? ' column is' : ' columns are') + ' missing'] : []),
+    ...(extra.length ? ['it has ' + (extra.length === 1 ? 'a column' : 'columns') + ' the template doesn’t: ' + columnList(extra)] : []),
+    ...(twice.length ? ['the ' + columnList(twice) + (twice.length === 1 ? ' column is' : ' columns are') + ' in it twice'] : []),
+  ];
+  if (!parts.length)
+    parts.push(header.length > known.length ? 'its column row has empty cells after the last column' : 'its columns are in another order');
+  return parts.join('; ');
+}
 // RFC-style quoted CSV fields, including embedded newlines. Strict template avoids ambiguous mapping.
 export function parseCentreCsv(text: string): { fields: IntakeFields; line: number }[] {
   if (text.length > 1024 * 1024) throw Error('File limit is 1 MB.');
@@ -122,7 +144,11 @@ export function parseCentreCsv(text: string): { fields: IntakeFields; line: numb
   records.splice(0, records.length, ...records.filter((r) => !/^\uFEFF?#/.test(r.values[0] ?? '')));
   const header = records.shift()?.values.map((v, i) => (i === 0 ? v.replace(/^\uFEFF/, '') : v));
   if (!header || header.join(',') !== INTAKE_COLUMNS.join(','))
-    throw Error('The file’s columns don’t match the template. Download the template and keep its column row as it is.');
+    throw Error(
+      'The file’s columns don’t match the template' +
+        (header ? ': ' + columnProblem(header) : '') +
+        '. Download the template and keep its column row as it is.',
+    );
   if (records.length > 200) throw Error('A file can have at most 200 centers. Split it into smaller files.');
   return records.map((r) => {
     if (r.values.length !== INTAKE_COLUMNS.length)

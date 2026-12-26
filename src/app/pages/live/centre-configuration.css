@@ -180,7 +180,13 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
   gap: var(--s-4);
-  align-items: start;
+  align-items: stretch;
+}
+/* No dead space (live test, 25 Dec 2026): the approval is two short lines, 125 px less than the setup beside it, so it is a
+   band under the setup at the page's width, with the draft policy at its right end. What is still needed is a list, and
+   stays beside the setup at the same height, its last link at the bottom. */
+.ov.band {
+  grid-template-columns: minmax(0, 1fr);
 }
 .rowx {
   display: flex;
@@ -232,7 +238,7 @@
 .tiles {
   margin: 0;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   gap: var(--s-2);
 }
 .tiles div {
@@ -277,6 +283,12 @@
 .tbl td b {
   font-weight: 500;
 }
+@media (max-width: 480px) {
+  .tbl th,
+  .tbl td {
+    padding-inline: var(--s-1);
+  }
+}
 .withheld-set {
   display: flex;
   flex-direction: column;
@@ -288,6 +300,17 @@
 }
 .withheld-set h2 {
   color: var(--gold-800);
+}
+.withheld-set p {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.withheld-set.ok {
+  background: var(--green-50);
+  color: var(--green);
+}
+.withheld-set.ok h2 {
+  color: var(--green);
 }
 .withheld-set ul {
   list-style: none;
@@ -314,22 +337,42 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-1);
+  margin-top: auto;
   padding-top: var(--s-2);
   border-top: 1px solid var(--line);
   font-size: var(--fs-sm);
   color: var(--ink);
 }
+@media (min-width: 701px) {
+  .band > .withheld-set {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+    gap: var(--s-1) var(--s-4);
+  }
+  .band > .withheld-set > * {
+    grid-column: 1;
+  }
+  .band > .withheld-set > .dp {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    justify-content: center;
+    margin: 0;
+    padding: 0 0 0 var(--s-4);
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+}
 @media (max-width: 1100px) {
   .ov {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .tiles {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (max-width: 600px) {
   .tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tiles div:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
   .pick {
     flex-direction: column;
@@ -430,6 +473,47 @@ fieldset {
 .zchip.off {
   opacity: 0.6;
 }
+/* 25 Dec 2026: on a phone each room is a card, its boxes under their own names; Limit, Accessible and In use were out of
+   sight to the right. */
+@media (max-width: 600px) {
+  .rtbl,
+  .rtbl tbody {
+    display: block;
+  }
+  .rtbl thead {
+    display: none;
+  }
+  .rtbl tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-2) var(--s-3);
+    padding: var(--s-3);
+  }
+  .rtbl tbody tr + tr {
+    border-top: 1px solid var(--line);
+  }
+  .rtbl tbody td {
+    display: block;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border-top: 0;
+  }
+  .rtbl tbody td::before {
+    content: attr(data-label);
+    font-size: var(--fs-xs);
+    color: var(--muted);
+  }
+  .rtbl tbody td.c {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-height: var(--ctl-sm);
+  }
+  .rtbl tbody td:first-child {
+    grid-column: 1 / -1;
+  }
+}
 .actions.spread {
   justify-content: space-between;
 }
@@ -447,6 +531,11 @@ fieldset {
 }
 .ev.stale {
   background: var(--gold-50);
+}
+/* FI-26: the evidence a "Fix in Setup" link was for. */
+.ev.focus {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
 }
 .evt {
   flex: 1 1 16rem;
@@ -540,6 +629,10 @@ fieldset {
 }
 .seg > span {
   min-width: 4rem;
+}
+/* Test matrix D1.8: Save pressed with no result picked; the choices take the red border the other boxes get. */
+.seg[aria-invalid='true'] .res {
+  border-color: var(--rose);
 }
 .res {
   min-height: var(--ctl);

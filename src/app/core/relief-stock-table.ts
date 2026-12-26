@@ -1,7 +1,7 @@
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { describeError } from './api-client';
 import { barangayShort } from './barangays';
-import { fmtDate } from './dates';
+import { fmtDate, shownFrom } from './dates';
 import type { ReliefApi } from './relief-api';
 import { batchName } from './relief-batch-name';
 import { fromUnits, toUnits } from './relief-plan';
@@ -22,9 +22,11 @@ export type StockRow =
  * The Status filter: All, then the statuses that need someone (plain tally, Ella, 22 Dec 2026: All / Low / Out / Expired /
  * Not counted). An older `?status=available` address opens All.
  */
-export type StockFilter = 'all' | Exclude<StockStatus, 'available'>;
+/** `use_first` (matrix G, DR-54): an item with a batch to give before newer stock, expiring within 3 months. */
+export type StockFilter = 'all' | Exclude<StockStatus, 'available'> | 'use_first';
 export const STOCK_FILTERS: readonly { key: StockFilter; label: string }[] = [
   { key: 'all', label: 'All' },
+  { key: 'use_first', label: 'Use first' },
   { key: 'low', label: 'Low' },
   { key: 'out', label: 'Out' },
   { key: 'expired', label: 'Expired' },
@@ -34,6 +36,8 @@ export const STOCK_FILTERS: readonly { key: StockFilter; label: string }[] = [
 export function stockFilterOf(value: string | null | undefined): StockFilter {
   return STOCK_FILTERS.some((f) => f.key === value) ? (value as StockFilter) : 'all';
 }
+/** True when an address asked for a Status filter that does not exist (`?status=xx`), so the page can say so. */
+export const unknownStockFilter = (value: string | null | undefined) => !!value && stockFilterOf(value) === 'all' && value !== 'all';
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
 
@@ -104,6 +108,10 @@ export class StockBook {
   /** True once a read has finished, so "nothing here" is never said before the answer. */
   readonly loaded = signal(false);
   readonly error = signal('');
+  /** When the lots shown were read, '' before the first answer: after a failed read they stay, and the page says so. */
+  readonly readAt = signal('');
+  /** Why the last read failed and, when an earlier list is still shown, from when that is. */
+  readonly failure = computed(() => this.error() && this.error() + shownFrom(this.readAt()));
   private run = 0;
   constructor(
     private readonly stock: Pick<ReliefStockApi, 'context' | 'inventory'>,
@@ -117,18 +125,21 @@ export class StockBook {
     this.loading.set(false);
     this.loaded.set(false);
     this.error.set('');
+    this.readAt.set('');
   }
-  async load(scope: { warehouse?: string; item?: string } = {}, signal?: AbortSignal) {
+  /** True when everything was read; false when it failed or another read took over (what was shown then stays). */
+  async load(scope: { warehouse?: string; item?: string } = {}, signal?: AbortSignal): Promise<boolean> {
     const run = ++this.run;
     this.loading.set(true);
     this.error.set('');
     try {
       const [ctx] = await Promise.all([this.stock.context(signal), this.readBarangays(signal)]);
-      if (run !== this.run) return;
-      this.context.set(ctx);
+      if (run !== this.run) return false;
+      // The first time, the page's buttons don't wait for the batches.
+      if (!this.readAt()) this.context.set(ctx);
       if (!ctx?.capabilities.view_inventory) {
-        this.lots.set([]);
-        return;
+        this.show(ctx, []);
+        return true;
       }
       // An item is kept only in its own office's warehouses: the server refuses to read it in another office's (one
       // refusal would fail the whole read), so an item's page reads only those.
@@ -137,15 +148,23 @@ export class StockBook {
         (w) => (!scope.warehouse || w.id === scope.warehouse) && (!office || w.office_id === office),
       );
       const pages = await Promise.all(warehouses.map((w) => readAllLots(this.stock, w.id, scope.item, signal)));
-      if (run === this.run) this.lots.set(pages.flat());
+      if (run !== this.run) return false;
+      this.show(ctx, pages.flat());
+      return true;
     } catch (e) {
       if (run === this.run) this.error.set(describeError(e));
+      return false;
     } finally {
       if (run === this.run) {
         this.loading.set(false);
         this.loaded.set(true);
       }
     }
+  }
+  private show(ctx: InventoryContext | null, lots: StockLot[]) {
+    this.context.set(ctx);
+    this.lots.set(lots);
+    this.readAt.set(new Date().toISOString());
   }
   private async readBarangays(signal?: AbortSignal) {
     if (this.barangays().size) return;

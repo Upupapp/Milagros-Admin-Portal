@@ -89,17 +89,17 @@ export const DECISION_COPY: Record<DecisionKind, DecisionCopy> = {
     guidance: {
       label: 'What they can do next',
       max: REMARK_MAX,
-      hint: 'Optional. Left empty, the resident reads: Submit a new {program} application.',
+      hint: 'Optional. Left empty, the resident reads: Submit a new {program} {noun}.',
       suggestions: [
         {
           name: 'Appeal or apply again',
-          text: 'If you think this decision is wrong, you can appeal it once in the app within {days} days. You can also submit a new {program} application.',
+          text: 'If you think this decision is wrong, you can appeal it once in the app within {days} days. You can also submit a new {program} {noun}.',
         },
         {
           name: 'Apply again with the document',
-          text: 'Prepare a clear copy of [name the requirement], then submit a new {program} application.',
+          text: 'Prepare a clear copy of [name the requirement], then submit a new {program} {noun}.',
         },
-        { name: 'Apply when complete', text: 'Submit a new {program} application when you have all the requirements.' },
+        { name: 'Apply when complete', text: 'Submit a new {program} {noun} when you have all the requirements.' },
       ],
     },
   },
@@ -118,7 +118,7 @@ export const DECISION_COPY: Record<DecisionKind, DecisionCopy> = {
         { name: 'Expired', text: 'Your {requirement} has expired. Please upload a copy that is still valid.' },
         {
           name: 'Name does not match',
-          text: 'The name on your {requirement} does not match your application. Please upload the correct document.',
+          text: 'The name on your {requirement} does not match your {noun}. Please upload the correct document.',
         },
         { name: 'Could not verify', text: 'We could not verify your {requirement}. Please upload a clearer or updated copy.' },
       ],
@@ -164,6 +164,47 @@ export const DECISION_COPY: Record<DecisionKind, DecisionCopy> = {
   },
 };
 
+/** What can be wrong with details the resident typed (Purpose): they correct the words, not a file (X05). */
+const TEXT_FLAG: Pick<DecisionCopy, 'happens'> & { suggestions: Suggestion[] } = {
+  happens: 'The {noun} moves to Under Review. The resident is asked in the app to correct these details.',
+  suggestions: [
+    {
+      name: 'Name or date is missing',
+      text: 'Some details are missing. Please write the full name and the date on the record you are requesting.',
+    },
+    {
+      name: 'Not clear',
+      text: 'These details are not clear. Please write the full name, date and place of the record you are requesting.',
+    },
+    {
+      name: 'Record not found',
+      text: 'We could not find a record with these details. Please check the full name, date and place, then correct them.',
+    },
+  ],
+};
+/** One appeal per request: a second rejection never offers another (T05). */
+const REJECT_AFTER_APPEAL = {
+  happens:
+    'The {noun} moves to Rejected. The resident reads the reason and what to do next. Their one appeal was already used, so they can only submit a new {noun}.',
+  suggestion: {
+    name: 'Apply again',
+    text: 'The one appeal for this {noun} was already used. You can submit a new {program} {noun}.',
+  },
+};
+
+/** The copy of a decision for this request: {@link DECISION_COPY}, or its wording for typed details or a used appeal. */
+export function decisionCopy(kind: DecisionKind, on: { appealUsed?: boolean; typed?: boolean } = {}): DecisionCopy {
+  const c = DECISION_COPY[kind];
+  if (kind === 'flag' && on.typed) return { ...c, happens: TEXT_FLAG.happens, text: { ...c.text, suggestions: TEXT_FLAG.suggestions } };
+  if (kind === 'reject' && on.appealUsed && c.guidance)
+    return {
+      ...c,
+      happens: REJECT_AFTER_APPEAL.happens,
+      guidance: { ...c.guidance, suggestions: [REJECT_AFTER_APPEAL.suggestion, ...c.guidance.suggestions.slice(1)] },
+    };
+  return c;
+}
+
 /** What a template is filled in from. */
 export interface DecisionContext {
   program: string;
@@ -172,6 +213,8 @@ export interface DecisionContext {
   /** The requirement being flagged; empty for the other decisions. */
   requirement?: string;
   days: number;
+  /** Reject: the request already had its one appeal. */
+  appealUsed?: boolean;
 }
 
 /** A template with the request's own words put in. `[…]` parts stay for the staff member. */

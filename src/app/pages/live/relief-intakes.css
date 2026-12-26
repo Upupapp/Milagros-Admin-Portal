@@ -395,6 +395,15 @@ form > .btn {
 .nextcard p {
   margin: 0;
 }
+/* FI-13: "Back to Hand out" beside "Next ready family". */
+.nextacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.nextacts:empty {
+  display: none;
+}
 /* Flow 3 (16 Dec 2026): each hand-out step names what the resident's app shows once it is saved. */
 .checklist .what .appw {
   font-size: var(--fs-xs);
@@ -413,6 +422,26 @@ form > .btn {
 .split.picked {
   grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr);
 }
+/* Live run H1.15 (25 Dec 2026): beside an open request the list stays in view while the request scrolls, and is never
+   taller than the window or a short request; its rows scroll inside it. */
+.split.picked .side {
+  position: sticky;
+  top: var(--s-4);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-height: min(44rem, calc(100vh - 2 * var(--s-4)));
+}
+.split.picked .side > * {
+  flex: none;
+}
+.split.picked .side > .rows {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin-inline: calc(-1 * var(--s-1));
+  padding: var(--s-1);
+}
 .side {
   display: grid;
   gap: var(--s-3);
@@ -427,6 +456,23 @@ form > .btn {
 .sidehead h2 {
   margin: 0;
   font-size: var(--fs-lg);
+}
+.sidehead .ibtn {
+  margin-left: auto;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--white);
+  color: var(--brand-700);
+  cursor: pointer;
+}
+.sidehead .ibtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .count {
   min-width: var(--s-6);
@@ -716,8 +762,9 @@ form > .btn {
   text-decoration: underline;
 }
 /* Beginner-clear pass (22 Dec 2026): at a laptop's width an open request fills the page; the list no longer repeats
-   under it (it made the page three scrolls long). "All requests" leads back. */
-@media (max-width: 64rem) {
+   under it (it made the page three scrolls long). "All requests" leads back. 25 Dec 2026: up to 75rem, so a laptop
+   whose screen is set to 125% (about 1093 wide, the menu beside the page) gets it too. */
+@media (max-width: 75rem) {
   .split.picked {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -726,6 +773,10 @@ form > .btn {
   }
   .backall {
     display: inline-flex;
+  }
+  /* The steps that are done stay one short line each, so the open one is on the first screen. */
+  .step.done:not(.open) .shead {
+    padding-block: var(--s-1);
   }
 }
 /* A step shown inside the request page's step card reads as one form: its parts are separated by lines, not boxed. */
@@ -802,6 +853,7 @@ form > .btn {
 /* Owner (17 Dec 2026): the requests as one table when no request is open: the family, what they asked for, the program
    (21 Dec 2026), status, date and Open. A row lifts to the brand wash on hover and opens on a double click. */
 .reqwrap {
+  container: reqs / inline-size;
   margin-top: var(--s-1);
 }
 .reqtable th {
@@ -846,6 +898,12 @@ form > .btn {
   color: var(--brand-700);
   text-decoration: underline;
 }
+/* Live test M11 (24 Dec 2026): the family's barangay under its name, on a server that sends it. */
+.reqtable .famcell .fambrgy {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
 .reqtable td.progcell {
   width: 16%;
   white-space: normal;
@@ -863,4 +921,71 @@ form > .btn {
 }
 .reqtable td.act .btn {
   white-space: nowrap;
+}
+/* Live test X1 (25 Dec 2026): where the six columns no longer fit (a window under about 1240 px with the menu beside the
+   page) each request is a short block instead: the family, its status and Open on one line, what they asked for under it,
+   then the relief, the operation and the date on one line. Staff can decide what to open without opening it. */
+@container reqs (max-width: 56rem) {
+  .reqtable,
+  .reqtable tbody {
+    display: block;
+  }
+  .reqtable thead {
+    display: none;
+  }
+  .reqtable tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-1) var(--s-3);
+    padding: var(--s-2) var(--s-1);
+  }
+  .reqtable tbody td {
+    order: 5;
+    min-width: 0;
+    padding: 0;
+  }
+  .reqtable td.famcell,
+  .reqtable td.needcell,
+  .reqtable td.progcell,
+  .reqtable td.act {
+    width: auto;
+    max-width: none;
+  }
+  .reqtable td.famcell {
+    order: 1;
+    flex: 1 1 8rem;
+  }
+  .reqtable td[data-label='Status'] {
+    order: 2;
+  }
+  .reqtable td.act {
+    order: 3;
+    margin-left: auto;
+  }
+  .reqtable td.needcell {
+    order: 4;
+    flex: 1 0 100%;
+  }
+  .reqtable td.progcell::before,
+  .reqtable td.when::before {
+    content: attr(data-label);
+    margin-right: var(--s-1);
+    color: var(--muted);
+    font-size: var(--fs-xs);
+  }
+  .reqtable td.none {
+    flex: 1 0 100%;
+    white-space: normal;
+  }
+}
+/* FI-32: the list opened from an operation says so, with the way back to every request. */
+.cyclenote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
 }

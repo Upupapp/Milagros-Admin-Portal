@@ -88,7 +88,7 @@ h3 {
   white-space: nowrap;
   cursor: pointer;
 }
-.seg a:hover {
+.seg a:not([aria-current='page']):hover {
   background: var(--paper);
   color: var(--ink);
 }
@@ -387,6 +387,13 @@ fieldset:disabled .segctl {
   font-weight: 500;
   font-size: var(--fs-md);
 }
+/* FI-57 (24 Dec 2026): as cards, the fields sit close together. */
+@media (max-width: 960px) {
+  .list table.wide th,
+  .list table.wide td {
+    padding: 0 var(--s-1);
+  }
+}
 td.act {
   text-align: right;
   white-space: nowrap;
@@ -605,6 +612,10 @@ button.stat:hover {
   border-radius: var(--r-md);
   min-width: 0;
 }
+/* A last tile alone on its row, at three or at two to a row, takes the whole of it. */
+.tiles > :last-child:nth-child(6n + 1) {
+  grid-column: 1 / -1;
+}
 .tiles > div.none {
   border-style: dashed;
   border-color: var(--muted);
@@ -623,10 +634,7 @@ button.stat:hover {
   margin: 0;
   font-size: var(--fs-sm);
   color: var(--text);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .tiles .none dd {
   color: var(--muted);
@@ -643,6 +651,11 @@ button.stat:hover {
   flex-direction: column;
   gap: var(--s-3);
   font-size: var(--fs-md);
+}
+.need .ticks,
+.gate .ticks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
 }
 .ticks li {
   display: flex;
@@ -835,9 +848,9 @@ tr.open th {
 }
 .gacts {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-2);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
   padding-top: var(--s-3);
   border-top: 1px solid var(--line);
 }
@@ -963,7 +976,7 @@ tr.open th {
     scrollbar-width: none;
   }
   .steps .stp {
-    flex: none;
+    flex: 1 1 0;
   }
   .fgrid,
   .cedit,

@@ -91,6 +91,10 @@ export interface ReliefPlanRead {
     approved_waiting: number;
     handed_out: number;
     handed_out_quantity?: string;
+    /** Newer server: what left the warehouse and isn't received yet. An older one counts it in `handed_out_quantity`. */
+    released_waiting_quantity?: string;
+    /** Newer server: of `approved_waiting`, what is on hold for its families; it is off `giveable_now` already. */
+    held_quantity?: string;
     unit_code: string;
   }[];
   server_time: string;
@@ -107,7 +111,13 @@ export function reliefArchive(cycles: readonly Pick<ReliefCycle, 'archived_at'>[
 export interface ReliefCloseImpact {
   cycle_id: string;
   open: boolean;
-  programs: { key: string; label: string }[];
+  /**
+   * Matrix S S7.11 (25 Dec 2026), newer server: `draft_pending` marks a program with an allowance change saved and not
+   * published (closing is then refused, RELIEF_ALLOWANCE_DRAFT_PENDING); `draft_cycle_id` is the operation it names.
+   */
+  programs: { key: string; label: string; draft_pending?: boolean; draft_cycle_id?: string | null }[];
+  /** Newer server: programs saved as moving into this operation whose move was not published. */
+  incoming?: { key: string; label: string; draft_version: number }[];
   approved: number;
   under_review: number;
   waiting: number;

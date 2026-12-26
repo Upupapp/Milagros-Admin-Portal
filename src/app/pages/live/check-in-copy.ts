@@ -6,7 +6,11 @@ const REASONS: Record<string, string> = {
   ARRIVAL_APPROVAL_REQUIRED: 'Not open for check-in yet: the MDRRMO has not approved its readiness.',
   ARRIVAL_SOURCE_CHANGED:
     'Its readiness approval has lapsed: the center or its head count changed after it was approved. The MDRRMO has to approve it again.',
-  ARRIVAL_UNAVAILABLE: 'Not ready for check-in: a room or limit is not ready, or more people are inside than a limit.',
+  // Edge check R13: the portal's own key, from the readiness record's SOURCE_ENDED.
+  ARRIVAL_SOURCE_ENDED: 'Its readiness approval has ended: the date it applied until has passed. The MDRRMO has to approve it again.',
+  // EC-4 (25 Dec 2026): the server also answers this when a need of someone inside isn't recorded or their room can't give it.
+  ARRIVAL_UNAVAILABLE:
+    'Not ready for check-in: a room or limit is not ready, more people are inside than a limit, or someone inside needs help their room can’t give.',
   ARRIVAL_COUNTER_RECONCILIATION:
     "Its head count doesn't match the people recorded there. An authorized person has to match the counts first.",
   ARRIVAL_CAPACITY: 'Full: these people would pass the person limit.',
@@ -38,6 +42,92 @@ export function checkInReason(code: string): string {
       ? "This center can't take these people right now. Choose another center, or ask the MDRRMO to check its readiness."
       : code)
   );
+}
+/** Reasons about a center itself: its approval, its count or its setup, never the people ticked. */
+const CENTRE_TROUBLE = ['ARRIVAL_APPROVAL_REQUIRED', 'ARRIVAL_SOURCE_CHANGED', 'ARRIVAL_UNAVAILABLE', 'ARRIVAL_COUNTER_RECONCILIATION'];
+export function centreTrouble(code: string): boolean {
+  return CENTRE_TROUBLE.includes(code) || code.startsWith('READINESS_');
+}
+/** Of those, the ones the server still records a check-out under: it needs the center's count, not its approval. */
+const CAN_LEAVE = ['ARRIVAL_APPROVAL_REQUIRED', 'ARRIVAL_SOURCE_CHANGED', 'ARRIVAL_UNAVAILABLE', 'READINESS_SOURCE_CHANGED'];
+export function canLeave(code: string): boolean {
+  return CAN_LEAVE.includes(code);
+}
+/**
+ * FA-2 (25 Dec 2026): the server checks every center where a relative is, so while one of those is not in order every center
+ * refuses the rest of the family. `people` are the relatives recorded there and `centre` its name, both empty when unknown.
+ */
+export function heldElsewhereText(people: readonly string[], centre: string, code: string): string {
+  const one = people.length === 1,
+    known = people.length > 0 && !!centre;
+  return (
+    'The rest of this family can’t be checked in at any center yet. ' +
+    (known
+      ? nameOf(people) + (one ? ' is' : ' are') + ' recorded at ' + centre + ', and that center'
+      : 'Others of this family are at, or on the way to, another center, and ' + (centre || 'that center')) +
+    ' has to be put right first. ' +
+    checkInReason(code) +
+    (known && canLeave(code)
+      ? ' If ' +
+        (one ? people[0] + ' is' : 'they are') +
+        ' no longer there, check ' +
+        (one ? people[0] : 'them') +
+        ' out there first, then check the others in here.'
+      : '')
+  );
+}
+/** The three support needs a check-in asks about. */
+export type NeedKind = 'medical' | 'mobility' | 'assisted';
+/**
+ * FI-6 (24 Dec 2026): which needs a room can't give, from its approved facts as `roomSupportText` words them
+ * ("Medical support", "Accessible", "Assisted-evacuation support"); a fact not recorded counts as missing, as the server
+ * counts it (normal-arrival/authority.ts refuses unless the fact is yes).
+ */
+const FACTS = [
+  ['medical', 'Medical support', 'No medical support'],
+  ['mobility', 'Accessible', 'Not accessible'],
+  ['assisted', 'Assisted-evacuation support', 'No assisted-evacuation support'],
+] as const;
+export function roomLacks(summary: string): NeedKind[] {
+  const facts = summary.split(' · ');
+  return FACTS.filter(([, yes]) => !facts.includes(yes)).map(([kind]) => kind);
+}
+/** Review (25 Dec 2026): the needs a room's facts neither give nor refuse ("Access not recorded"); they count as lacking. */
+export function roomUnrecorded(summary: string): NeedKind[] {
+  const facts = summary.split(' · ');
+  return FACTS.filter(([, yes, no]) => !facts.includes(yes) && !facts.includes(no)).map(([kind]) => kind);
+}
+const GAP: Record<NeedKind, string> = {
+  medical: 'no medical support for ',
+  mobility: 'not accessible for ',
+  assisted: 'no assisted-evacuation support for ',
+};
+const UNRECORDED: Record<NeedKind, string> = {
+  medical: 'medical support not recorded',
+  mobility: 'access not recorded',
+  assisted: 'assisted-evacuation support not recorded',
+};
+/**
+ * "no medical support for Juan, not accessible for Ana": what a room lacks for the people ticked, by name. A fact not
+ * recorded says so ("access not recorded (Ana needs it)"), never that the room refuses it.
+ */
+export function supportGap(
+  lacks: readonly NeedKind[],
+  people: readonly { name: string; needs: readonly NeedKind[] }[],
+  unrecorded: readonly NeedKind[] = [],
+): string {
+  return lacks
+    .map((k) => ({ k, who: people.filter((p) => p.needs.includes(k)).map((p) => p.name) }))
+    .filter((x) => x.who.length)
+    .map((x) =>
+      unrecorded.includes(x.k)
+        ? UNRECORDED[x.k] + ' (' + nameOf(x.who) + (x.who.length === 1 ? ' needs' : ' need') + ' it)'
+        : GAP[x.k] + nameOf(x.who),
+    )
+    .join(', ');
+}
+function nameOf(names: readonly string[]): string {
+  return names.length < 2 ? (names[0] ?? '') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
 }
 /** A name split where the typed letters match, ignoring case and accents, as the server's search does. */
 export function matchParts(text: string, query: string): { text: string; hit: boolean }[] {

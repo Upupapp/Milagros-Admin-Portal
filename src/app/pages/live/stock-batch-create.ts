@@ -9,25 +9,32 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { ReliefApi, ReliefItem, ReliefLot, ReliefWarehouse } from '../../core/relief-api';
-import { InventoryContext, ReliefStockApi, StockLot } from '../../core/relief-stock-api';
+import { InventoryContext, ReliefStockApi, StockLot, readAllLots } from '../../core/relief-stock-api';
 import { CreateBatch, StockBatchApi } from '../../core/stock-batch-api';
 import { Toasts } from '../../core/toast';
+import { typedWork } from '../../core/typed-work';
 import { BackLink } from '../back-link';
 import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
+import { revealRefusals } from '../reveal-alert';
+import { fmtDate, realDate } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 
 type UnitPreview = { unit_code: string; precision: number; item_version: number; warehouse_version: number };
 type Pending = { schema: 1; actor: string; body: CreateBatch; preview: UnitPreview; received: boolean };
 const blank = () => ({ warehouse: '', item: '', code: '', expiry: '', date: '' });
 const text = (v: unknown, max: number): v is string => typeof v === 'string' && !!v.trim() && v.length <= max;
-export function batchDateValid(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-    Number.isFinite(Date.parse(value + 'T00:00:00Z')) &&
-    new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value
-  );
+/**
+ * What was typed after the suggested code, when it reads as a code of its own (letters and a dash, like
+ * "FFP-BEN-A"): "FFP-2026-12-C2" is a code built on the suggestion, "FFP-2026-12-CFFP-BEN-A" is two run together.
+ */
+export function joinedTail(suggested: string, code: string): string {
+  const s = suggested.trim(),
+    c = code.trim();
+  if (!s || c.length <= s.length || !c.startsWith(s)) return '';
+  const tail = c.slice(s.length);
+  return tail.length >= 3 && /[A-Za-z]/.test(tail) && /[A-Za-z0-9]-[A-Za-z0-9]/.test(tail) ? tail : '';
 }
 export function validBatchPending(value: unknown, actor: string): value is Pending {
   if (!value || typeof value !== 'object') return false;
@@ -48,7 +55,7 @@ export function validBatchPending(value: unknown, actor: string): value is Pendi
     text(d.item_id, 200) &&
     text(d.lot_code, 2000) &&
     ['known', 'unknown', 'not_applicable'].includes(d.expiry_kind) &&
-    (d.expiry_kind === 'known' ? batchDateValid(d.expires_on) : d.expires_on === null) &&
+    (d.expiry_kind === 'known' ? realDate(d.expires_on) : d.expires_on === null) &&
     text(u.unit_code, 100) &&
     Number.isInteger(u.precision) &&
     u.precision >= 0 &&
@@ -82,6 +89,7 @@ export class StockBatchCreatePage {
   readonly stock = inject(ReliefStockApi);
   readonly refs = inject(ReliefApi);
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private config = inject(API_CONFIG);
   private route = inject(ActivatedRoute, { optional: true });
   readonly context = signal<InventoryContext | null>(null);
@@ -127,7 +135,7 @@ export class StockBatchCreatePage {
     return (
       text(f.code.trim(), 2000) &&
       ['known', 'unknown', 'not_applicable'].includes(f.expiry) &&
-      (f.expiry !== 'known' || batchDateValid(f.date)) &&
+      (f.expiry !== 'known' || realDate(f.date)) &&
       !!w &&
       !!i &&
       w.id === f.warehouse &&
@@ -153,6 +161,15 @@ export class StockBatchCreatePage {
   /** The warehouse and item named in the lists while the current records are still being read. */
   readonly chosenWarehouse = computed(() => this.context()?.warehouses.find((w) => w.id === this.form().warehouse) ?? null);
   readonly chosenItem = computed(() => this.items().find((i) => i.id === this.form().item) ?? null);
+  /** Asked about before it is lost; the suggested batch code is the page's own. A batch sent is kept by its reference. */
+  readonly typed = typedWork({
+    read: () => {
+      const f = this.form();
+      return { ...f, code: f.code === this.suggestedCode() ? '' : f.code };
+    },
+    saved: () => !!this.pending() || !!this.current(),
+    ask: 'This batch isn’t made yet. Leave this page and discard what you entered?',
+  });
   /** What is still needed before the batch can be created, in the order of the form. */
   readonly missing = computed(() => {
     const f = this.form();
@@ -160,15 +177,32 @@ export class StockBatchCreatePage {
     if (!f.item) return 'Choose an item';
     if (!f.code.trim()) return 'Enter a batch code';
     if (!f.expiry) return 'Choose the expiry';
-    if (f.expiry === 'known' && !batchDateValid(f.date)) return 'Choose the expiry date';
+    if (f.expiry === 'known' && !realDate(f.date)) return 'Choose the expiry date';
     return '';
   });
+  /** A known expiry date that is already past (Manila day): allowed, but the batch can't move or be handed out. */
+  readonly pastExpiry = computed(() => {
+    const f = this.form();
+    return f.expiry === 'known' && realDate(f.date) && f.date < this.serverClock.today();
+  });
+  /** Test matrix G4.2 (24 Dec 2026): the expiry reads "30 Jun 2027", as on every other page. */
   expiryText(kind: string, on: string | null) {
-    return kind === 'known' ? (on ?? '') : kind === 'unknown' ? 'Not known yet' : 'Doesn’t expire';
+    return kind === 'known' ? (on ? fmtDate(on + 'T00:00:00+08:00') : '') : kind === 'unknown' ? 'Not known yet' : 'Doesn’t expire';
+  }
+  /**
+   * Test matrix G4.6 (24 Dec 2026): a code typed after the suggested one ran together ("FFP-2026-12-CFFP-BEN-A").
+   * The part typed after the suggestion, when it reads as a whole code of its own.
+   */
+  readonly joinedCode = computed(() => joinedTail(this.suggestedCode(), this.form().code));
+  /** Clicking into the suggested code selects it, so typing replaces it instead of adding to it. */
+  selectSuggested(e: Event) {
+    const input = e.target as HTMLInputElement | null;
+    if (input && this.suggestedCode() && input.value === this.suggestedCode()) input.select();
   }
   private epoch = 0;
   private controller: AbortController | null = null;
   constructor() {
+    revealRefusals(() => this.error());
     effect(() => {
       this.actor();
       this.canView();
@@ -268,7 +302,7 @@ export class StockBatchCreatePage {
     this.error.set('');
   }
   /** The batch code last filled in, so a code the person typed is never replaced. */
-  private autoCode = '';
+  readonly suggestedCode = signal('');
   async select(warehouse: string, item: string) {
     if (this.pending() || this.busy() || this.writing()) return;
     this.form.update((f) => ({ ...f, warehouse, item }));
@@ -290,17 +324,18 @@ export class StockBatchCreatePage {
       this.warehouse.set(w);
       this.item.set(i);
       // The batch code follows this item's newest batch in this warehouse (owner, 17 Dec 2026: fill in what can be).
-      const prev = this.autoCode;
+      const prev = this.suggestedCode();
       if (!this.form().code.trim() || this.form().code === prev) {
         let codes: string[] = [];
         try {
-          codes = (await this.stock.inventory(warehouse, item, undefined, this.controller?.signal)).items.map((l) => l.lot_code);
+          codes = (await readAllLots(this.stock, warehouse, item, this.controller?.signal)).map((l) => l.lot_code);
         } catch {
           // No list: the code starts from the item's initials.
         }
         if (epoch !== this.epoch) return;
-        this.autoCode = nextBatchCode(codes, i.name);
-        if (!this.form().code.trim() || this.form().code === prev) this.form.update((f) => ({ ...f, code: this.autoCode }));
+        const next = nextBatchCode(codes, i.name);
+        this.suggestedCode.set(next);
+        if (!this.form().code.trim() || this.form().code === prev) this.form.update((f) => ({ ...f, code: next }));
       }
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
@@ -500,6 +535,7 @@ export class StockBatchCreatePage {
     this.review.set(false);
     this.notice.set('');
     this.error.set('');
+    this.typed.settled();
     const first = this.context()?.warehouses[0];
     if (first) void this.select(first.id, '');
   }

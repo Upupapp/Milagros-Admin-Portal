@@ -50,6 +50,7 @@ export interface ResidentAnalytics extends AnalyticsHead {
     waiting: number;
     by_status: Record<string, number>;
     oldest_waiting_days: number | null;
+    oldest_waiting_hours?: number | null;
     waiting_by_age: { band: string; count: number }[];
     verified_in_range: number;
     rejected_in_range: number;

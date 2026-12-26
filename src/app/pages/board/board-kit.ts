@@ -32,7 +32,7 @@ export interface BoardTab {
         </select>
       </label>
     } @else {
-    <!-- UI review FE-11: one line that scrolls sideways on a phone. -->
+    <!-- Live test L1.4 and L1.11 (25 Dec 2026): on a phone the bar wraps, so every tab is in sight and the page keeps the screen's width. -->
     <nav class="btabs segbar" appChipRow [attr.aria-label]="label()">
       @for (t of shown(); track t.label) {
         @if (t.link) {
@@ -58,6 +58,9 @@ export interface BoardTab {
     :host { display: block; min-width: 0; }
     :host:has(.btabs-field) { display: inline-block; }
     .btabs { overflow: visible; }
+    /* The bar's overflow stays open for the "More" menu, so on a phone its one line pushed the whole page wide (967 px in
+       500): it wraps there instead, over the shared one-line rule (styles.css, .chiprow). */
+    @media (max-width: 720px) { .btabs { flex-wrap: wrap !important; } }
   `,
 })
 export class BoardTabs {
@@ -86,14 +89,18 @@ export class BoardTabs {
 
 /**
  * FE-01 board layout, shared by the Sakuna and Dokyu sub-tab boards (add to a page's `styles`):
- * - `.bsplit`: the list card and the detail panel side by side; one column under 1100px.
+ * - `.bsplit`: the list card and the detail panel side by side; one column under 1100px, and with `.few` (a short list).
  * - `.blist` table rows: `.on` marks the selected row (a brand edge and wash), `.t` and `.s` a title over a sub line.
  * - `.bpanel`: the detail panel; `.kvs` its two-column grey tiles; `.bfoot` its action row at the bottom.
  * - `.bnote`: the footnote under the board.
  */
 export const BOARD_STYLES = `
   :host { display: flex; flex-direction: column; gap: var(--s-4); }
-  .bsplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px); gap: var(--s-4); align-items: start; }
+  /* No dead space (owner, 11 Dec 2026): a list shorter than its panel grows to the panel's height, with its buttons at the bottom; the panel keeps its own height and stays in view beside a long list. */
+  .bsplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px); gap: var(--s-4); align-items: stretch; }
+  .bsplit > .bcard > .bfoot { margin-top: auto; }
+  /* A list too short to stand beside its panel without a blank inside its card (.few): the panel goes under it, at the page's width. */
+  .bsplit.few { grid-template-columns: minmax(0, 1fr); } .bsplit.few > .bpanel { position: static; align-self: stretch; }
   @media (max-width: 1100px) { .bsplit { grid-template-columns: minmax(0, 1fr); } }
   .bcard { padding: var(--s-4); border-radius: var(--r-xl); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
   .bcard h2 { font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
@@ -106,7 +113,7 @@ export const BOARD_STYLES = `
   .blist .t { display: block; color: var(--ink); font-weight: 500; font-size: var(--fs-md); }
   .blist .s { display: block; color: var(--muted); font-size: var(--fs-xs); }
   .blist button.rowpick { padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; font: inherit; color: inherit; }
-  .bpanel { position: sticky; top: var(--s-4); }
+  .bpanel { position: sticky; top: var(--s-4); align-self: start; }
   .bpanel h2 { font-size: var(--fs-xl); letter-spacing: -.3px; }
   .bpanel .ref { font-size: var(--fs-xs); color: var(--muted); }
   .kvs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); margin: 0; }

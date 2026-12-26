@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
@@ -8,7 +8,7 @@ import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
 import { BannerFigure, PageFrame } from '../page-frame';
-import { disasterViews } from './disasters';
+import { disasterViews, wholeMunicipality } from './disasters';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { ListState } from './live-bits';
 import { dayTime } from '../../core/dates';
@@ -17,6 +17,15 @@ import { exportFileName } from '../../core/file-names';
 
 type Row = CentreTeams['centres'][number];
 const empty = (): string[] => Array.from({ length: MAX_TEAM }, () => '');
+/** A center's saved team as the form's slots: the leader first, then the members. */
+function savedSlots(c: Row | null | undefined): string[] {
+  const d = empty(),
+    t = c?.team;
+  if (!t) return d;
+  d[0] = t.members.find((m) => m.role === 'leader')?.person_id ?? '';
+  t.members.filter((m) => m.role !== 'leader').forEach((m, i) => (d[i + 1] = m.person_id));
+  return d;
+}
 
 /**
  * Sakuna step 4 (Kim, 19 Nov 2026; Sakuna restructure Option A, mockup A5): a disaster's evacuation centre teams
@@ -43,7 +52,7 @@ const empty = (): string[] => Array.from({ length: MAX_TEAM }, () => '');
             <ul class="clist">@for (c of d.centres; track c.centre.id) {
               <li><button type="button" [class.on]="c.centre.id === pickedId()" [attr.aria-pressed]="c.centre.id === pickedId()" (click)="pick(c.centre.id)">
                 <span class="cn">{{ c.centre.name }}</span>
-                <span class="cs">{{ c.centre.barangay }} · {{ c.centre.status }}</span>
+                <span class="cs">{{ c.centre.barangay }} · {{ c.centre.status }}@if (unsavedIds().has(c.centre.id)) { <span class="ns"> · not saved yet</span> }</span>
                 <span [class]="'tag ' + tone(c)">{{ summary(c) }}</span>
               </button></li>
             }</ul>
@@ -58,13 +67,14 @@ const empty = (): string[] => Array.from({ length: MAX_TEAM }, () => '');
                       <select [id]="'ct-slot-' + s" (change)="setSlot(s, $any($event.target).value)">
                         <option value="" [selected]="!draft()[s]">{{ s === 0 ? 'Choose the team leader' : 'No one' }}</option>
                         @for (p of d.staff; track p.person_id) {
-                          <option [value]="p.person_id" [selected]="draft()[s] === p.person_id" [disabled]="!!elsewhere()[p.person_id] || (draft().includes(p.person_id) && draft()[s] !== p.person_id)">{{ p.name }}{{ p.title ? ' · ' + p.title : '' }}{{ elsewhere()[p.person_id] ? ' (at ' + elsewhere()[p.person_id] + ')' : '' }}</option>
+                          <option [value]="p.person_id" [selected]="draft()[s] === p.person_id" [disabled]="!!elsewhere()[p.person_id] || (draft().includes(p.person_id) && draft()[s] !== p.person_id)">{{ p.name }}{{ p.title ? ' · ' + p.title : '' }}{{ elsewhere()[p.person_id] ? ' (' + elsewhere()[p.person_id] + ')' : '' }}</option>
                         }
                       </select>
                     </label>
                   }
                   @if (problem()) { <p class="hint" role="status">{{ problem() }}</p> }
                   @if (saveError()) { <p class="note bad" role="alert">{{ saveError() }}</p> }
+                  @if (othersUnsaved(); as o) { <p class="hint" role="status">Also not saved yet: {{ o }}. Open each one to save it.</p> }
                   <div class="bfoot"><button type="submit" class="btn primary" [disabled]="saving() || !changed() || blocked()">Save team</button></div>
                 </form>
               } @else {
@@ -76,12 +86,12 @@ const empty = (): string[] => Array.from({ length: MAX_TEAM }, () => '');
                 @if (d.disaster.state === 'completed') { <p class="bnote">This disaster is completed, so its teams can no longer change.</p> }
                 @else { <p class="bnote">Staff who manage disasters assign the teams.</p> }
               }
-              <h3 class="sub">History</h3>
               @if (history().length) {
+                <h3 class="sub">History</h3>
                 <ul class="hist">@for (h of history(); track h.id) {
                   <li><span class="when">{{ short(h.recorded_at) }}</span><span>{{ h.by }}: {{ describe(h) }}</span></li>
                 }</ul>
-              } @else { <p class="bnote">No changes yet.</p> }
+              } @else { <p class="bnote">History: no changes yet.</p> }
             } @else { <p class="bempty">Choose a center to see its team.</p> }
           </aside>
         </div>
@@ -97,6 +107,7 @@ const empty = (): string[] => Array.from({ length: MAX_TEAM }, () => '');
     .clist button.on { border-color: var(--brand); background: var(--brand-wash); }
     .clist .cn { font-weight: 600; overflow-wrap: anywhere; } .clist .cs { grid-column: 1; font-size: var(--fs-xs); color: var(--muted); }
     .clist .tag { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+    .clist .ns { color: var(--gold-800); font-weight: 500; }
     .slots { display: flex; flex-direction: column; gap: var(--s-2); }
     .slot { display: grid; grid-template-columns: 7rem 1fr; gap: var(--s-2); align-items: center; border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-2); }
     .slot.lead { border-color: var(--brand-300); background: var(--brand-50); }
@@ -124,7 +135,11 @@ export class CentreTeamsPage {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly pickedId = signal('');
-  protected readonly draft = signal<string[]>(empty());
+  /**
+   * FI-52 (24 Dec 2026): the choices made on each center and not saved yet, with the team version they started from. They
+   * stay while another center is open, so teams for several centers can be set before landfall without losing any.
+   */
+  protected readonly drafts = signal<Readonly<Record<string, { slots: string[]; version: number }>>>({});
   protected readonly history = signal<TeamChange[]>([]);
   protected readonly saving = signal(false);
   protected readonly saveError = signal('');
@@ -132,7 +147,15 @@ export class CentreTeamsPage {
   protected readonly note = signal('');
   private epoch = 0;
 
-  protected readonly views = computed(() => disasterViews(this.id(), (slug) => canOpenSub(this.access.current(), 'sakuna', slug)));
+  protected readonly views = computed(() =>
+    disasterViews(
+      this.id(),
+      (slug) => canOpenSub(this.access.current(), 'sakuna', slug),
+      null,
+      undefined,
+      wholeMunicipality(this.access.current()),
+    ),
+  );
   protected readonly desc = computed(() => (this.data() ? this.data()!.disaster.name + ' · a team for each evacuation center' : ''));
   protected readonly picked = computed(() => this.data()?.centres.find((c) => c.centre.id === this.pickedId()) ?? null);
   protected readonly withTeam = computed(() => (this.data()?.centres ?? []).filter((c) => c.team?.members.length).length);
@@ -149,24 +172,38 @@ export class CentreTeamsPage {
       },
     ];
   });
-  /** Officers already on another centre's team for this disaster: person → that centre's name. */
+  /**
+   * Officers already on another centre's team for this disaster, or chosen there and not saved yet (FI-52): person →
+   * "at <centre>" or "chosen for <centre>, not saved".
+   */
   protected readonly elsewhere = computed<Record<string, string>>(() => {
     const out: Record<string, string> = {};
-    for (const c of this.data()?.centres ?? [])
-      if (c.centre.id !== this.pickedId()) for (const m of c.team?.members ?? []) out[m.person_id] = c.centre.name;
+    for (const c of this.data()?.centres ?? []) {
+      if (c.centre.id === this.pickedId()) continue;
+      const draft = this.unsavedOf(c);
+      if (draft) for (const p of draft.filter(Boolean)) out[p] = 'chosen for ' + c.centre.name + ', not saved';
+      else for (const m of c.team?.members ?? []) out[m.person_id] = 'at ' + c.centre.name;
+    }
     return out;
   });
-  private readonly current = computed(() => {
-    const t = this.picked()?.team;
-    const d = empty();
-    if (!t) return d;
-    const lead = t.members.find((m) => m.role === 'leader');
-    const rest = t.members.filter((m) => m.role !== 'leader');
-    d[0] = lead?.person_id ?? '';
-    rest.forEach((m, i) => (d[i + 1] = m.person_id));
-    return d;
-  });
+  private readonly current = computed(() => savedSlots(this.picked()));
+  /** What the open center's slots hold: its unsaved choices, else its saved team. */
+  protected readonly draft = computed(() => this.drafts()[this.pickedId()]?.slots ?? this.current());
   protected readonly changed = computed(() => JSON.stringify(this.draft()) !== JSON.stringify(this.current()));
+  /** A center's unsaved choices, or null when it has none (or they match what is saved now). */
+  private unsavedOf(c: Row): string[] | null {
+    const d = this.drafts()[c.centre.id];
+    return d && JSON.stringify(d.slots) !== JSON.stringify(savedSlots(c)) ? d.slots : null;
+  }
+  protected readonly unsaved = computed(() => (this.data()?.centres ?? []).filter((c) => !!this.unsavedOf(c)));
+  protected readonly unsavedIds = computed(() => new Set(this.unsaved().map((c) => c.centre.id)));
+  /** The other centers with unsaved choices, named under Save team so none is forgotten. */
+  protected readonly othersUnsaved = computed(() =>
+    this.unsaved()
+      .filter((c) => c.centre.id !== this.pickedId())
+      .map((c) => c.centre.name)
+      .join(', '),
+  );
   protected readonly problem = computed(() => {
     const d = this.draft(),
       any = d.some(Boolean);
@@ -214,7 +251,6 @@ export class CentreTeamsPage {
       if (epoch !== this.epoch) return;
       this.data.set(d);
       if (!d.centres.some((c) => c.centre.id === this.pickedId())) this.pickedId.set(d.centres[0]?.centre.id ?? '');
-      this.draft.set(this.current());
       void this.loadHistory();
     } catch (e) {
       if (epoch === this.epoch) this.error.set(describeError(e));
@@ -235,26 +271,62 @@ export class CentreTeamsPage {
       this.history.set([]);
     }
   }
+  /** Team choices made here and not saved yet, on any center (live test D8.3, D8.10; FI-52). */
+  // A save in progress for one center doesn't hide the other centers' unsaved choices (FI-52).
+  readonly dirty = () => !!this.data()?.can_assign && this.unsaved().length > 0;
+  /** What the leave question says: whose teams would be lost. */
+  private unsavedWords() {
+    const names = this.unsaved().map((c) => c.centre.name);
+    return names.length === 1
+      ? 'The team you chose for ' + names[0] + ' isn’t saved. Leave this page and discard it?'
+      : 'The teams you chose for ' +
+          names.slice(0, -1).join(', ') +
+          ' and ' +
+          names.at(-1) +
+          ' aren’t saved. Leave this page and discard them?';
+  }
+  /** Leaving with an unsaved team asks first (the route's canDeactivate, as on Add resident). */
+  leave(): boolean {
+    return !this.dirty() || confirm(this.unsavedWords());
+  }
+  @HostListener('window:beforeunload', ['$event'])
+  protected unload(e: BeforeUnloadEvent) {
+    if (this.dirty()) e.preventDefault();
+  }
   protected pick(id: string) {
+    if (id === this.pickedId()) return;
+    // D8.3, FI-52: opening another center keeps the choices made on this one; they are there when it is opened again.
     this.pickedId.set(id);
     this.saveError.set('');
-    this.draft.set(this.current());
     void this.loadHistory();
   }
   protected setSlot(i: number, v: string) {
-    this.draft.update((d) => d.map((x, j) => (j === i ? v : x)));
+    const c = this.picked();
+    if (!c) return;
+    const slots = this.draft().map((x, j) => (j === i ? v : x)),
+      base = this.drafts()[c.centre.id]?.version ?? c.team?.version ?? 0;
+    this.drafts.update((all) => {
+      const { [c.centre.id]: _old, ...rest } = all;
+      return JSON.stringify(slots) === JSON.stringify(this.current()) ? rest : { ...rest, [c.centre.id]: { slots, version: base } };
+    });
   }
   protected async save() {
     const c = this.picked();
     if (!c || this.saving() || this.blocked()) return;
     this.saving.set(true);
     this.saveError.set('');
-    const d = this.draft();
+    const d = this.draft(),
+      // The version the choices started from: a team someone else changed meanwhile is refused, not overwritten.
+      version = this.drafts()[c.centre.id]?.version ?? c.team?.version ?? 0;
     const members = d
       .map((p, i) => ({ person_id: p, role: i === 0 ? ('leader' as const) : ('member' as const) }))
       .filter((m) => m.person_id);
     try {
-      await this.api.setTeam(this.id(), c.centre.id, { expected_version: c.team?.version ?? 0, members });
+      await this.api.setTeam(this.id(), c.centre.id, { expected_version: version, members });
+      this.drafts.update((all) => {
+        const { [c.centre.id]: _saved, ...rest } = all;
+        return rest;
+      });
       this.note.set('Team saved for ' + c.centre.name + '.');
       this.toasts.success(this.note());
       await this.load();

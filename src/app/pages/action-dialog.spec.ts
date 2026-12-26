@@ -132,6 +132,14 @@ async function local() {
   return { harness, body, q, dialog, button, click, type, rec, saved, now, requests };
 }
 
+/** E2E 24 Dec 2026: a file is ticked only after it was opened in Preview, so each one is opened and closed first. */
+function previewAll(t: Awaited<ReturnType<typeof local>>) {
+  for (const b of t.q<HTMLButtonElement>('.req button[aria-label^="Preview "]')) {
+    t.click(b);
+    t.click(t.q<HTMLButtonElement>('[role=dialog] button[aria-label=Close]')[0]);
+  }
+}
+
 describe('FE-13 confirmation dialog, sample build', () => {
   afterEach(() => {
     TestBed.inject(AccessService).signOut();
@@ -144,6 +152,7 @@ describe('FE-13 confirmation dialog, sample build', () => {
     const approve = t.button('Approve');
     expect(approve.disabled).toBe(true); // requirements first, as before
     t.click(t.q<HTMLButtonElement>('[role=tab]').find((b) => text(b).startsWith('Requirements'))!);
+    previewAll(t);
     for (const box of t.q<HTMLInputElement>('.req input[type=checkbox]')) t.click(box);
     const ticked = t.saved();
     expect(ticked).not.toBe(before);
@@ -185,6 +194,7 @@ describe('FE-13 confirmation dialog, sample build', () => {
   it('confirms an approval with a chosen suggestion, an edit, or nothing at all', async () => {
     const t = await local();
     t.click(t.q<HTMLButtonElement>('[role=tab]').find((b) => text(b).startsWith('Requirements'))!);
+    previewAll(t);
     for (const box of t.q<HTMLInputElement>('.req input[type=checkbox]')) t.click(box);
     t.click(t.button('Approve'));
     t.click(t.button('Keep the reference', 'main [role=dialog]'));

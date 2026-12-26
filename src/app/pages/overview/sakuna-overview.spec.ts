@@ -6,9 +6,10 @@ import { AccessService, Person } from '../../core/access';
 import { CoordinationApi } from '../../core/coordination-api';
 import { ApiError } from '../../core/api-client';
 import { BarangayIds } from '../../core/incident-register-api';
-import { SakunaOverviewApi } from '../../core/sakuna-analytics-api';
+import { SakunaOverviewApi, openReportsLine } from '../../core/sakuna-analytics-api';
 import { until } from '../../../testing/until';
 import { SakunaOverview } from './sakuna-overview';
+import { PinnedDisasters } from '../../core/disasters-api';
 
 /**
  * DB-13 (OVERVIEW-SPEC §7.1): the Sakuna overview from stored figures only. Checked-in and hand-reported people are
@@ -403,6 +404,72 @@ describe('DB-13 Sakuna overview', () => {
     expect(block('Incident map')).toContain('Open incident reports');
   });
 
+  it('FI-19: a figure counted now opens its list without the dates; the map and the queue open the open incidents', async () => {
+    const { el } = await render();
+    const href = (label: string) =>
+      Array.from(el.querySelectorAll('.tile'))
+        .find((t) => t.querySelector('.lab')?.textContent?.trim() === label)!
+        .querySelector('a')
+        ?.getAttribute('href') ?? '';
+    for (const [label, phase] of [
+      ['Awaiting validation', 'phase=received'],
+      ['Responding', 'phase=responding'],
+    ]) {
+      expect(href(label)).toContain(phase);
+      expect(href(label)).not.toContain('from=');
+    }
+    expect(href('Active incidents')).toContain('status=open');
+    const blockLink = (h: string) =>
+      Array.from(el.querySelectorAll('app-overview-block'))
+        .find((b) => b.querySelector('h2')?.textContent === h)!
+        .querySelector('a.open')
+        ?.getAttribute('href') ?? '';
+    for (const h of ['Incident map', 'Incident queue']) {
+      expect(blockLink(h)).toContain('status=open');
+      expect(blockLink(h)).not.toContain('from=');
+    }
+    // "Centers in use" opens the centers with people inside (the centers board reads ?status=in-use).
+    TestBed.resetTestingModule();
+    const e = await render({}, {}, [], 'evacuation');
+    const centres = Array.from(e.el.querySelectorAll('.tile'))
+      .find((t) => t.querySelector('.lab')?.textContent?.trim() === 'Centers in use')!
+      .querySelector('a');
+    expect(centres?.getAttribute('href')).toBe('/sakuna/evacuation-centres?status=in-use');
+  });
+
+  it('FI-19: each pipeline bar opens its phase, and a barangay tile with reports opens them for the range', async () => {
+    const { el } = await render();
+    const bars = Object.fromEntries(
+      (Array.from(el.querySelectorAll('app-label-bars a.l')) as HTMLAnchorElement[]).map((a) => [
+        a.textContent!.trim(),
+        a.getAttribute('href') ?? '',
+      ]),
+    );
+    // Open now: the phase without the dates; closed in the range: the phase with them.
+    expect(bars['Received']).toContain('/sakuna/incident-reports?');
+    expect(bars['Received']).toContain('phase=received');
+    expect(bars['Received']).not.toContain('from=');
+    expect(bars['Closed in this range']).toContain('phase=closed');
+    expect(bars['Closed in this range']).toContain('from=');
+    // FI-60: the map card is as tall as the pipeline beside it (not a "tight" block that ends short of the row).
+    const map = Array.from(el.querySelectorAll('app-overview-block')).find((b) =>
+      b.querySelector('h2')?.textContent?.includes('Incident map'),
+    )!;
+    expect(map.classList.contains('tight')).toBe(false);
+    TestBed.resetTestingModule();
+    const t = await render({}, {}, [], 'trends');
+    const tiles = Array.from(t.el.querySelectorAll('.tiles li a')).map((a) => a.getAttribute('href') ?? '');
+    expect(tiles.length).toBeGreaterThan(1);
+    expect(tiles.length).toBe(t.el.querySelectorAll('.tiles li:not(.zero)').length);
+    for (const href of tiles) {
+      expect(href).toContain('/sakuna/incident-reports?');
+      expect(href).toContain('from=');
+    }
+    expect(tiles.some((h) => h.includes('barangay=Tawad'))).toBe(true);
+    // A tile with no reports is not a link.
+    expect(t.el.querySelectorAll('.tiles li.zero a').length).toBe(0);
+  });
+
   it('board 1: the queue lists the newest five active incidents with their phase, each opening its own record', async () => {
     const { el, block } = await render();
     expect(block('Incident queue')).toContain('IR-2026-0004 Flooding Tawad Received');
@@ -426,6 +493,17 @@ describe('DB-13 Sakuna overview', () => {
     expect(block('Advisories in effect')).toContain('Open Advisories & alerts');
   });
 
+  it('Edge matrix M8 (25 Dec 2026): staff limited to a barangay are told that town-wide advisories are not in the figure or the list', async () => {
+    const me = { superAdmin: false, scope: ['Tawad'], tabs: { sakuna: { subs: ['advisories-and-alerts'], items: {} } } };
+    const some = await render({}, me);
+    expect(some.tile('Advisories in effect')).toContain('town-wide ones not counted');
+    expect(some.block('Advisories in effect')).toContain('You see only the advisories that go to Barangay Tawad and nowhere else.');
+    TestBed.resetTestingModule();
+    const none = await render({ advisories: { ...ADVISORIES, in_effect_items: [] } }, me);
+    expect(none.block('Advisories in effect')).toContain('No advisory that goes only to Barangay Tawad is in effect.');
+    expect(none.block('Advisories in effect')).not.toContain('No advisories are in effect now.');
+  });
+
   it('board 1: an older server without the new fields says so calmly, and the rest of the page works', async () => {
     const { active: _a, ...oldInc } = INCIDENTS;
     const { in_effect_items: _i, ...oldAdv } = ADVISORIES;
@@ -436,6 +514,26 @@ describe('DB-13 Sakuna overview', () => {
     expect(tile('Awaiting validation')).toBe('Awaiting validation Not available This needs the latest server');
     expect(tile('Active incidents')).toBe('Active incidents 7 7 open now · 3 from the older app');
     expect(block('Incident pipeline')).toContain('Received');
+  });
+
+  it('Awaiting validation leaves out the reports already found a duplicate or not actionable, with either server', async () => {
+    const [first, ...rest] = INCIDENTS.active.items;
+    // The server's own count covers every active report, also past the ones listed, so it is not "at least".
+    const now = await render({ incidents: { ...INCIDENTS, active: { ...INCIDENTS.active, total: 260, awaiting_validation: 31 } } });
+    expect(now.tile('Awaiting validation')).toBe('Awaiting validation 31 Received, not yet validated');
+    expect(now.tile('Responding')).toContain('At least 1; the newest');
+    TestBed.resetTestingModule();
+    // No count sent: the received ones listed, less the ones reviewed.
+    for (const decision of ['duplicate', 'not_actionable']) {
+      const r = await render({ incidents: { ...INCIDENTS, active: { ...INCIDENTS.active, items: [{ ...first, decision }, ...rest] } } });
+      expect(r.tile('Awaiting validation'), decision).toBe('Awaiting validation 1 Received, not yet validated');
+      TestBed.resetTestingModule();
+    }
+    // One that needs more information, or has no decision yet, still waits.
+    const more = await render({
+      incidents: { ...INCIDENTS, active: { ...INCIDENTS.active, items: [{ ...first, decision: 'needs_information' }, ...rest] } },
+    });
+    expect(more.tile('Awaiting validation')).toBe('Awaiting validation 2 Received, not yet validated');
   });
 
   it('board 1: with nothing active the map and queue say so', async () => {
@@ -614,12 +712,34 @@ describe('DB-13 Sakuna overview', () => {
     expect(card('Damage & needs')).toContain('Not in your access');
   });
 
-  it('lists centers fullest first with numbers only (no band words), and carries the Sample chip', async () => {
+  it('the Relief card counts "batches", the word of the stock card and the Inventory page (25 Dec 2026)', async () => {
+    const { el } = await render();
+    const cards = [...el.querySelectorAll('.card-s')].map((c) => words(c));
+    expect(cards.some((c) => c.includes('Requests pending · 1 batch low'))).toBe(true);
+  });
+
+  it('marks the occupancy as sample only while a center’s own record is one: a real head count reads as real (25 Dec 2026)', async () => {
+    for (const [samples, marked] of [
+      [0, false],
+      [2, true],
+    ] as const) {
+      const profiles = ok({ ...CENTRES.profiles.data, sample_origin: samples });
+      const { el, block } = await render({ centres: { ...CENTRES, profiles } }, {}, [], 'evacuation');
+      const card = [...el.querySelectorAll('app-overview-block')].find(
+        (b) => b.querySelector('h2')?.textContent === 'Evacuation center occupancy',
+      )!;
+      expect([...card.querySelectorAll('.head .pill')].some((p) => p.textContent?.trim() === 'Sample')).toBe(marked);
+      expect(block('Evacuation center occupancy').includes('Center names are samples until the LGU confirms them.')).toBe(marked);
+      expect(block('Evacuation center occupancy')).toContain('Used is people present plus places reserved');
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('lists centers fullest first with numbers only (no band words)', async () => {
     const { block, el, f } = await render({}, {}, [], 'evacuation');
     // Board 2: one bar per centre with its families, band and capacity left in the block's summary row.
     expect(block('Evacuation center occupancy')).toContain('Sample center A (test only) 240 families 982 / 1,000 99%');
     expect(block('Evacuation center occupancy')).toContain('688 places left of 1,680 approved');
-    expect(block('Evacuation center occupancy')).toContain('Sample');
     expect(block('Evacuation center occupancy')).not.toMatch(/\b(Critical|Nearly full|Full)\b/);
     // The table stays, behind "View as table".
     (Array.from(el.querySelectorAll('button')) as HTMLButtonElement[]).find((b) => b.textContent?.includes('View as table'))!.click();
@@ -695,7 +815,8 @@ describe('DB-13 Sakuna overview', () => {
     expect(block('Relief releases by barangay')).toContain('4 releases in range');
     expect(block('Relief releases by barangay')).toMatch(/Tawad 3 5 families.*Bacolod 1 2 families/);
     expect(Array.from(el.querySelectorAll('.reps a')).map((a) => a.getAttribute('href'))).toEqual([
-      '/sakuna/reports-and-executive/situation',
+      // 25 Dec 2026: a SitRep is made on its disaster's page; the old address opened a new Incidents report.
+      '/sakuna/disasters',
       '/sakuna/reports-and-executive/evacuation',
       '/sakuna/reports-and-executive/damage',
       '/sakuna/reports-and-executive/relief',
@@ -758,7 +879,16 @@ describe('DB-13 Sakuna overview', () => {
     expect(block('Response times')).toContain('Report to dispatch, median Too few cases');
   });
 
-  it('v0.7: names the events with active cases (events store no active state) and counts relief waiting for review', async () => {
+  it('live run H3.4: the banner names the reports still open and their disasters, never an "active" event', () => {
+    const e = (name: string, active_cases: number) => ({ name, active_cases });
+    expect(openReportsLine([])).toBe('');
+    expect(openReportsLine([e('Sample flood', 1)])).toBe('1 report still open: Sample flood');
+    expect(openReportsLine([e('Sample typhoon', 3), e('Sample flood', 1), e('Sample landslide', 2)])).toBe(
+      'Reports still open: Sample typhoon (3), Sample flood (1) and 1 more',
+    );
+  });
+
+  it('v0.7: names the disasters with reports still open (events store no active state) and counts relief waiting for review', async () => {
     const cmd = {
       ...INCIDENTS.command,
       data: {
@@ -776,7 +906,7 @@ describe('DB-13 Sakuna overview', () => {
       'evacuation',
     );
     expect(Array.from(el.querySelectorAll('.banner .pill')).map((p) => p.textContent?.trim())).toContain(
-      'Event with active cases now: Sample typhoon (test only)',
+      '4 reports still open: Sample typhoon (test only)',
     );
     expect(block('Relief and stock')).toContain('Waiting for review 7');
   });
@@ -814,6 +944,31 @@ describe('DB-13 Sakuna overview', () => {
     );
   });
 
+  it('D2 (25 Dec 2026): someone sent only their own warehouses reads whose releases and stock are none; the Super Admin, that there is none', async () => {
+    const summary = {
+      ...SUMMARY,
+      relief: ok({
+        ...SUMMARY.relief.data,
+        releases_in_range: 0,
+        relief_by_barangay: [],
+        pending_review: 0,
+        pending_review_reason: null,
+      }),
+      stock: ok({ ...SUMMARY.stock.data, lots: 0, low_stock_lots: 0, items_low: [] }),
+    };
+    const staff = { superAdmin: false, tabs: { sakuna: { subs: ['relief-and-logistics'], items: {} } } };
+    const own = await render({ summary }, staff, [], 'evacuation');
+    expect(own.tile('Relief releases')).toContain('From your warehouses, in this range');
+    expect(own.block('Relief releases by barangay')).toContain('No relief was released from your warehouses in this range.');
+    expect(own.block('Relief and stock')).toContain(
+      'Your warehouses have no releases in this range and no stock below its low-stock level.',
+    );
+    TestBed.resetTestingModule();
+    const all = await render({ summary }, {}, [], 'evacuation');
+    expect(all.tile('Relief releases')).toContain('Recorded in this range');
+    expect(all.block('Relief releases by barangay')).toContain('No relief was released in this range.');
+  });
+
   it('QA-04 M3: counts the advisories in effect the board lists, and names the older-app ones apart', async () => {
     const { tile } = await render();
     expect(tile('Advisories in effect')).toBe('Advisories in effect 5 2 Danger · 2 Warning · 1 Info · 1 older-app not counted');
@@ -834,7 +989,17 @@ describe('DB-13 Sakuna overview', () => {
     );
     expect(api.summary).not.toHaveBeenCalled();
     expect(api.incidents).toHaveBeenCalled();
+    // Live run H2.TGT.4: nor for the center figures; the advisories are theirs, so they are asked for.
+    expect(api.centres).not.toHaveBeenCalled();
+    expect(api.advisories).toHaveBeenCalled();
     expect(block('Incident trend')).not.toContain('Try again');
+  });
+
+  it('live run H2.TGT.4: without incidents, centers or advisories in their access none is asked for, and nothing reads as an error', async () => {
+    const { api, el } = await render({}, { superAdmin: false, tabs: { sakuna: { subs: ['relief-and-logistics'], items: {} } } });
+    expect(api.summary).toHaveBeenCalled();
+    for (const ask of [api.incidents, api.centres, api.advisories]) expect(ask).not.toHaveBeenCalled();
+    expect(el.textContent).not.toContain('Try again');
   });
 
   it('QA-04 H5: the Hotlines card counts the contacts live in the app, from the list the app reads', async () => {
@@ -931,5 +1096,74 @@ describe('DB-13 Sakuna overview', () => {
     expect(block('Relief and stock')).toContain('Test stock');
     // GF-06 (S-11): the board's low-stock list: item, on hand, its line.
     expect(block('Relief and stock')).toContain('Sample rice (test only) · Sample warehouse 3.750 on hand · line 4.000 kg');
+  });
+});
+describe('Sakuna review (23 Dec 2026): the open disasters lead the overview', () => {
+  const disaster = (id: string, name: string, state: 'active' | 'monitoring', level: 'none' | 'signal_2', started_on: string) => ({
+    id,
+    version: 1,
+    client_uuid: id,
+    name,
+    started_on,
+    ended_on: null,
+    source: null,
+    hazard: 'typhoon',
+    level,
+    state,
+    created_at: started_on,
+    updated_at: started_on,
+  });
+  /** No disaster to show: because none is open (known), or because the list was not read. */
+  const none = (known: boolean, failed: unknown = null) => ({
+    items: signal([]),
+    ordered: signal([]),
+    known: signal(known),
+    failed: signal(failed),
+    refresh: async () => undefined,
+  });
+  it('names each open disaster, active first, linked to its page', async () => {
+    const pinned = {
+      items: signal([]),
+      ordered: signal([
+        disaster('d1', 'Typhoon Ben', 'active', 'signal_2', '2026-12-22'),
+        disaster('d2', 'Typhoon Ada', 'monitoring', 'none', '2026-12-17'),
+      ]),
+      known: signal(true),
+      failed: signal(null),
+      refresh: async () => undefined,
+    };
+    const { el } = await render({}, {}, [{ provide: PinnedDisasters, useValue: pinned }]);
+    const links = Array.from(el.querySelectorAll('.opendis a'));
+    expect(links.map((a) => words(a))).toEqual(['Active Typhoon Ben Signal no. 2', 'Monitoring Typhoon Ada No signal']);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/sakuna/disasters/d1', '/sakuna/disasters/d2']);
+  });
+  it('the SitRep row opens the SitReps of the one open disaster, and the list of disasters when there are more', async () => {
+    const ben = disaster('d1', 'Typhoon Ben', 'active', 'signal_2', '2026-12-22'),
+      row = async (open: unknown[]) => {
+        const { el } = await render(
+          {},
+          {},
+          [{ provide: PinnedDisasters, useValue: { ...none(true), ordered: signal(open) } }],
+          'evacuation',
+        );
+        const li = el.querySelector('.reps li')!;
+        return [words(li), li.querySelector('a')!.getAttribute('href')];
+      };
+    expect(await row([ben])).toEqual(['SitRep On the page of Typhoon Ben View', '/sakuna/disasters/d1?tab=sitreps']);
+    TestBed.resetTestingModule();
+    expect(await row([ben, disaster('d2', 'Typhoon Ada', 'monitoring', 'none', '2026-12-17')])).toEqual([
+      'SitRep On each disaster’s own page View',
+      '/sakuna/disasters',
+    ]);
+  });
+  it('shows no line when no disaster is open', async () => {
+    const { el } = await render({}, {}, [{ provide: PinnedDisasters, useValue: none(true) }]);
+    expect(el.querySelector('.opendis')).toBeNull();
+    expect(words(el.querySelector('app-section-cards')!)).toContain('0 Active disasters');
+  });
+  it('says the open disasters could not be read instead of "0 Active disasters" (desk check O3)', async () => {
+    const { el, text } = await render({}, {}, [{ provide: PinnedDisasters, useValue: none(false, new Error('No line')) }]);
+    expect(text).toContain('The open disasters could not be read. The page tries again by itself.');
+    expect(words(el.querySelector('app-section-cards')!)).not.toContain('Active disaster');
   });
 });

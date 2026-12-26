@@ -1,11 +1,13 @@
 import { Component, DestroyRef, computed, inject, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiError, describeError } from '../../core/api-client';
-import { dateTime } from '../../core/dates';
+import { dateTime, shownFrom } from '../../core/dates';
+import { isRefused } from '../../core/refused-read';
 import { ASSESSMENT_CONTRACT, ReliefIntakeApi } from '../../core/relief-intake-api';
 import type { StaffQueue } from '../../core/relief-intake-types';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES } from './relief-kit';
+import { reliefCell } from '../../core/relief-give-memo';
 
 type Row = StaffQueue['items'][number];
 const PAGE = 10;
@@ -30,14 +32,17 @@ const PAGE = 10;
       </div>
       @if (unassigned()) {
         <!-- Found with an office head on staging (22 Dec 2026): someone with no relief program shows only this. -->
-        <p class="rnote warn" role="status">You aren’t assigned to a relief program yet. Ask your office head or the Super Admin.</p>
-      } @else if (error()) {
+        <p class="rnote warn" role="status">You aren’t assigned to a relief program yet. Ask the Super Admin.</p>
+      } @else if (failure(); as why) {
         <div class="rnote bad" role="alert">
-          <p>{{ error() }}</p>
-          <div class="racts"><button type="button" class="btn small" [disabled]="busy()" (click)="load()">Try again</button></div>
+          <p>{{ why }}</p>
+          <div class="racts"><button type="button" class="btn small" [disabled]="busy()" (click)="again()">Try again</button></div>
         </div>
-      } @else if (rows() === null) {
-        <p class="rhint" role="status">Reading the approved requests…</p>
+      }
+      @if (rows() === null) {
+        @if (!failure() && !unassigned()) {
+          <p class="rhint" role="status">Reading the approved requests…</p>
+        }
       } @else if (!rows()!.length) {
         <div class="empty racts">
           <app-icon name="info" [size]="16" /><span>No family is ready yet. Approve a request first.</span><span class="sp"></span>
@@ -65,7 +70,8 @@ const PAGE = 10;
                   <!-- Typhoon Ada run (21 Dec 2026): an app request names no program (staff choose it in step 2, on the
                        operation), so the row says what the family gets: the program when the request names one, else
                        the item. -->
-                  <td class="prog">{{ r.program?.label ?? r.intake.item?.label ?? 'Not chosen yet' }}</td>
+                  <!-- Matrix G G1.8: what step 2 saved, when this browser read it, rather than "Not chosen yet". -->
+                  <td class="prog">{{ relief(r) }}</td>
                   <!-- Requests by operation (22 Dec 2026): the relief operation chosen in step 2. -->
                   @if (opOn()) {
                     <td class="prog">{{ r.operation?.name ?? 'Not chosen yet' }}</td>
@@ -75,6 +81,7 @@ const PAGE = 10;
                     <a
                       class="btn small primary"
                       [routerLink]="['/sakuna/relief-and-logistics/needs', r.intake.id]"
+                      [queryParams]="{ stage: 'approved', from: 'handout' }"
                       [attr.aria-label]="'Hand out to ' + r.family.family_name"
                       >Hand out</a
                     >
@@ -111,6 +118,15 @@ export class ReliefHandoutWaiting {
   readonly next = signal<string | null>(null);
   readonly busy = signal(false);
   readonly error = signal('');
+  /** When the list was last read from its top (ISO; '' before that). */
+  private readonly readAt = signal('');
+  /**
+   * Why the list isn't new, and from when it is. P3-7 (26 Dec 2026): the families ready to hand out stay on the screen when
+   * a Refresh fails; they went away with the signal, in the middle of a hand-out.
+   */
+  readonly failure = computed(() => (this.error() ? this.error() + (this.rows() ? shownFrom(this.readAt()) : '') : ''));
+  /** Where the last reading started: Try again reads the same families again. */
+  private from: string | null = null;
   /** The server refused the list because this person has no relief program assigned. */
   readonly unassigned = signal(false);
   /** Each finished read: whether the person has no relief program, so the page names only that. */
@@ -124,6 +140,11 @@ export class ReliefHandoutWaiting {
       this.epoch++;
       this.controller?.abort();
     });
+  }
+
+  /** The Relief cell: the family's own choice, else what step 2 saved (G1.8). */
+  relief(r: Row) {
+    return reliefCell(r).text;
   }
 
   approvedAt(r: Row) {
@@ -142,8 +163,13 @@ export class ReliefHandoutWaiting {
     return this.read(this.next());
   }
 
+  again() {
+    return this.read(this.from);
+  }
+
   private async read(cursor: string | null) {
     this.controller?.abort();
+    this.from = cursor;
     const controller = (this.controller = new AbortController()),
       epoch = ++this.epoch;
     this.busy.set(true);
@@ -156,12 +182,15 @@ export class ReliefHandoutWaiting {
       if (epoch !== this.epoch) return;
       this.rows.set(cursor ? [...(this.rows() ?? []), ...page.items] : page.items);
       this.next.set(page.next_cursor);
+      if (!cursor) this.readAt.set(new Date().toISOString());
       this.unassigned.set(false);
       this.settled.emit({ unassigned: false });
     } catch (e) {
       if (epoch !== this.epoch || controller.signal.aborted) return;
       const none = e instanceof ApiError && e.code === 'INTAKE_ASSIGNMENT_REQUIRED' && !cursor;
       this.unassigned.set(none);
+      // Refused: the families aren't this person's to see any more.
+      if (none || isRefused(e)) this.rows.set(null);
       this.error.set(describeError(e));
       this.settled.emit({ unassigned: none });
     } finally {

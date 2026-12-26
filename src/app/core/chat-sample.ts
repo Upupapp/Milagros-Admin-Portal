@@ -65,7 +65,8 @@ const OFFICE_OF_ITEM: Record<string, string> = {
   'Medical AICS': 'Municipal Social Welfare and Development Office',
   'Burial AICS': 'Municipal Social Welfare and Development Office',
   'Financial AICS': 'Municipal Social Welfare and Development Office',
-  'Educational AICS': 'Office of the Mayor',
+  // Kim, 25 Dec 2026: Educational Assistance is handled by the MSWDO.
+  'Educational AICS': 'Municipal Social Welfare and Development Office',
   'Food AICS': 'Municipal Disaster Risk Reduction Management Office',
   'Social Pension': 'Office for Senior Citizens Affairs',
   'Solo Parent': 'Municipal Social Welfare and Development Office',

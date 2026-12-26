@@ -6,8 +6,10 @@ import { SakunaIncidentsBoard } from '../board/sakuna-incidents-board';
 import { routes } from '../../app.routes';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
+import { NavHistory } from '../../core/nav-history';
 import {
   PHASE_CHOICES,
+  receivedSplit,
   recordRoute,
   residentStatus,
   sourceLabel,
@@ -104,8 +106,11 @@ const legacyRecord = (over: Record<string, unknown> = {}) => ({
 
 describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
   let api: ReturnType<typeof fakeBackend>;
-  let register: (c: Call) => { status: number; body: unknown };
+  let register: (c: Call) => { status: number; body: unknown; after?: Promise<unknown> };
   let legacy = legacyRecord();
+  /** The server fails on Acknowledge and Close. */
+  let failing = false;
+  let counts: (c: Call) => { status: number; body: unknown } = () => envelope(404, 'NOT_FOUND') as { status: number; body: unknown };
   let analytics: (c: Call) => { status: number; body: unknown } = () => envelope(404, 'NOT_FOUND') as { status: number; body: unknown };
 
   beforeEach(() => {
@@ -113,12 +118,16 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     localStorage.clear();
     api = fakeBackend();
     legacy = legacyRecord();
+    failing = false;
+    counts = () => envelope(404, 'NOT_FOUND') as { status: number; body: unknown };
+    analytics = () => envelope(404, 'NOT_FOUND') as { status: number; body: unknown };
     register = () => ({
       status: 200,
       body: { items: [APP, STAFF, LEGACY], next_cursor: null, sources: { command: ok(2), legacy: ok(1) } } satisfies RegisterPage,
     });
     api.on((c) => {
       if (c.method === 'GET' && c.path === '/staff/incident-register') return register(c);
+      if (c.method === 'GET' && c.path === '/staff/incident-register/summary') return counts(c);
       if (c.method === 'GET' && c.path === '/staff/sakuna-analytics/incidents') return analytics(c);
       if (c.method === 'GET' && c.path === '/barangays')
         return {
@@ -136,6 +145,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
         return { status: 200, body: 'synthetic-bytes', headers: { 'content-type': 'image/png' } };
       if (c.method === 'POST' && c.path === '/staff/incidents/i1/transition') {
         const b = c.body as { to: string; version: number; remarks?: string };
+        if (failing) return envelope(500, 'INTERNAL');
         if (b.version !== legacy.version) return envelope(409, 'STALE', 'Someone else changed this report');
         legacy = {
           ...legacy,
@@ -152,6 +162,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     TestBed.inject(AccessService).signOut();
     api.restore();
     sessionStorage.clear();
+    vi.unstubAllGlobals();
   });
 
   async function open(who: string, url: string) {
@@ -207,6 +218,56 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(link.textContent!.trim()).toBe('2 files · View');
   });
 
+  it('N3a2 (25 Dec 2026): after Back the details show the report that was opened, not the first of the list', async () => {
+    const t = await open('sa', '/sakuna/incident-reports');
+    await t.settle(() => t.text().includes('IR-2026-0001'));
+    t.button('List only')!.click();
+    const panel = () => t.body.querySelector('aside[aria-label="Selected report"]')?.textContent ?? '';
+    await t.settle(() => panel().includes('IR-2026-0002'));
+    // Opened by the link in its row, which picks nothing on the way.
+    await t.harness.navigateByUrl('/sakuna/incident-reports/i1');
+    await t.settle(() => !t.body.querySelector('aside[aria-label="Selected report"]'));
+    expect(TestBed.inject(NavHistory).back()).toBe(true);
+    // Until the list is read again the panel only asks to select a report.
+    await t.settle(() => t.router.url === '/sakuna/incident-reports' && /IR-2026-\d/.test(panel()));
+    expect(panel()).toContain('IR-2026-0001');
+    expect(t.body.querySelector('.rowpick[aria-pressed="true"]')!.closest('tr')!.textContent).toContain('IR-2026-0001');
+    // Opened from the menu instead, the list starts on its first report again.
+    await t.harness.navigateByUrl('/sakuna/incident-reports/i1');
+    await t.harness.navigateByUrl('/sakuna/incident-reports');
+    await t.settle(() => /IR-2026-\d/.test(panel()));
+    expect(panel()).toContain('IR-2026-0002');
+  });
+
+  it('Edge cases L9: a report already found a duplicate says so and is offered for closing, not for validating again', async () => {
+    const decided = row({ decision: 'duplicate' });
+    register = () => ({
+      status: 200,
+      body: { items: [decided, STAFF], next_cursor: null, sources: { command: ok(2), legacy: ok(0) } } satisfies RegisterPage,
+    });
+    const t = await open('sa', '/sakuna/incident-reports');
+    await t.settle(() => t.text().includes('IR-2026-0002'));
+    t.button('List only')!.click();
+    const panel = () => t.body.querySelector('aside[aria-label="Selected report"]');
+    const pick = (ref: string) =>
+      Array.from(t.body.querySelectorAll<HTMLTableRowElement>('tbody tr'))
+        .find((r) => r.textContent!.includes(ref))!
+        .querySelector<HTMLButtonElement>('button.rowpick')!
+        .click();
+    await t.settle(() => !!panel());
+    pick('IR-2026-0002');
+    await t.settle(() => !!panel()!.textContent!.includes('IR-2026-0002'));
+    const link = (words: string) => Array.from(panel()!.querySelectorAll('a')).find((a) => a.textContent!.trim().startsWith(words));
+    expect(link('Validate report')).toBeUndefined();
+    expect(link('Close the incident')!.getAttribute('href')).toBe('/sakuna/command-and-response/closure/' + CMD_ID);
+    expect(panel()!.textContent).toContain('Duplicate');
+    // A report nobody reviewed yet, or a server that doesn't send the decision, still offers validating.
+    pick('IR-2026-0003');
+    await t.settle(() => !!panel()!.textContent!.includes('IR-2026-0003'));
+    expect(link('Validate report')).toBeDefined();
+    expect(link('Close the incident')).toBeUndefined();
+  });
+
   it('sends the filters and the top-bar barangay (as its server id) to the server', async () => {
     const t = await open('sa', '/sakuna/incident-reports');
     await t.settle(() => t.text().includes('IR-2026-0001'));
@@ -236,6 +297,76 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(first.get('to')).toBe('2026-11-23');
     const source = t.body.querySelector<HTMLSelectElement>('select[aria-label="Filter by source"]')!;
     expect(source.selectedOptions[0]?.textContent?.trim()).toBe('Imported');
+  });
+
+  it('N11 (25 Dec 2026): a link’s filters that can’t be used are said, never hidden behind "All sources" or left to break the page', async () => {
+    const t = await open('sa', '/sakuna/incident-reports?source=legacy&phase=bogus&from=2026-13-40&to=2026-12-32');
+    await t.settle(() => t.text().includes('IR-2026-0001'));
+    const first = new URLSearchParams(t.calls('/staff/incident-register')[0].search);
+    expect(['source', 'phase', 'from', 'to'].map((k) => first.get(k))).toEqual([null, null, null, null]);
+    expect(t.body.querySelector<HTMLSelectElement>('select[aria-label="Filter by source"]')!.selectedOptions[0]?.textContent?.trim()).toBe(
+      'All sources',
+    );
+    const note = "The source, phase and dates in this link can't be used, so the list is not filtered by them.";
+    expect(t.text()).toContain(note);
+    // The person's own filter takes over: the line about the link goes.
+    const status = t.body.querySelector<HTMLSelectElement>('.toolbar select')!;
+    status.value = 'phase:validated';
+    status.dispatchEvent(new Event('change'));
+    await t.settle(() => t.calls('/staff/incident-register').some((c) => c.search.includes('phase=validated')));
+    expect(t.text()).not.toContain(note);
+    // Another link opened on the same list is read afresh, and its bad part is said.
+    await t.harness.navigateByUrl('/sakuna/incident-reports?phase=bogus');
+    await t.settle(() => t.text().includes("The phase in this link can't be used, so the list is not filtered by it."));
+    await t.settle(() => t.router.url === '/sakuna/incident-reports');
+  });
+
+  it('N11: a link with a From date only lists the reports from that day', async () => {
+    const t = await open('sa', '/sakuna/incident-reports?from=2026-11-04');
+    await t.settle(() => t.text().includes('IR-2026-0001'));
+    const first = new URLSearchParams(t.calls('/staff/incident-register')[0].search);
+    expect(first.get('from')).toBe('2026-11-04');
+    expect(first.get('to')).toBeNull();
+    expect(t.text()).not.toContain("can't be used");
+  });
+
+  it('T2 (25 Dec 2026): under 1100 px a tap on a report brings its panel into view; on a wide screen the page stays put', async () => {
+    let narrow = false;
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: narrow && q.includes('1100px'),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const t = await open('sa', '/sakuna/incident-reports');
+    await t.settle(() => t.text().includes('IR-2026-0001'));
+    t.button('List only')!.click();
+    await t.settle(() => !!t.body.querySelector('aside[aria-label="Selected report"]'));
+    const shown = vi.fn();
+    t.body.querySelector<HTMLElement>('aside[aria-label="Selected report"]')!.scrollIntoView = shown;
+    const tap = (ref: string) =>
+      Array.from(t.body.querySelectorAll<HTMLTableRowElement>('tbody tr'))
+        .find((r) => r.textContent!.includes(ref))!
+        .querySelector<HTMLButtonElement>('button.rowpick')!
+        .click();
+    tap('IR-2026-0002');
+    expect(shown).not.toHaveBeenCalled();
+    narrow = true;
+    tap('IR-2026-0001');
+    expect(shown).toHaveBeenCalledTimes(1);
+    await t.settle(() => !!t.body.querySelector('aside[aria-label="Selected report"]')?.textContent?.includes('IR-2026-0001'));
+  });
+
+  it('Test matrix F6.9 (24 Dec 2026): choosing Imported with no dates looks back 10 years, so past imported reports show', async () => {
+    const t = await open('sa', '/sakuna/incident-reports');
+    await t.settle(() => t.text().includes('IR-2026-0001'));
+    const source = t.body.querySelector<HTMLSelectElement>('select[aria-label="Filter by source"]')!;
+    source.value = 'imported';
+    source.dispatchEvent(new Event('change'));
+    await t.settle(() => t.calls('/staff/incident-register').some((c) => c.search.includes('source=imported')));
+    const call = new URLSearchParams(t.calls('/staff/incident-register').find((c) => c.search.includes('source=imported'))!.search);
+    expect(call.get('from')).toMatch(/^\d{4}-\d\d-\d\d$/);
+    expect(Date.parse(call.get('to')!) - Date.parse(call.get('from')!)).toBe(3659 * 86400000);
   });
 
   it('board 3: "Map and list" pins the reports on the page; a pin selects its row and shows a card that opens it; the choice is remembered', async () => {
@@ -287,9 +418,177 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     });
     const t = await open('sa', '/sakuna/incident-reports?phase=responding');
     if (t.button('Map and list')!.getAttribute('aria-pressed') !== 'true') t.button('Map and list')!.click();
-    await t.settle(() => t.text().includes('No reports match these filters, so the map has nothing to show.'));
+    await t.settle(() => t.text().includes('No reports match these filters.'));
     expect(t.body.querySelector('app-incident-map')).toBeNull();
     expect(t.body.querySelector('.mapsplit.solo')).not.toBeNull();
+    // The phase the list is narrowed to is said beside a way back to every report (test matrix E5.3).
+    expect(t.text()).toContain('Only reports in the Responding phase.');
+    expect(t.text()).not.toContain('No incident reports yet');
+    // "List only" with no report: no panel asking to select one (live run H1.14, 25 Dec 2026).
+    t.button('List only')!.click();
+    await t.settle(() => !!t.body.querySelector('.bsplit.few'));
+    expect(t.body.querySelector('aside[aria-label="Selected report"]')).toBeNull();
+  });
+
+  it('live run H1.13: with no location on the page the map is left out and the list says so', async () => {
+    register = () => ({
+      status: 200,
+      body: { items: [APP, STAFF, LEGACY], next_cursor: null, sources: { command: ok(2), legacy: ok(1) } } satisfies RegisterPage,
+    });
+    const t = await open('sa', '/sakuna/incident-reports');
+    if (t.button('Map and list')!.getAttribute('aria-pressed') !== 'true') t.button('Map and list')!.click();
+    await t.settle(() => t.text().includes('0 of 3 reports on this page have a location, so there is no map to show.'));
+    expect(t.body.querySelector('app-incident-map')).toBeNull();
+    expect(t.body.querySelectorAll('.mapsplit.solo tbody tr').length).toBe(3);
+  });
+
+  const pickRow = (body: HTMLElement, ref: string) =>
+    Array.from(body.querySelectorAll<HTMLButtonElement>('tbody button.rowpick'))
+      .find((b) => b.textContent!.includes(ref))!
+      .click();
+
+  it('live run L2.9: in "Map and list" with no map, one click on a report opens its details beside the list', async () => {
+    const items = Array.from({ length: 6 }, (_, i) => ({ ...STAFF, id: STAFF.id.slice(0, -1) + i, ref: 'IR-2026-001' + i }));
+    register = () => ({
+      status: 200,
+      body: { items, next_cursor: null, sources: { command: ok(6), legacy: ok(0) } } satisfies RegisterPage,
+    });
+    const t = await open('sa', '/sakuna/incident-reports');
+    if (t.button('Map and list')!.getAttribute('aria-pressed') !== 'true') t.button('Map and list')!.click();
+    await t.settle(() => t.text().includes('so there is no map to show.'));
+    const panel = () => t.body.querySelector('.bsplit:not(.few) > aside[aria-label="Selected report"]');
+    // The first report is open at once, as in "List only".
+    expect(panel()!.querySelector('.ref')!.textContent).toBe('IR-2026-0010');
+    pickRow(t.body, 'IR-2026-0014');
+    await t.settle(() => panel()!.querySelector('.ref')!.textContent === 'IR-2026-0014');
+    expect(Array.from(panel()!.querySelectorAll('a')).some((a) => a.textContent!.trim().startsWith('Open report'))).toBe(true);
+    // There is no map to go back to, so no button for it.
+    expect(panel()!.querySelector('button.px')).toBeNull();
+  });
+
+  it('live run L2.9: beside the map, one click on a report opens its details over it, with or without a location; × brings the map back', async () => {
+    const location = { description: 'Sample place (test only)', lat: 0.01, lng: 0.02, mode: 'manual' };
+    const items = Array.from({ length: 6 }, (_, i) => ({
+      ...STAFF,
+      id: STAFF.id.slice(0, -1) + i,
+      ref: 'IR-2026-001' + i,
+      location: i === 4 ? null : location,
+    }));
+    register = () => ({
+      status: 200,
+      body: { items, next_cursor: null, sources: { command: ok(6), legacy: ok(0) } } satisfies RegisterPage,
+    });
+    const t = await open('sa', '/sakuna/incident-reports');
+    if (t.button('Map and list')!.getAttribute('aria-pressed') !== 'true') t.button('Map and list')!.click();
+    await t.settle(() => t.body.querySelectorAll('.mapsplit tbody tr').length === 6);
+    const panel = () => t.body.querySelector('.mapside > aside[aria-label="Selected report"]');
+    expect(panel()).toBeNull();
+    pickRow(t.body, 'IR-2026-0014');
+    await t.settle(() => panel()?.querySelector('.ref')?.textContent === 'IR-2026-0014');
+    expect(t.body.querySelector('.mapside app-incident-map')).not.toBeNull();
+    // N3r (25 Dec 2026): with the map under them the details are taller than a laptop's window; a report further down the
+    // list opened with its number above it.
+    const shown = vi.fn();
+    Object.assign(panel()!, { scrollIntoView: shown, getBoundingClientRect: () => ({ top: -173, bottom: 406 }) });
+    // A report with a place is marked on the map as before; its details are in the panel, not twice.
+    pickRow(t.body, 'IR-2026-0012');
+    await t.settle(() => panel()?.querySelector('.ref')?.textContent === 'IR-2026-0012');
+    await t.settle(() => shown.mock.calls.length > 0);
+    expect(shown).toHaveBeenLastCalledWith({ block: 'start' });
+    expect(t.body.querySelector('app-incident-map .pin.on')?.getAttribute('aria-label')).toContain('IR-2026-0012');
+    expect(t.body.querySelector('app-incident-map .card')).toBeNull();
+    panel()!.querySelector<HTMLButtonElement>('button.px')!.click();
+    await t.settle(() => !panel());
+    expect(t.body.querySelector('app-incident-map .card')?.textContent).toContain('IR-2026-0012');
+    // The button went away with the details: the keyboard is back on the report they were of, not at the top of the page.
+    await t.settle(() => !!document.activeElement?.matches('.rowpick'));
+    expect(document.activeElement!.closest('tr')!.textContent).toContain('IR-2026-0012');
+  });
+
+  for (const [n, few] of [
+    [2, true],
+    [5, false],
+  ] as const) {
+    it(`live run H1.13 and H1.14: ${n} reports ${few ? 'have the map above and the panel under them' : 'stand beside the map and the panel'}`, async () => {
+      const location = { description: 'Sample place (test only)', lat: 0.01, lng: 0.02, mode: 'manual' };
+      const items = Array.from({ length: n }, (_, i) => ({ ...STAFF, id: STAFF.id.slice(0, -1) + i, ref: 'IR-2026-001' + i, location }));
+      register = () => ({
+        status: 200,
+        body: { items, next_cursor: null, sources: { command: ok(n), legacy: ok(0) } } satisfies RegisterPage,
+      });
+      const t = await open('sa', '/sakuna/incident-reports');
+      if (t.button('Map and list')!.getAttribute('aria-pressed') !== 'true') t.button('Map and list')!.click();
+      await t.settle(() => t.body.querySelectorAll('.mapsplit tbody tr').length === n);
+      expect(t.body.querySelector('.mapsplit app-incident-map')).not.toBeNull();
+      expect(!!t.body.querySelector('.mapsplit.few')).toBe(few);
+      t.button('List only')!.click();
+      await t.settle(() => t.body.querySelectorAll('.bsplit tbody tr').length === n);
+      expect(t.body.querySelector('aside[aria-label="Selected report"] .ref')).not.toBeNull();
+      expect(!!t.body.querySelector('.bsplit.few')).toBe(few);
+    });
+  }
+
+  it('test matrix E5.3: with none open, `?status=open` says no report is open (not "none yet") and "Show all reports" brings them back', async () => {
+    register = (c) => {
+      const open = new URLSearchParams(c.search).get('open_only') === 'true';
+      const items = open ? [] : [APP, STAFF, LEGACY];
+      return {
+        status: 200,
+        body: { items, next_cursor: null, sources: { command: ok(open ? 0 : 2), legacy: ok(open ? 0 : 1) } } satisfies RegisterPage,
+      };
+    };
+    const t = await open('sa', '/sakuna/incident-reports?status=open');
+    await t.settle(() => t.text().includes('No open reports right now.'));
+    expect(new URLSearchParams(t.calls('/staff/incident-register')[0].search).get('open_only')).toBe('true');
+    expect(t.text()).not.toContain('No incident reports yet');
+    expect(t.text()).toContain('Only open reports (not closed yet).');
+    expect(t.body.querySelector<HTMLSelectElement>('.toolbar select')!.value).toBe('open');
+    // Open-only is a filter like the others: Clear filters is offered, and the figures say they count every report.
+    expect(t.button('Clear filters')).toBeTruthy();
+    expect(t.text()).toContain('The status, disaster and search filters narrow the list below, not the figures.');
+    // With another filter on as well, the line says none of the open ones match.
+    t.harness.detectChanges();
+    const board = t.harness.fixture.debugElement.query(By.directive(SakunaIncidentsBoard)).componentInstance as SakunaIncidentsBoard;
+    board.set({ type: 'flood' });
+    await t.settle(() => t.text().includes('No open reports match these filters.'));
+    // "Show all reports" drops only the open-only filter: the type stays, and the reports come back.
+    t.button('Show all reports')!.click();
+    await t.settle(() => t.text().includes('IR-2026-0002') && t.text().includes('IR-2026-0001'));
+    const last = new URLSearchParams(t.calls('/staff/incident-register').at(-1)!.search);
+    expect(last.get('open_only')).toBeNull();
+    expect(last.get('type')).toBe('flood');
+    expect(t.body.querySelector<HTMLSelectElement>('.toolbar select')!.value).toBe('');
+    expect(t.text()).not.toContain('Only open reports');
+    expect(t.button('Show all reports')).toBeUndefined();
+  });
+
+  it('Edge matrix Q3 (25 Dec 2026): open reports with no dates are listed from any day, as the Overview counts them', async () => {
+    register = () => ({
+      status: 200,
+      body: {
+        items: [APP],
+        next_cursor: null,
+        range: { from: '2000-01-01', to: null, defaulted: false },
+        sources: { command: ok(1), legacy: ok(0) },
+      },
+    });
+    const t = await open('sa', '/sakuna/incident-reports?status=open');
+    const asked = () => new URLSearchParams(t.calls('/staff/incident-register').at(-1)!.search);
+    await t.settle(() => t.text().includes('Reports received on any day.'));
+    expect([asked().get('open_only'), asked().get('from'), asked().get('to')]).toEqual(['true', '2000-01-01', null]);
+    // The address keeps only what the person chose.
+    expect(t.router.url).toBe('/sakuna/incident-reports?status=open');
+    const status = t.body.querySelector<HTMLSelectElement>('.toolbar select')!;
+    // One step of the open ones too, and never the closed ones or a list with no status: those keep the last 90 days.
+    for (const [value, from] of [
+      ['phase:received', '2000-01-01'],
+      ['phase:closed', null],
+    ] as const) {
+      status.value = value;
+      status.dispatchEvent(new Event('change'));
+      await t.settle(() => asked().get('phase') === value.slice(6));
+      expect(asked().get('from'), value).toBe(from);
+    }
   });
 
   it('board 3: the Awaiting validation and Responding figures open the list on their phase (`?phase=`)', async () => {
@@ -312,6 +611,8 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(t.text()).toContain(
       'Reports from the app and from staff are handled in Command & response, and your access does not include them',
     );
+    // RG16a (25 Dec 2026): no Record a report for them, so the page says who does it.
+    expect(t.text()).toContain('To add a report, call the MDRRMO: they record it.');
     // The total counts only the store the person can read; the other is named above, never counted as zero.
     expect(t.text()).toContain('1 report');
     expect(t.text()).not.toContain('IR-2026-0002');
@@ -391,7 +692,8 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
         range: { from: '2026-08-12', to: '2026-11-09', basis: 'server_received_at' },
         command: blk({
           total: 2,
-          by_phase: { received: 2 },
+          by_phase: { received: 1 },
+          received_decided: { duplicate: 1, not_actionable: 0 },
           by_type: { flood: 1, fire: 1 },
           by_barangay: [{ barangay: 'Tawad', count: 2 }],
           by_source: { resident_app: 1, staff_intake: 1 },
@@ -413,7 +715,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     // FE-01: the four figures are the board banner's cards (label, then value).
     await t.settle(() => t.body.querySelectorAll('.bfigs .bfig').length === 4);
     const figs = Array.from(t.body.querySelectorAll('.bfigs .bfig')).map((x) => x.textContent!.replace(/\s+/g, ' ').trim());
-    expect(figs).toEqual(['Reports in range3', 'From residents (app)1', 'Entered by staff1', 'Older app, not adopted1']);
+    expect(figs).toEqual(['Reports in range3', 'From residents (app)1', 'Entered by staff1', 'From the older app1']);
     // No dates chosen: the figures use the register's own 90 days, so they match the list.
     const q = new URLSearchParams(t.calls('/staff/sakuna-analytics/incidents')[0].search);
     expect(q.get('from')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -421,6 +723,8 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     t.harness.detectChanges();
     await t.settle(() => t.text().includes('By status'));
     expect(t.text()).toContain('New (older app)');
+    // A reviewed report that only needs closing is its own row, so the rows still add up to the total.
+    expect(t.text()).toContain('Reviewed, ready to close');
     analytics = () => ({
       status: 200,
       body: {
@@ -443,6 +747,124 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(t.body.querySelectorAll('p[role="status"]').length).toBeGreaterThan(0);
   });
 
+  describe('P3-7 (26 Dec 2026): Refresh', () => {
+    const list = (...items: RegisterItem[]) => ({
+      status: 200,
+      body: { items, next_cursor: null, sources: { command: ok(items.length), legacy: ok(0) } } satisfies RegisterPage,
+    });
+    const figures = (total: number) => {
+      const blk = (data: unknown) => ({ status: 'available', reasons: [], complete: true, checked_at: T0, data });
+      const none = { by_type: {}, by_barangay: [], trend: { bucket: 'day', points: [] }, timings: {} };
+      return {
+        status: 200,
+        body: {
+          contract: 'x',
+          range: { from: '2026-08-12', to: '2026-11-09' },
+          command: blk({ total, by_phase: { received: total }, by_source: { resident_app: total }, ...none }),
+          legacy: blk({ total: 0, by_status: {}, ...none }),
+          not_available: [],
+        },
+      };
+    };
+    const down = () => envelope(500, 'INTERNAL', 'boom') as { status: number; body: unknown };
+    const parts = (t: Awaited<ReturnType<typeof open>>) => ({
+      refs: () => Array.from(t.body.querySelectorAll('.blist tbody .t')).map((x) => x.textContent!.trim()),
+      figs: () => Array.from(t.body.querySelectorAll('.bfigs .bfig dd')).map((x) => x.textContent!.trim()),
+      again: () => t.body.querySelector<HTMLButtonElement>('app-as-of button'),
+      tries: () => Array.from(t.body.querySelectorAll('button')).filter((b) => b.textContent!.trim() === 'Try again'),
+    });
+
+    it('a new report comes in; when it fails the reports and the figures stay, with the time they are from and one Try again', async () => {
+      register = () => list(APP);
+      analytics = () => figures(1);
+      const t = await open('sa', '/sakuna/incident-reports'),
+        { refs, figs, again, tries } = parts(t);
+      await t.settle(() => refs().length === 1 && figs()[0] === '1' && again()?.disabled === false);
+      expect(again()!.getAttribute('aria-label')).toBe('Refresh the reports');
+      expect(t.text()).toMatch(/As of \d{1,2}:\d\d [AP]M/);
+      // The hotline takes a call while the page stays open.
+      register = () => list(STAFF, APP);
+      analytics = () => figures(2);
+      again()!.click();
+      await t.settle(() => refs().length === 2 && figs()[0] === '2' && again()?.disabled === false);
+      expect(refs()).toEqual(['IR-2026-0003', 'IR-2026-0002']);
+      register = analytics = down;
+      again()!.click();
+      await t.settle(() => tries().length > 0 && again()?.disabled === false);
+      expect(refs()).toEqual(['IR-2026-0003', 'IR-2026-0002']);
+      expect(figs()[0]).toBe('2');
+      expect(t.body.querySelector('.state.bad')!.textContent).toMatch(/What you see is from .+ [AP]M\./);
+      // Both reads failed: one message, one button, and it reads both.
+      expect(tries()).toHaveLength(1);
+      expect(t.text()).not.toContain('The figures could not be loaded');
+      register = () => list(STAFF);
+      analytics = () => figures(3);
+      tries()[0].click();
+      await t.settle(() => refs().length === 1 && figs()[0] === '3');
+      expect(tries()).toHaveLength(0);
+    });
+
+    it('another filter takes the reports of the old one away at once, and shows none of them when it can’t be read', async () => {
+      register = () => list(STAFF, APP);
+      analytics = () => figures(2);
+      const t = await open('sa', '/sakuna/incident-reports'),
+        { refs, figs, tries } = parts(t);
+      await t.settle(() => refs().length === 2 && figs()[0] === '2');
+      let answer!: () => void;
+      const after = new Promise<void>((done) => (answer = done));
+      register = () => ({ ...down(), after });
+      const phase = t.body.querySelector<HTMLSelectElement>('.toolbar select')!;
+      phase.value = 'phase:closed';
+      phase.dispatchEvent(new Event('change'));
+      await t.settle(() => t.text().includes('Loading incident reports'));
+      expect(refs()).toEqual([]);
+      // The figures don't follow the phase, so they stay.
+      expect(figs()[0]).toBe('2');
+      answer();
+      await t.settle(() => tries().length === 1);
+      expect(refs()).toEqual([]);
+      expect(t.text()).not.toMatch(/What you see is from|No reports match/);
+    });
+
+    it('only the figures fail: the line says so with its own Try again, and the Summary keeps its charts', async () => {
+      register = () => list(APP);
+      analytics = () => figures(1);
+      const t = await open('sa', '/sakuna/incident-reports'),
+        { refs, figs, again, tries } = parts(t);
+      await t.settle(() => refs().length === 1 && figs()[0] === '1' && again()?.disabled === false);
+      analytics = down;
+      again()!.click();
+      await t.settle(() => tries().length === 1);
+      expect(t.text()).toMatch(/The figures could not be loaded\..+What you see is from .+ [AP]M\./);
+      expect([refs().length, figs()[0]]).toEqual([1, '1']);
+      t.button('Summary')!.click();
+      await t.settle(() => t.text().includes('By status'));
+      expect(again()!.getAttribute('aria-label')).toBe('Refresh the summary');
+      expect(t.body.querySelector('.state.bad')!.textContent).toMatch(/What you see is from .+ [AP]M\./);
+      analytics = () => figures(4);
+      tries()[0].click();
+      await t.settle(() => figs()[0] === '4' && !t.body.querySelector('.state.bad'));
+    });
+
+    it('the next page that doesn’t come leaves the page shown, and the pager on it', async () => {
+      const two = (c: Call) =>
+        new URLSearchParams(c.search).get('cursor')
+          ? down()
+          : { status: 200, body: { items: [APP], next_cursor: 'c2', sources: { command: ok(12), legacy: ok(0) } } };
+      register = two;
+      analytics = () => figures(12);
+      const t = await open('sa', '/sakuna/incident-reports'),
+        { refs, tries } = parts(t);
+      await t.settle(() => refs().length === 1);
+      t.button('Next')!.click();
+      await t.settle(() => t.body.querySelector('.state.bad') !== null);
+      expect(refs()).toEqual(['IR-2026-0002']);
+      expect(tries()).toHaveLength(1);
+      expect(t.body.querySelector('app-cursor-pager .range')!.textContent).toContain('1–10 of 12');
+      expect(t.button('Next')!.disabled).toBe(false);
+    });
+  });
+
   it('pages with the server cursor, forwards and back', async () => {
     register = (c) => {
       const cur = new URLSearchParams(c.search).get('cursor');
@@ -462,6 +884,106 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     await t.settle(() => t.text().includes('IR-2026-0002'));
   });
 
+  it('edge matrix O2: a report opened from page 2 of a filtered list leads back to that page, with the filters and the search', async () => {
+    register = (c) => {
+      const cur = new URLSearchParams(c.search).get('cursor');
+      return {
+        status: 200,
+        body: { items: cur ? [LEGACY] : [APP], next_cursor: cur ? null : 'c2', sources: { command: ok(1), legacy: ok(1) } },
+      };
+    };
+    const t = await open('sa', '/sakuna/incident-reports');
+    await t.settle(() => t.text().includes('IR-2026-0002'));
+    const source = t.body.querySelector<HTMLSelectElement>('select[aria-label="Filter by source"]')!;
+    source.value = 'resident';
+    source.dispatchEvent(new Event('change'));
+    const box = () => t.body.querySelector<HTMLInputElement>('input[type="search"][placeholder^="Reference"]')!;
+    const search = box();
+    search.value = 'Samplename';
+    search.dispatchEvent(new Event('input'));
+    search.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    await t.settle(() => t.calls('/staff/incident-register').some((c) => c.search.includes('q=Samplename')));
+    await t.settle(() => t.button('Next')?.disabled === false);
+    t.button('Next')!.click();
+    await t.settle(() => t.router.url.endsWith('&page=2') && t.text().includes('IR-2026-0001'));
+    // Staff look for a reporter by name: the filters and the page are in the address, the search only in memory (25 Dec 2026).
+    const list = t.router.url;
+    expect(list).toBe('/sakuna/incident-reports?source=resident&page=2');
+    await t.harness.navigateByUrl('/sakuna/incident-reports/i1');
+    await t.settle(() => t.text().includes('Synthetic: water rising'));
+    const stored = JSON.stringify([Object.entries(sessionStorage), Object.entries(localStorage)]);
+    expect(stored).not.toContain('Samplename');
+    const before = t.calls('/staff/incident-register').length;
+    expect(TestBed.inject(NavHistory).back()).toBe(true);
+    await t.settle(() => !!box());
+    expect(box().value).toBe('Samplename');
+    await t.settle(() => t.text().includes('IR-2026-0001') && t.button('Previous')?.disabled === false);
+    const asked = t.calls('/staff/incident-register').slice(before);
+    expect(asked.length).toBe(1);
+    const q = new URLSearchParams(asked[0].search);
+    expect([q.get('source'), q.get('q'), q.get('cursor')]).toEqual(['resident', 'Samplename', 'c2']);
+    expect(t.router.url).toBe(list);
+    // The side menu's plain link, pressed while the list is open, clears it.
+    await t.harness.navigateByUrl('/sakuna/incident-reports');
+    await t.settle(() => t.text().includes('IR-2026-0002'));
+    expect(t.router.url).toBe('/sakuna/incident-reports');
+    expect(box().value).toBe('');
+  });
+  it('an older link with a name searched for works once, then the name is taken out of the address (25 Dec 2026)', async () => {
+    const t = await open('sa', '/sakuna/incident-reports?phase=received&q=Samplename');
+    await t.settle(() => t.router.url === '/sakuna/incident-reports?phase=received' && t.text().includes('IR-2026-0002'));
+    const q = new URLSearchParams(t.calls('/staff/incident-register').at(-1)!.search);
+    expect([q.get('phase'), q.get('q')]).toEqual(['received', 'Samplename']);
+    expect(t.body.querySelector<HTMLInputElement>('input[type="search"][placeholder^="Reference"]')!.value).toBe('Samplename');
+  });
+  it('the received list says how many await validation and how many only need closing, as the tile counts them; nothing on an older server', async () => {
+    const page = (items: RegisterItem[]) => ({
+      status: 200,
+      body: { items, next_cursor: null, sources: { command: ok(items.length), legacy: ok(0) } } satisfies RegisterPage,
+    });
+    register = () => page([row({ decision: 'duplicate' }), row({ ...STAFF, decision: null })]);
+    counts = () => ({
+      status: 200,
+      body: {
+        sources: { command: { ...ok(5), data: { by_phase: { received: 3 }, received_decided: { duplicate: 1, not_actionable: 1 } } } },
+      },
+    });
+    const t = await open('sa', '/sakuna/incident-reports?phase=received');
+    await t.settle(() => t.text().includes('5 received: 3 awaiting validation, 2 reviewed and ready to close.'));
+    // The same filters as the list: received on any day.
+    const asked = (path: string) => {
+      const q = new URLSearchParams(t.calls(path).at(-1)!.search);
+      q.delete('limit');
+      return q.toString();
+    };
+    expect(asked('/staff/incident-register/summary')).toBe(asked('/staff/incident-register'));
+    // Another step's list says nothing about it.
+    const status = t.body.querySelector<HTMLSelectElement>('.toolbar select')!;
+    status.value = 'phase:validated';
+    status.dispatchEvent(new Event('change'));
+    await t.settle(() => t.router.url.includes('phase=validated') && !t.text().includes('awaiting validation,'));
+    // An older server sends no decision with its rows: it is not asked, and nothing more is said.
+    const before = t.calls('/staff/incident-register/summary').length;
+    register = () => page([APP, STAFF]);
+    await t.harness.navigateByUrl('/sakuna/incident-reports?phase=received');
+    await t.settle(() => t.text().includes('Only reports in the Received phase.') && t.text().includes('IR-2026-0002'));
+    expect(t.calls('/staff/incident-register/summary').length).toBe(before);
+    expect(t.text()).not.toContain('awaiting validation,');
+  });
+  it('edge matrix O2: a copied link to page 2 opens the first page, and drops the page it never read', async () => {
+    const t = await open('sa', '/sakuna/incident-reports?phase=received&page=2');
+    await t.settle(() => t.text().includes('IR-2026-0002') && t.router.url === '/sakuna/incident-reports?phase=received');
+    const q = new URLSearchParams(t.calls('/staff/incident-register').at(-1)!.search);
+    expect([q.get('phase'), q.get('cursor')]).toEqual(['received', null]);
+  });
+  it('edge matrix O5: a page of reports with no location has one line and no empty map', async () => {
+    const t = await open('sa', '/sakuna/incident-reports');
+    if (t.button('Map and list')!.getAttribute('aria-pressed') !== 'true') t.button('Map and list')!.click();
+    await t.settle(() => t.text().includes('IR-2026-0002'));
+    expect(t.body.querySelector('app-incident-map')).toBeNull();
+    expect(t.text()).toContain('0 of 3 reports on this page have a location, so there is no map to show.');
+  });
+
   it('opens an older-app report on its own page, with its photo, and acknowledges then closes it with the version', async () => {
     const t = await open('tawad1', '/sakuna/incident-reports/i1');
     await t.settle(() => t.text().includes('Synthetic: water rising'));
@@ -473,7 +995,8 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     t.button('Acknowledge')!.click();
     await t.settle(() => t.text().includes('Acknowledged. The resident sees'));
     expect(t.calls('/staff/incidents/i1/transition', 'POST')[0].body).toEqual({ to: 'Acknowledged', version: 1 });
-    t.button('Close')!.click();
+    // The page's own Close: the side menu, folded on a phone, has one too.
+    t.button('Close', t.body.querySelector('main')!)!.click();
     t.harness.detectChanges();
     const dialog = t.body.querySelector('[role=alertdialog]')!;
     expect(t.button('Close', dialog)!.disabled).toBe(true);
@@ -488,6 +1011,29 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
       remarks: 'Synthetic: pumped out; road open again.',
       version: 2,
     });
+  });
+
+  it('says in its window why the report could not be closed, and brings the reason for Acknowledge into view (26 Dec 2026)', async () => {
+    const t = await open('tawad1', '/sakuna/incident-reports/i1');
+    await t.settle(() => !!t.button('Acknowledge'));
+    failing = true;
+    const reason = () => t.body.querySelector<HTMLElement>('app-live-incident-legacy [role=alert]');
+    t.button('Acknowledge')!.click();
+    await t.settle(() => !!reason() && document.activeElement === reason());
+    t.button('Close', t.body.querySelector('main')!)!.click();
+    t.harness.detectChanges();
+    expect(reason()).toBeNull(); // it was about the press before
+    const dialog = t.body.querySelector('[role=alertdialog]')!;
+    const box = dialog.querySelector('textarea')!;
+    box.value = 'Synthetic: pumped out; road open again.';
+    box.dispatchEvent(new Event('input'));
+    t.harness.detectChanges();
+    t.button('Close', dialog)!.click();
+    await t.settle(() => !!dialog.querySelector('[role=alert]')?.textContent?.trim());
+    expect(t.body.querySelectorAll('app-live-incident-legacy [role=alert]')).toHaveLength(1);
+    failing = false;
+    t.button('Close', dialog)!.click();
+    await t.settle(() => t.text().includes('The report is closed.'));
   });
 
   it('reloads instead of overwriting when someone else changed the report', async () => {
@@ -576,7 +1122,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     const source = t.body.querySelector<HTMLSelectElement>('select[aria-label="Filter by source"]')!;
     source.value = 'resident';
     source.dispatchEvent(new Event('change'));
-    await t.settle(() => t.text().includes('Older app, not adopted: not included by your filter'));
+    await t.settle(() => t.text().includes('From the older app: not included by your filter'));
     expect(t.text()).toContain('Entered by staff: not included by your filter');
     expect(t.text()).not.toContain('not in your access');
     expect(t.text()).not.toContain('(your access)');
@@ -655,13 +1201,16 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
       select.value = 'none';
       select.dispatchEvent(new Event('change'));
       await t.settle(() => t.calls('/staff/incident-register').some((c) => new URLSearchParams(c.search).get('event_id') === 'none'));
-      await t.settle(() => !t.text().includes('IR-2026-0002'));
+      await t.settle(() => t.body.querySelectorAll('tbody td.disaster').length === 2);
+      expect(t.text()).not.toContain('IR-2026-0002');
       expect(Array.from(t.body.querySelectorAll('tbody td.disaster')).map((d) => d.textContent!.trim())).toEqual([
         'Not linked',
         'Not linked',
       ]);
       // The figures do not use the disaster filter, and say so.
       expect(t.text()).toContain('The status, disaster and search filters narrow the list below, not the figures.');
+      // Sakuna review (23 Dec 2026): the unlinked list says how to link a report to a disaster.
+      expect(t.body.querySelector('.link-how')?.textContent).toContain('choose the disaster in its Disaster box');
       select.value = NEW;
       select.dispatchEvent(new Event('change'));
       await t.settle(() => t.calls('/staff/incident-register').some((c) => new URLSearchParams(c.search).get('event_id') === NEW));
@@ -670,6 +1219,34 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
       await t.settle(() => t.text().includes('IR-2026-0001'));
       expect(new URLSearchParams(t.calls('/staff/incident-register').at(-1)!.search).get('event_id')).toBeNull();
       expect(disasterSelect(t.body).value).toBe('');
+    });
+
+    it('test matrix E5.4: the "Map and list" table has a Disaster column too, naming each report\'s disaster', async () => {
+      const t = await open('sa', '/sakuna/incident-reports');
+      if (t.button('Map and list')!.getAttribute('aria-pressed') !== 'true') t.button('Map and list')!.click();
+      await t.settle(
+        () => t.body.querySelectorAll('.mapsplit tbody td.disaster').length === 3 && t.text().includes('Sample typhoon (test)'),
+      );
+      expect(Array.from(t.body.querySelectorAll('.mapsplit thead th')).map((h) => h.textContent!.trim())).toEqual([
+        'Reference',
+        'Type · barangay',
+        'Urgency',
+        'Disaster',
+        'Step',
+        'Updated',
+      ]);
+      // DR-17: each report's urgency shows here too, as in "List only".
+      expect(t.body.querySelectorAll('.mapsplit tbody td.sev').length).toBe(3);
+      expect(t.body.querySelector('.mapsplit tbody td.sev .tag')?.textContent?.trim()).toBeTruthy();
+      // A known disaster by name, one not among the names read as "Linked" (never its id), an older-app report as "Not linked".
+      expect(Array.from(t.body.querySelectorAll('.mapsplit tbody td.disaster')).map((d) => d.textContent!.trim())).toEqual([
+        'Sample typhoon (test)',
+        'Linked',
+        'Not linked',
+      ]);
+      expect(t.text()).not.toContain(GONE);
+      // The Disaster filter is there in this layout as well (in the Filters panel).
+      expect(Array.from(disasterSelect(t.body).options).map((o) => o.textContent!.trim())).toContain('Sample typhoon (test)');
     });
 
     it('opens on a disaster from a `?event=` link, and its exports carry the same filter', async () => {
@@ -693,6 +1270,71 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
       const select = disasterSelect(t.body);
       expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual(['All reports', 'Not linked to a disaster']);
       expect(select.value).toBe('none');
+    });
+
+    it('FI-39 (24 Dec 2026): from a disaster, ticked app reports are linked to it at once', async () => {
+      const linked: string[] = [];
+      api.on((c) => {
+        if (c.method === 'POST' && c.path === '/staff/command-incidents/' + STAFF.id + '/disaster') {
+          linked.push((c.body as { event_id: string }).event_id);
+          return { status: 200, body: {} };
+        }
+        return undefined;
+      }, true);
+      const t = await open('sa', '/sakuna/incident-reports?event=none&link_to=' + NEW);
+      const label = 'Link the ticked reports to Sample typhoon (test)';
+      await t.settle(() => !!t.button(label));
+      expect(t.button(label)!.disabled).toBe(true);
+      // Older-app reports have no tick box: they are linked on their own pages.
+      const boxes = Array.from(t.body.querySelectorAll<HTMLInputElement>('td.tk input[type=checkbox]'));
+      expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual(['Tick IR-2026-0003']);
+      boxes[0].click();
+      await t.settle(() => !t.button(label)!.disabled);
+      t.button(label)!.click();
+      await t.settle(() => t.text().includes('1 report linked to Sample typhoon (test).'));
+      expect(linked).toEqual([NEW]);
+    });
+
+    it('R4 (25 Dec 2026): ticks stay after looking into a report and coming back, and on a report that could not be linked', async () => {
+      const LATER = { ...STAFF, id: '11111111-2222-4333-8444-666666666666', ref: 'IR-2026-0004' };
+      const linked: string[] = [];
+      register = () => ({
+        status: 200,
+        body: {
+          items: [STAFF, LATER, LEGACY].filter((x) => !linked.includes(x.id)),
+          next_cursor: null,
+          sources: { command: ok(2), legacy: ok(1) },
+        } satisfies RegisterPage,
+      });
+      api.on((c) => {
+        if (c.method !== 'POST' || !c.path.endsWith('/disaster')) return undefined;
+        if (c.path.includes(LATER.id))
+          return envelope(409, 'STALE', 'Someone else changed this report') as { status: number; body: unknown };
+        linked.push(STAFF.id);
+        return { status: 200, body: {} };
+      }, true);
+      const t = await open('sa', '/sakuna/incident-reports?event=none&link_to=' + NEW);
+      const label = 'Link the ticked reports to Sample typhoon (test)';
+      const boxes = () => Array.from(t.body.querySelectorAll<HTMLInputElement>('td.tk input[type=checkbox]'));
+      const ticked = () =>
+        boxes()
+          .filter((b) => b.checked)
+          .map((b) => b.getAttribute('aria-label'));
+      await t.settle(() => !!t.button(label) && boxes().length === 2);
+      for (const b of boxes()) b.click();
+      await t.settle(() => t.text().includes('2 ticked'));
+      // One report is looked into before they are linked.
+      await t.harness.navigateByUrl('/sakuna/incident-reports/i1');
+      await t.settle(() => t.text().includes('Synthetic: water rising'));
+      expect(TestBed.inject(NavHistory).back()).toBe(true);
+      await t.settle(() => !!t.button(label) && boxes().length === 2);
+      expect(ticked()).toEqual(['Tick IR-2026-0003', 'Tick IR-2026-0004']);
+      // One is linked; the other was changed by someone else, and stays ticked to press again.
+      t.button(label)!.click();
+      await t.settle(() => boxes().length === 1 && !!t.button(label));
+      expect(t.text()).toContain('1 report linked to Sample typhoon (test). Not linked: IR-2026-0004: ');
+      expect(ticked()).toEqual(['Tick IR-2026-0004']);
+      expect(t.button(label)!.disabled).toBe(false);
     });
   });
 
@@ -735,7 +1377,28 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(residentStatus(row('resident_app', 'responding'))).toBe('Processing');
     expect(residentStatus(row('resident_app', 'closure_review'))).toBe('Under Verification');
     expect(residentStatus(row('resident_app', 'closed'))).toBe('Completed');
+    // Edge cases L9: a report found a duplicate reads Under Review in the app until it is closed.
+    expect(residentStatus({ ...row('resident_app', 'received'), decision: 'duplicate' })).toBe('Under Review');
+    expect(residentStatus({ ...row('resident_app', 'received'), decision: 'validate' })).toBe('Submitted');
     expect(residentStatus(row('staff_intake', 'responding'))).toBeNull();
+    // The received reports split as the Awaiting validation tile counts them; nothing on an older server, or with none reviewed.
+    const split = (received: number | undefined, decided?: { duplicate: number; not_actionable: number }) =>
+      receivedSplit({
+        sources: {
+          command: {
+            status: 'available',
+            reasons: [],
+            complete: true,
+            checked_at: '',
+            data: { by_phase: received === undefined ? {} : { received }, received_decided: decided },
+          },
+        },
+      });
+    expect(split(3, { duplicate: 1, not_actionable: 1 })).toBe('5 received: 3 awaiting validation, 2 reviewed and ready to close.');
+    expect(split(undefined, { duplicate: 0, not_actionable: 2 })).toBe(
+      '2 received: none awaiting validation, 2 reviewed and ready to close.',
+    );
+    expect([split(3, { duplicate: 0, not_actionable: 0 }), split(3), receivedSplit(null)]).toEqual(['', '', '']);
     expect(residentStatus(row('legacy_resident', null, 'legacy'))).toBeNull();
     expect(PHASE_CHOICES.find(([k]) => k === 'responding')![1]).toBe('Responding');
     expect(PHASE_CHOICES.find(([k]) => k === 'closed')![1]).toBe('Closed');

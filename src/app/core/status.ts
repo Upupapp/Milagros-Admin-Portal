@@ -1,6 +1,7 @@
 import type { DisasterState } from './disasters-api';
 import type { CheckOutcome, RowOutcome } from './imports-api';
 import type { VerificationState } from './vulnerability-api';
+import { dateTime } from './dates';
 
 /**
  * Standards batch 4 (owner, 6 Dec 2026): the one place that says what each status is called and what colour it is.
@@ -36,6 +37,16 @@ export const TONE_FILL: Record<Tone, string> = {
   purple: 'var(--purple)',
   indigo: 'var(--indigo)',
 };
+
+/**
+ * A status as people read it (Kim, 25 Dec 2026): the stored 'Mark to Release' reads "Ready for pickup", the words the app
+ * shows residents, for Dokyu and Tulong. Only the display changes: every compared, filtered or sent value stays
+ * 'Mark to Release'. It also works inside a sentence that names the status (a history remark, an export cell).
+ */
+export const READY_FOR_PICKUP = 'Ready for pickup';
+export function statusText(status: string | null | undefined): string {
+  return (status ?? '').replaceAll('Mark to Release', READY_FOR_PICKUP);
+}
 
 /** The app's status labels, in its order (`AppStatus` in app_status.dart), each with the tone of its StatusStyle. */
 export const APP_STATUS_TONE: Readonly<Record<string, Tone>> = {
@@ -216,19 +227,38 @@ export const RESIDENT_REVIEW_OUTCOME: Record<'not_actionable' | 'duplicate', { r
       'Closed. Staff found it is about an incident already reported, so no separate team was sent. It is followed up with that report.',
   },
 };
+/** A report staff sent back to Submitted after it had been further along (the app's `commandSentBackStep`). */
+const SENT_BACK = 'Your report is back in the MDRRMO queue for another look.';
+/** What else decides the line under Submitted, besides the phase and the review outcome. */
+export interface ResidentReport {
+  /** The phases of the updates the resident has had, in any order: one past `received` means the report was sent back. */
+  updates?: readonly string[];
+  /** When staff first opened the report (the server's `seen_at`); null when nobody has, left out when the server doesn't say. */
+  seenAt?: string | null;
+  /** Staff have it open now, so the app says it was seen even when the server doesn't tell the portal when. */
+  opened?: boolean;
+}
+/** The line under Submitted, as the app decides it (`commandSentBackStep`, then `commandSeenStep`, then the phase's own). */
+function submittedStep(more: ResidentReport): string {
+  if (more.updates?.some((p) => p !== 'received')) return SENT_BACK;
+  if (more.seenAt) return `Seen by the MDRRMO on ${dateTime(more.seenAt)}. Staff have not checked it yet.`;
+  // An older server gives staff no time (edge check U4, 25 Dec 2026): the same words, without one.
+  if (more.seenAt === undefined && more.opened) return 'Seen by the MDRRMO. Staff have not checked it yet.';
+  return RESIDENT_PHASE['received'].step;
+}
 /** While a report closed without a team waits for its closure review (the app's `commandNoResponseStep`). */
 const CLOSING_WITHOUT_TEAM = 'Staff reviewed your report and are closing it without sending a response team.';
 /**
  * The status and line the resident's app shows for a report at `phase` with this review outcome, as the app decides it
  * (`commandPhaseStatus` and `commandStatusLine` in command_report_history.dart): Under Review with what staff found while
- * the review stands, the no-team line while its closure is checked, and the closed line once closed. Null for an unknown
- * phase.
+ * the review stands, the no-team line while its closure is checked, and the closed line once closed. A report still
+ * Submitted says when staff opened it, or that it was sent back (`more`). Null for an unknown phase.
  */
-export function residentView(phase: string, outcome?: string | null): { status: string; step: string } | null {
+export function residentView(phase: string, outcome?: string | null, more: ResidentReport = {}): { status: string; step: string } | null {
   const base = RESIDENT_PHASE[phase];
   if (!base) return null;
   const found = outcome === 'not_actionable' || outcome === 'duplicate' ? RESIDENT_REVIEW_OUTCOME[outcome] : null;
-  if (!found) return base;
+  if (!found) return phase === 'received' ? { status: base.status, step: submittedStep(more) } : base;
   if (phase === 'received' || phase === 'validated') return { status: 'Under Review', step: found.review };
   if (phase === 'closure_review') return { status: base.status, step: CLOSING_WITHOUT_TEAM };
   if (phase === 'closed') return { status: base.status, step: found.closed };
@@ -305,7 +335,7 @@ export const REQUIREMENT_CHIP: Record<'received' | 'missing' | 'flagged' | 'repl
   flagged: { label: 'Flagged', tone: 'gold' },
   replaced: { label: 'Replaced', tone: 'blue' },
 };
-/** A requirement with no file: checked by staff, or still to check. */
+/** A requirement with no file: checked by staff, or still to check. A file sent but not ticked yet is To check too. */
 export const CHECK_CHIP: Record<'received' | 'missing', { label: string; tone: Tone }> = {
   received: { label: 'Checked', tone: 'green' },
   missing: { label: 'To check', tone: 'slate' },

@@ -1,7 +1,8 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { AccessService } from '../../core/access';
+import { keepInAddress } from '../../core/address-filters';
 import { dateTime } from '../../core/dates';
 import { Import, ImportKind, ImportsApi } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
@@ -47,16 +48,16 @@ import { BackLink } from '../back-link';
           </div>
           <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="imports" empty="No imports yet. Start one with New import." (retry)="list.retry()" />
           @if (list.items().length) {
-            <div class="scroll-x"><table style="min-width: 720px"><caption class="sr-only">Past imports</caption>
+            <div class="scroll-x fit"><table class="as-cards"><caption class="sr-only">Past imports</caption>
               <thead><tr><th>Import</th><th>File</th><th>Started</th><th>Rows</th><th>State</th></tr></thead>
               <tbody>
                 @for (i of list.items(); track i.id) {
                   <tr>
                     <td><a class="link" [routerLink]="[area.base, i.id]">{{ i.ref }}</a><br /><span class="muted">{{ i.kind_label }}</span></td>
-                    <td>{{ i.filename }}</td>
-                    <td>{{ when(i.created_at) }}<br /><span class="muted">by {{ i.created_by }}</span></td>
-                    <td>{{ counts(i) }}@if (i.status === 'undone') { · undone }</td>
-                    <td>@let s = pill(i); <span [class]="'pill tone-' + s.tone">{{ s.word }}</span><br /><span class="muted">{{ s.when }}</span></td>
+                    <td class="file" data-label="File">{{ i.filename }}</td>
+                    <td data-label="Started"><span>{{ when(i.created_at) }}<br /><span class="muted">by {{ i.created_by }}</span></span></td>
+                    <td data-label="Rows">{{ counts(i) }}@if (i.status === 'undone') { · undone }</td>
+                    <td data-label="State">@let s = pill(i); <span><span [class]="'pill tone-' + s.tone">{{ s.word }}</span><br /><span class="muted">{{ s.when }}</span></span></td>
                   </tr>
                 }
               </tbody>
@@ -66,7 +67,10 @@ import { BackLink } from '../back-link';
       }
     }
   `,
-  styles: [LIST_STYLES, `.hrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); } .hrow h2 { margin: 0; }`],
+  styles: [
+    LIST_STYLES,
+    `.hrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); } .hrow h2 { margin: 0; } .file { overflow-wrap: anywhere; }`,
+  ],
 })
 export class ImportsPage {
   private readonly route = inject(ActivatedRoute);
@@ -79,15 +83,19 @@ export class ImportsPage {
   protected readonly view = signal<'list' | 'new' | 'summary'>(this.route.snapshot.data['view'] ?? 'list');
   private readonly params = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
   private readonly query = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
+  private readonly wizard = viewChild(ImportWizard);
+  /** Test matrix F6.13 (24 Dec 2026): the route guard asks the wizard before the page is left mid-import. */
+  leave(): boolean {
+    return this.wizard()?.leave() ?? true;
+  }
   protected readonly id = computed(() => this.params().get('id') ?? '');
   protected readonly kindParam = computed(() => this.query().get('kind'));
   /** `?event=`: the disaster an evacuee list is for (after Start a disaster record on the Disasters page). */
   protected readonly eventParam = computed(() => this.query().get('event'));
-  protected readonly kind = signal<ImportKind>(
-    this.area.kinds.includes(this.route.snapshot.queryParamMap.get('kind') as ImportKind)
-      ? (this.route.snapshot.queryParamMap.get('kind') as ImportKind)
-      : this.area.kinds[0],
-  );
+  protected readonly kind = signal<ImportKind>(this.kindIn(this.route.snapshot.queryParamMap));
+  private kindIn(q: ParamMap): ImportKind {
+    return this.area.kinds.find((k) => k === q.get('kind')) ?? this.area.kinds[0];
+  }
   protected readonly title = computed(() =>
     this.view() === 'new' ? 'New import' : this.view() === 'summary' ? 'Import summary' : this.area.title,
   );
@@ -112,7 +120,14 @@ export class ImportsPage {
       this.kind();
       if (this.view() === 'list') untracked(() => void this.list.reload());
     });
-    if (this.view() === 'list' && this.area.kinds.length > 1) void this.countTabs();
+    if (this.view() === 'list' && this.area.kinds.length > 1) {
+      void this.countTabs();
+      // Edge matrix O7 (25 Dec 2026): the kind chosen stays on reload and on Back from an import.
+      keepInAddress(
+        () => ({ kind: this.kind() === this.area.kinds[0] ? null : this.kind() }),
+        (q) => this.kind.set(this.kindIn(q)),
+      );
+    }
   }
 
   private async countTabs() {

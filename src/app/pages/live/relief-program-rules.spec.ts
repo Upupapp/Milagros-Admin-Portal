@@ -9,6 +9,7 @@ import { ReliefRuleModel, pendingRuleProgram } from '../../core/relief-rule-mode
 import { routes } from '../../app.routes';
 import type { RuleEditorIntent } from '../relief-rule-editor';
 import { ReliefProgramRulesPage } from './relief-program-rules';
+import { asTyped } from '../../../testing/typed';
 import { until } from '../../../testing/until';
 
 const person = (actions = ['View'], id = 'staff-person'): Person => ({
@@ -99,6 +100,35 @@ describe('ReliefProgramRulesPage', () => {
   it('loads the routed program’s allowance for the actual staff member', async () => {
     const one = await setup({ url: '/sakuna/relief-and-logistics/program-rules/sample-program' });
     expect(one.init).toHaveBeenCalledWith('staff-person', 'sample-program');
+  });
+
+  it('a changed allowance asks before the page is left; an untouched one does not (25 Dec 2026)', async () => {
+    const { page, el } = await setup();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false),
+      draft = signal({ amount: '1' }),
+      dirty = signal(false);
+    (page as unknown as { editor: object }).editor = { draft, dirty, revokeReason: signal('') };
+    el().dispatchEvent(new Event('click', { bubbles: true }));
+    expect(page.typed.leave()).toBe(true);
+    asTyped(el(), () => {
+      draft.set({ amount: '2' });
+      dirty.set(true);
+    });
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('Your changes to this allowance aren’t saved. Leave this page and discard them?');
+    dirty.set(false);
+    expect(page.typed.leave()).toBe(true);
+  });
+
+  it('matrix G: a program link that leads nowhere says so, with the way back to Operations instead of Try again', async () => {
+    const x = await setup({ url: '/sakuna/relief-and-logistics/program-rules/bogus' });
+    x.page.model.error.set('This relief program is not published, or it was archived. Choose a current program.');
+    x.page.model.gone.set(true);
+    const text = x.render();
+    expect(text).toContain('That relief program is not here');
+    expect(text).not.toContain('Try again');
+    const back = [...x.el().querySelectorAll<HTMLAnchorElement>('a')].find((a) => a.textContent!.trim() === 'Back to Operations')!;
+    expect(back.getAttribute('href')).toBe('/sakuna/relief-and-logistics/operations');
   });
 
   it('reads nothing without relief View, while viewing as someone else, or without an API connection', async () => {

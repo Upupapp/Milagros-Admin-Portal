@@ -34,7 +34,7 @@ import { Icon } from '../../core/ui';
   host: { '[class.embedded]': 'embedded()' },
   imports: [RouterLink, ManilaPipe, ReliefPhysicalEditor, ReliefSteps, ReliefTabs, Icon],
   template: `
-@if(canView()&&enabled&&!lookupIntakeId()&&!embedded()){<app-relief-tabs active="requests" sub="needs" />}
+@if(canView()&&enabled&&!lookupIntakeId()&&!embedded()){<app-relief-tabs scope="none" active="requests" sub="needs" />}
 @if(!lookupIntakeId()&&!embedded()){<app-relief-steps [id]="id()" current="handout" [stage]="model.context()?.intake?.stage" [mapped]="model.context()?true:null">@if(model.context();as context){<a class="btn" routerLink="/sakuna/relief-and-logistics/distribution-lookup" [queryParams]="{program:context.current_claim.program_key}"><app-icon name="qr" [size]="16"/>Look up the family's relief QR</a><button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload</button>}</app-relief-steps>}
 @if(!canView()||!enabled){<p role="status">This page needs Relief &amp; logistics access. Ask the Super Admin for it.</p>}@else{
  @if(lookupError()){<p role="alert">{{lookupError()}}</p>}
@@ -43,9 +43,9 @@ import { Icon } from '../../core/ui';
  @if(model.storageError()){<p role="alert">This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.</p>}
  @if(model.blockingEarlier()){<section class="card stack"><h2>An earlier step is not confirmed yet</h2><p>Finish steps 2 to 4 first (what to give, past relief, the decision). Nothing is sent from here until then.</p></section>}
  @if(model.pending();as pending){@if(pendingElsewhere()){<section class="card stack"><h2>Another hand-out step is not confirmed yet</h2><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'physical']">Open that request</a></section>}@else if(!model.context()){<section class="card stack"><h2>We could not confirm your last step</h2><p>Check whether it was saved before doing anything else.</p><details><summary>Reference for support</summary><code>{{pending.uuid}}</code></details><button type="button" class="btn" [disabled]="model.busy()" (click)="model.recover()">Check if it was saved</button></section>}}
- @if(model.context();as context){<app-relief-physical-editor [context]="context" [headless]="!lookupIntakeId()" [embedded]="embedded()" [options]="model.options()" [busy]="model.busy()||model.handingOver()" [blocked]="model.storageError()||model.blockingEarlier()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()||model.sending()?'':model.pending()?.uuid??''" [error]="model.error()" [historyShown]="!!model.history()" (action)="dispatch($event)"/>}
+ @if(model.context();as context){<app-relief-physical-editor [context]="context" [headless]="!lookupIntakeId()" [embedded]="embedded()" [options]="model.options()" [busy]="model.busy()||model.handingOver()" [blocked]="model.storageError()||model.blockingEarlier()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()||model.sending()?'':model.pending()?.uuid??''" [error]="model.error()" [historyShown]="!!model.history()" [preferRecipient]="lookupRecipient()?.member_id??''" (action)="dispatch($event)"/>}
  @if(model.original();as original){@if(embedded()){<p class="notice" role="status">Saved: {{recordLabels[original.kind]}} · {{original.recorded_at|manila}}</p>}@else{<section class="card stack"><h2>Your last step was saved</h2><p>{{recordLabels[original.kind]}} · {{original.recorded_at|manila:'exact'}}</p><details><summary>Reference for support</summary><code>{{original.client_uuid}}</code></details>@if(original.stock_effect;as movement){<h3>Stock change from this step</h3><div class="table-wrap"><table><caption>Batch counts at the time of this step ({{movement.unit.unit_code}})</caption><thead><tr><th>Count</th><th>Before</th><th>After</th></tr></thead><tbody><tr><th>On hand</th><td>{{q(movement.before.on_hand)}}</td><td>{{q(movement.after.on_hand)}}</td></tr><tr><th>Held</th><td>{{q(movement.before.reserved)}}</td><td>{{q(movement.after.reserved)}}</td></tr><tr><th>Free to give</th><td>{{q(movement.before.available)}}</td><td>{{q(movement.after.available)}}</td></tr></tbody></table></div><details><summary>Reference for support</summary><code>{{movement.movement_id}}</code><p>Batch version {{movement.lot_before_version}} → {{movement.lot_after_version}}</p></details>}@else{<p>This step did not change stock.</p>}</section>}}
- @if(model.history();as history){<section class="card stack"><h2>History</h2><p>Showing {{ history.items.length }} {{ history.items.length === 1 ? 'step' : 'steps' }}. {{history.next_cursor?'There are more.':'That is all of them.'}}</p>@for(row of history.items;track row.id){<article class="entry"><h3>{{recordLabels[row.kind]}}</h3><p>{{row.recorded_at|manila:'exact'}}</p>@if(row.original.cancellation;as cancelled){<p>Staff reason: {{cancelled.reason}}</p><p>Reason shown to resident: {{cancelled.citizen_reason}}</p>}<details><summary>Reference for support</summary><p>Staff {{row.actor.person_id}}</p><code>{{row.original.client_uuid}}</code></details></article>}@empty{<p>No steps saved yet.</p>}@if(history.next_cursor){<button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="model.loadHistory()">Show more</button>}</section>}
+ @if(model.history();as history){<section class="card stack"><h2>History</h2><p>Showing {{ history.items.length }} {{ history.items.length === 1 ? 'step' : 'steps' }}. {{history.next_cursor?'There are more.':'That is all of them.'}}</p>@for(row of history.items;track row.id){<article class="entry"><h3>{{recordLabels[row.kind]}}</h3><p>{{row.recorded_at|manila:'exact'}}</p>@if(row.original.cancellation;as cancelled){<p>Staff reason: {{cancelled.reason}}</p><p>Reason shown to resident: {{cancelled.citizen_reason}}</p>}<details><summary>Reference for support</summary><p>Staff {{row.actor.person_id}}</p><code>{{row.original.client_uuid}}</code></details></article>}@empty{<p>No steps saved yet.</p>}@if(history.next_cursor){<button type="button" class="btn" [disabled]="model.busy()||(!!model.pending()&&!pendingElsewhere())" (click)="model.loadHistory()">Show more</button>}</section>}
 }`,
   styleUrl: '../relief-physical.css',
 })
@@ -56,7 +56,7 @@ export class ReliefPhysicalPage {
   /** Redesign A (16 Dec 2026): the request page shows the hand-out inside its own card, for this request. */
   readonly intake = input('');
   readonly embedded = input(false);
-  /** A saved hand-out step: the request page reloads its status. */
+  /** A saved hand-out step: the request page reads itself again, and opens this step anew. */
   readonly changed = output<void>();
   readonly distributionReference = input<DistributionReference | null>(null);
   readonly lookupRecipient = input<ReliefQrResolution['recipient']>(null);
@@ -108,7 +108,9 @@ export class ReliefPhysicalPage {
     else void this.model.initialize(this.access.current().id, this.id());
   }
   async dispatch(intent: PhysicalEditorIntent) {
-    if (!this.canView() || !this.enabled || this.pendingElsewhere()) return;
+    if (!this.canView() || !this.enabled) return;
+    // Another request's hand-out step waits to be checked: only saving stops; the history and reading again stay open (26 Dec 2026).
+    if (this.pendingElsewhere() && !['history', 'compare', 'refresh'].includes(intent.kind)) return;
     if (intent.kind === 'handover') {
       // Improvements (14 Dec 2026): reserve, release and receipt in one confirmation. From a scanned QR, the person
       // receiving must be the QR's recipient, and the release and receipt carry its reference, as the separate steps do.
@@ -134,11 +136,11 @@ export class ReliefPhysicalPage {
         at = { ...at, reference: { ...reference } };
       }
       const r = await this.model.handOver(intent.reserve, at);
-      if (r.saved.length) {
-        this.editor?.acknowledgeRecorded();
-        this.changed.emit();
-      }
+      if (r.saved.length) this.editor?.acknowledgeRecorded();
+      // Stopped half way (25 Dec 2026): what was saved, what was not and why stay on this step, which the page around would
+      // open anew without them. The next saved step brings that page up to date.
       if (r.stopped) revealAlert(this.host, this.injector);
+      else this.changed.emit();
       return;
     }
     if ('fields' in intent) {
@@ -166,8 +168,11 @@ export class ReliefPhysicalPage {
           return;
         }
         const ok = await this.model.command(intent.kind, { ...intent.fields, distribution_reference: { ...reference } });
-        if (ok) this.editor?.acknowledgeRecorded();
-        else revealAlert(this.host, this.injector);
+        if (ok) {
+          this.editor?.acknowledgeRecorded();
+          // FI-13: the hand-out desk moves to the next family once the receipt is recorded, by either path.
+          this.changed.emit();
+        } else revealAlert(this.host, this.injector);
         return;
       }
       const ok = await this.model.command(intent.kind, intent.fields);
@@ -185,15 +190,32 @@ export class ReliefPhysicalPage {
       case 'stock':
         await this.model.refreshStock();
         break;
+      case 'stock_load':
+        // FI-13: the batches for a record just read, without reading the record again.
+        await this.model.loadStock();
+        break;
       case 'stock_more':
         await this.model.loadStock(true);
         break;
       case 'history':
         await this.model.loadHistory();
         break;
-      case 'recover':
-        await this.model.recover();
+      case 'recover': {
+        const asked = this.model.pending(),
+          saved = await this.model.recover();
+        if (!asked || asked.intake_id !== this.id()) break;
+        // Not known yet, or it was not saved: what was typed stays, and the message above says what to do.
+        if (!saved) {
+          revealAlert(this.host, this.injector);
+          break;
+        }
+        // It was saved: its form closes, instead of saying that the records changed and nothing was sent.
+        this.editor?.acknowledgeRecorded();
+        // A receipt or a cancellation is the last one: no later step brings the page around up to date.
+        const now = this.model.context();
+        if (now?.receipt || now?.cancellation) this.changed.emit();
         break;
+      }
     }
   }
 }

@@ -477,14 +477,16 @@ h2 small {
 }
 .stock p {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--s-2);
+  gap: var(--s-0) var(--s-2);
   font-weight: 500;
 }
 .stock p small {
+  min-width: 0;
   font-size: var(--fs-sm);
   font-weight: 400;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .gaugebar {
   position: relative;
@@ -647,6 +649,12 @@ h2 small {
 }
 .kt h2 {
   flex: 1;
+}
+/* DR-72 (24 Dec 2026): what the LGU files each kind for, under its name. */
+.kt .kfor {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
 }
 .kt .foot {
   margin-top: auto;
@@ -993,4 +1001,60 @@ button.plan.add {
     align-items: flex-start;
     gap: 0;
   }
+}
+
+/* Test matrix F4.4 (24 Dec 2026): which centers the places count, when the report leaves some out. */
+.cnote {
+  margin: var(--s-2) 0 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+/* Matrix S S7-DATA-2 (25 Dec 2026): the needs a Damage & needs report holds, or why it holds none. */
+.needs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0 var(--s-4);
+  font-size: var(--fs-sm);
+}
+.needs li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 var(--s-2);
+  padding: var(--s-2) 0;
+  border-top: 1px solid var(--line);
+}
+.needs b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.needs small {
+  grid-column: 1 / -1;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.nsay {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+/* Test matrix F4.17 (24 Dec 2026): Show both, the saved version beside yours; the rows that differ stand out. */
+.clash {
+  width: 100%;
+  margin: var(--s-2) 0;
+  font-size: var(--fs-sm);
+}
+.clash th[scope='row'] {
+  font-weight: 500;
+  text-align: left;
+}
+.clash td {
+  overflow-wrap: anywhere;
+}
+.clash tr.differs > * {
+  background: var(--gold-50);
 }

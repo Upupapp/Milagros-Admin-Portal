@@ -1,8 +1,19 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { AccessService, Person, canOpenSub } from '../../core/access';
+import { manilaDay } from '../../core/dates';
 import { canReadDisasters } from '../../core/disasters-api';
 import { CheckOutcome, ImportKind, RowOutcome, canImportResidents, canImportSakuna, canImportTulong } from '../../core/imports-api';
+
+/** The register and the Sakuna figures take ranges of up to 3660 days: the incident link covers the last 10 years. */
+const IMPORTED_SPAN_DAYS = 3660;
+/**
+ * The incident register's dates for imported reports: the 3660 days ending today (the default 90 days hide them). Used by
+ * an import's summary link and, since test matrix F6.9 (24 Dec 2026), by the register's own Imported filter.
+ */
+export function importedIncidentRange(now: Date | number = Date.now()): { from: string; to: string } {
+  return { from: manilaDay(new Date(now).getTime() - (IMPORTED_SPAN_DAYS - 1) * 86400_000), to: manilaDay(now) };
+}
 
 /** One kind of import as the wizard shows it. A new kind is one entry here (and its area's `kinds`). */
 export interface ImportKindConfig {
@@ -23,7 +34,7 @@ export const IMPORT_KINDS: Record<ImportKind, ImportKindConfig> = {
     title: 'Residents',
     groupBy: 'household_no',
     description:
-      'People already on a barangay or office list. One row per person; rows with the same household number become one household.',
+      'People already on a barangay or office list. One row per person; rows with the same household number become one household. If barangays reuse the same numbers, import one barangay at a time.',
     records: {
       label: 'See imported residents in the registry',
       link: '/residents/resident-registry',
@@ -62,7 +73,8 @@ export const IMPORT_KINDS: Record<ImportKind, ImportKindConfig> = {
     kind: 'evacuees',
     title: 'Evacuee list from the Pre-Disaster Profile form',
     needsDisaster: true,
-    description: 'Families and people from the LGU Pre-Disaster Profile form, for one disaster.',
+    description:
+      'Families and people from the LGU Pre-Disaster Profile form, for one disaster. Fill in each person’s date of birth: without it, two people with the same name are taken for one.',
   },
 };
 

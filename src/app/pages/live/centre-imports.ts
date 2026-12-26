@@ -15,13 +15,14 @@ import {
   ImportDecision,
   BatchItem,
 } from '../../core/centre-imports-api';
-import { parseCentreCsv, IntakeFields, centreTemplateCsv } from '../../core/centre-intake';
+import { parseCentreCsv, IntakeFields, centreTemplateCsv, columnList } from '../../core/centre-intake';
 import { download } from '../../core/csv';
 import { dateTime } from '../../core/dates';
 import { Pager } from '../pager';
 import { Toasts } from '../../core/toast';
 import { templateFileName } from '../../core/file-names';
 import { Icon } from '../../core/ui';
+import { ServerClock } from '../../core/server-clock';
 import { InfoTip } from '../info-tip';
 interface ReviewRow {
   preview: ImportPreviewRow;
@@ -63,6 +64,22 @@ const REFUSED_WORDS: Record<string, string> = {
   IDEMPOTENCY_CONFLICT: 'Not sent: this row was already used for another choice. Preview the file again.',
 };
 export const outcomeWords = (r: ImportResult) => (r.error_code ? (OUTCOME_WORDS[r.error_code] ?? 'Not saved.') : '');
+/** The template's columns a row can't leave blank (the template's own note says so). */
+const REQUIRED_COLUMNS = ['name', 'barangay', 'address', 'manager'] as const;
+/**
+ * Live test D9.3 (24 Dec 2026): what to fix in a row, said in the row itself and by the template's column names: the
+ * required columns left blank, then the server's reasons. The server's "Check these columns in this row: address." is
+ * left out when it only repeats the blank columns.
+ */
+export function fixWords(fields: IntakeFields, errors: readonly string[]): string {
+  const blank: string[] = REQUIRED_COLUMNS.filter((k) => !fields[k].trim());
+  const server = errors.filter((e) => {
+    const m = /^Check these columns in this row: (.+?)\.?$/.exec(e.trim());
+    return !m || m[1].split(';').some((c) => !blank.includes(c.trim().split(' ')[0]));
+  });
+  const said = blank.length ? ['Fill in the ' + columnList(blank) + (blank.length === 1 ? ' column.' : ' columns.')] : [];
+  return [...said, ...server].join(' ');
+}
 const refusedWords = (e: NonNullable<BatchItem['error']>) => REFUSED_WORDS[e.code] ?? describeError(new ApiError(409, e.code, e.message));
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 @Component({
@@ -75,6 +92,7 @@ export class LiveCentreImports {
   readonly w = plainKey;
   readonly when = dateTime;
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private readonly toasts = inject(Toasts);
   private api = inject(CentreImportsApi);
   private centres = inject(CentreProfilesApi);
@@ -102,6 +120,7 @@ export class LiveCentreImports {
   readonly page = signal(0);
   readonly perPage = ROWS_PER_PAGE;
   readonly outcome = outcomeWords;
+  readonly fix = fixWords;
   /** The three steps (owner's pick A, 8 Dec 2026). Step 2 opens once the file is checked; Saved results always opens. */
   readonly steps = ['Choose the file', 'Choose the centers to save', 'Saved results'];
   readonly step = signal<1 | 2 | 3>(1);
@@ -318,7 +337,7 @@ export class LiveCentreImports {
       )
         throw Error('The preview did not match the file. Nothing was saved. Preview the file again.');
       this.elapsedStart = start;
-      this.previewLifetime = Math.min(900000, Math.max(0, Date.parse(p.expires_at) - Date.now()));
+      this.previewLifetime = Math.min(900000, Math.max(0, Date.parse(p.expires_at) - this.serverClock.now()));
       this.preview.set(p);
       this.job.set(job);
       this.results.set([]);
@@ -515,7 +534,15 @@ export class LiveCentreImports {
   }
   readResults(more = false) {
     const id = this.job() || this.recoveryJob().trim();
-    if (!this.canImport() || !uuid.test(id)) return;
+    if (!this.canImport()) return;
+    if (!uuid.test(id)) {
+      this.notice.set(
+        id
+          ? 'That upload number isn’t complete. Check it, then load the results again.'
+          : 'There is no upload to look up yet. Its number shows here once you save centers from a file.',
+      );
+      return;
+    }
     void this.run(async (g) => {
       const cursor = more ? (this.nextCursor ?? undefined) : undefined;
       let p;

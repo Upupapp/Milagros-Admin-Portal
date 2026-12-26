@@ -112,6 +112,15 @@ describe('canonical duplicate review and write recovery', () => {
     expect(s.fixture.nativeElement.textContent).toContain('(matches)');
     expect(s.fixture.nativeElement.textContent).not.toContain('verified account kept');
   });
+  it('says in plain words what the resident answered in the app (26 Dec 2026)', async () => {
+    const s = setup();
+    await review(s);
+    expect(s.fixture.nativeElement.textContent).toContain('What the resident answered in the app');
+    expect(s.fixture.nativeElement.textContent).toContain('No answer yet.');
+    const answer = (citizen_response: string) => s.page.answerWords({ ...pair(), citizen_response });
+    expect(answer('confirmed')).toBe('“Yes, this is me”: the second account is theirs too.');
+    expect(answer('reported')).toBe('“No, this is not me”: the second account is not theirs.');
+  });
   it('sends one confirmed resolve using the reviewed current version and rereads after successful response', async () => {
     const s = setup();
     await review(s);
@@ -321,7 +330,7 @@ describe('canonical duplicate review and write recovery', () => {
       .click();
     s.fixture.detectChanges();
     expect(s.page.asking()).toBe('different');
-    expect(document.querySelector('[role=alertdialog]')!.textContent).toContain('Confirm different people');
+    expect(document.querySelector('[role=alertdialog]')!.textContent).toContain('Different people?');
   });
   it('switches Open, Settled and All with the segmented control, and a settled pair offers Reopen at the panel top', async () => {
     const s = setup();
@@ -400,6 +409,25 @@ describe('canonical duplicate review and write recovery', () => {
 });
 
 /** E2E 11 Dec 2026: "Match 100 · Same name, date of birth and barangay" beside two different names, after a rename. */
+describe('settling a pair as the same person', () => {
+  afterEach(() => {
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+  it('FA-3 (25 Dec 2026): says to wait while the second account’s family is inside a center, which it would stop for everyone', async () => {
+    const s = setup();
+    await review(s);
+    s.page.asking.set('same');
+    s.fixture.detectChanges();
+    const words = document.querySelector('[role=alertdialog]')!.textContent!.replace(/\s+/g, ' ');
+    expect(words).toContain('Same person?');
+    expect(words).toContain("If the second account's family is inside an evacuation center now, settle this pair after they have left.");
+    s.page.asking.set('different');
+    s.fixture.detectChanges();
+    expect(document.querySelector('[role=alertdialog]')!.textContent).not.toContain('inside an evacuation center');
+  });
+});
+
 describe('a pair whose residents changed their details since it was flagged', () => {
   afterEach(() => {
     sessionStorage.clear();

@@ -6,6 +6,8 @@ import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { ReliefStockApi } from '../../core/relief-stock-api';
 import { Disaster, PinnedDisasters } from '../../core/disasters-api';
 import { SakunaOverviewApi } from '../../core/sakuna-analytics-api';
+import { BarangayIds } from '../../core/incident-register-api';
+import { CurrentRound } from '../../core/relief-current-round';
 import { until } from '../../../testing/until';
 import { manilaDay } from '../../core/dates';
 import { ReliefBoard } from './relief-board';
@@ -57,14 +59,26 @@ async function render(
   open: Disaster[] = [],
   lots: object[] = [],
   warehouses?: { id: string; name: string }[],
+  opts: { person?: Person; scope?: string; stock?: object } = {},
 ) {
   const api = { summary: vi.fn((q: Record<string, string>) => Promise.resolve(summary(q))) };
+  const me = opts.person ?? who;
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
-      { provide: AccessService, useValue: { current: signal(who), signedIn: signal(who), viewingAs: signal(null), mode: 'api' } },
+      {
+        provide: AccessService,
+        useValue: {
+          current: signal(me),
+          signedIn: signal(me),
+          viewingAs: signal(null),
+          mode: 'api',
+          scopeFilter: signal(opts.scope ?? 'ALL'),
+        },
+      },
       { provide: SakunaOverviewApi, useValue: api },
-      { provide: PinnedDisasters, useValue: { items: signal(open) } },
+      { provide: PinnedDisasters, useValue: { items: signal(open), ordered: signal(open) } },
+      { provide: BarangayIds, useValue: { byName: async () => new Map([['Tawad', 'b1']]) } },
       {
         provide: ReliefStockApi,
         useValue: lots.length
@@ -74,14 +88,20 @@ async function render(
                 warehouses: warehouses ?? [{ id: 'w1', name: 'Sample warehouse' }],
                 items: [],
               }),
-              inventory: vi.fn((w: string) =>
-                Promise.resolve({
-                  items: warehouses ? lots.filter((l) => (l as { warehouse: { id: string } }).warehouse.id === w) : lots,
-                  next_cursor: null,
-                }),
-              ),
+              // Oldest first, 50 batches to a page at most, as the server sends them.
+              inventory: vi.fn((w: string, _item?: string, cursor?: string) => {
+                const all = warehouses ? lots.filter((l) => (l as { warehouse: { id: string } }).warehouse.id === w) : lots,
+                  from = Number(cursor ?? 0);
+                return Promise.resolve({
+                  items: all.slice(from, from + 50),
+                  next_cursor: from + 50 < all.length ? String(from + 50) : null,
+                });
+              }),
             }
-          : { context: vi.fn().mockResolvedValue(null), inventory: vi.fn() },
+          : {
+              context: vi.fn().mockResolvedValue(opts.stock ?? null),
+              inventory: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+            },
       },
       { provide: ReliefIntakeApi, useValue: intake },
     ],
@@ -195,16 +215,16 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     );
     expect(counted.el.querySelector('.bfigs, [aria-label="Key figures"]')?.textContent ?? counted.el.textContent).toContain('5');
     TestBed.resetTestingModule();
+    // The server refuses the lists to someone who reviews nothing; the card then says who reviews them.
     intake = {
       context: vi.fn().mockResolvedValue({ capabilities: { view_queue: { allowed: false, reasons: [] } } }),
-      queue: vi.fn(),
+      queue: vi.fn().mockRejectedValue(new Error('Refused in this test')),
     };
     const none = await render();
     await until(
       () => none.el.textContent!.includes('Only reviewers see them.'),
       () => none.f.detectChanges(),
     );
-    expect(intake.queue).not.toHaveBeenCalled();
     expect(none.el.textContent).toContain('Ask the Super Admin.');
     // 19 Dec 2026: no Waiting card for someone who can't see the requests list.
     expect(none.el.querySelectorAll('app-kpi-card').length).toBe(4);
@@ -253,6 +273,38 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
       queue: vi.fn().mockResolvedValue({ items: queueRows(), next_cursor: null }),
     };
   });
+  it('live run X6 (25 Dec 2026): each figure shows as its own list is read, without waiting for any other answer', async () => {
+    const context = vi.fn(() => new Promise(() => undefined));
+    let toReview: (v: object) => void = () => undefined;
+    intake = {
+      context,
+      queue: vi.fn((q: { stage?: string }) =>
+        q.stage
+          ? Promise.resolve({
+              items: q.stage === 'waiting' ? [{ intake: { stage: 'waiting', eligible_from: '2099-01-01' } }] : [],
+              next_cursor: null,
+            })
+          : new Promise((done) => (toReview = done)),
+      ),
+    } as never;
+    const { f, el } = await render();
+    const card = (label: string) => [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes(label))!;
+    // Neither who reviews nor the review list has answered yet.
+    await until(
+      () => card('Families waiting').textContent!.includes('Families waiting1'),
+      () => f.detectChanges(),
+    );
+    expect(card('Requests to review').textContent).toContain('…');
+    toReview({ items: queueRows(), next_cursor: null });
+    await until(
+      () => card('Requests to review').textContent!.includes('Requests to review3'),
+      () => f.detectChanges(),
+    );
+    intake = {
+      context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
+      queue: vi.fn().mockResolvedValue({ items: queueRows(), next_cursor: null }),
+    };
+  });
   it('Waiting and Ready to hand out keep their breakdown beside the figure at zero, so neither card has an empty half', async () => {
     intake = {
       context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
@@ -281,6 +333,35 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     // 19 Dec 2026: the Released card opens Requests › Collected, the requests whose relief was released or received.
     const released = [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes('Handed out this week'))!;
     expect(released.querySelector('a')?.getAttribute('href')).toBe('/sakuna/relief-and-logistics/needs?stage=given_out');
+    // Matrix G Q9: without Reports, the note says the list counts each family's request, on every date.
+    expect(released.textContent).toContain('The list shows each family’s request, all dates');
+  });
+  it('with Reports, the handed-out figure opens Reports’ relief on the same days, which counts the same thing (matrix G Q9)', async () => {
+    const reader: Person = {
+      ...who,
+      tabs: {
+        sakuna: {
+          subs: ['relief-and-logistics', 'reports-and-executive'],
+          items: { 'Relief & logistics': ['View'], 'Reports & executive': ['View'] },
+        },
+      },
+    };
+    const { el } = await render(undefined, [], [], undefined, { person: reader });
+    const released = [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes('Handed out this week'))!;
+    expect(released.querySelector('a')?.getAttribute('href')).toBe('/sakuna/reports-and-executive?period=7');
+    expect(released.textContent).toContain('Times relief was given');
+    expect(released.textContent).not.toContain('all dates');
+  });
+  it('with one barangay chosen at the top, the hand-outs follow it and the banner says what does (matrix G M11)', async () => {
+    const { el, api, f } = await render(undefined, [], [], undefined, { scope: 'Tawad' });
+    await until(
+      () => api.summary.mock.calls.some(([q]) => q['barangay_id'] === 'b1') && !!el.querySelector('table.rb'),
+      () => f.detectChanges(),
+    );
+    const rows = Array.from(el.querySelectorAll('table.rb tbody tr')).map((r) => r.querySelector('td')!.textContent!.trim());
+    expect(rows).toEqual(['Tawad']);
+    expect(el.textContent).toContain('Barangay Tawad: hand-outs only; requests and stock are for the whole town');
+    expect(el.textContent).toContain('Handed out this week3');
   });
   it('the Low stock card says no stock is recorded yet when there is no batch at all (19 Dec 2026)', async () => {
     const empty = { ...SUMMARY, stock: ok({ authority: 'test_only', lots: 0, low_stock_lots: 0, unknown_lots: 0, items_low: [] }) };
@@ -288,6 +369,82 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     const low = [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes('No stock yet'));
     expect(low).toBeTruthy();
     expect(el.textContent).not.toContain('None below its low-stock level');
+  });
+
+  describe('D2 (25 Dec 2026): the figures of someone sent only their own warehouses', () => {
+    /** What both servers send the disaster office while the MSWDO hands out: an ordinary answer full of zeros. */
+    const ZEROS = {
+      ...SUMMARY,
+      stock: ok({ authority: 'test_only', lots: 0, low_stock_lots: 0, unknown_lots: 0, items_low: [] }),
+      relief: ok({ ...SUMMARY.relief.data, releases_in_range: 0, relief_by_barangay: [], relief_by_item: [] }),
+    };
+    const stockOf = (more: object = {}) => ({ capabilities: { view_inventory: true }, warehouses: [], items: [], ...more });
+    const kpi = (el: HTMLElement, label: string) =>
+      [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes(label))!.textContent!.replace(/\s+/g, ' ');
+
+    it('with no warehouse assigned, the cards say so instead of a zero, and nothing says there is no stock', async () => {
+      const { el, card, f } = await render(() => ZEROS, [], [], undefined, { stock: stockOf({ unassigned: true }) });
+      await until(
+        () => card('rs-h').textContent!.includes('You aren’t assigned to a warehouse yet'),
+        () => f.detectChanges(),
+      );
+      expect(card('rs-h').textContent).toContain('Ask the Super Admin.');
+      expect(kpi(el, 'Batches low')).toMatch(/Batches low ?– ?You aren’t assigned to a warehouse yet/);
+      expect(kpi(el, 'Handed out this week')).toMatch(/Handed out this week ?– ?You aren’t assigned to a warehouse yet/);
+      for (const id of ['rb-h', 'ri-h'])
+        expect(card(id).textContent).toContain('Hand-outs are counted from your own warehouses, and you aren’t assigned to one yet.');
+      const text = el.textContent!;
+      expect(text).not.toContain('No stock yet');
+      expect(text).not.toContain('No relief was handed out');
+      expect(text).not.toContain('0 batches');
+    });
+
+    it('with their own warehouses empty, the words say whose, and never that the town has none', async () => {
+      const { el, card, f } = await render(() => ZEROS, [], [], undefined, {
+        stock: stockOf({ warehouses: [{ id: 'w1', name: 'Sample warehouse' }] }),
+      });
+      await until(
+        () => card('rs-h').textContent!.includes('No stock yet in your warehouses. Receive stock to start.'),
+        () => f.detectChanges(),
+      );
+      expect(kpi(el, 'Batches low')).toContain('No stock yet in your warehouses');
+      expect(card('rb-h').textContent).toContain('No relief was handed out from your warehouses this week.');
+      expect(card('ri-h').textContent).toContain('Nothing was handed out from your warehouses this week.');
+      expect(kpi(el, 'Handed out this week')).toContain('Times relief was given, from your warehouses');
+      expect(el.querySelector('.path')!.textContent).toContain('None in your warehouses');
+      // On a phone these words are wider than their step: they wrap, they aren't cut off.
+      expect(getComputedStyle(el.querySelector('.path small')!).whiteSpace).not.toBe('nowrap');
+    });
+
+    it('the Super Admin, who is sent every warehouse, still reads that there is none', async () => {
+      const { card, f } = await render(() => ZEROS, [], [], undefined, { person: { ...who, superAdmin: true }, stock: stockOf() });
+      await until(
+        () => card('rs-h').textContent!.includes('No stock yet. Receive stock to start.'),
+        () => f.detectChanges(),
+      );
+      expect(card('rb-h').textContent).toContain('No relief was handed out this week.');
+      expect(card('ri-h').textContent).toContain('Nothing was handed out this week.');
+    });
+
+    it('How relief works says that no operation gives relief only to the Super Admin, and nothing while the programs are unread', async () => {
+      const step = (el: HTMLElement) => el.querySelectorAll('.path li')[1].querySelector('small')!.textContent;
+      for (const [superAdmin, words] of [
+        [false, 'None you can see'],
+        [true, 'None giving now'],
+      ] as const) {
+        const { el, f } = await render(undefined, [], [], undefined, { person: { ...who, superAdmin } });
+        const round = TestBed.inject(CurrentRound);
+        expect(step(el)).toBe('Operations');
+        round.rows.set([]);
+        f.detectChanges();
+        // A program that couldn't be read: nothing is known yet.
+        expect(step(el)).toBe('Operations');
+        round.complete.set(true);
+        f.detectChanges();
+        expect(step(el)).toBe(words);
+        TestBed.resetTestingModule();
+      }
+    });
   });
 
   it('Needs you now lists the stock problems by kind, each with a button to Inventory on that status (redesign brief, 21 Dec 2026)', async () => {
@@ -339,6 +496,29 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     expect(uncounted.textContent).toContain('Not counted yet.');
     expect(el.querySelector('[aria-labelledby="rs-h"]')!.textContent).not.toContain('Not recorded');
     expect(rows.filter((li) => li.querySelector('.bar')).length).toBe(4);
+  });
+  it('counts the newest batch of a warehouse that has had more than 50 (25 Dec 2026)', async () => {
+    const lot = (n: number, balance: object = {}) => ({
+      lot_id: 'lot-' + n,
+      lot_code: 'SAMPLE-' + n,
+      warehouse: { id: 'w1', name: 'Sample warehouse' },
+      item: { id: 'i-' + n, name: 'Sample item ' + n },
+      unit: { unit_code: 'pack', precision: 0 },
+      expiry_kind: 'not_applicable',
+      expires_on: null,
+      opening: { state: 'declared' },
+      balance: { on_hand: '10', reserved: '0', quarantined: '0', available: '10', low_stock: false, ...balance },
+    });
+    const lots = [...Array.from({ length: 50 }, (_, i) => lot(i + 1)), lot(51, { available: '1', on_hand: '1', low_stock: true })];
+    const { el, f } = await render(undefined, [], lots);
+    const block = () => el.querySelector('[aria-labelledby="rs-h"]')!;
+    await until(
+      () => block().querySelectorAll('.bars li').length === 5,
+      () => f.detectChanges(),
+    );
+    expect(block().textContent).toContain('5 of 51 batches in 1 warehouse, most urgent first');
+    expect(block().querySelector('.bars li')!.textContent).toContain('Sample item 51');
+    expect([...el.querySelectorAll('.alerts li')].some((li) => li.textContent!.replace(/\s+/g, ' ').includes('item is low'))).toBe(true);
   });
   it("End-to-end run (22 Dec 2026): reads every warehouse, so a fourth warehouse's low batch is listed and named", async () => {
     const lot = (id: string, w: string, balance: object = {}) => ({

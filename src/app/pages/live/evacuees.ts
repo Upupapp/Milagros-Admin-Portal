@@ -2,24 +2,51 @@ import { plainKey } from '../../core/plain-words';
 import { DidNote } from '../../core/did-note';
 import { CentreSummary } from './centre-summary';
 import { EvacueeNeeds } from './evacuee-needs';
-import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink, convertToParamMap } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { map } from 'rxjs';
+import { map, of } from 'rxjs';
+import { barangayShort } from '../../core/barangays';
+import { CentreProfilesApi } from '../../core/centre-profiles-api';
+import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { ApiError, FieldLabels, describeError } from '../../core/api-client';
+import { checkInStart } from '../../core/check-in-access';
+import { keepInAddress } from '../../core/address-filters';
+import { keepSearch } from '../../core/list-search';
+import { BarangayIds } from '../../core/incident-register-api';
+import { textHas } from '../../core/text-match';
+import { ApiError, FieldLabels, describeError, isStaleWrite, noSuchRecord } from '../../core/api-client';
+import { askSaved } from '../../core/check-save';
 import { plural } from '../../core/overview';
+import { TypedKeep, typedWork } from '../../core/typed-work';
 import { familyNeeds } from '../../core/family-needs';
-/** E2E1-06: a refused form names its fields by their visible labels (the assistance form's fields body). */
+/**
+ * E2E1-06: a refused form names its fields by their visible labels (the assistance form's fields body). Test matrix D7.1
+ * (24 Dec 2026): the labels as the form shows them ("Given by", "When"), not the server's ("Recorded provider").
+ */
 export const EVAC_LABELS: FieldLabels = {
   '/fields/kind': 'Assistance kind',
-  '/fields/provider': 'Recorded provider',
-  '/fields/occurred_at': 'Performed at',
-  '/fields/follow_up': 'Required follow-up',
-  '/fields/citizen_summary': 'Citizen-safe summary',
-  '/fields/private_note': 'Private staff note',
+  '/fields/provider': 'Given by',
+  '/fields/occurred_at': 'When',
+  '/fields/follow_up': 'Follow-up needed',
+  '/fields/citizen_summary': 'Summary the resident sees',
+  '/fields/private_note': 'Staff-only note',
+  '/source': 'How the follow-up was completed',
 };
+/**
+ * The "When" picker's Manila date and time ("2026-12-24T03:15") as the instant the server takes, with Manila's +08:00
+ * offset ("2026-12-24T03:15:00+08:00"); null when it is blank or not a real date and time.
+ */
+export const aidTime = manilaOffset;
+/** A refusal the server answered for certain (a 4xx with its own code): nothing was saved, so the form stays open. */
+const refused = (e: unknown) =>
+  e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && !!e.code && !e.code.startsWith('HTTP_');
+/**
+ * The server looks at the person's access and the family's record before it looks for a save it already has. So when the
+ * same save is sent again, these answers say nothing about its first sending, which may be in (25 Dec 2026).
+ */
+const saysNothing = (e: unknown) => e instanceof ApiError && ([401, 403, 404].includes(e.status) || DATA_PROBLEMS.includes(e.code));
 import { loadApiSession } from '../../core/session';
 import {
   EvacuationApi,
@@ -36,26 +63,66 @@ import {
   EvacKey,
 } from '../../core/evacuation-api';
 import { givenName } from './centre-inside';
-import { OfficeAssignmentHint } from './office-access';
+import { OfficeAssignmentHint } from './office-hint';
 import { tabByKey } from '../../core/nav';
-import { Icon } from '../../core/ui';
+import { Icon, ROW_FILTER_CSS } from '../../core/ui';
+import { NotHere } from '../not-here';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { OPS_BOARD_STYLES } from '../board/ops-board';
-import { dateTime } from '../../core/dates';
+import { dateTime, dayTime, manilaInput, manilaOffset } from '../../core/dates';
 import { Toasts } from '../../core/toast';
-import { revealPart } from '../reveal-alert';
+import { ServerClock } from '../../core/server-clock';
+import { revealAlert, revealPart, revealRefusals } from '../reveal-alert';
 type Kind = 'assistance' | 'complete' | 'preparation';
 interface PendingRef {
   uuid: string;
   kind: Kind;
+  /** A plan's save only: where it can be looked for. */
+  plan?: PlanMark;
 }
+/** A plan being saved, without a name or anything typed: its family, the plan changed (none: a new one) and its version. */
+interface PlanMark {
+  family: string;
+  draft: string | null;
+  version: number;
+  /** The server's own time when the family was read, before the save went out. */
+  since: string;
+}
+/**
+ * A save as it went out, in plain values. The server knows a repeat by its reference, for the same person, version and
+ * details (evacuees/service.ts `replay`), and answers it with what it recorded the first time: this very save can go out
+ * again and is never recorded twice.
+ */
+interface Sent {
+  ref: PendingRef;
+  /** The family, the assistance whose follow-up is done, or the plan saved before; at the version it was sent on. */
+  id: string;
+  version: number;
+  aid?: EvacAssistanceFields;
+  source?: string;
+  plan?: EvacPreparationFields;
+  /** The plan was saved before, so `id` is the plan's. */
+  edit?: boolean;
+}
+/**
+ * The save this tab has no clear answer to yet. One for all its family pages: a refusal that comes after its page was left
+ * also frees the page that is open by then (check of round 3, 25 Dec 2026: it locked every family until the next sign-in).
+ */
+@Injectable({ providedIn: 'root' })
+class UnclearSave {
+  readonly ref = signal<PendingRef | null>(null);
+}
+/** The form that typed text belongs to: the page, its family and the saved plan that is open. */
+const formKey = (view: string, id: string | null, draft: string | null = null) => ['family', view, id, draft].join(':');
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const blankAid = (): EvacAssistanceFields => ({
+/** FI-14 (24 Dec 2026): "When" starts at this minute, Manila time, so a desk logging food just given needs no typing. */
+export const aidNow = (now = Date.now()) => manilaInput(Math.floor(now / 60_000) * 60_000);
+const blankAid = (now: number): EvacAssistanceFields => ({
   kind: '',
   provider: '',
-  occurred_at: '',
+  occurred_at: aidNow(now),
   follow_up: '',
   citizen_summary: '',
   private_note: '',
@@ -68,6 +135,18 @@ const blankPreparation = (): EvacPreparationFields => ({
   destination: '',
   follow_up: '',
 });
+/** A4 (25 Dec 2026): what the page says while the line is down, and after a read of the family that didn't finish. */
+const OFFLINE = {
+  family:
+    'You’re offline, so this family can’t be refreshed. You see it as it was last read, and what you typed is kept. Nothing can be saved until you’re back online.',
+  none: 'You’re offline, so the family can’t be shown yet. It comes up by itself once you’re back online.',
+  list: 'You’re offline. The list of families comes up to date by itself once you’re back online.',
+};
+const NOT_REFRESHED = 'This family couldn’t be refreshed. You see it as it was last read, and what you typed is kept.';
+/** What was typed is back while a save has no clear answer yet: that save goes out again, or is checked, before anything new. */
+const SEND_AGAIN =
+  'What you typed is still here, but your last save may already be in. Press Try the same save again: it’s never recorded twice.';
+const CHECK_FIRST = 'What you typed is still here. Check your earlier save first, then save this.';
 /** 403 codes about a broken record, not about the person's access. */
 const DATA_PROBLEMS = ['EVAC_ACCOUNT_BLOCKED', 'EVAC_IDENTITY_INCONSISTENT'];
 /** A member's recorded stay as the server sends it in the family's state (S06: present at a center, in transit, departed). */
@@ -102,6 +181,88 @@ export function physicalStateLine(state: EvacBundle['aggregate']['state'], membe
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : 'A transfer is on record';
 }
+/**
+ * FI-51 (24 Dec 2026): the families list narrows by center, barangay, group and status, kept in the address
+ * (`?center=`, `?barangay=`, `?group=`, `?status=`), so a figure elsewhere can open it on the families it counts.
+ */
+export const EVAC_STATUSES = [
+  { key: 'inside', label: 'Checked in' },
+  { key: 'transit', label: 'In transit' },
+  { key: 'left', label: 'Checked out' },
+  { key: 'none', label: 'Not checked in yet' },
+  { key: 'changed', label: 'Family details changed' },
+] as const;
+/** The groups the family needs record names (the resident app's Senior citizen, Person with disability, Infant). */
+export const EVAC_GROUPS = [
+  { key: 'senior', label: 'Senior citizens' },
+  { key: 'pwd', label: 'Persons with disability' },
+  { key: 'pregnant', label: 'Pregnant' },
+  { key: 'infant', label: 'Infants' },
+] as const;
+export interface EvacFilter {
+  center: string;
+  barangay: string;
+  group: string;
+  status: string;
+}
+export function evacFilterOf(m: ParamMap): EvacFilter {
+  const pick = (k: string, keys: readonly { key: string }[]) => {
+    const v = m.get(k) ?? '';
+    return keys.some((x) => x.key === v) ? v : '';
+  };
+  return {
+    center: m.get('center') ?? '',
+    barangay: m.get('barangay') ?? '',
+    group: pick('group', EVAC_GROUPS),
+    status: pick('status', EVAC_STATUSES),
+  };
+}
+/** The groups the family's members belong to (answered Yes on its needs record); empty without a readable record. */
+export function familyGroups(needs: unknown): Set<string> {
+  const members = (needs as { members?: unknown } | null)?.members,
+    out = new Set<string>();
+  if (!Array.isArray(members)) return out;
+  for (const m of members as Record<string, unknown>[]) for (const g of EVAC_GROUPS) if (m?.[g.key] === 'yes') out.add(g.key);
+  return out;
+}
+/** The centers where someone of the family is checked in now. */
+export function centresOf(c: EvacBundle): string[] {
+  const ids = (c.aggregate.state.stays as { state?: string; placement?: { centre_id?: string } | null }[])
+    .filter((s) => s.state === 'present' && !!s.placement?.centre_id)
+    .map((s) => s.placement!.centre_id!);
+  return [...new Set(ids)];
+}
+/** Whether a family is in a status: someone checked in or in transit, all out, never checked in, or details changed. */
+export function inStatus(c: EvacBundle, status: string): boolean {
+  const n = physicalCounts(c.aggregate.state);
+  switch (status) {
+    case 'inside':
+      return n.present > 0;
+    case 'transit':
+      return n.inTransit > 0;
+    case 'left':
+      return n.departed > 0 && !n.present && !n.inTransit;
+    case 'none':
+      return n.none;
+    case 'changed':
+      return !c.identity_current;
+    default:
+      return true;
+  }
+}
+
+/**
+ * D8 (25 Dec 2026): why the server could not read a listed family's household record; '' when it could. It lists the family
+ * with no members, which read as "Current members 0" and "Family head Not recorded".
+ */
+export function familyCheckText(c: EvacBundle): string {
+  const f = c.family_check;
+  if (!f) return '';
+  return f.code === 'EVAC_ACCOUNT_BLOCKED'
+    ? 'The resident account behind this family’s record is turned off or missing, so its members can’t be shown. Ask an administrator to check the household record.'
+    : describeError(new ApiError(409, f.code, f.message));
+}
+
 /** The members who can be checked in: at no center, and not on the way to one (the arrival's own rule). */
 function arrivable(c: EvacBundle) {
   const s = c.aggregate.state,
@@ -116,18 +277,27 @@ function arrivable(c: EvacBundle) {
 
 @Component({
   selector: 'app-live-evacuees',
-  imports: [DidNote, FormsModule, RouterLink, OfficeAssignmentHint, CentreSummary, EvacueeNeeds, PageFrame, BoardTabs, Icon],
+  imports: [DidNote, NotHere, FormsModule, RouterLink, OfficeAssignmentHint, CentreSummary, EvacueeNeeds, PageFrame, BoardTabs, Icon],
   templateUrl: './evacuees.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
     'pre{white-space:pre-wrap;overflow-wrap:anywhere}.stack{min-width:0}.reference{overflow-wrap:anywhere} input,textarea,select{max-width:100%}.btn{white-space:normal;overflow-wrap:anywhere;min-width:0}',
     BOARD_STYLES + SAKUNA_BOARD_STYLES + OPS_BOARD_STYLES + '.fam .btn{min-height:var(--ctl)}',
-    // Registry (Kim, 16 Dec 2026): both cards the same height; the family stays in view beside a long list.
-    `.bsplit { align-items: stretch; }
-    .bsplit > .bpanel { position: static; }
-    .pin { position: sticky; top: var(--s-4); display: flex; flex-direction: column; gap: var(--s-3); }
+    // On a phone a family is a short card: its name, then its status and when it was last checked.
+    `@container fit (max-width: 520px) {
+      .blist.as-cards { min-width: 0; } .blist.as-cards tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1) var(--s-3); padding: var(--s-2); }
+      .blist.as-cards td:first-child { flex-direction: column; gap: var(--s-0); } .blist.as-cards td:nth-child(2) { flex-direction: column; align-items: flex-end; justify-content: flex-start; gap: var(--s-0); }
+      .blist.as-cards td:nth-child(2)::before { content: none; } .blist.as-cards td:nth-child(3) { grid-column: 1 / -1; justify-content: flex-start; } .blist.as-cards td:nth-child(3)::before { margin-right: 0; }
+    }
+    .evf .fl { max-width: 100%; min-width: 0; } .evf .fl select { flex: 0 1 auto; min-width: 0; }`,
+    // FI-51: the families list's filters, one row under its heading.
+    ROW_FILTER_CSS + '.evf { padding-bottom: var(--s-3); } .evf .btn.small { min-height: var(--ctl-sm); }',
+    // Registry (Kim, 16 Dec 2026): the family stays in view beside a long list. Its card is as tall as what it says (live
+    // run H1.16): stretched to the list's height it was more than half empty.
+    `.pin { display: flex; flex-direction: column; gap: var(--s-3); }
     .next .btn { flex: 1; justify-content: center; text-align: center; }
     .bhead .btn.small { min-height: var(--ctl); }
+    .bhead .find { flex: 0 1 16rem; } .bhead .find input { min-height: var(--ctl); }
     .bfoot.next .btn.primary { flex: 1 0 100%; min-height: var(--ctl-xl); font-size: var(--fs-lg); font-weight: 600; box-shadow: var(--shadow-brand); }
     .next .soft { border-color: var(--brand-200); background: var(--brand-50); color: var(--brand-700); font-weight: 600; }`,
     // Family registry A (owner, 8 Dec 2026).
@@ -149,6 +319,10 @@ function arrivable(c: EvacBundle) {
     .lact { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
     .lact .check { flex: 1 1 16rem; min-height: 0; }
     .fam { position: sticky; top: var(--s-4); }
+    /* No dead space (test matrix X.1): beside a taller family card, the right column takes its height and the last card fills it. */
+    .fsplit:has(> .fam) { align-items: stretch; }
+    .fsplit > .fam { align-self: start; }
+    .fsplit > .bmain > .bcard:last-of-type { flex: 1; }
     .fstate { margin: 0; padding: var(--s-1) var(--s-3); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-sm); align-self: flex-start; }
     .sub { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
     .mlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
@@ -188,6 +362,7 @@ export class LiveEvacuees {
   /** "1 current member", "3 current members". */
   readonly plural = plural;
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private readonly toasts = inject(Toasts);
   private api = inject(EvacuationApi);
   /** Sakuna v2 §3: the centre summary shows here only for people who cannot open the centre directory, so no one sees it twice. */
@@ -211,22 +386,131 @@ export class LiveEvacuees {
   readonly tab = tabByKey('sakuna')!;
   readonly title =
     this.view === 'registry'
-      ? 'Family identity registry'
+      ? 'Evacuee families'
       : this.view === 'preparation'
-        ? 'Arrival / departure preparation'
+        ? 'Get ready for arrivals and departures'
         : this.view === 'family'
           ? 'Family registry and assistance'
           : 'Arrival, transfer and checkout aren’t available';
   readonly chips = computed(() => groupChips('evacuation-centres', this.access.current()));
-  /** The registry's selected row (the first until one is picked). */
+  /**
+   * Test matrix D10.2 (24 Dec 2026): a name search on the families list. It looks through the families loaded on screen
+   * (family name or any member's name); Show more families loads the next ones.
+   */
+  readonly query = signal(this.route.snapshot?.queryParamMap?.get('q') ?? '');
+  // ── FI-51: center, barangay, group and status, from the address ──
+  readonly statuses = EVAC_STATUSES;
+  readonly brgyShort = barangayShort;
+  readonly filter = toSignal((this.route.queryParamMap ?? of(convertToParamMap({}))).pipe(map(evacFilterOf)), {
+    initialValue: evacFilterOf(this.route.snapshot?.queryParamMap ?? convertToParamMap({})),
+  });
+  readonly filtering = computed(() => Object.values(this.filter()).some(Boolean));
+  /** Barangay id → name and center id → name, for the filters' choices; read once the list is on screen. */
+  private readonly brgyNames = signal<ReadonlyMap<string, string>>(new Map());
+  private readonly centreNames = signal<Readonly<Record<string, string>>>({});
+  readonly centreOptions = computed(() => {
+    const names = this.centreNames(),
+      ids = new Set(this.rows().flatMap(centresOf));
+    if (this.filter().center) ids.add(this.filter().center);
+    return [...ids].map((id) => ({ id, name: names[id] ?? 'A center not in your list' })).sort((a, b) => a.name.localeCompare(b.name));
+  });
+  readonly barangayOptions = computed(() => {
+    const names = this.brgyNames(),
+      all = new Set(
+        this.rows()
+          .map((c) => names.get(c.aggregate.barangay_id) ?? '')
+          .filter(Boolean),
+      );
+    if (this.filter().barangay) all.add(this.filter().barangay);
+    return [...all].sort((a, b) => a.localeCompare(b));
+  });
+  /** Groups are offered only to someone who sees the families' needs, and Pregnant only once the records carry it. */
+  readonly groupOptions = computed(() => {
+    const rows = this.rows();
+    if (!rows.some((c) => c.private_needs !== null)) return [];
+    const has = new Set(rows.flatMap((c) => [...familyGroups(c.private_needs)]));
+    return EVAC_GROUPS.filter((g) => g.key !== 'pregnant' || has.has('pregnant') || this.filter().group === 'pregnant');
+  });
+  /** The loaded families inside the filters, before the name search. */
+  readonly narrowed = computed(() => {
+    const f = this.filter(),
+      names = this.brgyNames();
+    return this.rows().filter(
+      (c) =>
+        (!f.center || centresOf(c).includes(f.center)) &&
+        (!f.barangay || names.get(c.aggregate.barangay_id) === f.barangay) &&
+        (!f.group || familyGroups(c.private_needs).has(f.group)) &&
+        inStatus(c, f.status),
+    );
+  });
+  setFilter(key: keyof EvacFilter, value: string) {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { [key]: value || null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+      info: 'filter',
+    });
+  }
+  clearFilters() {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { center: null, barangay: null, group: null, status: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+      info: 'filter',
+    });
+  }
+  /** The names the filters show: barangays for everyone, centers through the centers list the person can open. */
+  private async readFilterNames(g: number) {
+    try {
+      const byName = await this.barangayIds.byName();
+      if (g === this.generation) this.brgyNames.set(new Map([...byName].map(([name, id]) => [id, name])));
+    } catch {
+      // Without the names the barangay filter is left out; the list still shows.
+    }
+    if (!this.rows().some((c) => centresOf(c).length)) return;
+    const me = this.access.current(),
+      found: Record<string, string> = {};
+    try {
+      for (let cursor: string | undefined, n = 0; n < 10; n++) {
+        let next: string | null = null;
+        if (canOpenSub(me, 'sakuna', 'centre-profiles')) {
+          const p = await this.injector.get(CentreProfilesApi).list(cursor, this.controller.signal);
+          for (const c of p.items) found[c.id] = c.state.profile.name;
+          next = p.next_cursor;
+        } else if (canOpenSub(me, 'sakuna', 'centre-readiness')) {
+          const p = await this.injector.get(CentreReadinessApi).centres('', cursor, this.controller.signal);
+          for (const c of p.items) found[c.id] = c.name;
+          next = p.next_cursor;
+        }
+        if (!next || next === cursor) break;
+        cursor = next;
+      }
+    } catch {
+      // A center whose name can't be read is offered as "A center not in your list".
+    }
+    if (g === this.generation) this.centreNames.set(found);
+  }
+  readonly shownRows = computed(() => {
+    // Edge matrix K5 (24 Dec 2026): accents and case don't matter ("nino" finds "Niño"), as on Check in a family.
+    const q = this.query();
+    if (!q.trim()) return this.narrowed();
+    return this.narrowed().filter((c) => textHas(c.display.family_name, q) || c.display.members.some((m) => textHas(m.name, q)));
+  });
+  /** The registry's selected row (the first shown until one is picked). */
   readonly pickedId = signal('');
-  readonly picked = computed(() => this.rows().find((c) => c.aggregate.id === this.pickedId()) ?? this.rows()[0] ?? null);
+  /** The side panel names this many of the family; the family's own page has everyone. */
+  readonly namesShown = 6;
+  readonly picked = computed(() => this.shownRows().find((c) => c.aggregate.id === this.pickedId()) ?? this.shownRows()[0] ?? null);
   stateText(c: EvacBundle) {
     return physicalStateLine(c.aggregate.state, c.display.members.length);
   }
+  readonly checkText = familyCheckText;
   /**
    * The selected family's buttons (Kim, 16 Dec 2026): the next step first, then Open family. Planning and a transfer are
-   * on the family's own page.
+   * on the family's own page. While its record needs fixing the server refuses that page and every step (D8), so there are
+   * none: the panel says why and who can fix it.
    */
   nextSteps(c: EvacBundle): { text: string; link: string[] }[] {
     const id = c.aggregate.id,
@@ -234,6 +518,7 @@ export class LiveEvacuees {
       out = this.canCheckout() && inside > 0 ? [{ text: 'Check out', link: ['/sakuna/evacuee-monitoring/checkout', id] }] : [],
       open = { text: 'Open family', link: ['/sakuna/evacuee-monitoring/family', id] },
       left = this.can('Manage evacuation') ? arrivable(c) : [];
+    if (c.family_check) return [];
     if (!left.length) return [...out, open];
     const text = !inside
       ? 'Check in'
@@ -269,15 +554,20 @@ export class LiveEvacuees {
   readonly figures = computed<BannerFigure[]>(() => {
     const more = (n: number, next: string | null) => String(n) + (next ? '+' : '');
     if (this.view === 'registry') {
-      const changed = this.rows().filter((c) => !c.identity_current).length;
+      // FI-19 (24 Dec 2026): each figure opens the list on the families it counts (the FI-51 status filter).
+      const count = (status: string) => this.rows().filter((c) => inStatus(c, status)).length,
+        changed = count('changed'),
+        to = (status: string) => ({ link: '/sakuna/evacuee-monitoring', query: { status } });
       return this.context() && this.listed()
         ? [
-            { label: 'Registered identities', value: more(this.rows().length, this.next()) },
-            { label: 'Identity changed', value: String(changed), tone: changed ? 'warning' : undefined },
+            { label: 'Registered families', value: more(this.rows().length, this.next()) },
+            { label: 'Checked in now', value: more(count('inside'), this.next()), ...to('inside') },
+            { label: 'In transit', value: more(count('transit'), this.next()), ...to('transit') },
+            { label: 'Family details changed', value: String(changed), tone: changed ? 'warning' : undefined, ...to('changed') },
           ]
         : [];
     }
-    const c = this.record();
+    const c = this.shown();
     if (!c) return [];
     return [
       { label: 'Current members', value: String(c.display.members.length) },
@@ -286,7 +576,22 @@ export class LiveEvacuees {
     ];
   });
   readonly context = signal<EvacContext | null>(null);
-  readonly rows = signal<EvacBundle[]>([]);
+  /** Every family the server listed, before the barangay limit below. */
+  private readonly loaded = signal<EvacBundle[]>([]);
+  /**
+   * Edge matrix M5 (24 Dec 2026): the server ids of the barangays this list may show (the person's barangays, narrowed by
+   * the header's choice), or null for all. Every list is limited to the person's barangays (ACCESS_MODEL.md); a family
+   * belongs to its own barangay.
+   */
+  private readonly scopeIds = signal<ReadonlySet<string> | null>(null);
+  private readonly barangayIds = inject(BarangayIds);
+  private scopeSeq = 0;
+  /** The families in the list: those the server sent, inside the barangays this person may see. */
+  readonly rows = computed(() => {
+    const ids = this.scopeIds(),
+      all = this.loaded();
+    return ids === null ? all : all.filter((c) => ids.has(c.aggregate.barangay_id));
+  });
   readonly next = signal<string | null>(null);
   /**
    * The registry's first page has arrived (E2E 11 Dec 2026: the list read "0 shown" and "No families registered" while it
@@ -299,15 +604,27 @@ export class LiveEvacuees {
    * The page's own "Working…" line, for an action no area of the page reports. E2E round 9 (11 Dec 2026): while the families
    * list loaded, the page read "Working…", "Loading…" and "Loading families…" at once; the list's own line is the one then.
    */
-  readonly working = computed(() => this.busy() && !(this.view === 'registry' && this.listing()));
+  readonly working = computed(() => this.busy() && !(this.view === 'registry' && (this.listing() || this.stale())));
+  /** The list isn't up to date: it is being read again, that failed, or the line dropped. It then says from when it is. */
+  readonly stale = signal(false);
+  readonly listedAt = signal('');
+  readonly dayTime = dayTime;
   readonly record = signal<EvacBundle | null>(null);
+  /**
+   * A4 (25 Dec 2026): the family that was on the screen when the line dropped. It stays in view until it is read again, but
+   * nothing can be saved on it: `record()` is only what the server has answered since.
+   */
+  private readonly held = signal<EvacBundle | null>(null);
+  readonly shown = computed(() => this.record() ?? this.held());
+  /** The last read of the family didn't finish: Try again is offered, whatever is still on the screen. */
+  readonly unread = signal(false);
   /** The family's recorded support needs in plain words (no ids or codes); null when there is nothing to show. */
   readonly needs = computed(() => {
-    const c = this.record();
+    const c = this.shown();
     return c ? familyNeeds(c.private_needs, c.display.members) : null;
   });
   readonly latest = signal<EvacBundle | null>(null);
-  readonly aid = signal(blankAid());
+  readonly aid = signal(blankAid(this.serverClock.now()));
   readonly assistance = signal<EvacAssistance[]>([]);
   readonly assistanceNext = signal<string | null>(null);
   readonly requests = signal<EvacRequest[]>([]);
@@ -321,7 +638,7 @@ export class LiveEvacuees {
   readonly completionSource = signal('');
   readonly preparation = signal<EvacPreparation | null>(null);
   readonly preparationFields = signal(blankPreparation());
-  readonly pendingRef = signal<PendingRef | null>(null);
+  readonly pendingRef = inject(UnclearSave).ref;
   readonly recoveryInput = signal('');
   readonly recovered = signal<{ receipt: EvacCommandReceipt; current: EvacBundle; assistance: EvacAssistance } | null>(null);
   readonly receipt = signal<{ uuid: string; id: string; version: number; kind: Kind } | null>(null);
@@ -332,45 +649,119 @@ export class LiveEvacuees {
   readonly notice = signal('');
   private generation = 0;
   private controller = new AbortController();
-  private pending: { ref: PendingRef; execute: () => Promise<unknown> } | null = null;
-  private knownConflict = false;
+  private pending: Sent | null = null;
+  /** Assistance, a follow-up or a plan typed and not saved isn't lost to a link or Back unasked, nor to a new read (A4). */
+  readonly typed = typedWork({
+    read: () => ({
+      aid: this.aidStarted() ? this.aid() : null,
+      done: this.completionSource().trim() ? { row: this.completing(), source: this.completionSource() } : null,
+      plan: this.preparationFields(),
+      // Kept with the text it carries: without it, a save that may be in came back as text to save as new, and the same
+      // assistance was recorded twice (check of round 3, 25 Dec 2026).
+      sent: this.pending,
+    }),
+    write: (v) => this.putBack(v.aid, v.done?.row ?? null, v.done?.source ?? '', v.plan, v.sent),
+    key: () => formKey(this.view, this.id, this.draftId),
+    ask: () =>
+      this.pendingRef()
+        ? 'Your last save may already be in. Leave this page without checking it, and discard what you typed?'
+        : 'What you typed for this family isn’t saved. Leave this page and discard it?',
+  });
   /** The assistance form opens by itself while it holds typed input, so retained input is never hidden. */
-  readonly aidStarted = computed(() => Object.values(this.aid()).some((v) => !!String(v ?? '').trim()));
+  readonly aidStarted = computed(() => Object.entries(this.aid()).some(([k, v]) => k !== 'occurred_at' && !!String(v ?? '').trim()));
+  /**
+   * Save assistance pressed with boxes empty: they turn red and one line names them as the form labels them, and nothing
+   * is sent (test matrix D7.1, 24 Dec 2026: the form sent blanks and the server named its own fields).
+   */
+  readonly aidTried = signal(false);
+  private readonly aidMissing = computed(() => {
+    const f = this.aid();
+    const all: [string, string, boolean][] = [
+      ['kind', 'Assistance kind', !f.kind.trim()],
+      ['provider', 'Given by', !f.provider.trim()],
+      ['occurred_at', 'When', !aidTime(f.occurred_at)],
+      ['follow_up', 'Follow-up needed', !f.follow_up.trim()],
+    ];
+    return all.filter((m) => m[2]);
+  });
+  readonly aidBad = computed<ReadonlySet<string>>(() => new Set(this.aidTried() ? this.aidMissing().map((m) => m[0]) : []));
+  /** What the assistance form says under its fields: what is missing, or why the server refused it (nothing was saved). */
+  readonly aidProblem = signal('');
   constructor() {
+    // A4 (25 Dec 2026): a refused "Mark follow-up done" or plan, and a newer version, are said above the family, often off
+    // the screen of the button that was pressed.
+    revealRefusals(() => this.error() || (this.conflict() ? 'clash' : ''));
+    // Edge matrix O10 (25 Dec 2026): Back from a family brings the name search back. A name never stays in the address:
+    // an older link's search works once and is taken out of it.
+    if (this.view === 'registry') {
+      keepSearch(
+        'families',
+        () => this.query(),
+        (words) => this.query.set(words),
+      );
+      keepInAddress(
+        () => ({ q: null }),
+        (q) => {
+          // The page's own filter boxes change the address too, and leave the search as it is.
+          if (q.has('q') || this.router.currentNavigation()?.extras.info !== 'filter') this.query.set(q.get('q') ?? '');
+        },
+      );
+    }
+    // M5: the barangays this list may show follow the person's access and the header's choice.
     effect(() => {
-      this.access.current();
-      this.access.signedIn();
-      this.access.viewingAs();
+      const names = this.access.barangaysFor(this.tab);
+      untracked(() => void this.readScope(names));
+    });
+    // O10: the search read from the address outlives the first read; it is cleared only when another person takes over.
+    let shownTo: string | null = null;
+    effect(() => {
+      const who = [this.access.current().id, this.access.signedIn()?.id, this.access.viewingAs()].join('|');
       this.params();
       untracked(() => {
+        const q = shownTo === null || shownTo === who ? this.query() : '';
+        shownTo = who;
         this.reset();
+        this.query.set(q);
         void this.initial();
       });
     });
     const offline = () => {
+      if (this.view === 'unavailable') return;
       this.generation++;
       this.controller.abort();
       this.controller = new AbortController();
       this.busy.set(false);
       this.recovered.set(null);
-      this.record.set(null);
-      this.rows.set([]);
-      this.listed.set(false);
       this.latest.set(null);
-      this.assistance.set([]);
-      this.requests.set([]);
-      this.history.set([]);
-      this.assistanceHistory.set([]);
+      this.error.set('');
+      if (this.view === 'registry') {
+        // P3-7 (26 Dec 2026): on a weak signal the line drops often: the families stay, and the list says from when it is.
+        this.stale.set(this.listed());
+        this.notice.set(OFFLINE.list);
+        return;
+      }
       this.context.set(null);
-      this.notice.set('You’re offline. Details are hidden until you reconnect and refresh. Your changes aren’t saved yet.');
+      // A4 (25 Dec 2026): the family, its lists and what was typed stay on the screen. Nothing can be saved on them.
+      this.held.set(this.shown());
+      this.record.set(null);
+      this.unread.set(true);
+      this.notice.set(this.shown() ? OFFLINE.family : OFFLINE.none);
+    };
+    // The line is back: what the page was showing is read again by itself, as Advisories does.
+    const online = () => {
+      if (Object.values(OFFLINE).includes(this.notice())) this.notice.set('');
+      if (this.view === 'registry') {
+        if ((this.stale() || !this.listed()) && !this.busy()) this.refreshRegistry();
+      } else if (this.view !== 'unavailable' && (this.unread() || !this.shown())) this.refreshFamily();
     };
     window.addEventListener('offline', offline);
+    window.addEventListener('online', online);
     this.destroy.onDestroy(() => {
       this.generation++;
       this.controller.abort();
       this.clearProtected();
-      this.pending = null;
       window.removeEventListener('offline', offline);
+      window.removeEventListener('online', online);
     });
   }
   private storageKey() {
@@ -385,9 +776,11 @@ export class LiveEvacuees {
     try {
       const raw = sessionStorage.getItem(key);
       if (raw) {
-        const p = JSON.parse(raw);
-        if (uuidPattern.test(p.uuid) && ['assistance', 'complete', 'preparation'].includes(p.kind))
-          this.pendingRef.set({ uuid: p.uuid, kind: p.kind });
+        const p = JSON.parse(raw) as PendingRef,
+          plan = p.kind === 'preparation' && typeof p.plan?.family === 'string' ? p.plan : null;
+        // A plan's mark from an older page says nothing about where to look. A plan records nothing at a center: it locks nothing.
+        if (uuidPattern.test(p.uuid) && (plan || ['assistance', 'complete'].includes(p.kind)))
+          this.pendingRef.set({ uuid: p.uuid, kind: p.kind, ...(plan && { plan }) });
       }
     } catch {
       /* No private payload is stored or restored. */
@@ -400,23 +793,69 @@ export class LiveEvacuees {
     this.pendingRef.set(ref);
   }
   private clearPending() {
-    const key = this.storageKey();
-    if (key) sessionStorage.removeItem(key);
-    this.pendingRef.set(null);
+    const ref = this.pendingRef();
+    if (ref) this.forget(this.storageKey(), ref.uuid);
     this.pending = null;
-    this.knownConflict = false;
+  }
+  /** That save's mark goes from this tab's storage, under whoever sent it, and from the page that is open now. */
+  private forget(key: string | null, uuid: string) {
+    if (key && sessionStorage.getItem(key)?.includes(uuid)) sessionStorage.removeItem(key);
+    if (this.pending?.ref.uuid === uuid) this.pending = null;
+    if (this.pendingRef()?.uuid === uuid) this.pendingRef.set(null);
   }
   private clearActions() {
-    this.aid.set(blankAid());
+    this.aid.set(blankAid(this.serverClock.now()));
+    this.aidTried.set(false);
+    this.aidProblem.set('');
     this.completing.set(null);
     this.completionSource.set('');
     this.preparationFields.set(blankPreparation());
+    this.typed.settled();
+  }
+  /** What was typed when a new copy came in or the page had to hide the family, back on the family as it is now (A4). */
+  private putBack(
+    aid: EvacAssistanceFields | null,
+    row: EvacAssistance | null,
+    source: string,
+    plan: EvacPreparationFields,
+    sent: Sent | null,
+  ) {
+    // Still no answer to that save: it can go out again, and nothing else can.
+    if (sent) {
+      this.pending = sent;
+      this.pendingRef.set(sent.ref);
+    }
+    if (aid) this.aid.set(aid);
+    // Someone who left the family since is no longer in the plan.
+    const here = new Set(this.record()?.display.members.map((m) => m.member_id));
+    this.preparationFields.set({ ...plan, member_ids: plan.member_ids.filter((id) => here.has(id)) });
+    if (!row) return;
+    const now = this.assistance().find((a) => a.id === row.id) ?? row;
+    if (now.state === 'follow_up_pending') {
+      this.completing.set(now);
+      this.completionSource.set(source);
+      return;
+    }
+    // It is done, by that very save or by someone else's: nothing is unclear about it anymore.
+    const mine = sent?.ref.kind === 'complete';
+    if (mine) this.clearPending();
+    this.notice.set(
+      mine && now.completion_source === sent?.source?.trim()
+        ? 'Your last save went through: that follow-up is marked done.'
+        : 'Someone already marked that follow-up done, so what you typed for it wasn’t needed.',
+    );
   }
   private clearProtected() {
+    this.typed.keep();
+    // A save without an answer is kept with what was typed for it, or gone with it.
+    this.pending = null;
+    this.held.set(null);
+    this.unread.set(false);
     this.context.set(null);
-    this.rows.set([]);
+    this.loaded.set([]);
     this.next.set(null);
     this.listed.set(false);
+    this.query.set('');
     this.record.set(null);
     this.latest.set(null);
     this.assistance.set([]);
@@ -434,13 +873,14 @@ export class LiveEvacuees {
     this.receipt.set(null);
     this.clearActions();
   }
+  /** N14: the address leads to no family: `app-not-here` in place of the page, with the way back to the families. */
+  readonly missing = signal(false);
   private reset() {
+    this.missing.set(false);
     this.generation++;
     this.controller.abort();
     this.controller = new AbortController();
     this.clearProtected();
-    this.pending = null;
-    this.knownConflict = false;
     this.restoreRef();
     this.busy.set(false);
     this.error.set('');
@@ -467,11 +907,10 @@ export class LiveEvacuees {
           this.controller.abort();
           this.controller = new AbortController();
           this.clearProtected();
-          this.pending = null;
           this.restoreRef();
           this.busy.set(false);
           this.notice.set(
-            'Your access or the server is not available right now, so the family details were hidden. Reload the page to try again.',
+            'Your access or the server is not available right now, so the family details were hidden. Try again in a moment.',
           );
         }
       }
@@ -482,38 +921,87 @@ export class LiveEvacuees {
   can(action: string) {
     return can(this.access.current(), 'sakuna', 'Evacuee monitoring', action);
   }
+  /** Check in a family opens the family search: only for someone who can also record the arrival there. */
+  maySearch() {
+    return checkInStart(this.access).endsWith('/checkin');
+  }
   canWrite(action: string) {
     return (
       this.context()?.admission === 'unavailable' &&
       !this.access.viewingAs() &&
       this.can(action) &&
+      !this.held() &&
       !this.pendingRef() &&
       !this.conflict() &&
       !this.readRequired()
     );
   }
+  /** M5: turns the barangay names in scope into the ids the families carry. Nothing is listed until they are known. */
+  private async readScope(names: string[] | null) {
+    const seq = ++this.scopeSeq;
+    if (names === null) {
+      this.scopeIds.set(null);
+      return;
+    }
+    this.scopeIds.set(new Set());
+    try {
+      const byName = await this.barangayIds.byName();
+      if (seq === this.scopeSeq) this.scopeIds.set(new Set(names.map((n) => byName.get(n)).filter((id): id is string => !!id)));
+    } catch {
+      if (seq === this.scopeSeq)
+        this.notice.set('The barangays in your access could not be read, so no family is listed. Refresh the page to try again.');
+    }
+  }
   private async initial() {
     if (this.view === 'unavailable') return;
     await this.run(async (g) => {
+      if (this.view !== 'registry' && this.id) return this.readFamily(g);
       const c = await this.api.context(this.controller.signal);
       if (g !== this.generation) return;
       this.context.set(c);
       if (this.view === 'registry') {
         const p = await this.api.list(undefined, this.controller.signal);
-        if (g === this.generation) {
-          this.rows.set(p.items);
-          this.next.set(p.next_cursor);
-          this.listed.set(true);
-        }
-      } else if (this.id) {
-        await this.loadFamily(g);
-        if (g === this.generation && this.view === 'preparation' && this.draftId) {
-          const d = await this.api.preparation(this.draftId, this.controller.signal);
-          if (g !== this.generation) return;
-          this.applyPreparation(d);
-        }
+        if (g === this.generation) this.showList(p, g);
       }
     });
+  }
+  /**
+   * The family with its saved plan, on opening the page, Refresh, Try again and when the line comes back (A4, 25 Dec 2026).
+   * What is on the screen stays until the new copy is here, and what was typed goes back on it.
+   */
+  private async readFamily(g: number) {
+    const was = this.shown(),
+      plan = this.preparation(),
+      row = this.completing(),
+      clash = this.conflict();
+    this.unread.set(true);
+    try {
+      const c = await this.api.context(this.controller.signal);
+      if (g !== this.generation) return;
+      this.context.set(c);
+      await this.loadFamily(g);
+      if (g !== this.generation) return;
+    } catch (e) {
+      // `run()` says why; this says what is still on the screen.
+      if (g === this.generation && was && this.shown() === was) this.notice.set(NOT_REFRESHED);
+      throw e;
+    }
+    this.unread.set(false);
+    const now = this.record();
+    if (!now || !this.typed.bringBack() || this.notice()) return;
+    // What was typed now saves on the newer version, so the page says when that is not the one it was typed on.
+    const changed =
+      !!was &&
+      (was.aggregate.version !== now.aggregate.version ||
+        (!!plan && plan.version !== this.preparation()?.version) ||
+        (!!row && !!this.completing() && row.version !== this.completing()?.version));
+    if (this.pendingRef()) {
+      // The newer version may be that very save: nothing here is saved as new until it is clear.
+      if (!was || changed) this.notice.set(this.canRetry() ? SEND_AGAIN : CHECK_FIRST);
+    } else if (clash) this.notice.set('What you typed is kept on the newer version. Check it, then save it.');
+    else if (changed)
+      this.notice.set('This family’s record changed in the meantime. What you typed is kept on the newer version. Check it, then save it.');
+    else if (!was) this.notice.set('What you typed before is back. Check it, then save it.');
   }
   private applyPreparation(d: EvacPreparation) {
     if (
@@ -534,21 +1022,39 @@ export class LiveEvacuees {
       destination: d.destination,
       follow_up: d.follow_up,
     });
+    this.typed.settled();
   }
-  private async loadFamily(g: number) {
+  /**
+   * The family, its assistance, its requests and the plan being edited, all at once from the server: a plan that couldn't be
+   * read never leaves an empty form that saves over it (A4, 25 Dec 2026). What is on screen stays until the new copy
+   * arrives, so the family stays in view (test matrix D7.5, 24 Dec 2026: the page went blank under "Working…" and "Check
+   * what was saved" until the next load). `saved`: read after a good save.
+   */
+  private async loadFamily(g: number, saved = false) {
     const id = this.id;
     if (!id) return;
-    this.record.set(null);
-    this.assistance.set([]);
-    this.requests.set([]);
-    const c = await this.api.get(id, this.controller.signal);
+    let c: EvacBundle;
+    try {
+      c = await this.api.get(id, this.controller.signal);
+    } catch (e) {
+      if (saved || !noSuchRecord(e)) throw e;
+      if (g !== this.generation) return;
+      this.record.set(null);
+      this.held.set(null);
+      this.missing.set(true);
+      return;
+    }
     if (g !== this.generation) return;
-    const [a, r] = await Promise.all([
+    this.missing.set(false);
+    const [a, r, plan] = await Promise.all([
       this.api.assistance(id, undefined, this.controller.signal),
       this.api.requests(id, undefined, this.controller.signal),
+      this.view === 'preparation' && this.draftId ? this.api.preparation(this.draftId, this.controller.signal) : null,
     ]);
     if (g !== this.generation) return;
     this.record.set(c);
+    this.held.set(null);
+    if (this.notice() === NOT_REFRESHED) this.notice.set('');
     this.assistance.set(a.items);
     this.assistanceNext.set(a.next_cursor);
     this.requests.set(r.items);
@@ -561,18 +1067,49 @@ export class LiveEvacuees {
     this.assistanceHistoryId.set('');
     this.conflict.set(false);
     this.readRequired.set(false);
+    // A save without an answer goes away and comes back with what was typed for it (`putBack`).
+    const typed = this.typed.dirty();
+    this.typed.keep();
+    if (typed) this.pending = null;
     this.clearActions();
+    if (plan) this.applyPreparation(plan);
   }
-  private async send(g: number, p: { ref: PendingRef; execute: () => Promise<unknown> }) {
+  /** The save as it was typed, under its own reference: the same call the first time and when it is tried again. */
+  private post({ ref, id, version, aid, plan, edit, source = '' }: Sent): Promise<unknown> {
+    const key: EvacKey = { client_uuid: ref.uuid, expected_version: version };
+    if (aid) return this.api.recordAssistance(id, aid, key);
+    if (plan) return edit ? this.api.editPreparation(id, plan, key) : this.api.createPreparation(id, plan, key);
+    return this.api.completeAssistance(id, source, key);
+  }
+  /** `again`: the same save sent once more, after its first sending got no clear answer. */
+  private async send(g: number, p: Sent, again = false) {
+    const key = this.storageKey(),
+      family = this.shown()?.display.family_name;
     let result: unknown;
     try {
-      result = await p.execute();
+      result = await this.post(p);
     } catch (e) {
-      if (g === this.generation && e instanceof ApiError) {
-        if (e.status === 409) {
-          this.conflict.set(true);
-          this.knownConflict = ['VERSION_CONFLICT', 'EVAC_SOURCE_CHANGED'].includes(e.code);
-        }
+      // The server said no, so nothing was saved and nothing waits to be checked (A4, 25 Dec 2026: the reference it left
+      // behind locked every form after a Refresh or a reload), also when its page was left before the answer. Only an
+      // unknown outcome (no answer, a time-out, a server failure) keeps the save reference.
+      const no = isStaleWrite(e) || (refused(e) && !(again && saysNothing(e)));
+      if (no) this.forget(key, p.ref.uuid);
+      if (g !== this.generation) {
+        // The page doesn't show that family anymore, or its line dropped: the person still learns it, if it is still them.
+        if (no && key === this.storageKey())
+          this.toasts.error(
+            'Nothing was saved for ' + (family ?? 'that family') + ': your last save was refused. ' + describeError(e, EVAC_LABELS),
+          );
+      } else if (isStaleWrite(e)) {
+        // A newer version on the server (VERSION_CONFLICT, EVAC_SOURCE_CHANGED): compare, then keep or discard the input.
+        this.conflict.set(true);
+        return;
+      } else if (no && p.ref.kind === 'assistance' && ![401, 403].includes((e as ApiError).status)) {
+        // Test matrix D7.1/D7.2 (24 Dec 2026): a refusal never reads as an unclear save and never locks the form: what was
+        // typed stays, and the form says what to fix.
+        this.aidProblem.set(describeError(e, EVAC_LABELS));
+        revealAlert(this.host, this.injector);
+        return;
       }
       throw e;
     }
@@ -588,24 +1125,28 @@ export class LiveEvacuees {
       this.receipt.set({ uuid: p.ref.uuid, id: d.id, version: d.version, kind });
       await this.router.navigate(['/sakuna/evacuee-monitoring/preparation', this.id, 'draft', d.id]);
       if (g === this.generation) {
-        const fresh = await this.api.preparation(d.id, this.controller.signal);
+        // The plan is saved: when it can't be read again, the server's answer to the save is shown, never an empty form.
+        const fresh = await this.api.preparation(d.id, this.controller.signal).catch((e) => {
+          if (e instanceof ApiError && [401, 403, 503].includes(e.status)) throw e;
+          return d;
+        });
         if (g === this.generation) this.applyPreparation(fresh);
       }
       return;
     }
+    // Test matrix D7.5: the toast is the note; the family and its assistance list stay on screen while they are read again.
     const a = result as EvacAssistance;
     this.receipt.set({ uuid: p.ref.uuid, id: a.id, version: a.version, kind });
     this.readRequired.set(true);
-    await this.loadFamily(g);
-    if (g === this.generation) this.notice.set('Saved.');
+    this.unread.set(true);
+    await this.loadFamily(g, true);
+    if (g === this.generation) this.unread.set(false);
   }
-  private write(kind: Kind, execute: (key: EvacKey) => Promise<unknown>, expected_version: number) {
+  private write(kind: Kind, save: Omit<Sent, 'ref'>, plan?: PlanMark) {
     if (this.pendingRef() || this.conflict() || this.readRequired()) return Promise.resolve();
-    const ref = { uuid: crypto.randomUUID(), kind };
+    const p: Sent = { ref: { uuid: crypto.randomUUID(), kind, ...(plan && { plan }) }, ...save };
     return this.run(async (g) => {
-      this.remember(ref);
-      const key = { client_uuid: ref.uuid, expected_version };
-      const p = { ref, execute: () => execute(key) };
+      this.remember(p.ref);
       this.pending = p;
       await this.send(g, p);
     });
@@ -613,9 +1154,20 @@ export class LiveEvacuees {
   saveAssistance() {
     const c = this.record();
     if (!c || !c.identity_current || !this.canWrite('Record evacuee assistance')) return;
-    const f = structuredClone(this.aid());
+    const miss = this.aidMissing();
+    if (miss.length) {
+      this.error.set('');
+      this.aidTried.set(true);
+      this.aidProblem.set('Fill in the boxes in red: ' + miss.map((m) => m[1]).join(', ') + '. Nothing was saved.');
+      revealAlert(this.host, this.injector);
+      return;
+    }
+    this.aidTried.set(false);
+    this.aidProblem.set('');
+    // D7.2: "When" is a Manila date and time from the picker, sent with its +08:00 offset.
+    const f = { ...structuredClone(this.aid()), occurred_at: aidTime(this.aid().occurred_at)! };
     if (f.private_note && !this.can('View evacuee needs')) return;
-    this.write('assistance', (k) => this.api.recordAssistance(c.aggregate.id, f, k), c.aggregate.version);
+    this.write('assistance', { id: c.aggregate.id, version: c.aggregate.version, aid: f });
   }
   chooseCompletion(a: EvacAssistance) {
     if (!this.canWrite('Record evacuee assistance')) return;
@@ -626,7 +1178,7 @@ export class LiveEvacuees {
     const a = this.completing(),
       source = this.completionSource();
     if (!a || !source.trim() || !this.canWrite('Record evacuee assistance') || (a.private_note && !this.can('View evacuee needs'))) return;
-    this.write('complete', (k) => this.api.completeAssistance(a.id, source, k), a.version);
+    this.write('complete', { id: a.id, version: a.version, source });
   }
   setAid(key: keyof EvacAssistanceFields, value: string) {
     if (!this.pendingRef() && !this.busy()) this.aid.update((f) => ({ ...f, [key]: value }));
@@ -649,30 +1201,115 @@ export class LiveEvacuees {
     const f = structuredClone(this.preparationFields());
     f.placement = null;
     f.transfer_id = null;
+    const to = draft ?? c.aggregate;
     this.write(
       'preparation',
-      (k) => (draft ? this.api.editPreparation(draft.id, f, k) : this.api.createPreparation(c.aggregate.id, f, k)),
-      draft?.version ?? c.aggregate.version,
+      { id: to.id, version: to.version, plan: f, edit: !!draft },
+      { family: c.aggregate.id, draft: draft?.id ?? null, version: to.version, since: c.server_time },
     );
   }
   retry() {
     const p = this.pending;
     if (!p || this.conflict() || this.access.viewingAs() || !this.context()) return;
-    void this.run((g) => this.send(g, p));
+    void this.run((g) => this.send(g, p, true));
   }
   canRetry() {
     return !!this.pending && !this.conflict() && !this.access.viewingAs() && !!this.context();
   }
+  /** A plan still typed on this page goes out again instead (Try the same save again), which also opens it. */
   recoverySupported() {
-    return ['assistance', 'complete'].includes(this.pendingRef()?.kind ?? 'assistance');
+    return this.pendingRef()?.kind !== 'preparation' || !this.pending;
+  }
+  /** The page of the plan that still waits, while another one is open: it is checked there. */
+  readonly planElsewhere = computed(() => {
+    const p = this.pendingRef()?.plan;
+    if (!p || (this.view === 'preparation' && this.id === p.family && (this.draftId ?? null) === p.draft)) return null;
+    return ['/sakuna/evacuee-monitoring/preparation', p.family, ...(p.draft ? ['draft', p.draft] : [])];
+  });
+  /**
+   * A plan's save with no clear answer, once what was typed is gone (25 Dec 2026: after a reload nothing could be saved for any
+   * family until the tab was closed). The server keeps receipts for assistance only, so the plan itself is looked for. A first
+   * save that still comes in later does no harm beside a second one: a plan holds no room and counts nobody.
+   */
+  private checkPlan(m: PlanMark) {
+    if (this.planElsewhere() || this.access.viewingAs()) return;
+    void this.run(async (g) => {
+      const { saved } = await askSaved(
+        'NOT_FOUND',
+        () => this.findPlan(m),
+        () => this.api.get(m.family, this.controller.signal),
+      );
+      if (g !== this.generation) return;
+      this.clearPending();
+      if (!saved) this.notice.set('It was not saved. Enter it again, then save.');
+      else if ('member_ids' in saved) {
+        this.applyPreparation(saved);
+        this.notice.set('Found what was saved. Nothing was saved again.');
+      } else
+        this.notice.set(
+          `The plan was saved on ${this.when(saved.created_at)}, but it can’t be opened from here. If you still need it, enter it again and save.`,
+        );
+    });
+  }
+  /**
+   * The plan as that save changed it, or the line in the family's history that says it was made; else the server's "not found".
+   * A check-in the same person began since leaves the same line. The advice is right then too: enter the plan again if needed.
+   */
+  private async findPlan(m: PlanMark): Promise<EvacPreparation | EvacHistory> {
+    if (m.draft) {
+      const now = await this.api.preparation(m.draft, this.controller.signal);
+      if (now.version > m.version) return now;
+    } else {
+      const seen = new Set<string>();
+      let cursor: string | undefined;
+      do {
+        const p = await this.api.history(m.family, cursor, this.controller.signal);
+        const line = p.items.find(
+          (h) =>
+            h.action === 'draft_create' &&
+            h.acting_person_id === this.access.current().id &&
+            h.snapshot.version === m.version &&
+            Date.parse(h.created_at) >= Date.parse(m.since),
+        );
+        if (line) return line;
+        cursor = p.next_cursor ?? undefined;
+        if (cursor && seen.has(cursor)) throw Error('The list kept repeating, so it’s still unclear what was saved. Try again.');
+        if (cursor) seen.add(cursor);
+      } while (cursor);
+    }
+    throw new ApiError(404, 'NOT_FOUND', 'No plan under that save');
   }
   recover() {
     const ref = this.pendingRef(),
       uuid = ref?.uuid ?? this.recoveryInput().trim();
-    if (!uuidPattern.test(uuid) || !this.recoverySupported() || !this.can('Record evacuee assistance') || this.access.viewingAs()) return;
+    if (ref?.plan) return this.checkPlan(ref.plan);
+    if (!uuidPattern.test(uuid)) {
+      this.notice.set(
+        uuid
+          ? 'That save reference isn’t complete. Check it, then try again.'
+          : 'Type the save reference first, then check what was saved.',
+      );
+      return;
+    }
+    if (!this.recoverySupported() || !this.can('Record evacuee assistance') || this.access.viewingAs()) return;
     void this.run(async (g) => {
-      const receipt = await this.api.command(uuid, this.controller.signal);
+      const ask = () => this.api.command(uuid, this.controller.signal),
+        id = this.id,
+        answer = ref
+          ? await askSaved('NOT_FOUND', ask, async () => {
+              // Read only to be sure the server answers this person; the page itself keeps what is typed.
+              if (id) await this.api.get(id, this.controller.signal);
+              else await this.api.context(this.controller.signal);
+            })
+          : { saved: await ask() };
       if (g !== this.generation) return;
+      if (answer.saved === null) {
+        // It never arrived (review of 25 Dec 2026, no. 1). What was typed stays, on the version it was typed on.
+        this.clearPending();
+        this.notice.set('It was not saved. Check the details, then save it again.');
+        return;
+      }
+      const receipt = answer.saved;
       const current = await this.api.get(receipt.aggregate_id, this.controller.signal);
       if (g !== this.generation) return;
       if (receipt.client_uuid !== uuid || receipt.kind !== 'assistance') throw Error('That save reference doesn’t match this assistance.');
@@ -694,9 +1331,15 @@ export class LiveEvacuees {
       if (ref) {
         this.clearPending();
         this.clearActions();
+        // What was typed for it is saved. If the page had put it away, it must not come back as text to save (check of
+        // round 3, 25 Dec 2026: the next Refresh filled the form with it again).
+        this.injector.get(TypedKeep).take(this.access.current().id, formKey('family', receipt.aggregate_id));
         this.conflict.set(false);
-        this.readRequired.set(true);
-        if (this.id === receipt.aggregate_id) await this.loadFamily(g);
+        // That family is read again with everything it needs, so the next save can go out; another one is free at once.
+        if (this.id === receipt.aggregate_id) {
+          this.readRequired.set(true);
+          await this.readFamily(g);
+        }
       }
       this.notice.set('Found what was saved. Nothing was saved again.');
     });
@@ -708,12 +1351,9 @@ export class LiveEvacuees {
       if (g === this.generation) this.latest.set(c);
     });
   }
-  knownConflictForAdoption() {
-    return !this.pendingRef() || this.knownConflict;
-  }
   adoptLatest() {
     const c = this.latest();
-    if (!c || (this.pendingRef() && !this.knownConflict)) return;
+    if (!c || this.pendingRef()) return;
     this.clearPending();
     this.clearActions();
     this.record.set(c);
@@ -723,37 +1363,35 @@ export class LiveEvacuees {
     this.refreshFamily();
   }
   refreshFamily() {
-    if (this.busy()) return;
-    this.record.set(null);
-    this.assistance.set([]);
-    this.requests.set([]);
-    this.history.set([]);
-    this.assistanceHistory.set([]);
-    void this.run(async (g) => {
-      const c = await this.api.context(this.controller.signal);
-      if (g !== this.generation) return;
-      this.context.set(c);
-      await this.loadFamily(g);
-      if (g === this.generation && this.view === 'preparation' && this.draftId) {
-        const d = await this.api.preparation(this.draftId, this.controller.signal);
-        if (g === this.generation) this.applyPreparation(d);
-      }
-    });
+    if (this.busy() || !this.id) return;
+    this.notice.set('');
+    void this.run((g) => this.readFamily(g));
   }
   refreshRegistry(more = false) {
-    this.rows.set(more ? this.rows() : []);
-    if (!more) this.listed.set(false);
+    if (this.busy()) return;
+    // P3-7 (26 Dec 2026): the families stay until the new list is in, also when it can't be read: the list then says so.
+    if (!more) this.stale.set(this.listed());
     void this.run(async (g) => {
       const context = await this.api.context(this.controller.signal);
       if (g !== this.generation) return;
       this.context.set(context);
       const p = await this.api.list(more ? (this.next() ?? undefined) : undefined, this.controller.signal);
       if (g === this.generation) {
-        this.rows.set(more ? [...this.rows(), ...p.items] : p.items);
+        if (!more) return this.showList(p, g);
+        this.loaded.update((all) => [...all, ...p.items]);
         this.next.set(p.next_cursor);
-        this.listed.set(true);
+        void this.readFilterNames(g);
       }
     });
+  }
+  /** The first page of the list, just read. */
+  private showList(p: { items: EvacBundle[]; next_cursor: string | null }, g: number) {
+    this.loaded.set(p.items);
+    this.next.set(p.next_cursor);
+    this.listed.set(true);
+    this.listedAt.set(new Date().toISOString());
+    this.stale.set(false);
+    void this.readFilterNames(g);
   }
   loadAssistance() {
     if (!this.id) return;
@@ -764,6 +1402,21 @@ export class LiveEvacuees {
         this.assistanceNext.set(p.next_cursor);
       }
     });
+  }
+  /**
+   * C10 (25 Dec 2026): when a request for help was answered: the first help given to the family in or after the minute it was
+   * sent ("When" on the form has no seconds). Help given before it and typed in later answers nothing, and neither does help
+   * already on record when it came in, also in the same minute (26 Dec 2026). '' while none of the records read so far is an
+   * answer.
+   */
+  answeredAt(r: EvacRequest): string {
+    const minute = (iso: string) => Math.floor(Date.parse(iso) / 60_000);
+    return (
+      this.assistance()
+        .filter((a) => minute(a.occurred_at) >= minute(r.created_at) && Date.parse(a.created_at) >= Date.parse(r.created_at))
+        .map((a) => a.occurred_at)
+        .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? ''
+    );
   }
   loadRequests() {
     if (!this.id) return;

@@ -1,5 +1,6 @@
 import { computed, signal } from '@angular/core';
-import { ApiError, describeError } from './api-client';
+import { ApiError, describeError, noSuchRecord } from './api-client';
+import { neverArrived } from './lost-answer';
 import { canonicalCheckoutJSON as canonicalJSON, checkoutRequestHash as requestHash } from './normal-checkout-model';
 import { NormalTransferApi } from './normal-transfer-api';
 import { NORMAL_TRANSFER_CONTRACT as C } from './normal-transfer-types';
@@ -108,6 +109,8 @@ export class NormalTransferModel {
   readonly outcomes = signal<T.Outcome[]>([]);
   readonly busy = signal(false);
   readonly error = signal('');
+  /** N14: the address leads to no family (an id that can't be one, or nothing there): the page shows `app-not-here`. */
+  readonly missing = signal(false);
   readonly conflict = signal(false);
   readonly storageError = signal(false);
   readonly comparison = signal<T.Current | null>(null);
@@ -143,7 +146,7 @@ export class NormalTransferModel {
   readonly canAttest = computed(() => this.canSave() && this.exactDraft());
   readonly draftMatchesReview = computed(() => this.exactDraft());
   readonly canExecute = computed(
-    () => this.canAttest() && !!this.confirmation() && Date.parse(this.confirmation()!.expires_at) > Date.now(),
+    () => this.canAttest() && !!this.confirmation() && Date.parse(this.confirmation()!.expires_at) > this.serverNow(),
   );
   private actor: T.Actor | null = null;
   private aggregate = '';
@@ -155,6 +158,8 @@ export class NormalTransferModel {
     private readonly storage: TransferStorage,
     readonly environment: string,
     private readonly ownerBinding: () => string | null = () => 'standalone',
+    /** Now by the server's clock: the in-person check lasts two minutes, and a computer's clock can be further off. */
+    private readonly serverNow: () => number = () => Date.now(),
   ) {}
 
   private key() {
@@ -188,6 +193,7 @@ export class NormalTransferModel {
     this.comparison.set(null);
     this.busy.set(false);
     this.error.set('');
+    this.missing.set(false);
     this.conflict.set(false);
     this.storageError.set(false);
     this.actor = null;
@@ -198,8 +204,13 @@ export class NormalTransferModel {
     this.destroy();
     this.actor = structuredClone(actor);
     this.aggregate = aggregateId;
-    if (!uuid(actor.user_id) || !actor.person_id || !uuid(aggregateId)) throw mismatch();
+    if (!uuid(actor.user_id) || !actor.person_id) throw mismatch();
+    if (!uuid(aggregateId)) {
+      this.missing.set(true);
+      return;
+    }
     const epoch = this.epoch;
+    let opening = false;
     this.busy.set(true);
     try {
       const context = providedContext ?? (await this.api.context(this.controller.signal));
@@ -222,12 +233,16 @@ export class NormalTransferModel {
         throw mismatch();
       this.context.set(context);
       this.readPending();
+      opening = true;
       const current = await this.api.current(aggregateId, this.controller.signal);
+      opening = false;
       if (epoch !== this.epoch) return;
       this.checkCurrent(current);
       this.current.set(current);
     } catch (error) {
-      if (epoch === this.epoch) this.fail(error);
+      if (epoch !== this.epoch) return;
+      if (opening && noSuchRecord(error)) this.missing.set(true);
+      else this.fail(error);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
@@ -455,7 +470,7 @@ export class NormalTransferModel {
       !this.canExecute() ||
       !draft ||
       !confirmation ||
-      Date.parse(confirmation.expires_at) <= Date.now() ||
+      Date.parse(confirmation.expires_at) <= this.serverNow() ||
       (phase !== 'depart' && phase !== 'receive')
     )
       return;
@@ -526,6 +541,8 @@ export class NormalTransferModel {
     )
       throw mismatch();
     const canonical = current.display.members.map((member) => member.member_id);
+    // Someone who left may be taken off the family since (FA-1, 25 Dec 2026): the family still opens. Anyone inside or on the
+    // way has to be in it.
     if (
       canonical.some((id) => !uuid(id)) ||
       new Set(canonical).size !== canonical.length ||
@@ -534,7 +551,7 @@ export class NormalTransferModel {
       current.transfers.length !== current.aggregate.state.transfers.length ||
       current.aggregate.state.stays.some(
         (stay) =>
-          !canonical.includes(stay.member_id) ||
+          (stay.state !== 'departed' && !canonical.includes(stay.member_id)) ||
           stay.family_id !== current.aggregate.family_id ||
           !['present', 'in_transit', 'departed'].includes(stay.state) ||
           (stay.state === 'present' ? !stay.placement : stay.placement !== null),
@@ -547,7 +564,7 @@ export class NormalTransferModel {
           !uuid(transfer.id) ||
           transfer.family_id !== current.aggregate.family_id ||
           !transfer.member_ids.length ||
-          transfer.member_ids.some((id) => !canonical.includes(id)) ||
+          (!['received', 'cancelled'].includes(transfer.state) && transfer.member_ids.some((id) => !canonical.includes(id))) ||
           transfer.source.centre_id === transfer.destination.centre_id ||
           !current.aggregate.state.transfers.some(
             (item) =>
@@ -693,7 +710,8 @@ export class NormalTransferModel {
         this.storage.getItem(this.key()) === serialized &&
         this.allowed() &&
         this.reviewed() &&
-        (!['depart', 'receive'].includes(kind) || (!!this.confirmation() && Date.parse(this.confirmation()!.expires_at) > Date.now()));
+        (!['depart', 'receive'].includes(kind) ||
+          (!!this.confirmation() && Date.parse(this.confirmation()!.expires_at) > this.serverNow()));
       try {
         dispatched = true;
         outcome = await send(body, guard);
@@ -844,18 +862,46 @@ export class NormalTransferModel {
     }
   }
 
+  /**
+   * An earlier step whose answer never came: asks the server what it saved; nothing is sent again. CI-1 (25 Dec 2026): a step
+   * that never arrived kept its mark for good, and no other family could be moved. When the server has nothing under its number
+   * the family is read again, and only once that worked the mark goes; any other answer keeps it.
+   */
   async recover() {
     const pending = this.pending();
     if (this.busy() || !pending || pending.aggregate_id !== this.aggregate) return;
     const epoch = this.epoch;
+    let lost = false;
     this.busy.set(true);
     try {
       const outcome = await this.api.receipt(pending.uuid, this.controller.signal);
       if (epoch === this.epoch) this.accept(outcome, pending);
     } catch (error) {
+      if (epoch !== this.epoch) return;
+      lost = neverArrived(error, 'TRANSFER_COMMAND_UNRESOLVED');
+      if (!lost) this.fail(error);
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
+    if (lost) await this.letGo(pending);
+  }
+  private async letGo(pending: TransferPending) {
+    const epoch = this.epoch;
+    this.busy.set(true);
+    try {
+      const current = await this.api.current(this.aggregate, this.controller.signal);
+      if (epoch !== this.epoch) return;
+      this.checkCurrent(current);
+      if (this.storage.getItem(this.key()) !== JSON.stringify(pending)) return;
+      this.storage.removeItem(this.key());
+      this.pending.set(null);
+      this.comparison.set(current);
+    } catch (error) {
       if (epoch === this.epoch) this.fail(error);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+    // The choosing starts again on the records just read.
+    if (epoch === this.epoch) this.adopt();
   }
 }

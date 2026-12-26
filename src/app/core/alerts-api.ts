@@ -149,7 +149,32 @@ export interface AlertAudience {
   template_paused: boolean;
   source: string;
   provider: 'unavailable';
+  /** What a send by text needs now; only from `GET …/audience`, and not from an older server. */
+  sms?: AlertSmsNeeds;
 }
+/** The texts a send needs against the day's limit (25 Dec 2026). Both limits count texts as long as this advisory's. */
+export interface AlertSmsNeeds {
+  /** One a phone number, and only those not sent yet. */
+  texts_needed: number;
+  /** Null: there is no daily limit. */
+  texts_left_today: number | null;
+  daily_limit: number | null;
+  parts_per_text: number;
+}
+/** The answer to a send or a retry. */
+export interface AlertSendResult {
+  advisory_version: number;
+  /** Every message queued. An older server leaves it out and lists them all in `deliveries`: read it with {@link sentCount}. */
+  queued_count?: number;
+  /** About how many of those texts the daily limit stops today. */
+  over_daily_limit_count?: number;
+  /** The first 200 at most. */
+  deliveries: AlertDelivery[];
+  skipped: Record<string, number>;
+}
+export const sentCount = (r: Pick<AlertSendResult, 'queued_count' | 'deliveries'>) => r.queued_count ?? r.deliveries.length;
+/** The most failed sends one Retry takes (the server's own limit). */
+export const RETRY_MAX = 100;
 export interface AlertOutreach extends AlertRow {
   advisory_id: string;
   advisory_version: number;
@@ -172,6 +197,11 @@ export interface AlertBundle {
   outreach_history_complete: boolean;
   provider: { state: AlertProvider; delivery_proven: false };
   server_time: string;
+  /**
+   * Live test 24 Dec 2026: true when the signed-in person created this advisory or wrote its current wording, so another
+   * person approves it (403 ADVISORY_SELF_APPROVAL). Absent on an older server.
+   */
+  written_by_me?: boolean;
 }
 export interface AlertTask extends AlertRow {
   advisory_id: string;
@@ -254,6 +284,83 @@ export const emptyAlertContent = (): AlertContent => ({
   push_text: '',
   sms_text: '',
 });
+export type AdvisoryQuery = {
+  state?: AlertStage;
+  office_id?: string;
+  level?: string;
+};
+/** The most advisories the server gives in one page. */
+const ADVISORY_PAGE = 50;
+/**
+ * Every advisory the person may see, however many there are. The server lists them oldest first, so reading only the first
+ * pages left out the newest: from the 126th on, a new advisory was missing from the board (25 Dec 2026). A page may come
+ * short or empty and still name a next one, so it is read until there is none.
+ */
+export async function everyAdvisory(
+  api: Pick<AlertsApi, 'list'>,
+  query: AdvisoryQuery = {},
+  signal?: AbortSignal,
+): Promise<CanonicalAlert[]> {
+  const found = new Map<string, CanonicalAlert>(),
+    asked = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    const page: AlertPage<CanonicalAlert> = await api.list({ ...query, limit: ADVISORY_PAGE, cursor }, signal);
+    for (const a of page.items) found.set(a.id, a);
+    // A place already read ends the list, so an answer that repeats itself can't keep the page reading for ever.
+    cursor = page.next_cursor && !asked.has(page.next_cursor) ? page.next_cursor : undefined;
+    if (cursor) asked.add(cursor);
+  } while (cursor);
+  return [...found.values()];
+}
+/**
+ * How this person wrote an advisory, by its history (the server's own rule for ADVISORY_SELF_APPROVAL): they 'made' it
+ * (created it, or brought over the older one), or their edit gave it the words it has now ('changed', until someone else
+ * changes them), or '' when neither.
+ */
+export function wroteHow(
+  history: readonly Pick<AlertHistory, 'action' | 'acting_person_id' | 'snapshot'>[],
+  person: string | undefined,
+  revision: number,
+): '' | 'made' | 'changed' {
+  const mine = person ? history.filter((h) => h.acting_person_id === person) : [];
+  if (mine.some((h) => h.action === 'create' || h.action === 'adopt')) return 'made';
+  return mine.some((h) => h.action === 'edit' && h.snapshot.content_revision === revision) ? 'changed' : '';
+}
+/** At most this many advisories are read to know who wrote them (one read each, two on an older server). */
+const WRITER_READS = 40;
+/**
+ * The advisories among `rows` that this person wrote, so someone else approves them. A list doesn't say who wrote what:
+ * the advisory itself does, and on an older server its history. One that can't be read is not in the answer, so a list
+ * keeps it and its own page says the rest.
+ */
+export async function writtenBy(
+  api: Pick<AlertsApi, 'get' | 'history'>,
+  rows: readonly CanonicalAlert[],
+  person: string | undefined,
+  signal?: AbortSignal,
+): Promise<Set<string>> {
+  const mine = new Set<string>(),
+    byHistory = async (a: CanonicalAlert) => {
+      let cursor: string | undefined;
+      do {
+        const page: AlertPage<AlertHistory> = await api.history(a.id, cursor, signal);
+        if (wroteHow(page.items, person, a.content_revision)) return true;
+        cursor = page.next_cursor && page.next_cursor !== cursor ? page.next_cursor : undefined;
+      } while (cursor);
+      return false;
+    },
+    read = async (a: CanonicalAlert) => {
+      try {
+        if ((await api.get(a.id, signal)).written_by_me ?? (await byHistory(a))) mine.add(a.id);
+      } catch {
+        // Not known: it stays in the list.
+      }
+    },
+    asked = rows.slice(0, WRITER_READS);
+  for (let i = 0; i < asked.length; i += 6) await Promise.all(asked.slice(i, i + 6).map(read));
+  return mine;
+}
 @Injectable({ providedIn: 'root' })
 export class AlertsApi {
   private client = inject(ApiClient);
@@ -261,7 +368,8 @@ export class AlertsApi {
   context(signal?: AbortSignal) {
     return this.client.get<AlertContext>('/staff/alert-context', { signal });
   }
-  list(query: { state?: AlertStage; office_id?: string; level?: string; cursor?: string } = {}, signal?: AbortSignal) {
+  /** One page, oldest first (the server has no other order), so a page that needs the newest reads {@link everyAdvisory}. */
+  list(query: AdvisoryQuery & { cursor?: string; limit?: number } = {}, signal?: AbortSignal) {
     return this.client.get<AlertPage<CanonicalAlert>>(this.root, { query, signal });
   }
   get(id: string, signal?: AbortSignal) {
@@ -314,10 +422,7 @@ export class AlertsApi {
     return this.client.get<AlertPage<AlertDelivery>>(this.root + '/' + id + '/deliveries', { query: { cursor }, signal });
   }
   send(id: string, body: AlertKey & { channels: ('push' | 'sms')[]; delivery_ids?: string[] }, retry = false) {
-    return this.client.post<{ advisory_version: number; deliveries: AlertDelivery[]; skipped: Record<string, number> }>(
-      this.root + '/' + id + (retry ? '/retry' : '/send'),
-      body,
-    );
+    return this.client.post<AlertSendResult>(this.root + '/' + id + (retry ? '/retry' : '/send'), body);
   }
   communities(cursor?: string, signal?: AbortSignal) {
     return this.client.get<AlertPage<AlertCommunity>>('/staff/alert-communities', { query: { cursor, limit: 50 }, signal });
@@ -389,14 +494,38 @@ const DELIVERY_ERRORS: Record<string, string> = {
   SEMAPHORE_MESSAGE_FAILED: 'Semaphore marked the message failed or refunded; it was not delivered.',
   SEMAPHORE_TEST_PREFIX: 'Not sent: Semaphore drops texts that start with TEST. Reword the SMS text.',
   SMS_ONLY: 'Not sent: this provider sends text messages only.',
+  ADVISORY_SEND_DEPENDENCY_CHANGED: 'Not sent: the advisory or its audience changed just before it went.',
+  ADVISORY_PROVIDER_UNAVAILABLE: 'Not sent: the message service was not connected.',
+  ADVISORY_CHANNEL_SUPPRESSED: 'Not sent: the resident muted advisories or has no phone registered for push.',
   SHARED_PHONE: 'Same number as another resident; texted once.',
   LEFT_AUDIENCE: 'No longer in this audience; not texted. The advisory stays in their app.',
   FIREBASE_SMS_WRITE_REFUSED: "Firebase refused the message; nothing was sent. The server's Firebase access needs checking.",
   'SEMAPHORE_REJECTED:sendername':
     'Semaphore refused the sender name; nothing was sent. The sender name must be registered with Semaphore.',
 };
-export function deliveryReason(error: string | null): string {
+/** Cancelled just before it went, because whoever sent it could no longer send this advisory. */
+const SENDER_LOST_ACCESS = ['ADVISORY_SENDER_REVOKED', 'NO_ACCESS', 'MISSING_ACTION', 'OUT_OF_SCOPE', 'ALERT_OFFICE_OUT_OF_SCOPE'];
+const DAILY_LIMIT = 'SMS_DAILY_CAP_REACHED';
+/** Cancelled for good: the number was texted for another resident, they left the audience, or the advisory ended. */
+const STAYS_CANCELLED = ['SHARED_PHONE', 'LEFT_AUDIENCE', 'Advisory withdrawn or superseded'];
+/**
+ * A message that never went, which a new send takes up again by itself (server of 25 Dec 2026): the daily limit stopped it,
+ * or it was cancelled first. An older server leaves these out of a new send; there, only a failed one can be retried.
+ */
+export const sendAgainTakes = (d: Pick<AlertDelivery, 'state' | 'error'>) =>
+  (d.state === 'failed' && d.error === DAILY_LIMIT) || (d.state === 'cancelled' && !STAYS_CANCELLED.includes(d.error ?? ''));
+/** Why a message did not go. `takenUp`: a new send takes it up again ({@link sendAgainTakes}), so it says that. */
+export function deliveryReason(error: string | null, takenUp = false): string {
+  if (takenUp) {
+    if (error === DAILY_LIMIT)
+      return 'Daily SMS limit reached; nothing was sent. Send again takes it up once the limit starts over at midnight.';
+    const why = error ? deliveryReason(error).replace(/([^.])$/, '$1.') : 'Not sent.';
+    // These two stay out until the resident's number, phone or setting changes.
+    const first = error === 'SMS_NO_VALID_NUMBER' || error === 'ADVISORY_CHANNEL_SUPPRESSED';
+    return why + (first ? ' Once that changes, Send again takes it up.' : ' Send again takes it up.');
+  }
   if (!error) return 'No failure recorded';
+  if (SENDER_LOST_ACCESS.includes(error)) return 'Not sent: the sender lost access before it went.';
   if (DELIVERY_ERRORS[error]) return DELIVERY_ERRORS[error];
   if (error.startsWith('SEMAPHORE_REJECTED')) {
     const fields = error

@@ -1,8 +1,11 @@
 import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { AccessService } from '../core/access';
 import { tabByKey } from '../core/nav';
-import { SAKUNA_FAQ, groupOfAnchor, markFaq, rankFaq } from '../core/sakuna-faq';
+import { FaqPart, SAKUNA_FAQ, faqParts, groupOfAnchor, markFaq, rankFaq, whereParts } from '../core/sakuna-faq';
+import { groupOfUrl, landingTabs } from '../core/sakuna-groups';
 import { Icon } from '../core/ui';
 import { PageFrame } from './page-frame';
 
@@ -15,7 +18,7 @@ import { PageFrame } from './page-frame';
  */
 @Component({
   selector: 'app-sakuna-faq',
-  imports: [PageFrame, Icon],
+  imports: [PageFrame, Icon, RouterLink, NgTemplateOutlet],
   template: `
     <!-- Owner (18 Dec 2026): named "Sakuna staff guide" so it is never taken for the residents' Help & FAQ under Support. -->
     <app-page-frame [tab]="tab" active="faq" title="Sakuna staff guide" pill="Staff only"
@@ -72,8 +75,8 @@ import { PageFrame } from './page-frame';
                   @for (h of inQuestion(); track h.item.id; let first = $first) {
                     <details class="q" [id]="'faq-' + h.item.id" [open]="first">
                       <summary><span class="qline"><span>@for (p of mark(h.item.q); track $index) { @if (p.m) { <mark>{{ p.t }}</mark> } @else { <span>{{ p.t }}</span> } }</span><span class="tag">{{ h.group.title }}</span></span></summary>
-                      @for (para of h.item.a; track $index) { <p>@for (p of mark(para); track $index) { @if (p.m) { <mark>{{ p.t }}</mark> } @else { <span>{{ p.t }}</span> } }</p> }
-                      <p class="muted">@for (p of mark('Applies to: ' + h.item.where); track $index) { @if (p.m) { <mark>{{ p.t }}</mark> } @else { <span>{{ p.t }}</span> } }</p>
+                      @for (para of h.item.a; track $index) { <p><ng-container *ngTemplateOutlet="rich; context: { $implicit: answer(para) }" /></p> }
+                      <p class="muted"><ng-container *ngTemplateOutlet="rich; context: { $implicit: applies(h.item.where) }" /></p>
                     </details>
                   }
                 </div>
@@ -87,8 +90,8 @@ import { PageFrame } from './page-frame';
                         <span class="qline"><span>{{ h.item.q }}</span><span class="tag">{{ h.group.title }}</span></span>
                         <span class="snip">@for (p of mark(h.snippet); track $index) { @if (p.m) { <mark>{{ p.t }}</mark> } @else { <span>{{ p.t }}</span> } }</span>
                       </summary>
-                      @for (para of h.item.a; track $index) { <p>@for (p of mark(para); track $index) { @if (p.m) { <mark>{{ p.t }}</mark> } @else { <span>{{ p.t }}</span> } }</p> }
-                      <p class="muted">@for (p of mark('Applies to: ' + h.item.where); track $index) { @if (p.m) { <mark>{{ p.t }}</mark> } @else { <span>{{ p.t }}</span> } }</p>
+                      @for (para of h.item.a; track $index) { <p><ng-container *ngTemplateOutlet="rich; context: { $implicit: answer(para) }" /></p> }
+                      <p class="muted"><ng-container *ngTemplateOutlet="rich; context: { $implicit: applies(h.item.where) }" /></p>
                     </details>
                   }
                 </div>
@@ -103,8 +106,8 @@ import { PageFrame } from './page-frame';
                 @for (i of g.items; track i.id) {
                   <details class="q" [id]="'faq-' + i.id" [open]="item() === i.id">
                     <summary>{{ i.q }}</summary>
-                    @for (p of i.a; track $index) { <p>{{ p }}</p> }
-                    <p class="muted">Applies to: {{ i.where }}</p>
+                    @for (p of i.a; track $index) { <p><ng-container *ngTemplateOutlet="rich; context: { $implicit: answer(p) }" /></p> }
+                    <p class="muted"><ng-container *ngTemplateOutlet="rich; context: { $implicit: applies(i.where) }" /></p>
                   </details>
                 }
               </div>
@@ -113,6 +116,17 @@ import { PageFrame } from './page-frame';
         }
       </div>
     </div>
+
+    <!-- FI-58 (24 Dec 2026): an answer's words with the words searched marked, and each page it names a link for those who can open it. -->
+    <ng-template #rich let-parts>
+      @for (p of parts; track $index) {
+        @if (p.to) {
+          <a [routerLink]="p.to">@for (x of p.marks; track $index) { @if (x.m) { <mark>{{ x.t }}</mark> } @else { <span>{{ x.t }}</span> } }</a>
+        } @else {
+          @for (x of p.marks; track $index) { @if (x.m) { <mark>{{ x.t }}</mark> } @else { <span>{{ x.t }}</span> } }
+        }
+      }
+    </ng-template>
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
@@ -123,7 +137,7 @@ import { PageFrame } from './page-frame';
     .topics { position: sticky; top: var(--s-4); align-self: start; display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-3); }
     .eyebrow { margin: 0 0 var(--s-2); padding: 0 var(--s-2); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
     .topic { min-height: var(--ctl); padding: var(--s-2) var(--s-3); border: 0; border-radius: var(--r-sm); background: transparent; font: inherit; font-size: var(--fs-md); color: var(--ink); text-align: left; cursor: pointer; }
-    .topic:hover:not(:disabled) { background: var(--paper); }
+    .topic:hover:not(:disabled, .on) { background: var(--paper); }
     .topic.on { background: var(--brand-50); color: var(--brand-700); font-weight: 600; box-shadow: inset 3px 0 0 var(--brand); }
     .topic:disabled { color: var(--muted); opacity: .6; cursor: default; }
 
@@ -159,6 +173,7 @@ import { PageFrame } from './page-frame';
     .q[open] { background: var(--white); }
     .q p { margin: var(--s-2) 0 0; font-size: var(--fs-md); line-height: 1.5; max-width: 72ch; }
     .q p.muted { font-size: var(--fs-xs); }
+    .q p a { color: var(--brand-700); text-decoration: underline; text-underline-offset: var(--s-0); }
     mark { padding: 0 var(--s-0); border-radius: 3px; background: var(--gold-50); color: inherit; font-weight: 600; }
 
     /* On a phone the topics become a dropdown above the search. */
@@ -173,6 +188,7 @@ export class SakunaFaqPage {
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly injector = inject(Injector);
   private readonly fragment = toSignal(inject(ActivatedRoute).fragment, { initialValue: null });
+  private readonly access = inject(AccessService);
   readonly tab = tabByKey('sakuna')!;
   readonly groups = SAKUNA_FAQ;
   readonly query = signal('');
@@ -218,6 +234,27 @@ export class SakunaFaqPage {
 
   mark(text: string) {
     return markFaq(text, this.query());
+  }
+  /** An answer paragraph in parts: each page it names leads there when this person can open it (FI-58). */
+  answer(text: string) {
+    return this.rich(faqParts(text));
+  }
+  /** "Applies to: …", each page it lists a link for this person when they can open it. */
+  applies(where: string) {
+    return this.rich(whereParts(where));
+  }
+  private rich(parts: FaqPart[]) {
+    return parts.map((p) => ({ to: this.linkOf(p.pages), marks: this.mark(p.t) }));
+  }
+  /** The first of a page's addresses this person can open (the sidebar's own rule), or null: then the name stays words. */
+  private linkOf(pages: string[] | undefined): string | null {
+    const me = this.access.current(),
+      mode = this.access.mode === 'local' ? 'local' : 'api';
+    for (const to of pages ?? []) {
+      const g = groupOfUrl(to);
+      if (g && landingTabs(g, me, mode).some((t) => t.path === to)) return to;
+    }
+    return null;
   }
   isOn(id: string) {
     return this.searching() ? this.narrowed() === id : this.open() === id;

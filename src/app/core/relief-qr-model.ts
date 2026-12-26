@@ -61,7 +61,14 @@ function verifyQrResolution(r: ReliefQrResolution, b: ReliefQrLookup) {
       'delivery_recorded',
       'received',
       'cancelled',
+      // Edge matrix L19 (24 Dec 2026): a request on the waiting list, waiting for a make-up's second approval or under
+      // appeal can be scanned too; the card says what the desk does next. None of them can be released or received.
+      'waiting',
+      'make_up_pending',
+      'appeal_under_review',
     ].includes(r.intake.stage) ||
+    (['waiting', 'make_up_pending', 'appeal_under_review'].includes(r.intake.stage) &&
+      (r.capabilities.release || r.capabilities.receive)) ||
     (r.result === 'matched' && r.approval_source !== 'current') ||
     (r.result === 'already_released' && r.capabilities.release) ||
     (r.result === 'already_received' && (r.capabilities.release || r.capabilities.receive)) ||
@@ -73,7 +80,8 @@ const errors: Record<string, string> = {
   RELIEF_QR_NOT_AVAILABLE: 'This code was not found, or it is outside your access. Check the code under the QR with the family.',
   RELIEF_QR_PROGRAM_CYCLE_MISMATCH:
     'This family’s request is for another program. Open the request under Requests and hand out from its last step.',
-  RELIEF_QR_STALE: 'This relief QR is out of date. Ask the family to open their request again and show the new relief QR.',
+  RELIEF_QR_STALE:
+    'This relief QR is out of date. Ask the family to open their request again and show the new relief QR. If the app shows no new one, open the request under Requests: its last step says why.',
   RELIEF_QR_REVOKED: 'This relief QR was replaced. Ask the family to show their latest relief QR.',
   RELIEF_QR_VERSION_CONFLICT: 'This relief QR changed. Look it up again.',
   RELIEF_QR_SOURCE_UNAVAILABLE: 'The family’s records couldn’t be checked just now. Try the lookup again in a moment.',

@@ -7,6 +7,8 @@ import { AccessService, Person } from '../../core/access';
 import { DisastersApi } from '../../core/disasters-api';
 import { Import, ImportsApi, ParsedFile, RowIn } from '../../core/imports-api';
 import { ImportWizard, batchesOf } from './import-wizard';
+import { importRecordWord } from './import-summary';
+import { ApiError } from '../../core/api-client';
 import { Toasts } from '../../core/toast';
 import { fileDate } from '../../core/dates';
 
@@ -495,6 +497,43 @@ describe('Import wizard (historical imports)', () => {
     expect(button(other.el, 'Import past disasters')).toBeTruthy();
   });
 
+  it('Test matrix F6.1 and F6.13 (24 Dec 2026): says why Read the file is greyed, and asks before a read file is left', async () => {
+    const api = mockApi();
+    api.parse.mockResolvedValue({
+      ...parsed,
+      suggested_mapping: { fields: { name: 0, barangay: 1, service: 2, date: 3, remarks: 4 }, values: {} },
+    });
+    const { f, el } = await setup(['disasters', 'incidents', 'evacuees'], api);
+    el.querySelectorAll<HTMLInputElement>('input[name="iw-kind"]')[2].dispatchEvent(new Event('change'));
+    await until(
+      () => !!el.querySelector('#iw-disaster option[value="d-1"]'),
+      () => f.detectChanges(),
+    );
+    expect(el.querySelector('#iw-why')?.textContent).toBe('Choose the disaster and the file first.');
+    await pickFile(f, el);
+    expect(el.querySelector('#iw-why')?.textContent).toBe('Choose the disaster first.');
+    expect(button(el, 'Read the file')!.getAttribute('aria-describedby')).toBe('iw-why');
+    choose(el.querySelector<HTMLSelectElement>('#iw-disaster')!, 'd-1');
+    f.detectChanges();
+    expect(el.querySelector('#iw-why')).toBeNull();
+    // Step 1 leaves at once; once the file is read, it asks.
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    expect(f.componentInstance.leave()).toBe(true);
+    button(el, 'Read the file')!.click();
+    await until(
+      () => !!el.querySelector('#iw-f-barangay'),
+      () => f.detectChanges(),
+    );
+    expect(f.componentInstance.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining('Nothing was imported yet.'));
+  });
+
+  it('Test matrix F6.10 (24 Dec 2026): an added evacuee row reads "On the evacuee list", not "Not recorded"', () => {
+    expect(importRecordWord({ record_ref: null, outcome: 'created' }, 'evacuees')).toBe('On the evacuee list');
+    expect(importRecordWord({ record_ref: 'IR-2016-0001', outcome: 'created' }, 'incidents')).toBe('IR-2016-0001');
+    expect(importRecordWord({ record_ref: null, outcome: 'failed' }, 'evacuees')).toBe('Not recorded');
+  });
+
   it('chooses the disaster given by the address (back from starting one)', async () => {
     const { f, el } = await setup(['disasters', 'incidents', 'evacuees'], mockApi(), mdrrmo);
     f.componentRef.setInput('start', 'evacuees');
@@ -503,6 +542,64 @@ describe('Import wizard (historical imports)', () => {
       () => el.querySelector<HTMLSelectElement>('#iw-disaster')?.value === 'd-1',
       () => f.detectChanges(),
     );
+  });
+
+  it('N9 (25 Dec 2026): a link to an unknown disaster says so and keeps Read the file off until one is chosen', async () => {
+    const { f, el } = await setup(['disasters', 'incidents', 'evacuees'], mockApi(), mdrrmo);
+    f.componentRef.setInput('start', 'evacuees');
+    f.componentRef.setInput('event', 'not-there');
+    await until(
+      () => text(el).includes('The link names a disaster that isn’t in your list. Choose the disaster.'),
+      () => f.detectChanges(),
+    );
+    const box = () => el.querySelector<HTMLSelectElement>('#iw-disaster')!;
+    expect(box().value).toBe('');
+    await pickFile(f, el);
+    expect(button(el, 'Read the file')!.disabled).toBe(true);
+    expect(el.querySelector('#iw-why')?.textContent).toBe('Choose the disaster first.');
+    choose(box(), 'd-1');
+    f.detectChanges();
+    expect(button(el, 'Read the file')!.disabled).toBe(false);
+    expect(text(el)).not.toContain('isn’t in your list');
+  });
+
+  it('disasters that could not be read once can be read again, and Read the file opens', async () => {
+    const { f, el, disasters } = await setup(['disasters', 'incidents', 'evacuees'], mockApi(), mdrrmo);
+    disasters.list.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    f.componentRef.setInput('start', 'evacuees');
+    f.componentRef.setInput('event', 'd-1');
+    await until(
+      () => !!button(el, 'Try again'),
+      () => f.detectChanges(),
+    );
+    expect(text(el)).toContain('The disasters couldn’t be read.');
+    await pickFile(f, el);
+    expect(button(el, 'Read the file')!.disabled).toBe(true);
+    button(el, 'Try again')!.click();
+    await until(
+      () => !button(el, 'Read the file')!.disabled,
+      () => f.detectChanges(),
+    );
+    expect(disasters.list).toHaveBeenCalledTimes(2);
+    expect(button(el, 'Try again')).toBeUndefined();
+    expect(el.querySelector<HTMLSelectElement>('#iw-disaster')!.value).toBe('d-1');
+  });
+
+  it('S7 (25 Dec 2026): each new step takes the focus to its heading', async () => {
+    const { f, el } = await setup(['tulong_history']);
+    expect(document.activeElement?.id).not.toBe('iw-1');
+    await pickFile(f, el);
+    const reaches = (id: string) =>
+      until(
+        () => document.activeElement?.id === id,
+        () => f.detectChanges(),
+      );
+    button(el, 'Read the file')!.click();
+    await reaches('iw-2');
+    button(el, 'Check the rows')!.click();
+    await reaches('iw-3');
+    button(el, 'Back to the columns')!.click();
+    await reaches('iw-2');
   });
 
   it('ends an evacuee list import with a button to the disaster’s Evacuee lists tab', async () => {
@@ -645,6 +742,32 @@ describe('Import wizard (historical imports)', () => {
       () => f.detectChanges(),
     );
     expect(text(el.querySelector('.figs')!)).toContain('Blank lines skipped3');
+  });
+
+  it('25 Dec 2026: a list sent in one go says how many rows it saves, with a moving bar instead of one that stays at 0', async () => {
+    const api = mockApi(),
+      save = api.saveRows.getMockImplementation()!;
+    let answer = () => {};
+    api.saveRows.mockImplementationOnce(async (...a: Parameters<typeof save>) => {
+      await new Promise<void>((done) => (answer = done));
+      return save(...a);
+    });
+    const { f, el } = await setup(['tulong_history'], api);
+    await throughCheck(f, el);
+    expect(importButton(el)!.textContent!.trim()).toBe('Import 1 row');
+    importButton(el)!.click();
+    await until(
+      () => api.saveRows.mock.calls.length === 1 && !!el.querySelector('progress'),
+      () => f.detectChanges(),
+    );
+    expect(text(el)).toContain('Saving 1 row…');
+    // Without a value the browser keeps the bar moving.
+    expect(el.querySelector('progress')!.hasAttribute('value')).toBe(false);
+    answer();
+    await until(
+      () => !!el.querySelector('.figs'),
+      () => f.detectChanges(),
+    );
   });
 
   it('says how many rows were not sent when a batch fails, and the summary of an interrupted import says how many were never sent', async () => {

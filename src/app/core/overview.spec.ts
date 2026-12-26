@@ -3,6 +3,7 @@ import { Person } from './access';
 import { peso } from './money';
 import {
   barangayChoices,
+  barangayLinkProblem,
   deniedTile,
   medianDays,
   medianWorkingDays,
@@ -116,6 +117,8 @@ describe('dates (§1.2)', () => {
     expect(rangeText('2025-12-28', '2026-01-03')).toBe('28 Dec 2025 to 3 Jan 2026');
     expect(rangeProblem('2025-01-01', '2026-01-02')).toBe('Choose 366 days or fewer.');
     expect(rangeProblem('2026-02-31', '2026-03-02')).toBe('Choose a start and an end date.');
+    // N8 (25 Dec 2026): an impossible month or day in a link threw while the page was drawn.
+    expect(rangeProblem('2026-13-40', '2026-12-32')).toBe('Choose a start and an end date.');
     expect(rangeProblem('2025-11-10', '2026-11-10')).toBe('');
   });
   it('Sakuna takes ten years (Kim, 20 Nov 2026); the other overviews keep 366 days', () => {
@@ -150,6 +153,17 @@ describe('dates (§1.2)', () => {
 
 describe('filters in the web address (§1.2)', () => {
   const opts = { section: 'sakuna' as const, barangays: ['Tawad', 'Bacolod'], header: 'ALL', now: NOW };
+  it('Edge matrix M10 (25 Dec 2026): names a barangay in the link that the page can’t show', () => {
+    const tawad = barangayChoices(person({}, ['Tawad']), 'sakuna'),
+      two = barangayChoices(person({}, ['Tawad', 'Bacolod']), 'sakuna'),
+      town = barangayChoices(person({}), 'sakuna');
+    expect(barangayLinkProblem('Bara', tawad)).toBe('Barangay Bara in this link isn’t in your access, so the page shows Barangay Tawad.');
+    expect(barangayLinkProblem('Bara', two)).toBe('Barangay Bara in this link isn’t in your access, so the page shows all your barangays.');
+    expect(barangayLinkProblem('Nowhere', town)).toBe('The barangay in this link isn’t one in Milagros, so the page shows every barangay.');
+    for (const asked of [undefined, '', 'ALL', 'Tawad']) expect(barangayLinkProblem(asked, tawad)).toBe('');
+    expect(barangayLinkProblem('Bara', town)).toBe('');
+  });
+
   it('defaults to the section preset and the header scope, and drops unknown values', () => {
     expect(filtersFromQuery({}, opts)).toEqual({ preset: '7', from: '2026-11-04', to: '2026-11-10', barangay: '', section: '' });
     expect(filtersFromQuery({}, { ...opts, section: 'tulong', header: 'Tawad' })).toMatchObject({ preset: '30', barangay: 'Tawad' });
@@ -231,6 +245,10 @@ describe('DB-02 block states and DB-03 access', () => {
       change: null,
     });
     expect(kpi('k', 'Open', ok({ n: 0 }), v)).toMatchObject({ state: 'ok', value: '0' });
+  });
+  it('25 Dec 2026: a reason the page has no words for is not shown as the server’s code', () => {
+    const src = { status: 'unavailable' as const, reasons: ['SOMETHING_NEW'], complete: false, checked_at: T0, data: null };
+    expect(kpi('k', 'Open', src, { value: () => 0 })).toMatchObject({ state: 'unavailable', sub: 'The server could not read it' });
   });
   it('opens an overview for anyone with any sub of the section, including the Sakuna subs the backend adds', () => {
     expect(overviewSubs('dokyu')).toEqual(['request-queue', 'services-catalogue', 'fees', 'release-and-pickup']);

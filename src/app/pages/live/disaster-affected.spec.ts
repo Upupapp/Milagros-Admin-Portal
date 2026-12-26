@@ -1,12 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { Type, signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
+import { ApiError } from '../../core/api-client';
 import { Affected, DisasterSitrepSnapshot, DisastersApi } from '../../core/disasters-api';
 import { DisasterAffectedPage } from './disaster-affected';
 import { DisasterSitrepPage } from './disaster-sitrep';
+import { until } from '../../../testing/until';
 
 // Sakuna step 5b (Kim, 19 Nov 2026): who a disaster affected, by sector, and one of its own SitReps. Sample data only.
 const person: Person = {
@@ -47,10 +49,10 @@ const sitrep: DisasterSitrepSnapshot = {
   },
 };
 
-async function open<T>(url: string, page: Type<T>, data: { affected?: Affected; sitrep?: DisasterSitrepSnapshot }) {
+async function open<T>(url: string, page: Type<T>, data: { affected?: Affected; sitrep?: DisasterSitrepSnapshot; fail?: ApiError }) {
   const api = {
-    affected: vi.fn().mockResolvedValue(data.affected ?? affected()),
-    sitrep: vi.fn().mockResolvedValue(data.sitrep ?? sitrep),
+    affected: data.fail ? vi.fn().mockRejectedValue(data.fail) : vi.fn().mockResolvedValue(data.affected ?? affected()),
+    sitrep: data.fail ? vi.fn().mockRejectedValue(data.fail) : vi.fn().mockResolvedValue(data.sitrep ?? sitrep),
     exportAffected: vi.fn().mockResolvedValue({
       blob: new Blob(['x']),
       headers: new Headers({ 'content-disposition': 'attachment; filename="affected-by-sector-sample.csv"' }),
@@ -116,6 +118,13 @@ describe('Sakuna step 5b: affected people and the disaster SitRep', () => {
     expect(s.text()).toContain('Downloaded affected-by-sector-sample.csv.');
   });
 
+  it('FI-19 (24 Dec 2026): each barangay row opens its damage report for this disaster', async () => {
+    const s = await open('/sakuna/disasters/d1/affected', DisasterAffectedPage, {});
+    const a = s.el().querySelector<HTMLAnchorElement>('tbody tr td a')!;
+    expect(a.textContent).toBe('Bangad');
+    expect(a.getAttribute('href')).toBe('/sakuna/damage-and-needs?event=d1&barangay=Bangad');
+  });
+
   it('keeps names away from staff who may not see them', async () => {
     const s = await open('/sakuna/disasters/d1/affected', DisasterAffectedPage, { affected: affected(false) });
     expect(s.text()).not.toContain('Sample Farmer');
@@ -131,6 +140,47 @@ describe('Sakuna step 5b: affected people and the disaster SitRep', () => {
     expect(s.text()).toContain('2 of 7');
     expect(s.text()).toContain('Not available: the person who generated it does not open Damage & needs.');
     expect(s.text()).not.toContain('Evacuees on record');
+    // An older SitRep (or server) has no check-ins: no card for them.
+    expect(s.text()).not.toContain('Checked in at evacuation centers');
+  });
+
+  it('N4 (25 Dec 2026): a link to no disaster or SitRep shows the way back, never "Id: enter a valid ID" with a Try again', async () => {
+    const bad = new ApiError(400, 'VALIDATION_FAILED', 'Invalid', [{ path: '/id', message: 'Invalid UUID' }]);
+    const gone = new ApiError(404, 'NOT_FOUND', 'Not found');
+    for (const fail of [bad, gone]) {
+      const a = await open('/sakuna/disasters/abc/affected', DisasterAffectedPage, { fail });
+      expect(a.text()).toContain('That disaster is not here');
+      expect(a.text()).not.toMatch(/enter a valid ID|Try again|Export sector report/);
+      expect(a.el().querySelector('a')!.getAttribute('href')).toBe('/sakuna/disasters');
+      TestBed.resetTestingModule();
+      const s = await open('/sakuna/disasters/d1/sitreps/abc', DisasterSitrepPage, { fail });
+      expect(s.text()).toContain('That SitRep is not here');
+      expect(s.text()).not.toMatch(/enter a valid ID|Try again|Download/);
+      TestBed.resetTestingModule();
+    }
+    // Not reached, or not in this person's access: still said, with Try again.
+    const down = await open('/sakuna/disasters/d1/affected', DisasterAffectedPage, { fail: new ApiError(0, 'NETWORK', '') });
+    expect(down.text()).toContain('Try again');
+  });
+
+  it("N3 (24 Dec 2026): a SitRep opened under another disaster's address moves to its own disaster", async () => {
+    const s = await open('/sakuna/disasters/d2/sitreps/s1', DisasterSitrepPage, {});
+    const router = TestBed.inject(Router);
+    await until(
+      () => router.url === '/sakuna/disasters/d1/sitreps/s1' && s.text().includes('SitRep 4'),
+      () => s.el(),
+    );
+    expect(s.api.sitrep).toHaveBeenCalledWith('s1');
+  });
+
+  it('FI-41: a SitRep of an earthquake shows its kind and no signal level', async () => {
+    const quake = {
+      ...sitrep,
+      content: { ...sitrep.content, disaster: { ...sitrep.content.disaster, hazard: 'earthquake' as const, level: 'none' as const } },
+    };
+    const s = await open('/sakuna/disasters/d1/sitreps/s1', DisasterSitrepPage, { sitrep: quake });
+    expect(s.text()).toContain('Earthquake');
+    expect(s.text()).not.toContain('Signal level');
   });
 
   it('shows the evacuees on record from imported lists on a SitRep that saved them', async () => {
@@ -145,6 +195,46 @@ describe('Sakuna step 5b: affected people and the disaster SitRep', () => {
         (d) => d.querySelector('dt')!.textContent + ' ' + d.querySelector('dd')!.textContent,
       ),
     ).toEqual(['Families 40', 'People 1,520']);
+  });
+
+  it('matrix S S2.51 (25 Dec 2026): a SitRep that counted the check-ins at the centers shows them in plain words', async () => {
+    const s = await open('/sakuna/disasters/d1/sitreps/s1', DisasterSitrepPage, {
+      sitrep: {
+        ...sitrep,
+        content: {
+          ...sitrep.content,
+          evacuees_checked_in: { inside_now: { people: 12, families: 5, centres: 2 }, since_start: null },
+        },
+      },
+    });
+    const card = Array.from(s.el().querySelectorAll('section.bcard')).find(
+      (c) => c.querySelector('h2')?.textContent === 'Checked in at evacuation centers',
+    )!;
+    expect(
+      Array.from(card.querySelectorAll('.figs > div')).map(
+        (d) => d.querySelector('dt')!.textContent + ' ' + d.querySelector('dd')!.textContent,
+      ),
+    ).toEqual([
+      'People inside now 12',
+      'Families inside now 5',
+      'Centers with people inside 2',
+      'People since it started Too many to count',
+      'Families since it started Too many to count',
+    ]);
+  });
+
+  it('Test matrix F5.9 (24 Dec 2026): with no family named yet, the sectors read "None named yet", not 0', async () => {
+    const s = await open('/sakuna/disasters/d1/sitreps/s1', DisasterSitrepPage, {
+      sitrep: { ...sitrep, content: { ...sitrep.content, affected: { families: 0, people: 0, sectors: { seniors: 0, pwd: 0 } } } },
+    });
+    const card = Array.from(s.el().querySelectorAll('section.bcard')).find(
+      (c) => c.querySelector('h2')?.textContent === 'Affected people, by sector',
+    )!;
+    expect(
+      Array.from(card.querySelectorAll('.figs > div')).map(
+        (d) => d.querySelector('dt')!.textContent + ' ' + d.querySelector('dd')!.textContent,
+      ),
+    ).toEqual(['Families named 0', 'People 0', 'By sector None named yet']);
   });
 
   it('downloads a SitRep as PDF, Excel or CSV and names the file it saved', async () => {

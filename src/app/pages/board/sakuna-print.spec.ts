@@ -12,6 +12,7 @@ import { EvacueeProfilingApi } from '../../core/evacuee-profiling-api';
 import { Call, fakeBackend } from '../../../testing/fake-api';
 import { until } from '../../../testing/until';
 import { FamilyProfiling } from '../live/family-profiling';
+import { BarangayFilterState } from './barangay-filter';
 
 /**
  * FE-27 (owner, 18 Nov 2026): the Sakuna lists staff print before a storm. Each sheet holds what the page read, in the
@@ -127,9 +128,14 @@ describe('FE-27 printing the Sakuna boards (API mode)', () => {
     ]);
     expect(cells()).toEqual([
       ['TEST Center One', 'Tawad', 'Open', '200', '190 people, 50 families', 'Sample manager role · 0917 000 0001'],
-      ['TEST Center Two', 'Tawad', 'Standby', 'Unknown', 'Not counted', 'Not recorded'],
+      ['TEST Center Two', 'Tawad', 'Standby', 'Not recorded', 'Not counted', 'Not recorded'],
     ]);
     expect(sheet()!.querySelector('tfoot td')!.textContent).toMatch(/^Printed .+ by Super Admin$/);
+    // P8 (25 Dec 2026): a barangay with no center is a filter with nothing in it, not "no center profiles yet".
+    TestBed.inject(BarangayFilterState).picked.set(new Set());
+    t.harness.detectChanges();
+    button(t.main(), 'Print')!.click();
+    expect(cells()).toEqual([['No center matches these filters.']]);
   });
 
   it("Hotlines: 911 first, the staff list in the app's order with its state, then any live contact outside the staff list", async () => {
@@ -258,7 +264,7 @@ describe('FE-27 printing the Sakuna boards (API mode)', () => {
       audience: 'municipality_public',
       community_ids: [],
       body: 'Synthetic body.',
-      protective_action: 'x',
+      protective_action: 'Stay indoors.' as string | null,
       assistance: 'Call the hotline.',
       assistance_source: 'x',
       source_url: null,
@@ -285,13 +291,15 @@ describe('FE-27 printing the Sakuna boards (API mode)', () => {
       superseded_by: null,
       legacy_origin: null,
     });
+    const info = adv('a1', 'Published', 'TEST info', 'info');
+    info.content.protective_action = null;
     const t = await open('/sakuna/advisories-and-alerts', (c) => {
       if (c.path === '/staff/alert-advisories')
         return {
           status: 200,
           body: {
             items: [
-              adv('a1', 'Published', 'TEST info', 'info'),
+              info,
               adv('a2', 'Published', 'TEST danger', 'danger'),
               adv('a3', 'In_review', 'TEST draft', 'warning'),
               adv('a4', 'Published', 'TEST ended', 'danger', now - HOUR),
@@ -308,6 +316,8 @@ describe('FE-27 printing the Sakuna boards (API mode)', () => {
       ['Danger', 'TEST danger', 'Whole municipality'],
       ['Information', 'TEST info', 'Whole municipality'],
     ]);
+    // WA6 (25 Dec 2026): what residents should do goes on the paper too, and only when the advisory has it.
+    expect(cells().map((r) => r[1])).toEqual(['TEST danger\nSynthetic body.\nWhat to do: Stay indoors.', 'TEST info\nSynthetic body.']);
   });
 
   it('a person without the page has no print button: the board itself does not open', async () => {
@@ -425,19 +435,21 @@ describe("FE-27 printing a centre's evacuee roster", () => {
       [['m5', 'present', 'c9']],
     ),
   ];
-  function setup(actions: string[]) {
+  function setup(actions: string[], empty = false) {
     const centres = vi.fn().mockResolvedValue({
-      items: [
-        {
-          centre_id: 'c1',
-          name: 'Sample center A (test only)',
-          barangay: 'Tawad',
-          present_people: 3,
-          present_families: 2,
-          can_export: actions.includes('Export reports'),
-          reasons: [],
-        },
-      ],
+      items: empty
+        ? []
+        : [
+            {
+              centre_id: 'c1',
+              name: 'Sample center A (test only)',
+              barangay: 'Tawad',
+              present_people: 3,
+              present_families: 2,
+              can_export: actions.includes('Export reports'),
+              reasons: [],
+            },
+          ],
     });
     const list = vi
       .fn()
@@ -459,7 +471,7 @@ describe("FE-27 printing a centre's evacuee roster", () => {
             }),
           },
         },
-        { provide: AccessService, useValue: { current: signal(person(actions)), tabs: signal([]) } },
+        { provide: AccessService, useValue: { current: signal(person(actions)), tabs: signal([]), barangaysFor: () => null } },
       ],
     });
     const f = TestBed.createComponent(FamilyProfiling);
@@ -498,6 +510,27 @@ describe("FE-27 printing a centre's evacuee roster", () => {
       ['Sample family Dos', 'Sample head Dos (head)', '1', 'Bacolod', 'Room 2', 'MLG-EVAC-FAMILY1:' + F2],
     ]);
     expect(sheet()!.querySelector('tfoot td')!.textContent).toMatch(/^Printed .+ by MSWDO staff — confidential$/);
+  });
+
+  it('Connected modules (23 Dec 2026): with no one checked in, no greyed buttons, and the next step is Check in a family', async () => {
+    const { f } = setup(['View', 'View evacuee needs', 'Export reports', 'Register evacuees', 'Manage evacuation'], true);
+    await until(
+      () => (f.nativeElement.textContent ?? '').includes('No one is checked in'),
+      () => f.detectChanges(),
+    );
+    expect(button(f.nativeElement, 'Print roster')).toBeUndefined();
+    expect(button(f.nativeElement, 'Download Excel')).toBeUndefined();
+    expect(f.nativeElement.textContent).toContain('Nothing to fill in yet');
+    expect(f.nativeElement.querySelector('a[href="/sakuna/evacuee-monitoring/checkin"]')!.textContent.trim()).toBe('Check in a family');
+  });
+
+  it('26 Dec 2026: the tick "Check in" alone gives no button, since the check-in page would say no', async () => {
+    const { f } = setup(['View', 'View evacuee needs', 'Export reports', 'Check in'], true);
+    await until(
+      () => (f.nativeElement.textContent ?? '').includes('Nothing to fill in yet'),
+      () => f.detectChanges(),
+    );
+    expect(f.nativeElement.textContent).not.toContain('Check in a family');
   });
 
   it('is not offered to someone who may not take the roster out (no Export reports)', async () => {

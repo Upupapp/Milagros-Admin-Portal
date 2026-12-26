@@ -174,7 +174,7 @@ class ChatPhotoView {
               }
             </div>
           }
-          @if (!t.messages.length && !pending().length) { <p class="muted empty">No messages yet. The resident can write to the office from this {{ noun() }} in the app.</p> }
+          @if (!messages().length && !pending().length) { <p class="muted empty">No messages yet. The resident can write to the office from this {{ noun() }} in the app.</p> }
         </div>
 
         @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
@@ -188,7 +188,7 @@ class ChatPhotoView {
                   @if (repliesError()) { <p class="bad" role="alert">{{ repliesError() }}</p> }
                   @else if (replies() === null) { <p class="muted" role="status">Loading the quick replies…</p> }
                   @else if (!replies()!.length) {
-                    <p class="muted">This office has no quick replies yet.@if (canManage()) { <a [routerLink]="['/chats/settings']" [queryParams]="{ office: t.request.office_name }">Add them in Chat settings</a>. }</p>
+                    <p class="muted">This office has no quick replies yet. @if (canManage()) {<a [routerLink]="['/chats/settings']" [queryParams]="{ office: t.request.office_name }">Add them in Chat settings</a>. }</p>
                   } @else {
                     <ul>
                       @for (q of replies(); track q.id) {

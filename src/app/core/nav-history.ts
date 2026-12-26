@@ -12,6 +12,18 @@ const path = (url: string) => url.split(/[?#]/)[0];
 const SKIPPED = /^\/(sign-in)(\/|$)/;
 /** This tab's trail, so a reload keeps it. Addresses and page names only. */
 const KEY = 'milagros-admin.nav-trail.v1';
+/**
+ * The address as the browser keeps it: without a list's own search (`?q=`) and the page of it. An older link can still
+ * carry a person's name there until its page takes it out (`core/list-search.ts`). The search page is nothing without its
+ * words, so it keeps them.
+ */
+function storable(url: string): string {
+  const page = path(url),
+    asked = url.slice(page.length).split('#')[0].slice(1).split('&');
+  if (page === '/search' || !asked.some((x) => x.startsWith('q='))) return url;
+  const kept = asked.filter((x) => !/^(q|page)=/.test(x)).join('&');
+  return page + (kept ? '?' + kept : '');
+}
 
 function saved(): VisitedPage[] {
   try {
@@ -36,6 +48,7 @@ export class NavHistory {
   private readonly router = inject(Router);
   private readonly trail = signal<VisitedPage[]>([]);
   private goingBackTo: string | null = null;
+  private turn = 0;
   private opened = false;
 
   constructor() {
@@ -50,12 +63,17 @@ export class NavHistory {
     return t.length > 1 ? t[t.length - 2] : null;
   }
 
+  /** The page now being opened is one the person goes back to: the browser's Back, or a back link. */
+  returning(): boolean {
+    const nav = this.router.currentNavigation();
+    return !!nav && (nav.trigger === 'popstate' || this.goingBackTo === this.router.serializeUrl(nav.extractedUrl));
+  }
+
   /** Opens the previous page and drops the current one from the trail. False when there is none. */
   back(): boolean {
     const prev = this.previous();
     if (!prev) return false;
-    this.goingBackTo = prev.url;
-    void this.router.navigateByUrl(prev.url);
+    this.go(prev.url);
     return true;
   }
 
@@ -66,9 +84,17 @@ export class NavHistory {
       .map((p) => path(p.url))
       .lastIndexOf(path(url));
     if (at < 0) return false;
-    this.goingBackTo = this.trail()[at].url;
-    void this.router.navigateByUrl(this.goingBackTo);
+    this.go(this.trail()[at].url);
     return true;
+  }
+
+  /** N25: a page that asks before typed work is lost may keep the person on it; the next page they open is then a new one. */
+  private go(url: string): void {
+    const turn = ++this.turn;
+    this.goingBackTo = url;
+    void Promise.resolve(this.router.navigateByUrl(url)).then((moved) => {
+      if (moved === false && turn === this.turn) this.goingBackTo = null;
+    });
   }
 
   private record(url: string): void {
@@ -99,7 +125,7 @@ export class NavHistory {
   private keep(t: VisitedPage[]): void {
     this.trail.set(t);
     try {
-      if (t.length) sessionStorage.setItem(KEY, JSON.stringify(t));
+      if (t.length) sessionStorage.setItem(KEY, JSON.stringify(t.map((p) => ({ ...p, url: storable(p.url) }))));
       else sessionStorage.removeItem(KEY);
     } catch {
       // Without storage, the trail lasts until a reload.

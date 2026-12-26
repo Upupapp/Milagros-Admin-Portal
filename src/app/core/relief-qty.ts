@@ -46,6 +46,14 @@ export function unitFor(amount: string | number | null | undefined, unit: string
   return parts[1] + word + (word === word.toUpperCase() ? end.toUpperCase() : end);
 }
 
+/**
+ * Matrix G G3.2 (24 Dec 2026): a unit's code as people read it on its own, in a pick-list: "test_unit" reads
+ * "test unit", "pack" stays "pack". Display only.
+ */
+export function unitName(unit: string | null | undefined): string {
+  return (unit ?? '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 /** An amount and its unit for people: "100 packs", "1 pack", "2.5 kg" (see {@link plainQty} and {@link unitFor}). */
 export function qtyUnit(amount: string | number | null | undefined, unit: string | null | undefined): string {
   const q = plainQty(amount);

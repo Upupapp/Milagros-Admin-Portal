@@ -11,7 +11,7 @@ import { NeedsAction, RequestCharts } from '../overview/dashboard-blocks';
 import { DonutChart } from '../overview/charts';
 import { waitDays } from '../../core/service-analytics-api';
 import { Icon } from '../../core/ui';
-import { KpiCard } from '../kpi-card';
+import { KpiCard, KpiPart } from '../kpi-card';
 import { peso, num } from '../../core/money';
 import { dateTime } from '../../core/dates';
 
@@ -21,6 +21,7 @@ export interface DashboardCard {
   label: string;
   value: number;
   oldest_waiting_days?: number | null;
+  oldest_waiting_hours?: number | null;
 }
 export interface DashboardSnapshot extends DashboardExtras {
   generated_at: string;
@@ -82,7 +83,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
           <section class="kpis" aria-label="Key figures">
             @for (k of kpis(); track k.label) {
               <app-kpi-card class="kpi" [label]="k.label" [icon]="k.icon" [tone]="k.tone" [value]="number(k.value)" [note]="k.sub"
-                [delta]="k.rise > 0 ? { text: '+' + number(k.rise) + ' since you looked', tone: 'gold' } : null" [link]="k.link" [linkWords]="k.link ? k.open : ''" />
+                [delta]="k.rise > 0 ? { text: '+' + number(k.rise) + ' since you looked', tone: 'gold' } : null" [link]="k.link" [query]="k.query" [parts]="k.parts" [linkWords]="k.link ? k.open : ''" />
             }
           </section>
         }
@@ -236,8 +237,10 @@ export class LiveDashboard {
       canOpenSub(me, 'sakuna', 'advisories-and-alerts') && can(me, 'sakuna', 'Advisories & alerts', 'Edit advisory')
         ? { label: 'Send advisory', path: '/sakuna/advisories-and-alerts', icon: 'alert' }
         : null,
-      canOpenSub(me, 'access', 'admin-users') && can(me, 'access', 'Admin users', 'Grant')
-        ? { label: 'Add admin user', path: '/access/admin-users/create', icon: 'users' }
+      // By the rule of that page and of the server (B7, 26 Dec 2026): Grant on Permissions, in one's own view. It went by
+      // Grant on Admin users, so some pressed it to read "You can't create accounts", and others never saw it.
+      canOpenSub(me, 'access', 'admin-users') && can(me, 'access', 'Permissions', 'Grant') && !this.access.viewingAs()
+        ? { label: 'Create staff account', path: '/access/admin-users/create', icon: 'users' }
         : null,
     ].filter((q): q is { label: string; path: string; icon: string } => !!q);
   });
@@ -251,14 +254,18 @@ export class LiveDashboard {
   readonly kpis = computed(() => {
     const c = (t: string, k: string) => this.card(t, k);
     const oldest = (x: DashboardCard | null) =>
-      x?.oldest_waiting_days === null || x?.oldest_waiting_days === undefined ? '' : 'Oldest waiting ' + waitDays(x.oldest_waiting_days);
+      x?.oldest_waiting_days === null || x?.oldest_waiting_days === undefined
+        ? ''
+        : 'Oldest waiting ' + waitDays(x.oldest_waiting_days, x.oldest_waiting_hours);
+    // Open requests count from the day they were sent; the lists below count from the start of the present step.
+    const filed = (x: DashboardCard | null) => (oldest(x) ? oldest(x).replace('Oldest waiting', 'Oldest sent') + ' ago' : '');
     // Kim's Merged board: each figure's tinted icon tile (decorative; the label carries the meaning).
     const LOOK: Record<string, [string, string]> = {
       'Registered residents': ['users', 'tone-brand-soft'],
       'Waiting for verification': ['check', 'tone-gold'],
       'Open requests': ['doc', 'tone-brand-soft'],
       'Open applications': ['heart', 'tone-brand-soft'],
-      'Mark to Release': ['box', 'tone-green'],
+      'Ready for pickup': ['box', 'tone-green'],
       'Active incidents': ['alert', 'tone-rose'],
     };
     const tile = (
@@ -279,13 +286,49 @@ export class LiveDashboard {
             sub: sub(cs),
             link,
             open,
+            query: null as Record<string, string> | null,
+            parts: [] as KpiPart[],
           }
         : null;
     };
     const dm = c('dokyu', 'mark_to_release'),
       tm = c('tulong', 'mark_to_release'),
       cmd = c('sakuna', 'command_active'),
-      leg = c('sakuna', 'open_incidents');
+      older = c('sakuna', 'open_incidents');
+    // The figure counts Dokyu and Tulong together, and no list shows both: the card opens the list of the only one that has
+    // some, and when both do, each part is its own link.
+    const ready = { status: 'Mark to Release' };
+    const dokyuList = this.link('dokyu', 'release-and-pickup')
+      ? { link: this.link('dokyu', 'release-and-pickup'), query: null, words: 'Open Release & pickup' }
+      : { link: this.link('dokyu', 'request-queue'), query: ready, words: 'Open request queue' };
+    const tulongList = this.link('tulong', 'applications')
+      ? { link: this.link('tulong', 'applications'), query: ready, words: 'Open applications' }
+      : { link: this.link('tulong', 'payouts'), query: null, words: 'Open Payouts' };
+    const dText = dm ? 'Dokyu ' + this.number(dm.value) : '',
+      tText = tm ? 'Tulong ' + this.number(tm.value) : '';
+    const both = !!dm?.value && !!tm?.value;
+    const only = !dm || (!dm.value && !!tm?.value) ? tulongList : dokyuList;
+    let pickup = tile(
+      'Ready for pickup',
+      [dm, tm],
+      () => (both ? '' : [dText, tText].filter(Boolean).join(' · ')),
+      both ? null : only.link,
+      only.words,
+    );
+    if (pickup)
+      pickup = {
+        ...pickup,
+        query: both ? null : only.query,
+        parts: both
+          ? [
+              { text: dText, ...dokyuList },
+              { text: tText, ...tulongList },
+            ]
+          : [],
+      };
+    // The server sends the command figure only to people who may see those incidents. Without it, a 0 from the older app
+    // alone would say that nothing is open when the person just can't see it (dash-15), so the tile is left out.
+    const leg = cmd || (older && older.value > 0) ? older : null;
     return [
       tile(
         'Registered residents',
@@ -304,24 +347,18 @@ export class LiveDashboard {
       tile(
         'Open requests',
         [c('dokyu', 'open')],
-        (cs) => ['Dokyu', oldest(cs[0])].filter(Boolean).join(' · '),
+        (cs) => ['Dokyu', filed(cs[0])].filter(Boolean).join(' · '),
         this.link('dokyu', 'request-queue'),
         'Open request queue',
       ),
       tile(
         'Open applications',
         [c('tulong', 'open')],
-        (cs) => ['Tulong', oldest(cs[0])].filter(Boolean).join(' · '),
+        (cs) => ['Tulong', filed(cs[0])].filter(Boolean).join(' · '),
         this.link('tulong', 'applications'),
         'Open applications',
       ),
-      tile(
-        'Mark to Release',
-        [dm, tm],
-        () => [dm ? 'Dokyu ' + this.number(dm.value) : '', tm ? 'Tulong ' + this.number(tm.value) : ''].filter(Boolean).join(' · '),
-        dm ? this.link('dokyu', 'release-and-pickup') : (this.link('tulong', 'payouts') ?? this.link('tulong', 'applications')),
-        dm ? 'Open Release & pickup' : this.link('tulong', 'payouts') ? 'Open Payouts' : 'Open applications',
-      ),
+      pickup,
       tile(
         'Active incidents',
         [cmd, leg],

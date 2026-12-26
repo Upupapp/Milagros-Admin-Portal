@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { Person, can, canOpenSub } from './access';
-import { manilaDay } from './dates';
+import { manilaDay, realDate } from './dates';
 export const CONTACT_GROUPS = ['MDRRMO', 'Responder', 'PNP', 'BFP', 'Hospital', 'Agency'] as const;
 export interface CoordinationData {
   name: string;
@@ -79,10 +79,6 @@ export interface CoordinationAudit {
 export type DirectoryResult<T> = { ok: true; value: T } | { ok: false; code: 'denied' | 'invalid' | 'conflict'; errors: string[] };
 const fail = <T>(code: 'denied' | 'invalid' | 'conflict', ...errors: string[]): DirectoryResult<T> => ({ ok: false, code, errors });
 const day = () => manilaDay(Date.now());
-const validDay = (value: string) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-  Number.isFinite(Date.parse(value + 'T00:00:00Z')) &&
-  new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
 export const emptyCoordination = (): CoordinationData => ({
   name: '',
   organization: '',
@@ -115,7 +111,7 @@ export function contactPublished(c: CoordinationContact, today = day()) {
   return c.data.visibility === 'public' && contactCurrent(c, today) && c.publication?.revision === c.contentRevision;
 }
 export function reportedAvailability(c: CoordinationContact, today = day()) {
-  return c.data.availability !== 'unknown' && validDay(c.data.availabilityUntil) && c.data.availabilityUntil >= today
+  return c.data.availability !== 'unknown' && realDate(c.data.availabilityUntil) && c.data.availabilityUntil >= today
     ? c.data.availability
     : 'unknown';
 }
@@ -271,7 +267,7 @@ export class DirectoryReviewStore {
     }
     if (
       data.availability !== 'unknown' &&
-      (!data.availabilitySource.trim() || !validDay(data.availabilityUntil) || data.availabilityUntil < day())
+      (!data.availabilitySource.trim() || !realDate(data.availabilityUntil) || data.availabilityUntil < day())
     )
       errors.push('Reported availability needs its own source and nonexpired review day.');
     if (errors.length) return fail('invalid', ...errors);
@@ -312,8 +308,8 @@ export class DirectoryReviewStore {
     if (
       !input.attested ||
       !input.source.trim() ||
-      !validDay(input.checkedOn) ||
-      !validDay(input.expiresOn) ||
+      !realDate(input.checkedOn) ||
+      !realDate(input.expiresOn) ||
       input.checkedOn > day() ||
       input.expiresOn < input.checkedOn ||
       input.expiresOn < day() ||

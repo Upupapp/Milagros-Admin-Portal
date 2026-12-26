@@ -2,28 +2,34 @@ import { Component, computed, effect, inject, input, output, signal, untracked }
 import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
-import { dateTime, manilaDay } from '../../core/dates';
+import { dateTime } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { DisastersApi, canReadDisasters } from '../../core/disasters-api';
 import { Import, ImportKind, ImportsApi, RowOutcome, StoredRow } from '../../core/imports-api';
 import { RemoteList } from '../../core/remote-list';
 import { fileNameOf, saveBlob } from './export-buttons';
-import { IMPORT_KINDS, ROW_ORDER } from './import-kinds';
+import { IMPORT_KINDS, ROW_ORDER, importedIncidentRange } from './import-kinds';
 import { ConfirmDialog, CursorPager, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
 import { num } from '../../core/money';
 import { toneOf, IMPORT_ROW } from '../../core/status';
 import { exportFileName } from '../../core/file-names';
 
-/** The register and the Sakuna figures take ranges of up to 3660 days: the incident link covers the last 10 years. */
-const IMPORTED_SPAN_DAYS = 3660;
-/** The incident register's dates for imported reports: the 3660 days ending today (the default 90 days hide them). */
-function importedIncidentRange(now = new Date()): { from: string; to: string } {
-  return { from: manilaDay(now.getTime() - (IMPORTED_SPAN_DAYS - 1) * 86400_000), to: manilaDay(now) };
-}
 /** Who opens a disaster's Evacuee lists tab and reads the lists there (municipal staff; the server's canReadEvacueeRecords). */
 const opensEvacueeLists = (p: ReturnType<AccessService['current']>) =>
   p.superAdmin ||
   (p.scope === 'lgu' && ['evacuee-monitoring', 'damage-and-needs', 'reports-and-executive'].some((s) => canOpenSub(p, 'sakuna', s)));
+
+/**
+ * A row's Record cell. Test matrix F6.10 (24 Dec 2026): an added evacuee row has no record number of its own (it is a
+ * line on the disaster's list), and "Not recorded" beside "Added" read as if it had failed. "Not recorded" stays for rows
+ * that were not saved.
+ */
+export function importRecordWord(r: Pick<StoredRow, 'record_ref' | 'outcome'>, kind: string): string {
+  if (r.record_ref) return r.record_ref;
+  if (r.outcome !== 'created' && r.outcome !== 'linked') return 'Not recorded';
+  return kind === 'evacuees' ? 'On the evacuee list' : 'Saved, no number';
+}
 
 /** An import's state in a sentence (import states are not status labels). */
 export function importState(i: Import): string {
@@ -86,7 +92,7 @@ export function countsText(i: Import): string {
         @if (i.finish_note) { <p class="did-note">{{ i.finish_note }}</p> }
         @if (i.status === 'undone' && i.undone_reason) { <p class="muted">Reason: {{ i.undone_reason }}</p> }
         @if (i.undo_kept.length) {
-          <div class="note warn"><b>Kept, because they changed after the import:</b>
+          <div class="note warn"><b>These rows were kept:</b>
             <ul>@for (k of i.undo_kept; track k.row_no) { <li>Row {{ k.row_no }}: {{ k.reason }}</li> }</ul></div>
         }
         @if (removed(); as r) {
@@ -132,7 +138,7 @@ export function countsText(i: Import): string {
                 <tr>
                   <td>{{ r.row_no }}</td>
                   <td><span [class]="'pill tone-' + outcomes[r.outcome].tone">{{ outcomes[r.outcome].label }}</span>@if (r.undone) { <span class="muted"> · removed by undo</span> }</td>
-                  <td>{{ r.record_ref || 'Not recorded' }}</td>
+                  <td>{{ recordWord(r, i.kind) }}</td>
                   <td>{{ r.message }}</td>
                 </tr>
               }
@@ -155,7 +161,7 @@ export function countsText(i: Import): string {
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .note ul { margin: var(--s-1) 0 0; padding-left: var(--s-5); }
     .figs { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; }
-    .figs div { min-width: 120px; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); display: flex; flex-direction: column-reverse; }
+    .figs div { flex: 1 1 120px; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); display: flex; flex-direction: column-reverse; }
     .figs dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; } .figs dt { font-size: var(--fs-xs); color: var(--muted); }
     .foot { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
@@ -166,6 +172,7 @@ export class ImportSummary {
   private readonly api = inject(ImportsApi);
   private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private readonly disasters = inject(DisastersApi);
   protected readonly num = num;
   readonly id = input.required<string>();
@@ -176,6 +183,7 @@ export class ImportSummary {
 
   protected readonly order = ROW_ORDER;
   protected readonly outcomes = IMPORT_ROW;
+  protected readonly recordWord = importRecordWord;
   protected readonly imp = signal<Import | null>(null);
   protected readonly error = signal('');
   protected readonly problem = signal('');
@@ -211,7 +219,9 @@ export class ImportSummary {
     const r = IMPORT_KINDS[i.kind as ImportKind]?.records;
     if (!r || !r.opens(me)) return null;
     // Imported reports are older than the register's default 90 days: open it on the imported ones over 10 years.
-    return i.kind === 'incidents' ? { ...r, query: { ...r.query, source: 'imported', ...importedIncidentRange() } } : r;
+    return i.kind === 'incidents'
+      ? { ...r, query: { ...r.query, source: 'imported', ...importedIncidentRange(this.serverClock.near()) } }
+      : r;
   });
 
   protected readonly rows = new RemoteList<StoredRow>(async (cursor) => {

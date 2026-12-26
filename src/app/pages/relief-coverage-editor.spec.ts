@@ -4,6 +4,7 @@ import type { CoverageContextR3 } from '../core/relief-coverage-read-types';
 import type { CoverageSource } from '../core/relief-coverage-types';
 import { systemRelief, type SystemRelief } from '../core/relief-operation-projections';
 import type * as OT from '../core/relief-operations-types';
+import { TypedParts } from '../core/typed-work';
 
 const id = (n: number) => '00000000-0000-4000-8000-' + n.toString(16).padStart(12, '0'),
   time = '2026-10-18T10:00:00Z';
@@ -91,6 +92,21 @@ describe('Flow 3 (14 Dec 2026): past relief reads as three steps', () => {
     expect(text()).not.toContain('Save relief record');
     expect(page.form().externalKey).toBe('');
     expect(page.reviewReference()).toBe('SYNTHETIC register page 2');
+  });
+
+  it('tells the request’s page what was typed, so it asks before it is left; opening the form is nothing (25 Dec 2026)', async () => {
+    TestBed.configureTestingModule({ providers: [TypedParts] });
+    const { fixture, page } = await setup(),
+      typed = () => TestBed.inject(TypedParts).read().length;
+    page.startAdd();
+    fixture.detectChanges();
+    expect(typed()).toBe(0);
+    page.update('externalKey', 'SYNTHETIC 12');
+    expect(typed()).toBe(1);
+    page.closeForm();
+    expect(typed()).toBe(0);
+    fixture.destroy();
+    expect(typed()).toBe(0);
   });
 
   it('asks for dates to the minute, not the second', async () => {
@@ -183,6 +199,110 @@ describe('New-user walk (16 Dec 2026): Save check result says what is missing', 
     expect(page.result()).toBe('');
     expect(confirm().disabled).toBe(true);
     expect(page.reviewBlocker()).toContain('show all lists and records first');
+  });
+});
+
+describe('R1 (25 Dec 2026): help recorded at an evacuation center', () => {
+  const help: CoverageSource = {
+      ...source(),
+      source_id: id(9),
+      kind: 'authoritative_system',
+      reference: id(10),
+      provenance_label: 'S06 assistance recorded at 2026-10-17T04:03:27.250Z; reconcile its returned record reference',
+    },
+    centerList: CoverageSource = { ...source(), source_id: id(11), kind: 'reviewed_centre_register' };
+  /** What the server that takes a 0 for a center's record says is still to do. */
+  const stillToMatch: CoverageContextR3['gaps'][number] = {
+    id: id(12),
+    code: 'ASSISTANCE_RECONCILIATION_REQUIRED',
+    detail:
+      'Use a reviewed register with the returned S06 record reference as external record key and its actual occurrence time; record explicit evidenced quantity/unit, 0 when it was none of this item',
+    source_id: id(9),
+    interval: null,
+    resolution: 'review_source',
+  };
+  async function setup(change: (c: CoverageContextR3) => void = () => {}) {
+    TestBed.configureTestingModule({ imports: [ReliefCoverageEditor] });
+    const fixture = TestBed.createComponent(ReliefCoverageEditor),
+      sources = [help, source(), centerList],
+      c = context();
+    change(c);
+    c.sources.items = sources;
+    c.source_count = 3;
+    fixture.componentRef.setInput('context', c);
+    fixture.componentRef.setInput('sources', sources);
+    fixture.componentRef.setInput('sourcesComplete', true);
+    fixture.componentRef.setInput('entriesComplete', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return { fixture, page: fixture.componentInstance, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('says it still has to be matched, and "Match this record" fills in what the center already wrote', async () => {
+    const { fixture, page, el } = await setup();
+    const entry = () => el.querySelector('.checked .entry')!;
+    expect(el.querySelector<HTMLDetailsElement>('details.checked')!.open).toBe(true);
+    expect(entry().textContent).toContain('Relief given at a center');
+    expect(entry().textContent).not.toContain('Already counted by the portal');
+    expect(entry().textContent).toContain('how much SYNTHETIC rice the family got');
+    entry().querySelector('button')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.form()).toMatchObject({
+      source: centerList.source_id,
+      externalKey: help.reference,
+      link: 'new',
+      occurredAt: '2026-10-17T12:03:27',
+      effectiveAt: '2026-10-17T12:03:27',
+      quantity: '',
+      stage: '',
+      reference: '',
+    });
+    expect(entry().querySelector('button')).toBeNull();
+    expect(el.textContent).toContain('Save relief record');
+  });
+
+  it('help that was none of this item, such as clothes, is matched with 0 once the server takes it; any other record is not', async () => {
+    const { fixture, page, el } = await setup((c) => (c.gaps = [stillToMatch]));
+    expect(el.querySelector('.checked .entry')!.textContent).toContain(
+      'type how much SYNTHETIC rice the family got, or 0 if it was something else, such as clothes or medicine.',
+    );
+    el.querySelector<HTMLButtonElement>('.checked .entry button')!.click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('or 0 if none of it was SYNTHETIC rice');
+    page.update('quantity', '0');
+    page.update('stage', 'issued');
+    page.update('reference', 'Center logbook, page 4');
+    expect(page.factValid()).toBe(true);
+    // A record from a paper list says an amount, as before.
+    page.update('externalKey', 'SYNTHETIC-paper-1');
+    fixture.detectChanges();
+    expect(page.factValid()).toBe(false);
+    expect(el.textContent).not.toContain('or 0 if none of it was');
+    page.update('quantity', '2');
+    expect(page.factValid()).toBe(true);
+  });
+
+  it('a server that does not take 0 yet is not offered one', async () => {
+    const { fixture, page, el } = await setup(
+      (c) => (c.gaps = [{ ...stillToMatch, detail: 'Use a reviewed register; record explicit evidenced quantity/unit' }]),
+    );
+    expect(el.textContent).not.toContain('or 0 if');
+    el.querySelector<HTMLButtonElement>('.checked .entry button')!.click();
+    fixture.detectChanges();
+    page.update('quantity', '0');
+    page.update('stage', 'issued');
+    page.update('reference', 'Center logbook, page 4');
+    expect(page.factValid()).toBe(false);
+    expect(el.textContent).not.toContain('or 0 if');
+  });
+
+  it('R5: adding a paper record warns that the date of the next pack may not count it', async () => {
+    const { fixture, page, el } = await setup();
+    expect(el.textContent).not.toContain('Check when the last pack was given');
+    page.startAdd();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Check when the last pack was given before you approve another.');
   });
 });
 

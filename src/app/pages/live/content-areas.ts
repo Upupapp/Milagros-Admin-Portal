@@ -2,7 +2,7 @@ import { BARANGAYS, barangaysText } from '../../core/barangays';
 import { ContentItem } from '../../core/content-api';
 import { ImageSpec } from '../../core/content-image';
 import { LGU_SOURCE } from './balita-data';
-import { fmtDate } from '../../core/dates';
+import { fmtDate, manilaDay } from '../../core/dates';
 import { num } from '../../core/money';
 
 /**
@@ -18,12 +18,31 @@ export interface Field {
   optionLabel?: (value: string) => string;
   /** Label of the empty option of a select ('' value). */
   blank?: string;
-  /** Options come from the server: the Balita categories (`GET /staff/categories`). */
-  optionsFrom?: 'categories';
+  /** Options come from the server: the Balita categories (`GET /staff/categories`), or the sections of the loaded questions. */
+  optionsFrom?: 'categories' | 'sections';
   required?: boolean;
   min?: number;
   max?: number;
   hint?: string;
+  /** Shows "12 of 25" under a text. */
+  count?: boolean;
+  /** Each choice is for one record only (a pop-up's app tab): gives the choice a record has. New offers the free ones. */
+  oneEach?: (x: ContentItem) => string;
+  /** Set once: locked when editing a saved record, with this reason under it. */
+  fixed?: string;
+  /** Locked on the records whose value is kept on another page: "{text} {link}." under the field names that page. */
+  keptIn?: { when: (x: ContentItem) => boolean; text: string; label: string; tab: string; sub: string };
+  /** Left out of the form (and never asked for) while this is false. */
+  showWhen?: (vals: Record<string, unknown>) => boolean;
+  /** What is wrong with a filled-in value, checked before saving (null: nothing). */
+  check?: (value: string, c: FieldContext) => string | null;
+}
+
+/** What a field's check can look at: the whole form, the loaded records and the saved one being edited (null: new). */
+export interface FieldContext {
+  vals: Record<string, unknown>;
+  items: ContentItem[];
+  item: ContentItem | null;
 }
 
 export interface Action {
@@ -32,8 +51,8 @@ export interface Action {
   label: string;
   need: string;
   when: (x: ContentItem) => boolean;
-  done: string;
-  /** Shown in a dialog first. Destructive ones get the solid danger button. */
+  done: string | ((x: ContentItem) => string);
+  /** Shown in a dialog first ('' for a record that needs no question). Destructive ones get the solid danger button. */
   confirm?: string | ((x: ContentItem) => string);
   danger?: boolean;
   /** The main next step: the blue primary button. */
@@ -59,6 +78,10 @@ export interface Column {
   nowrap?: boolean;
   /** The raw value (first key) is shown by its server display name: the Balita category name, else title case. */
   lookup?: 'categories';
+  /** A fact shown only on the records it says something about. */
+  showWhen?: (x: ContentItem) => boolean;
+  /** The page where a fact is decided, under it in the panel, for who may open that page. */
+  link?: { label: string; tab: string; sub: string };
 }
 
 export interface Area {
@@ -75,14 +98,16 @@ export interface Area {
   hasOne?: boolean;
   /** The write carries its own `version` (incident moves); no `expected_version` is added. */
   ownVersion?: boolean;
-  /** The field that identifies a row when it has no `id` (templates: `key`, retention: `record`). */
+  /** The field that identifies a row when it has no `id` (templates: `key`). */
   idKey?: string;
   /** No single GET (roles): after a 409 the record is found again in the list. */
   listOnly?: boolean;
-  /** Edits are `PUT path/:id` instead of PATCH (retention). */
-  editMethod?: 'put';
-  /** A label in the banner, before Live data (Help & FAQ: "In the app", owner 18 Dec 2026). */
+  /** A label in the banner (Help & FAQ: "In the app", owner 18 Dec 2026). */
   bannerPill?: string;
+  /** New and Edit open in a box over the page instead of the panel beside the list (Kim, 26 Dec 2026: pop-ups). */
+  formInBox?: boolean;
+  /** Told when New is pressed while every choice of a `oneEach` field is taken (Kim, 26 Dec 2026). */
+  allMade?: { title: string; body: string };
   /** Shown above the list (the server's own note, e.g. "fixed reference data"). */
   note?: string;
   /** Barangay-scoped on the server: a barangay filter is offered within the person's scope. */
@@ -110,44 +135,16 @@ export interface Area {
   createNeed?: string | null;
   editNeed?: string;
   editable?: (x: ContentItem) => boolean;
+  /** A second access an edit needs on this record (a published post or event: Publish, as residents see it at once). */
+  editAlso?: (x: ContentItem) => string | null;
+  /** Said under Save on a published record, after "Residents see this change right away." */
+  liveEditNote?: (x: ContentItem) => string;
+  /** The words exchanged on the record, oldest first (problem reports). */
+  thread?: { label: string; keys: string[]; of: (x: ContentItem) => { who: string; text: string; at: string }[] };
   values?: (x: ContentItem) => Record<string, unknown>;
   body?: (v: Record<string, unknown>, creating: boolean) => unknown;
   actions: Action[];
   empty: string;
-  /** A list + detail page (owner's board 27 B, roles): two-line rows, a filter, the chosen record large on the right. */
-  master?: MasterLayout;
-}
-
-/** How a list + detail page shows its records ({@link Area.master}). */
-export interface MasterLayout {
-  /** The row's second line ("Office · Level"). */
-  sub: (x: ContentItem) => string;
-  /** The count at the row's end (holders) and what it counts ("holder"), for screen readers. */
-  count: (x: ContentItem) => number;
-  countLabel: string;
-  /** One filter above the list (All plus these options), on the loaded rows. */
-  filter: { label: string; options: readonly string[]; of: (x: ContentItem) => string };
-  /** Chips under the detail's title. */
-  chips: (x: ContentItem) => { text: string; tone: string; keys: string[] }[];
-  /** The detail's facts as large boxes. */
-  boxes: Column[];
-  /** A fact shown as chips under the boxes ("Access"), with its keys for the Updated tag. */
-  tags?: {
-    label: string;
-    keys: string[];
-    of: (x: ContentItem) => string[];
-    none: string;
-    /** A Change button beside the heading, for whoever may edit the record (Roles › What this role can do). */
-    change?: (x: ContentItem) => { link: string; query: Record<string, string>; label: string };
-  };
-  /** The detail's icon. */
-  icon: string;
-  /** A link at the head's right ("Emergency contacts: who can do what"). */
-  link?: { label: string; to: string };
-  search: string;
-  pageSize: number;
-  /** A line at the detail's foot ("Delete shows only on roles added here."). */
-  foot?: string;
 }
 
 export const s = (v: unknown) => (v === null || v === undefined ? '' : String(v));
@@ -157,6 +154,8 @@ const live = (x: ContentItem) => (x['live'] ?? {}) as Record<string, unknown>;
 export const nullIfBlank = (v: unknown) => (s(v).trim() ? s(v).trim() : null);
 export const lines = (v: unknown) => (Array.isArray(v) ? v : s(v).split('\n')).map((l) => s(l).trim()).filter(Boolean);
 export const when = (iso: unknown) => fmtDate(s(iso)) || 'Not yet';
+/** "3 Dec 2026 by …", or "Not edited yet": a starting record has no real date, and its "Seed" is nobody. */
+export const lastEdit = (at: unknown, by: unknown) => (fmtDate(s(at)) ? fmtDate(s(at)) + (by ? ' by ' + s(by) : '') : 'Not edited yet');
 /** The backend's advisory levels, in words. */
 const LEVEL_LABELS: Record<string, string> = { info: 'Information advisory', warning: 'Warning', danger: 'Danger alert' };
 const levelLabel = (x: ContentItem) => LEVEL_LABELS[s(x['level'])] ?? s(x['level']);
@@ -175,6 +174,46 @@ function advisoryAudienceText(x: ContentItem, d: Record<string, unknown>): strin
   else t += " Residents can't mute advisories.";
   return t;
 }
+/** Posts and events: the server refuses an edit of an archived one, and asks for Publish on a published one. */
+const notArchived = (x: ContentItem) => x.status !== 'Archived';
+const publishWhenLive = (x: ContentItem) => (x.status === 'Published' ? 'Publish' : null);
+/** Not over yet, on the Manila calendar: moving or archiving it alerts the residents who marked it Interested. */
+const upcoming = (x: ContentItem) => (s(x['ends_on']) || s(x['starts_on'])) >= manilaDay();
+const over = (x: ContentItem) => !!s(x['starts_on']) && !upcoming(x);
+/** "7 Oct 2026" on one line; a range breaks only between its two dates. */
+const eventDates = (x: ContentItem) =>
+  [x['starts_on'], x['ends_on']]
+    .filter(Boolean)
+    .map((d) => fmtDate(s(d)).replace(/ /g, '\u00a0'))
+    .join(' to ');
+const sameWords = (a: unknown, b: unknown) =>
+  s(a).trim().replace(/\s+/g, ' ').toLowerCase() === s(b).trim().replace(/\s+/g, ' ').toLowerCase();
+/** The field's value is already used by another loaded record (a saved record may keep its own). */
+export const taken = (key: string, value: string, c: FieldContext) =>
+  !(c.item && sameWords(c.item[key], value)) && c.items.some((x) => x.id !== c.item?.id && sameWords(x[key], value));
+
+/**
+ * Where a banner can take residents inside the app: the app's own links (Milagros-Mobile `navigation/deep_links.dart`)
+ * that the server takes on a banner (appcontent/routes.ts APP_LINK).
+ */
+export const APP_SCREENS: Record<string, string> = {
+  'milagros://tulong': 'Tulong',
+  'milagros://dokyu': 'Dokyu',
+  'milagros://balita': 'Balita',
+  'milagros://events': 'Events',
+  'milagros://advisories': 'Advisories',
+  'milagros://support': 'Help & support',
+};
+const WEB = 'web';
+const webAddress = (v: string) => {
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' && u.hostname.includes('.') && !/\s/.test(v);
+  } catch {
+    return false;
+  }
+};
+
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const BRGY = BARANGAYS.map((b) => b.name);
 /**
@@ -182,6 +221,8 @@ const BRGY = BARANGAYS.map((b) => b.name);
  * Home, Tulong, Balita and Events from the bottom bar, and Dokyu, opened from Home. The app has no Services or Profile tab.
  */
 const APP_TABS: Record<string, string> = { home: 'Home', tulong: 'Tulong', balita: 'Balita', events: 'Events', dokyu: 'Dokyu' };
+/** Who sees a pop-up, in words (the server keeps `everyone` or `verified`). */
+const audienceName = (v: unknown) => (v === 'verified' ? 'Verified residents' : 'Everyone');
 const tabName = (v: unknown) => APP_TABS[s(v)] ?? cap(s(v));
 /**
  * The LGU photos the app bundles for slots with no uploaded picture (Milagros-Mobile `home_banner_carousel.dart`,
@@ -196,6 +237,8 @@ const BUILT_IN_POSTER: Record<string, string> = {
   events: 'img/pagdangan.jpg',
   dokyu: 'img/facade.jpg',
 };
+/** Small copies of the app's own welcome pictures (`assets/images/welcome`), by screen number. */
+const BUILT_IN_WELCOME: Record<string, string> = { '1': 'img/welcome1.webp', '2': 'img/welcome2.webp', '3': 'img/welcome3.webp' };
 /** Plural of a list noun: advisory → advisories, centre → centres. */
 export const plural = (noun: string) => (/[^aeiou]y$/i.test(noun) ? noun.slice(0, -1) + 'ies' : noun + 's');
 
@@ -235,7 +278,7 @@ const appContent = (noun: string, withHide: boolean): Action[] => [
   {
     verb: 'discard',
     label: 'Discard changes',
-    need: 'Publish',
+    need: 'Edit',
     danger: true,
     when: (x) => !!x['has_unpublished'] && !!x['live'],
     done: 'The unpublished changes were discarded. The live copy is unchanged.',
@@ -254,7 +297,7 @@ const appContent = (noun: string, withHide: boolean): Action[] => [
         {
           verb: 'delete',
           label: 'Delete',
-          need: 'Edit',
+          need: 'Publish',
           danger: true,
           when: (x: ContentItem) => x.status !== 'Live',
           done: `The ${noun} was deleted.`,
@@ -312,7 +355,8 @@ export const AREAS: Record<string, Area> = {
     ],
     createNeed: 'Write',
     editNeed: 'Write',
-    editable: () => true,
+    editable: notArchived,
+    editAlso: publishWhenLive,
     values: (x) => ({
       title: x['title'],
       kind: x['kind'] ?? 'Abiso',
@@ -338,7 +382,7 @@ export const AREAS: Record<string, Area> = {
         label: 'Delete',
         need: 'Write',
         danger: true,
-        when: (x) => x.status !== 'Published',
+        when: (x) => x.status === 'Draft',
         done: 'The post was deleted.',
         confirm: 'Delete this post? This cannot be undone.',
       },
@@ -371,7 +415,20 @@ export const AREAS: Record<string, Area> = {
       { label: 'Order in the app', keys: ['sort'], value: (x) => s(x['sort']) },
     ],
     fields: [
-      { key: 'name', label: 'Name', type: 'text', required: true, min: 2, max: 40 },
+      {
+        key: 'name',
+        label: 'Name',
+        type: 'text',
+        required: true,
+        min: 2,
+        max: 40,
+        check: (v, c) =>
+          !/[a-z0-9]/i.test(v)
+            ? 'use letters or numbers'
+            : taken('name', v, c)
+              ? 'another category already has this name. Use a different one'
+              : null,
+      },
       { key: 'used_for', label: 'Used for (a short note for staff)', type: 'text', max: 120 },
       { key: 'sort', label: 'Order in the app', type: 'number', min: 0, max: 1000 },
     ],
@@ -427,23 +484,15 @@ export const AREAS: Record<string, Area> = {
     name: (x) => s(x['title']),
     columns: [
       { label: 'Event', keys: ['title'], value: (x) => s(x['title']) },
-      {
-        label: 'Date',
-        keys: ['starts_on', 'ends_on'],
-        value: (x) => fmtDate(s(x['starts_on'])) + (x['ends_on'] ? ' to ' + fmtDate(s(x['ends_on'])) : ''),
-        nowrap: true,
-      },
+      { label: 'Date', keys: ['starts_on', 'ends_on'], value: eventDates },
       { label: 'Venue', keys: ['venue'], value: (x) => s(x['venue']) },
       { label: 'Interested', keys: [], value: (x) => s(x['interested'] ?? 0) },
     ],
     facts: [
-      {
-        label: 'Date',
-        keys: ['starts_on', 'ends_on'],
-        value: (x) => fmtDate(s(x['starts_on'])) + (x['ends_on'] ? ' to ' + fmtDate(s(x['ends_on'])) : ''),
-      },
+      { label: 'Date', keys: ['starts_on', 'ends_on'], value: eventDates },
       { label: 'Time', keys: ['time_label'], value: (x) => orNot(x['time_label']) },
       { label: 'Venue', keys: ['venue'], value: (x) => s(x['venue']) },
+      { label: 'Who is it for', keys: ['barangay'], value: (x) => orNot(x['barangay'], 'Whole LGU') },
       { label: 'Category', keys: ['category'], value: (x) => orNot(x['category'], 'None'), lookup: 'categories' },
       { label: 'Free', keys: ['is_free'], value: (x) => (x['is_free'] ? 'Yes' : 'No') },
       // QA-03 L8: residents who tapped Interested in the app (the server counts them on every staff read).
@@ -457,22 +506,38 @@ export const AREAS: Record<string, Area> = {
     fields: [
       { key: 'title', label: 'Title', type: 'text', required: true, min: 3, max: 200 },
       { key: 'starts_on', label: 'Starts on', type: 'date', required: true },
-      { key: 'ends_on', label: 'Ends on (Optional)', type: 'date' },
+      {
+        key: 'ends_on',
+        label: 'Ends on (Optional)',
+        type: 'date',
+        check: (v, c) => (s(c.vals['starts_on']) && v < s(c.vals['starts_on']) ? 'this is before the start date' : null),
+      },
       { key: 'time_label', label: 'Time', type: 'text', max: 60, hint: 'For example 8:00 AM.' },
       { key: 'venue', label: 'Venue', type: 'text', required: true, min: 2, max: 200 },
+      {
+        key: 'barangay',
+        label: 'Who is it for',
+        type: 'select',
+        options: ['', ...BRGY],
+        blank: 'Whole LGU',
+        hint: 'Choose a barangay only when the event is for its residents. Everyone can still see it in the app.',
+      },
       { key: 'category', label: 'Category', type: 'select', optionsFrom: 'categories', blank: 'No category' },
       { key: 'is_free', label: 'Free to attend', type: 'check' },
-      { key: 'summary', label: 'Summary', type: 'textarea', max: 2000 },
+      { key: 'summary', label: 'Summary', type: 'textarea', max: 500 },
     ],
     createNeed: 'Write',
     editNeed: 'Write',
-    editable: () => true,
+    editable: notArchived,
+    editAlso: publishWhenLive,
+    liveEditNote: (x) => (upcoming(x) ? 'Those who marked it Interested get an alert when its date, time or venue changes.' : ''),
     values: (x) => ({
       title: x['title'],
       starts_on: x['starts_on'] ?? '',
       ends_on: x['ends_on'] ?? '',
       time_label: x['time_label'] ?? '',
       venue: x['venue'] ?? '',
+      barangay: x['barangay'] ?? '',
       category: x['category'] ?? '',
       is_free: x['is_free'] ?? true,
       summary: x['summary'] ?? '',
@@ -483,18 +548,26 @@ export const AREAS: Record<string, Area> = {
       ends_on: nullIfBlank(v['ends_on']),
       time_label: s(v['time_label']).trim(),
       venue: s(v['venue']).trim(),
+      barangay: nullIfBlank(v['barangay']),
       category: nullIfBlank(v['category']),
       is_free: !!v['is_free'],
       summary: nullIfBlank(v['summary']),
     }),
     actions: [
-      ...publishing('event'),
+      { ...publishing('event')[0], confirm: (x) => (over(x) ? 'This event is already over. Publish it anyway?' : '') },
+      {
+        ...publishing('event')[1],
+        confirm: (x) =>
+          'Archive this event? Residents stop seeing it in the app.' +
+          (upcoming(x) ? ' Those who marked it Interested get an alert that it was removed.' : '') +
+          ' It stays on record here.',
+      },
       {
         verb: 'delete',
         label: 'Delete',
         need: 'Write',
         danger: true,
-        when: (x) => x.status !== 'Published',
+        when: (x) => x.status === 'Draft',
         done: 'The event was deleted.',
         confirm: 'Delete this event? This cannot be undone.',
       },
@@ -528,8 +601,8 @@ export const AREAS: Record<string, Area> = {
     ],
     facts: [
       { label: 'Live text', keys: [], value: (x) => orNot(live(x)['alt'], 'Not live yet') },
-      { label: 'Link', keys: ['link'], value: (x) => orNot(shown(x)['link'], 'None') },
-      { label: 'Last edit', keys: ['edited_at'], value: (x) => when(x['edited_at']) + (x['edited_by'] ? ' by ' + s(x['edited_by']) : '') },
+      { label: 'When tapped', keys: ['link'], value: (x) => APP_SCREENS[s(shown(x)['link'])] ?? orNot(shown(x)['link'], 'Nothing opens') },
+      { label: 'Last edit', keys: ['edited_at'], value: (x) => lastEdit(x['edited_at'], x['edited_by']) },
       {
         label: 'Published',
         keys: ['published_at'],
@@ -538,8 +611,31 @@ export const AREAS: Record<string, Area> = {
     ],
     fields: [
       { key: 'alt', label: 'Description (read aloud)', type: 'text', required: true, min: 3, max: 200 },
-      { key: 'caption', label: 'Caption', type: 'text', max: 200 },
-      { key: 'link', label: 'Link (Optional)', type: 'text', max: 300 },
+      {
+        key: 'caption',
+        label: 'Caption',
+        type: 'text',
+        max: 200,
+        hint: 'Residents see it only when the banner has no picture.',
+      },
+      {
+        key: 'link_to',
+        label: 'When tapped, it opens',
+        type: 'select',
+        options: ['', ...Object.keys(APP_SCREENS), WEB],
+        optionLabel: (v) => (v === WEB ? 'A website' : APP_SCREENS[v] + ' in the app'),
+        blank: 'Nothing',
+      },
+      {
+        key: 'link',
+        label: 'Web address',
+        type: 'text',
+        required: true,
+        max: 300,
+        hint: 'The full address, starting with https://',
+        showWhen: (v) => v['link_to'] === WEB,
+        check: (v) => (webAddress(v) ? null : 'type the full address, starting with https://'),
+      },
       { key: 'sort', label: 'Order', type: 'number', min: 1, max: 101 },
     ],
     createNeed: 'Edit',
@@ -548,13 +644,14 @@ export const AREAS: Record<string, Area> = {
     values: (x) => ({
       alt: shown(x)['alt'] ?? '',
       caption: shown(x)['caption'] ?? '',
-      link: shown(x)['link'] ?? '',
+      link_to: s(shown(x)['link']) in APP_SCREENS ? shown(x)['link'] : shown(x)['link'] ? WEB : '',
+      link: s(shown(x)['link']) in APP_SCREENS ? '' : (shown(x)['link'] ?? ''),
       sort: ((x['sort'] as number) ?? 0) + 1,
     }),
     body: (v) => ({
       alt: s(v['alt']).trim(),
       caption: s(v['caption']).trim(),
-      link: nullIfBlank(v['link']),
+      link: nullIfBlank(v['link_to'] === WEB ? v['link'] : v['link_to']),
       sort: Math.max(0, Number(v['sort'] || 1) - 1),
     }),
     actions: appContent('banner', true),
@@ -583,13 +680,13 @@ export const AREAS: Record<string, Area> = {
     columns: [
       { label: 'Pop-up', keys: ['title'], value: (x) => s(shown(x)['title']) },
       { label: 'Tab', keys: ['tab'], value: (x) => tabName(shown(x)['tab']) },
-      { label: 'Shown to', keys: ['audience'], value: (x) => (shown(x)['audience'] === 'verified' ? 'Verified residents' : 'Everyone') },
+      { label: 'Shown to', keys: ['audience'], value: (x) => audienceName(shown(x)['audience']) },
     ],
     facts: [
       { label: 'Caption', keys: ['caption'], value: (x) => orNot(shown(x)['caption'], 'None') },
       { label: 'Subtitle', keys: ['subtitle'], value: (x) => orNot(shown(x)['subtitle'], 'None') },
       { label: 'Live title', keys: [], value: (x) => orNot(live(x)['title'], 'Not live yet') },
-      { label: 'Last edit', keys: ['edited_at'], value: (x) => when(x['edited_at']) + (x['edited_by'] ? ' by ' + s(x['edited_by']) : '') },
+      { label: 'Last edit', keys: ['edited_at'], value: (x) => lastEdit(x['edited_at'], x['edited_by']) },
     ],
     fields: [
       { key: 'title', label: 'Title', type: 'text', required: true, min: 3, max: 120 },
@@ -600,11 +697,13 @@ export const AREAS: Record<string, Area> = {
         options: Object.keys(APP_TABS),
         optionLabel: (v) => APP_TABS[v] ?? v,
         required: true,
+        oneEach: (x) => s(shown(x)['tab'] ?? x['key']),
+        fixed: 'The tab cannot change. Edit the pop-up of the other tab, or add one for it.',
       },
       { key: 'caption', label: 'Caption', type: 'text', max: 120 },
       { key: 'subtitle', label: 'Subtitle', type: 'textarea', max: 300 },
       { key: 'tagline', label: 'Tagline', type: 'text', max: 120 },
-      { key: 'audience', label: 'Shown to', type: 'select', options: ['everyone', 'verified'] },
+      { key: 'audience', label: 'Shown to', type: 'select', options: ['everyone', 'verified'], optionLabel: audienceName },
     ],
     createNeed: 'Edit',
     editNeed: 'Edit',
@@ -627,6 +726,11 @@ export const AREAS: Record<string, Area> = {
     }),
     actions: appContent('pop-up', true),
     empty: 'No pop-up posters yet.',
+    formInBox: true,
+    allMade: {
+      title: 'All app tabs already have a pop-up',
+      body: 'Each tab can have only one. To show something new on a tab, open its current pop-up in the list and press Edit.',
+    },
   },
   welcome: {
     key: 'welcome',
@@ -646,6 +750,7 @@ export const AREAS: Record<string, Area> = {
       guidance:
         'JPG, PNG or WebP, up to 10 MB. Use a tall phone-screen picture (9:19.5), about 554 × 1200 px; larger ones are scaled down to 1200 px tall. Keep faces and text in the top half: the app covers about the bottom half with its words.',
     },
+    builtIn: (x) => BUILT_IN_WELCOME[s(shown(x)['n'] ?? x['key'])] ?? null,
     name: (x) => 'Screen ' + s(shown(x)['n'] ?? x['key']),
     columns: [
       { label: 'Screen', keys: ['n'], value: (x) => 'Screen ' + s(shown(x)['n'] ?? x['key']) },
@@ -654,12 +759,12 @@ export const AREAS: Record<string, Area> = {
     ],
     facts: [
       { label: 'Live text', keys: [], value: (x) => s(live(x)['line_a']) + ' ' + s(live(x)['line_b']) },
-      { label: 'Last edit', keys: ['edited_at'], value: (x) => when(x['edited_at']) + (x['edited_by'] ? ' by ' + s(x['edited_by']) : '') },
+      { label: 'Last edit', keys: ['edited_at'], value: (x) => lastEdit(x['edited_at'], x['edited_by']) },
       { label: 'Published', keys: ['published_at'], value: (x) => when(x['published_at']) },
     ],
     fields: [
-      { key: 'line_a', label: 'First line', type: 'text', required: true, min: 1, max: 80 },
-      { key: 'line_b', label: 'Second line', type: 'text', required: true, min: 1, max: 80 },
+      { key: 'line_a', label: 'First line', type: 'text', required: true, min: 1, max: 25, count: true },
+      { key: 'line_b', label: 'Second line', type: 'text', required: true, min: 1, max: 25, count: true },
     ],
     createNeed: null,
     editNeed: 'Edit',

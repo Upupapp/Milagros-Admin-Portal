@@ -12,17 +12,18 @@ import { ReliefCoverageEditor } from '../relief-coverage-editor';
 import type { CoverageEditorIntent } from '../relief-coverage-editor';
 import { ReliefSteps } from '../relief-steps';
 import { ReliefTabs } from './relief-kit';
+import { ReliefRefused } from './relief-step-record';
 import { Icon } from '../../core/ui';
 @Component({
   selector: 'app-live-relief-coverage',
   host: { '[class.embedded]': 'embedded()' },
-  imports: [RouterLink, ReliefCoverageEditor, ReliefSteps, ReliefTabs, Icon],
+  imports: [RouterLink, ReliefCoverageEditor, ReliefSteps, ReliefTabs, Icon, ReliefRefused],
   template: `
-@if(canView()&&enabled&&!embedded()){<app-relief-tabs active="requests" sub="needs" />}
+@if(canView()&&enabled&&!embedded()){<app-relief-tabs scope="none" active="requests" sub="needs" />}
 @if(!embedded()){<app-relief-steps [id]="id()" current="coverage" [stage]="model.context()?.intake_stage??(model.needsProgram()?'under_review':null)" [mapped]="model.context()?true:model.needsProgram()?false:null">@if(model.context()){<button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload lists</button>}</app-relief-steps>}
 @if(!canView()||!enabled){<p role="status">Checking past relief needs your own staff account with Relief &amp; logistics access.</p>}@else{
 @if(model.busy()&&!model.context()){<p role="status">Loading the relief lists…</p>}
-@if(model.error()&&!model.context()){@if(model.needsProgram()){<section class="card nextcard"><div><h2>Choose a program first</h2><p>Past relief and the decision are checked against the program, item and amount you choose in step 2.</p></div><a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'assessment']">Go to step 2: Choose what to give<app-icon name="arrow" [size]="16"/></a></section>}@else{<p role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}}
+@if(model.error()&&!model.context()){@if(model.needsProgram()){<section class="card nextcard"><div><h2>Choose a program first</h2><p>Past relief and the decision are checked against the program, item and amount you choose in step 2.</p></div><a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'assessment']">Go to step 2: Choose what to give<app-icon name="arrow" [size]="16"/></a></section>}@else if(model.refused()){<app-relief-refused [code]="model.refused()" [message]="model.error()" />}@else{<p role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}}
 @if(model.blockingMapping();as mapping){<section class="card stack"><h2>An earlier program choice is not confirmed yet</h2><p>Check it before you save anything on this page.</p><a routerLink="/sakuna/relief-and-logistics/mapping-recovery">Check the earlier program choice</a></section>}
 @if(model.storageError()){<p role="alert">This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.</p>}
 @if(model.blockingDecision();as pending){<section class="card stack"><h2>Another step on this request is not confirmed yet</h2><p>Check it before you save anything else here.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'decision']">Open the decision</a></section>}
@@ -116,7 +117,9 @@ export class ReliefCoveragePage {
     else void this.model.initialize(this.access.current().id, this.id());
   }
   async dispatch(intent: CoverageEditorIntent) {
-    if (!this.canView() || !this.enabled || this.pendingElsewhere()) return;
+    if (!this.canView() || !this.enabled) return;
+    // Another request's check waits to be confirmed: only saving stops; reading further and the decision stay open (26 Dec 2026).
+    if (this.pendingElsewhere() && !['sources', 'entries', 'compare', 'refresh', 'decision'].includes(intent.kind)) return;
     let ok = false;
     switch (intent.kind) {
       case 'add_entry':

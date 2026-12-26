@@ -215,27 +215,6 @@ export interface AssignmentDraft {
   office_ids: string[];
   extra: string[] | null;
 }
-export interface AssignmentChange {
-  kind: 'office' | TargetKind | 'all-events';
-  id: string;
-  give: boolean;
-}
-
-/** What a save would give and take away, compared with the current holding. */
-export function assignmentChanges(before: AssignmentDraft, after: AssignmentDraft, extra: TargetKind | null): AssignmentChange[] {
-  const out: AssignmentChange[] = [];
-  const diff = (kind: AssignmentChange['kind'], a: string[], b: string[]) => {
-    for (const id of b) if (!a.includes(id)) out.push({ kind, id, give: true });
-    for (const id of a) if (!b.includes(id)) out.push({ kind, id, give: false });
-  };
-  diff('office', before.office_ids, after.office_ids);
-  if (extra === 'events') {
-    if (before.extra === null && after.extra !== null) out.push({ kind: 'all-events', id: '', give: false });
-    if (before.extra !== null && after.extra === null) out.push({ kind: 'all-events', id: '', give: true });
-    diff('events', before.extra ?? [], after.extra ?? []);
-  } else if (extra) diff(extra, before.extra ?? [], after.extra ?? []);
-  return out;
-}
 
 export interface Ref {
   id: string;

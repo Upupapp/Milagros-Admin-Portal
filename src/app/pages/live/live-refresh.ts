@@ -3,14 +3,18 @@ import { timeOfDay } from '../../core/dates';
 
 /**
  * Staff work pages re-read themselves so new work shows up without a reload (P1-PRE-05, IG-40): the Command &
- * response queue, the command overview, the dashboard and My work queue.
+ * response queue, the command overview, an incident's pages (FI-7), the dashboard and My work queue.
  *
  * **This is the setting.** Change the numbers here; every page that auto-refreshes reads them from this one place.
- * There is no sound and no push: who is alerted, and how, waits on Q-08.
+ * The queue and the overview play a short sound on a new incident, with a switch to turn it off (FI-5, arrival-alert.ts);
+ * those two keep looking while another tab is in front, the other pages pause.
+ * There is no push: who else is alerted, and how, waits on Q-08.
  */
 export const AUTO_REFRESH = {
   /** Wait between quiet re-reads while the tab is visible. */
   intervalMs: 30_000,
+  /** Wait while another tab is in front, on a page that sounds an alert; browsers slow a hidden tab to about this anyway. */
+  hiddenIntervalMs: 60_000,
   /** After a failed re-read the wait doubles each time, up to this. */
   maxBackoffMs: 5 * 60_000,
   /** Coming back to the tab or window re-reads at once, unless the last read is newer than this. */
@@ -40,6 +44,10 @@ export function refreshEvery(ms: number = AUTO_REFRESH.intervalMs): string {
  * Runs `tick` every interval while the browser tab is visible; the tab being hidden pauses it, and coming back runs
  * it at once (`nudge`). `tick` returns `false` (or throws) when the read failed, which backs off. One tick runs at a
  * time. `stop()` (call it on destroy) clears the timer and the listener.
+ *
+ * R1 (25 Dec 2026): `whileHidden` is for a page that sounds an alert. It paused too, so the chime and the count in the tab
+ * title came only once the officer was back on the page. It now looks every `hiddenIntervalMs` behind another tab, and a
+ * failure there backs off as well, but never makes the person wait when they come back.
  */
 export class AutoRefresh {
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -47,18 +55,23 @@ export class AutoRefresh {
   private running = false;
   private stopped = true;
   private lastRun = 0;
+  /** The last run started behind another tab. */
+  private ranHidden = false;
 
   constructor(
     private readonly tick: () => Promise<boolean | void>,
     private readonly settings: AutoRefreshSettings = AUTO_REFRESH,
+    private readonly whileHidden = false,
   ) {
     this.delay = settings.intervalMs;
   }
 
   private readonly onVisibility = () => {
     if (this.stopped) return;
-    if (document.hidden) this.clearTimer();
-    else this.nudge();
+    // The wait set for the other side of the tab ends here: hidden starts the slow one, or none; visible reads at once.
+    this.clearTimer();
+    if (!document.hidden) this.nudge();
+    else if (!this.running) this.schedule(this.delay);
   };
 
   get active(): boolean {
@@ -84,12 +97,17 @@ export class AutoRefresh {
     document.removeEventListener('visibilitychange', this.onVisibility);
   }
 
+  /** The wait while the person looks: a failure met behind another tab counts for the next one, not for them. */
+  private get wait(): number {
+    return this.ranHidden && !document.hidden ? this.settings.intervalMs : this.delay;
+  }
+
   /** Back on the page: re-read now unless the last read is very recent or a failure is backing off. */
   nudge(): void {
     if (this.stopped || this.running || document.hidden) return;
     const since = Date.now() - this.lastRun;
-    if (this.delay > this.settings.intervalMs || since < this.settings.minGapMs) {
-      if (!this.timer) this.schedule(Math.max(0, this.delay - since));
+    if (this.wait > this.settings.intervalMs || since < this.settings.minGapMs) {
+      if (!this.timer) this.schedule(Math.max(0, this.wait - since));
       return;
     }
     this.clearTimer();
@@ -101,6 +119,7 @@ export class AutoRefresh {
     if (this.stopped || this.running) return;
     this.running = true;
     this.lastRun = Date.now();
+    this.ranHidden = document.hidden;
     let ok = true;
     try {
       ok = (await this.tick()) !== false;
@@ -111,17 +130,18 @@ export class AutoRefresh {
     }
     if (this.stopped) return;
     this.delay = nextRefreshDelay(this.delay, ok, this.settings);
-    this.schedule(this.delay);
+    this.schedule(this.wait);
   }
 
   /** Sets the timer only; the backoff state is `delay`, changed by `run`. */
   private schedule(ms: number): void {
     this.clearTimer();
-    if (this.stopped || document.hidden) return;
+    if (this.stopped || (document.hidden && !this.whileHidden)) return;
+    const after = document.hidden ? Math.max(ms, this.settings.hiddenIntervalMs) : ms;
     this.timer = setTimeout(() => {
       this.timer = null;
       void this.run();
-    }, ms);
+    }, after);
   }
 
   private clearTimer(): void {

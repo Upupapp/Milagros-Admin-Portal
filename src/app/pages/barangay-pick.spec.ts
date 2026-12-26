@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { AccessService } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
-import { BarangayPick } from './barangay-pick';
+import { BarangayPick, noBarangayYet } from './barangay-pick';
 
 function mount(as: string) {
   localStorage.clear();
@@ -35,5 +35,21 @@ describe('BarangayPick (Kim, 20 Dec 2026)', () => {
   it('offers only their own barangays to barangay staff', () => {
     const { options } = mount('tawad1');
     expect(options()).toEqual(['My barangay', 'Brgy. Tawad']);
+  });
+
+  it('says so while nobody has set a barangay for this person, never "All my 0 barangays" (26 Dec 2026)', () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    TestBed.configureTestingModule({});
+    const access = TestBed.inject(AccessService);
+    access.signIn('tawad1');
+    const person = access.current(),
+      nowhere = { ...person, scope: [] };
+    vi.spyOn(access, 'current').mockReturnValue(nowhere);
+    const f = TestBed.createComponent(BarangayPick);
+    f.detectChanges();
+    expect([...f.nativeElement.querySelectorAll('option')].map((o: Element) => o.textContent!.trim())).toEqual(['No barangay set yet']);
+    expect(noBarangayYet(nowhere)).toContain('Ask the Super Admin to give you your barangays.');
+    for (const p of [person, { ...person, scope: 'lgu' as const }, { ...nowhere, superAdmin: true }]) expect(noBarangayYet(p)).toBe('');
   });
 });

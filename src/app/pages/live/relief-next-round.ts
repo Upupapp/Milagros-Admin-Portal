@@ -1,31 +1,67 @@
-import { Component, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { allDamageEvents, DamageApi, type DamageEvent } from '../../core/damage-api';
-import { fmtDate, manilaDay } from '../../core/dates';
-import { ReliefApi, reliefStageC, type ReliefCycle, type ReliefCycleData, type ReliefOfficeOption } from '../../core/relief-api';
+import { DisastersApi, PinnedDisasters, canReadDisasters, type Hazard } from '../../core/disasters-api';
+import { eventChoice, openFirst, readDisasterRegister, type DisasterStates } from '../../core/disaster-states';
+import { Clock } from '../../core/clock';
+import { fmtDate } from '../../core/dates';
+import {
+  DisasterStart,
+  blankDisasterStart,
+  disasterStartBody,
+  disasterStartErrors,
+  firstDisasterStartError,
+} from '../../core/disaster-start';
+import { DisasterStartFields } from './disaster-start-fields';
+import {
+  ReliefApi,
+  reliefStageC,
+  type ReliefCycle,
+  type ReliefCycleData,
+  type ReliefOfficeOption,
+  type ReliefReferenceCreate,
+  type ReliefReferenceEdit,
+} from '../../core/relief-api';
+import { noAnswer } from '../../core/lost-answer';
 import { PlanStock, fromSites, fromUnits, planError, planProblem, toSites, toUnits, type PlanRow } from '../../core/relief-plan';
 import { unitFor } from '../../core/relief-qty';
 import { ReliefStockApi } from '../../core/relief-stock-api';
 import { CurrentRound, canStartRound } from '../../core/relief-current-round';
-import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
+import { reliefCatalogueShown, seesAllRelief } from '../../core/relief-catalogue-access';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
-import { nextCycleCode } from '../../core/relief-cycle-code';
+import { nextOperationCode, operationWord } from '../../core/relief-cycle-code';
+import { checkedUntilItCloses } from '../../core/relief-check-again';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { ReliefRuleModel } from '../../core/relief-rule-model';
+import { ruleFormForOperation } from '../../core/relief-rule-form';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { Icon } from '../../core/ui';
+import { ServerClock } from '../../core/server-clock';
 import { SavedCard } from '../saved-card';
 import { BackLink } from '../back-link';
 import { PageParts } from '../page-parts';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { ReliefPlanEditor } from './relief-plan-editor';
+import { takesPlan } from './relief-operations';
+import { ReliefUnfinished } from './relief-unfinished-note';
 
 type Kind = 'regular' | 'disaster';
+/** One save of the operation as it was sent: a new one (no id yet), or a change to the one already made. */
+type SentOperation = { form: string } & (
+  { id: null; body: ReliefReferenceCreate<ReliefCycleData> } | { id: string; body: ReliefReferenceEdit<ReliefCycleData> }
+);
+/** What a start that stopped part way already made or sent; `form` is the form the operation was saved with. */
+interface StartedOperation {
+  event: { key: string; client_uuid: string; id: string | null } | null;
+  sent: SentOperation | null;
+  round: ReliefCycle | null;
+  form: string;
+}
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const manila = (t: number) => new Date(t + 8 * 3600_000);
 /**
@@ -40,10 +76,13 @@ export function regularRoundName(opens: number, closes: number | null) {
   return `Regular relief, ${MONTH[a.getUTCMonth()]}${y ? '' : ' ' + a.getUTCFullYear()}–${MONTH[b.getUTCMonth()]}${y || ' ' + b.getUTCFullYear()}`;
 }
 /** "Typhoon Kristine relief, Dec 2026" (relief plan 5.10: one word, operation, and no "round" in its name). */
-export function disasterRoundName(event: string, current: string, opens = Date.now()) {
+export function disasterRoundName(event: string, current: string, opens = Date.now(), earlier = 0) {
   const a = manila(opens),
-    name =
-      (event.trim() ? event.trim().replace(/\s+relief$/i, '') : 'Typhoon') + ` relief, ${MONTH[a.getUTCMonth()]} ${a.getUTCFullYear()}`;
+    tail = ` relief, ${MONTH[a.getUTCMonth()]} ${a.getUTCFullYear()}`,
+    // DR-1: a disaster's name may be 200 characters; the operation's name is kept within its own 200.
+    name = (event.trim() ? event.trim().replace(/\s+relief$/i, '') : 'Typhoon').slice(0, 200 - tail.length - 5) + tail;
+  // Matrix G G-DATA-12: a disaster's second operation is told apart from its first by its number, not "round" (plan 5.10).
+  if (earlier > 0) return name + ' (' + (earlier + 1) + ')';
   return name === current ? name + ' (2)' : name;
 }
 
@@ -59,16 +98,32 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
  */
 @Component({
   selector: 'app-relief-next-round',
-  imports: [FormsModule, RouterLink, NgTemplateOutlet, Icon, SavedCard, ReliefTabs, BackLink, PageParts, ReliefPlanEditor],
+  imports: [
+    FormsModule,
+    RouterLink,
+    NgTemplateOutlet,
+    Icon,
+    SavedCard,
+    ReliefTabs,
+    BackLink,
+    PageParts,
+    ReliefPlanEditor,
+    DisasterStartFields,
+    ReliefUnfinished,
+  ],
   template: `
     @if (canOpen()) {
-      <app-relief-tabs active="operations" sub="operations" desc="Start a relief operation in three steps." />
+      <app-relief-tabs scope="none" active="operations" sub="operations" desc="Start a relief operation in three steps." />
     }
     <header class="rhead">
       <a class="rlink" appBackLink="/sakuna/relief-and-logistics/operations" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Operations') }}</a>
       <h2>New relief operation</h2>
       <span class="lead">New requests go into it. Families keep their next pack date.</span>
     </header>
+    @if (allowed() && !done() && !busy()) {
+      <!-- Matrix S S7.11: a program left half moved by an earlier start is finished before another one starts. -->
+      <app-relief-unfinished />
+    }
     @if (!allowed()) {
       <p class="rnote" role="status">Sign in with your own staff account to start a relief operation.</p>
     } @else if (!done() && current.rows()?.length === 0 && !current.complete()) {
@@ -76,8 +131,12 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
         <p>The relief programs could not all be read, so a new operation can't be started yet.</p>
         <div class="racts"><button class="btn small" type="button" (click)="current.load(true)">Try again</button></div>
       </div>
-    } @else if (current.rows() !== null && !mayStart()) {
+    } @else if (!done() && current.rows() !== null && !mayStart()) {
       <p class="rnote" role="status">Starting a relief operation needs Manage relief catalogue and the right to publish the allowance of every relief program. Ask the Super Admin if you need it.</p>
+    } @else if (programsHidden() && !done() && !busy()) {
+      <!-- Found with an office head on staging (22 Dec 2026): programs exist, but this person can open none. 25 Dec 2026:
+           they could still start an operation that no program joins, so nobody could send a request to it. -->
+      <p class="rnote warn" role="status">You can’t open any relief program yet, so a new operation would get no requests. Ask the Super Admin.</p>
     } @else if (done(); as d) {
       @if (d.draft) {
         <app-saved-card
@@ -107,7 +166,9 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
         "
       >
         @if (d.programs) {
-          <a class="btn primary" routerLink="/sakuna/relief-and-logistics/operations">Go to Operations</a>
+          <!-- FI-32 (matrix G): the operation just started is one click away. -->
+          <a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/operations', d.id]">Open it</a>
+          <a class="btn" routerLink="/sakuna/relief-and-logistics/operations">Go to Operations</a>
           <a class="btn" routerLink="/sakuna/relief-and-logistics/needs">Go to Requests</a>
         } @else {
           <!-- 19 Dec 2026: the first operation on a new system; a program's allowance is set next, from the operation's own
@@ -117,8 +178,24 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
         }
       </app-saved-card>
       }
+    } @else if (draftError()) {
+      <!-- Matrix G N23.b: a draft link that can't be read says so, with the way back, never a blank form. -->
+      <div class="rnote bad" role="alert">
+        <p>{{ draftError() }}</p>
+        <div class="racts">
+          <a class="btn small primary" routerLink="/sakuna/relief-and-logistics/operations">Back to Operations</a>
+          @if (draftRetry()) {
+            <button class="btn small" type="button" (click)="retryDraft()">Try again</button>
+          }
+        </div>
+      </div>
     } @else {
-      @if (current.rows() === null) {
+      @if (lookFailed()) {
+        <div class="rnote bad" role="alert">
+          <p>The relief operations already running couldn’t be read, so we can’t tell if this disaster has one. {{ lookFailed() }}</p>
+          <div class="racts"><button type="button" class="btn small" (click)="lookAgain()">Try again</button></div>
+        </div>
+      } @else if (current.rows() === null || looking()) {
         <p class="rhint" role="status">Reading the current relief operation…</p>
       } @else {
         <!-- Relief stage C (21 Dec 2026): with the server's distribution plan, New operation is three steps: Details,
@@ -133,15 +210,10 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
           } @else {
             <!-- 19 Dec 2026: no relief program yet (a new system). The first operation is made here, then a program gets its
                  allowance on the operation's own page (Add a program). -->
-            @if (programsHidden()) {
-              <!-- Found with an office head on staging (22 Dec 2026): programs exist, but none is assigned to this person. -->
-              <p class="now">You can’t see the relief programs because you aren’t assigned to one yet. Ask your office head or the Super Admin.</p>
-            } @else {
-              <p class="now">No program gives relief yet. Start an operation, then set what families get.</p>
-            }
+            <p class="now">{{ ownOnly() ? 'No program you can see gives relief yet.' : 'No program gives relief yet.' }} Start an operation, then set what families get.</p>
             @if (offices(); as list) {
               <label class="rfield"
-                >Office<span class="req-mark" aria-hidden="true">*</span><select name="round-office" aria-required="true" [ngModel]="office()" (ngModelChange)="office.set($event)" [disabled]="busy()">
+                >Office<span class="req-mark" aria-hidden="true">*</span><select name="round-office" aria-required="true" [ngModel]="office()" (ngModelChange)="office.set($event); touched.set(true)" [disabled]="busy()">
                   <option value="">Choose the office</option>
                   @for (o of list; track o.id) {
                     <option [value]="o.id">{{ o.name ?? 'An office with no name recorded' }}</option>
@@ -179,7 +251,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
                   >Which disaster?<span class="req-mark" aria-hidden="true">*</span><select name="round-disaster" aria-required="true" [ngModel]="disaster()" (ngModelChange)="setDisaster($event)" [disabled]="busy()">
                     <option value="">Choose the disaster</option>
                     @for (e of list; track e.id) {
-                      <option [value]="e.id">{{ e.name }} · {{ day(e.started_on) }}</option>
+                      <option [value]="e.id">{{ choiceOf(e) }} · {{ day(e.started_on) }}</option>
                     }
                     @if (canRecordDisaster()) {
                       <option value="new">A new disaster</option>
@@ -189,16 +261,11 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
               }
               @if (newDisaster()) {
                 @if (canRecordDisaster()) {
-                  <label class="rfield"
-                    >Name of the typhoon or disaster<span class="req-mark" aria-hidden="true">*</span><input
-                      name="event"
-                      maxlength="80"
-                      required
-                      aria-required="true"
-                      placeholder="For example Typhoon Kristine"
-                      [ngModel]="event()"
-                      (ngModelChange)="setEvent($event)"
-                  /></label>
+                  <!-- DR-1 (24 Dec 2026): the same "Start a disaster" fields as the Disasters page and Damage & needs: Name,
+                       Kind (required, nothing chosen first), Signal level for a typhoon or storm surge, and Started on. -->
+                  <div class="rkl">
+                    <app-disaster-start-fields prefix="rn" [value]="newEvent()" (valueChange)="setNewEvent($event)" [tried]="eventTried()" [disabled]="busy()" />
+                  </div>
                 } @else {
                   <p class="rnote warn" role="status">
                     No disaster is recorded yet. Recording one needs Consolidate assessments for the whole municipality: ask someone who has it to record the disaster in
@@ -233,7 +300,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
                      closed, as a disaster's does. The choice sits on the label's line, so both fields stay one height. -->
                 <div class="rfield">
                   <div class="ends">
-                    <span id="closes-label">Closes@if (!endless()) {<span class="req-mark" aria-hidden="true">*</span>}</span>
+                    <label id="closes-label" for="round-closes">Closes@if (!endless()) {<span class="req-mark" aria-hidden="true">*</span>}</label>
                     <span class="sp"></span>
                     <span class="endpick" role="radiogroup" aria-labelledby="closes-label">
                       <label><input type="radio" name="round-ends" value="date" [checked]="!endless()" [disabled]="busy()" (change)="setEndless(false)" />On a date</label>
@@ -241,7 +308,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
                     </span>
                   </div>
                   @if (!endless()) {
-                    <input name="round-closes" type="datetime-local" step="60" required aria-required="true" aria-labelledby="closes-label" [ngModel]="local(closes())" (ngModelChange)="setTime('closes', $event)" />
+                    <input id="round-closes" name="round-closes" type="datetime-local" step="60" required aria-required="true" aria-labelledby="closes-label" [ngModel]="local(closes())" (ngModelChange)="setTime('closes', $event)" />
                   } @else {
                     <p class="endless">Stays open until you close it.</p>
                   }
@@ -269,6 +336,9 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
                   }
                 </div>
                 <p class="rhint">Ticked programs take new requests in the new operation.</p>
+                @if (draftOf()) {
+                  <p class="rhint">A saved draft doesn’t remember what you unticked: untick again the programs that stay where they are.</p>
+                }
               </div>
             }
             @if (moving().length) {
@@ -296,7 +366,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
               <ng-container *ngTemplateOutlet="outcome" />
               <div class="racts rfoot">
                 <span class="sp"></span>
-                <button class="btn primary" type="button" [disabled]="!!problem() || busy()" (click)="start()">Start the operation</button>
+                <button class="btn primary" type="button" [disabled]="!!problem() || busy()" (click)="askStart()">Start the operation</button>
               </div>
             }
           }
@@ -331,7 +401,8 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
             </dl>
             <p class="rhint">A draft takes no requests until you start it.</p>
             @if (problem() || planProblem()) {
-              <p class="rnote warn" role="status">{{ problem() || planProblem() }}</p>
+              <!-- Matrix G J31: Details' own line is not said a second time here; this one names its step. -->
+              <p class="rnote warn" role="status">{{ problem() ? 'In Details: ' + problem() : planProblem() }}</p>
             }
             <ng-container *ngTemplateOutlet="outcome" />
           </section>
@@ -340,13 +411,29 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
         @if (stageC() && kind()) {
           <span pagerLast class="racts">
             <button class="btn" type="button" [disabled]="!!problem() || !!planProblem() || busy()" (click)="start(true)">Save as a draft</button>
-            <button class="btn primary" type="button" [disabled]="!!problem() || !!planProblem() || busy()" (click)="start()">Start the operation</button>
+            <button class="btn primary" type="button" [disabled]="!!problem() || !!planProblem() || busy()" (click)="askStart()">Start the operation</button>
           </span>
         }
         </app-page-parts>
       }
     }
     <ng-template #outcome>
+      <!-- Matrix G G3.6: starting it moves programs out of the operation giving them now, so it asks first, naming it. -->
+      @if (confirming() && !busy()) {
+        <div class="rnote warn" role="alert">
+          <p><b>Start {{ name().trim() || 'the new operation' }}?</b></p>
+          <ul class="plines">
+            @for (m of moveWords(); track m) {
+              <li>{{ m }}</li>
+            }
+          </ul>
+          <p>Families approved there can still collect their packs.</p>
+          <div class="racts">
+            <button class="btn primary" type="button" (click)="confirmStart()">Start it and move them</button>
+            <button class="btn" type="button" (click)="confirming.set(false)">Not yet</button>
+          </div>
+        </div>
+      }
       @if (error()) {
         <div class="rnote bad" role="alert">
           <p>{{ error() }}</p>
@@ -356,6 +443,8 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
         </div>
       }
       @if (busy()) {
+        <!-- Matrix S S7.11: leaving before the last tick left a program half moved, so the page says to stay. -->
+        <p class="rnote warn" role="status"><b>Stay on this page until every step has a tick.</b> Leaving now can leave a program half moved.</p>
         <ul class="progress" role="status">
           @for (s of progress(); track s.label) {
             <li [class.ok]="s.done"><app-icon [name]="s.done ? 'tick' : 'clock'" [size]="14" />{{ s.label }}</li>
@@ -366,7 +455,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
   `,
   styles: [
     RELIEF_STYLES,
-    `.nr{display:flex;flex-direction:column;gap:var(--s-3)}.now{margin:0;color:var(--text)}.now b{color:var(--ink)}
+    `.rkl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-3)}.nr{display:flex;flex-direction:column;gap:var(--s-3)}.now{margin:0;color:var(--text)}.now b{color:var(--ink)}
     .flabel{font-weight:500;color:var(--ink)}.picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:var(--s-2);margin-top:var(--s-2)}
     .pick{display:grid;grid-template-columns:auto 1fr;gap:var(--s-0) var(--s-2);padding:var(--s-3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--white);cursor:pointer}
     .pick input{grid-row:span 2;margin-top:var(--s-0)}.pick b{font-weight:500;color:var(--ink)}.pick span{grid-column:2;color:var(--muted);font-size:var(--fs-sm)}
@@ -383,12 +472,16 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
 })
 export class ReliefNextRoundPage {
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private readonly config = inject(API_CONFIG);
+  private readonly clock = inject(Clock);
   readonly current = inject(CurrentRound);
   private readonly relief = inject(ReliefApi);
   private readonly operations = inject(ReliefOperationsApi);
   private readonly intakes = inject(ReliefIntakeApi);
   private readonly damage = inject(DamageApi);
+  private readonly register = inject(DisastersApi);
+  private readonly pinned = inject(PinnedDisasters);
   /** Families approved (or with stock reserved) and not yet collected; null while counting, -1 when it can't be read. */
   readonly waitingPacks = signal<number | null>(null);
   readonly waitingMore = signal(false);
@@ -396,6 +489,8 @@ export class ReliefNextRoundPage {
   readonly mayStart = computed(() =>
     canStartRound(reliefCatalogueShown(this.access, this.config), this.current.rows(), this.current.complete()),
   );
+  /** D2 (25 Dec 2026): only the Super Admin is sent every relief program. */
+  protected readonly ownOnly = computed(() => !seesAllRelief(this.access));
   protected readonly day = fmtDate;
   protected openEnded(r: { opens_at: string; closes_at: string }) {
     return Date.parse(r.closes_at) - Date.parse(r.opens_at) > 200 * 86400_000;
@@ -403,7 +498,12 @@ export class ReliefNextRoundPage {
   /** Review run 3 (19 Dec 2026): to the minute, as the field steps; never seconds. */
   protected readonly local = (v: string) => (v ? reliefLocalTime(v).slice(0, 16) : '');
   readonly kind = signal<Kind | ''>('');
-  readonly event = signal('');
+  /** DR-1: the new disaster, asked with the shared "Start a disaster" fields; no kind is chosen until staff choose. */
+  readonly newEvent = signal<DisasterStart>(blankDisasterStart(this.serverClock.today(this.clock.now())));
+  /** The new disaster's name, for the operation's name and the Review step. */
+  readonly event = computed(() => this.newEvent().name);
+  /** Each missing field of the new disaster says what to fix once something was typed or Start was pressed. */
+  readonly eventTried = signal(false);
   readonly name = signal('');
   readonly opens = signal('');
   readonly closes = signal('');
@@ -431,21 +531,96 @@ export class ReliefNextRoundPage {
   readonly plan = new PlanStock(inject(ReliefStockApi), inject(ReliefApi));
   /** A draft opened to finish (Operations › Finish and start: `?draft=<id>`); null for a new operation. */
   readonly draftOf = signal<ReliefCycle | null>(null);
+  /** Why the draft named in the address could not be opened (matrix G N23.b); '' when it opened or none was named. */
+  readonly draftError = signal('');
+  /** The read failed for a reason a second try may fix (not a wrong or used link). */
+  readonly draftRetry = signal(false);
+  /** Each disaster's state, for marking ended ones in Which disaster? (empty when the register can't be read). */
+  readonly disasterStates = signal<DisasterStates>(new Map());
+  /** Matrix S S7.14: each recorded disaster's hazard, for the first word of its operation's code. */
+  private readonly disasterHazards = signal<ReadonlyMap<string, Hazard>>(new Map());
+  /** Earlier operations per disaster, so a second operation's name is told apart from the first. */
+  private readonly opsPerEvent = signal<ReadonlyMap<string, number>>(new Map());
+  /** The disaster the address asked for (`?event=`, FI-32), chosen once the disasters are read. */
+  private wantEvent = '';
+  /** True while Start waits for the person to confirm the programs that move (G3.6). */
+  readonly confirming = signal(false);
+  /** What Start moves, by the operation each program leaves: "Typhoon Ben Relief stops taking requests for Food". */
+  readonly moveWords = computed(() => {
+    const by = new Map<string, string[]>();
+    for (const p of this.moving()) {
+      if (p.cycleId === this.draftOf()?.id) continue;
+      by.set(p.label, [...(by.get(p.label) ?? []), p.program.label]);
+    }
+    return [...by].map(([op, names]) => `${op} stops taking new requests for ${names.join(', ')}: they go into the new operation.`);
+  });
   /**
-   * End-to-end run (22 Dec 2026): a reload mid-step lost the name and plan with no word. Once a kind, name or plan row is
-   * in, a reload or closing the tab asks first (as Add resident does); after the operation is made nothing is lost.
+   * Review (25 Dec 2026): what the page filled in by itself, as it was: a draft's name and plan (`?draft=`). The name made
+   * from the kind and disaster is `autoName`.
    */
-  readonly unsaved = computed(() => !this.done() && (!!this.name().trim() || this.rows().length > 0));
+  private readonly filled = signal({ name: '', rows: '[]' });
+  /** The person changed a choice: the kind, disaster, dates, office, new disaster or programs (not what fills in by itself). */
+  protected readonly touched = signal(false);
+  /**
+   * End-to-end run (22 Dec 2026): a reload mid-step lost the name and plan with no word. Once something is chosen or typed,
+   * a reload or closing the tab asks first (as Add resident does); after the operation is made nothing is lost. Review
+   * (25 Dec 2026): only what the person changed counts, not a saved draft opened (`?draft=`) or the name filled in from a
+   * disaster's link (`?event=`).
+   */
+  readonly unsaved = computed(() => {
+    if (this.done()) return false;
+    const name = this.name().trim(),
+      f = this.filled();
+    return this.touched() || (name !== f.name.trim() && name !== this.autoName().trim()) || JSON.stringify(this.rows()) !== f.rows;
+  });
   @HostListener('window:beforeunload', ['$event']) protected unload(e: BeforeUnloadEvent) {
-    if (this.unsaved()) e.preventDefault();
+    if (this.unsaved() || this.busy()) e.preventDefault();
+  }
+  /**
+   * Matrix S S7.11 (25 Dec 2026): leaving while Start still runs left a program's allowance saved and not published, so
+   * the new operation took no requests. Leaving inside the portal asks first (the route's canDeactivate), as a reload does.
+   */
+  leavePage(): boolean {
+    if (this.busy()) {
+      const step = this.progress().find((s) => !s.done)?.label ?? '';
+      return confirm(
+        'Starting ' +
+          (this.name().trim() || 'the new operation') +
+          ' isn’t finished' +
+          (step ? ' (still to do: ' + step + ')' : '') +
+          '. If you leave now, a program can be left half moved and take no requests. Leave anyway?',
+      );
+    }
+    if (this.started?.round && !this.done())
+      return confirm(
+        this.started.round.name +
+          ' was made, but moving its programs didn’t finish. Press Start the operation again to carry on, or finish the move from Operations. Leave anyway?',
+      );
+    if (this.started?.sent && !this.done())
+      return confirm(
+        'It isn’t clear whether ' +
+          (this.name().trim() || 'the new operation') +
+          ' was made. Press the button again to check: it never makes a second one. Leave anyway?',
+      );
+    if (!this.unsaved()) return true;
+    const draft = this.draftOf();
+    return confirm(
+      draft
+        ? 'Your changes to ' + draft.name + ' aren’t saved. Leave this page and discard them?'
+        : 'The new operation isn’t started or saved. Leave this page and discard it?',
+    );
   }
   /** With no relief program yet, the first operation's office is chosen here (null while the offices are read). */
   readonly offices = signal<ReliefOfficeOption[] | null>(null);
   /**
-   * No program shows because this person has no relief program assigned (their review assignments are empty): the
-   * programs list leaves out those they are not assigned to, so "No program gives relief yet" would mislead.
+   * This person can open no relief program: not assigned to one, or without View and Approve on it in Tulong. The programs
+   * list leaves those out, so "No program gives relief yet" would mislead. The same test as New operation on Operations
+   * (25 Dec 2026: only the assignments were looked at, so someone assigned with no Tulong rights got the form). A program
+   * that gives nothing yet counts as one they can open, so a new system stops nobody.
    */
-  readonly programsHidden = signal(false);
+  readonly programsHidden = computed(
+    () => this.ownOnly() && this.current.complete() && !this.programs().length && !this.current.summaries().length,
+  );
   readonly officesError = signal('');
   readonly office = signal('');
   /** The recorded disasters (damage events), newest first; null until read, when the disaster kind is chosen. */
@@ -468,7 +643,7 @@ export class ReliefNextRoundPage {
   });
   /** The operation's disaster is recorded when it starts: chosen as new, or none is recorded yet. */
   readonly newDisaster = computed(() => this.kind() === 'disaster' && (this.disaster() === 'new' || this.disasters()?.length === 0));
-  private autoName = '';
+  private readonly autoName = signal('');
   readonly programs = computed(() => this.current.rows() ?? []);
   /** Programs staff unticked (Ella, 22 Dec 2026): they keep their operation. Every program starts ticked. */
   readonly left = signal<ReadonlySet<string>>(new Set());
@@ -511,12 +686,16 @@ export class ReliefNextRoundPage {
       if (!this.newDisaster()) {
         if (!this.disasters()?.some((e) => e.id === this.disaster())) return 'Choose which disaster the operation is for.';
       } else if (!this.canRecordDisaster()) return 'Choose which disaster the operation is for.';
-      else if (!this.event().trim()) return 'Give the name of the typhoon or disaster.';
+      else {
+        const e = disasterStartErrors(this.newEvent(), this.serverClock.today(this.clock.now())),
+          first = firstDisasterStartError(e);
+        if (first) return e[first];
+      }
     }
     if (!this.name().trim()) return 'Give the operation a name.';
     if (!Number.isFinite(o)) return 'Choose when the operation opens.';
     if (!Number.isFinite(c) || c <= o) return 'The operation must close after it opens.';
-    if (c <= Date.now()) return 'The operation must close in the future.';
+    if (c <= this.serverClock.near(this.clock.now())) return 'The operation must close in the future.';
     return '';
   });
   canOpen() {
@@ -530,15 +709,68 @@ export class ReliefNextRoundPage {
     return this.config.mode === 'api' && !!a.signedIn() && a.signedIn()?.id === a.current().id && !a.viewingAs() && this.canOpen();
   }
   private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly router = inject(Router);
+  private gone = false;
+  /** Looking for an operation already running for the disaster the address names. */
+  readonly looking = signal(false);
+  /** Why it couldn't be read: a new operation is not offered then, for it would take the programs out of the one running. */
+  readonly lookFailed = signal('');
+  /** The disaster whose running operation is looked for (`wantEvent` is let go once the disasters are read). */
+  private lookFor = '';
+  protected lookAgain() {
+    void this.toRunning(this.lookFor);
+  }
+  /**
+   * R6 (25 Dec 2026): "Plan relief for these needs" (`?event=…&plan=1`) opens the plan of the operation already running
+   * for the disaster; a second operation would take the programs out of it. With none, a new operation is started.
+   */
+  private async toRunning(event: string) {
+    this.lookFor = event;
+    this.looking.set(true);
+    this.lookFailed.set('');
+    let running: ReliefCycle | undefined;
+    try {
+      let cursor: string | undefined;
+      const all: ReliefCycle[] = [];
+      for (let i = 0; i < 4; i++) {
+        const page = await this.relief.cycles({ cursor, limit: 50 });
+        all.push(...page.items);
+        cursor = page.next_cursor ?? undefined;
+        if (!cursor) break;
+      }
+      running = all.filter((c) => c.event_id === event && takesPlan(c)).sort((a, b) => b.opens_at.localeCompare(a.opens_at))[0];
+    } catch (e) {
+      if (this.gone) return;
+      this.looking.set(false);
+      return this.lookFailed.set(describeError(e));
+    }
+    // Left while it was looking: stay where the person went.
+    if (this.gone) return;
+    if (running)
+      return void this.router.navigate(['/sakuna/relief-and-logistics/operations', running.id], {
+        queryParams: { plan: 1 },
+        replaceUrl: true,
+      });
+    this.looking.set(false);
+    this.choose('disaster', true);
+  }
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.gone = true));
     effect(() => {
       if (this.allowed()) untracked(() => void this.current.load());
     });
     effect(() => {
       if (!this.allowed()) return;
       untracked(() => {
-        const draft = this.route?.snapshot.queryParamMap.get('draft');
+        const q = this.route?.snapshot.queryParamMap,
+          draft = q?.get('draft');
         void (draft ? this.openDraft(draft) : this.detectStageC());
+        // FI-32 (matrix G): from a disaster's operations or its damage summary, the new operation starts on that disaster.
+        if (!draft && !this.kind() && (q?.get('kind') === 'disaster' || q?.get('event'))) {
+          this.wantEvent = q?.get('event') ?? '';
+          if (q?.get('plan') && this.wantEvent) void this.toRunning(this.wantEvent);
+          else this.choose('disaster', true);
+        }
       });
     });
     effect(() => {
@@ -550,20 +782,6 @@ export class ReliefNextRoundPage {
       if (!this.allowed() || !this.mayStart() || !rows) return;
       untracked(() => void (rows.length ? this.countWaiting() : this.readOffices()));
     });
-    effect(() => {
-      const rows = this.current.rows();
-      if (!this.allowed() || !rows) return;
-      untracked(() => void (rows.length || this.access.current().superAdmin ? this.programsHidden.set(false) : this.readAssignments()));
-    });
-  }
-  /** Whether this person has any relief program assigned; a failed read keeps the usual words. */
-  private async readAssignments() {
-    try {
-      const c = await this.intakes.context();
-      this.programsHidden.set(!this.access.current().superAdmin && c.assignments.length === 0);
-    } catch {
-      this.programsHidden.set(false);
-    }
   }
   /** Relief stage C is on when the server's operations carry `draft`; an older server keeps the one-card form. */
   private async detectStageC() {
@@ -576,9 +794,11 @@ export class ReliefNextRoundPage {
   /** Finish a draft: its details and plan fill the steps; Save or Start edits it rather than making a new one. */
   private async openDraft(id: string) {
     try {
+      this.draftError.set('');
+      this.draftRetry.set(false);
       const c = await this.relief.cycle(id);
       if (!c.draft || c.closed_at) {
-        this.error.set('This operation is no longer a draft. Open it from Operations.');
+        this.draftError.set('This operation is no longer a draft: it was started or closed. Open it from Operations.');
         return void this.detectStageC();
       }
       this.draftOf.set(c);
@@ -591,13 +811,39 @@ export class ReliefNextRoundPage {
       this.endless.set(kind === 'regular' && this.openEnded(c));
       if (!this.programs().length) this.office.set(c.office_id);
       this.rows.set(fromSites(c.sites));
+      // Saved as it is: leaving it unchanged asks nothing.
+      this.filled.set({ name: c.name, rows: JSON.stringify(this.rows()) });
       if (kind === 'disaster') {
         this.disaster.set(c.event_id ?? '');
         void this.readDisasters();
       }
     } catch (e) {
-      this.error.set('The draft could not be read. ' + describeError(e));
+      const gone = e instanceof ApiError && [400, 403, 404, 422].includes(e.status);
+      this.draftRetry.set(!gone);
+      this.draftError.set(
+        gone
+          ? 'That draft isn’t here. It may have been started or removed, or the link may be wrong.'
+          : 'The draft could not be read. ' + describeError(e),
+      );
     }
+  }
+  retryDraft() {
+    const id = this.route?.snapshot.queryParamMap.get('draft');
+    if (id) void this.openDraft(id);
+  }
+  /** "Typhoon Carina (ended)" in Which disaster? (matrix G). */
+  choiceOf(e: DamageEvent) {
+    return eventChoice(e, this.disasterStates());
+  }
+  /** Start the operation: when it moves programs out of another operation, it asks first (G3.6). */
+  askStart() {
+    if (this.busy() || this.problem() || this.planProblem()) return;
+    if (this.moveWords().length) this.confirming.set(true);
+    else void this.start();
+  }
+  confirmStart() {
+    this.confirming.set(false);
+    void this.start();
   }
   /** The offices the first operation can belong to; the only one is chosen already. */
   private async readOffices() {
@@ -651,12 +897,15 @@ export class ReliefNextRoundPage {
     if (on) next.delete(key);
     else next.add(key);
     this.left.set(next);
+    this.touched.set(true);
     void this.countWaiting();
   }
-  choose(kind: Kind) {
+  /** The kind chosen; `auto` when the address chose it (`?event=`), which leaves nothing unsaved. */
+  choose(kind: Kind, auto = false) {
     if (this.busy()) return;
+    if (!auto) this.touched.set(true);
     this.kind.set(kind);
-    const now = Math.floor((Date.now() - 60_000) / 60_000) * 60_000,
+    const now = Math.floor((this.serverClock.now() - 60_000) / 60_000) * 60_000,
       closes = kind === 'regular' && !this.endless() ? addMonths(now, 3) : untilClosedEnd(now);
     this.opens.set(new Date(now).toISOString());
     this.closes.set(new Date(closes).toISOString());
@@ -674,9 +923,19 @@ export class ReliefNextRoundPage {
     }
     this.readingDisasters = true;
     try {
-      const list = await allDamageEvents(this.damage);
-      this.disasters.set([...list].sort((a, b) => b.started_on.localeCompare(a.started_on) || b.created_at.localeCompare(a.created_at)));
+      const [list, { states, hazards }] = await Promise.all([
+        allDamageEvents(this.damage),
+        readDisasterRegister(this.register, canReadDisasters(this.access.current())),
+        this.countOpsPerEvent(),
+      ]);
+      this.disasterStates.set(states);
+      this.disasterHazards.set(hazards);
+      // Matrix G: the disasters still going on first, newest first; the ended ones after, marked.
+      const newest = [...list].sort((a, b) => b.started_on.localeCompare(a.started_on) || b.created_at.localeCompare(a.created_at));
+      this.disasters.set(openFirst(newest, states));
       if (this.disaster() && this.disaster() !== 'new' && !list.some((e) => e.id === this.disaster())) this.disaster.set('');
+      if (this.wantEvent && !this.disaster() && list.some((e) => e.id === this.wantEvent)) this.disaster.set(this.wantEvent);
+      this.wantEvent = '';
     } catch (e) {
       this.disastersError.set(
         e instanceof ApiError && e.status === 403
@@ -688,16 +947,44 @@ export class ReliefNextRoundPage {
     }
     this.fillName();
   }
+  /** Counts the operations already made for each disaster (a failed read leaves the names as they are). */
+  private async countOpsPerEvent() {
+    try {
+      const by = new Map<string, number>();
+      let cursor: string | undefined;
+      for (let i = 0; i < 4; i++) {
+        const page = await this.relief.cycles({ cursor, limit: 50 });
+        for (const c of page.items) if (c.event_id && c.id !== this.draftOf()?.id) by.set(c.event_id, (by.get(c.event_id) ?? 0) + 1);
+        cursor = page.next_cursor ?? undefined;
+        if (!cursor) break;
+      }
+      this.opsPerEvent.set(by);
+    } catch {
+      this.opsPerEvent.set(new Map());
+    }
+  }
   setDisaster(v: string) {
     this.disaster.set(v);
+    this.touched.set(true);
     this.fillName();
   }
+  /** The new disaster's name changed (the operation's name follows it). */
   setEvent(v: string) {
-    this.event.set(v);
+    this.setNewEvent({ ...this.newEvent(), name: v });
+  }
+  /** DR-1: the shared start fields changed. */
+  setNewEvent(v: DisasterStart) {
+    // Edge check J1: the start day moved on with today by itself; nothing was typed.
+    const renewed = !v.day_set && v.started_on !== this.newEvent().started_on;
+    this.newEvent.set(v);
+    if (renewed) return;
+    this.eventTried.set(true);
+    this.touched.set(true);
     this.fillName();
   }
   setTime(which: 'opens' | 'closes', v: string) {
     (which === 'opens' ? this.opens : this.closes).set(reliefTimeFromPHT(v));
+    this.touched.set(true);
     // With no end date, the far-off end follows the opening, so it always reads "until closed".
     const o = Date.parse(this.opens());
     if (which === 'opens' && this.untilClosed() && Number.isFinite(o)) this.closes.set(new Date(untilClosedEnd(o)).toISOString());
@@ -707,8 +994,9 @@ export class ReliefNextRoundPage {
   setEndless(on: boolean) {
     if (this.busy() || this.kind() !== 'regular') return;
     this.endless.set(on);
+    this.touched.set(true);
     const o = Date.parse(this.opens()),
-      from = Number.isFinite(o) ? o : Math.floor((Date.now() - 60_000) / 60_000) * 60_000;
+      from = Number.isFinite(o) ? o : Math.floor((this.serverClock.now() - 60_000) / 60_000) * 60_000;
     this.closes.set(new Date(on ? untilClosedEnd(from) : addMonths(from, 3)).toISOString());
     this.fillName();
   }
@@ -717,9 +1005,17 @@ export class ReliefNextRoundPage {
       n =
         k === 'regular'
           ? regularRoundName(Date.parse(this.opens()), this.endless() ? null : Date.parse(this.closes()))
-          : disasterRoundName(this.disasterName(), (this.moving()[0] ?? this.programs()[0])?.label ?? '');
-    if (!this.name().trim() || this.name() === this.autoName) this.name.set(n);
-    this.autoName = n;
+          : // G-DATA-12 (matrix G): named from the chosen disaster, never a generic "Typhoon relief" before one is chosen.
+            this.disasterName()
+            ? disasterRoundName(
+                this.disasterName(),
+                (this.moving()[0] ?? this.programs()[0])?.label ?? '',
+                Date.now(),
+                this.newDisaster() ? 0 : (this.opsPerEvent().get(this.disaster()) ?? 0),
+              )
+            : '';
+    if (!this.name().trim() || this.name() === this.autoName()) this.name.set(n);
+    this.autoName.set(n);
   }
   /** The disaster's name the operation's name is made from: the one typed for a new disaster, else the chosen one's. */
   disasterName() {
@@ -730,17 +1026,20 @@ export class ReliefNextRoundPage {
    * Manila, and never later than today (the server refuses a future day). Kept as the chosen disaster, so trying again
    * after a later step fails does not record it twice.
    */
-  private async recordDisaster(me: string): Promise<string> {
-    const today = manilaDay(),
-      opens = manilaDay(this.opens()) || today;
+  private async recordDisaster(me: string, started: StartedOperation): Promise<string> {
+    const body = { ...disasterStartBody(this.newEvent()), source: 'Recorded in the admin portal by ' + me },
+      key = JSON.stringify(body);
+    // The same details keep the same reference, so a lost answer never records the disaster twice.
+    if (started.event?.key !== key) started.event = { key, client_uuid: crypto.randomUUID(), id: null };
+    const event = started.event;
+    if (event.id) return event.id;
     try {
-      const saved = await this.damage.createEvent({
-        client_uuid: crypto.randomUUID(),
-        name: this.event().trim(),
-        started_on: opens < today ? opens : today,
-        source: 'Recorded in the admin portal by ' + me,
-      });
+      const saved = await this.damage.createEvent({ client_uuid: event.client_uuid, ...body });
+      event.id = saved.id;
+      void this.pinned.refresh(true);
       this.disasters.update((list) => [saved, ...(list ?? [])]);
+      // Its hazard too: the operation's code starts with it, and a second press works the code out again.
+      this.disasterHazards.update((all) => new Map(all).set(saved.id, body.hazard));
       this.disaster.set(saved.id);
       return saved.id;
     } catch (e) {
@@ -759,17 +1058,52 @@ export class ReliefNextRoundPage {
   }
   /** Makes the round, then moves each relief program's rule to it: save the rule with the new round, then publish it. */
   /**
-   * What a start that stopped part way already made (the disaster record, the operation), kept for the same form, so
-   * pressing Start again carries on instead of making a second one (audit 21 Dec 2026).
+   * What a start that stopped part way already made (the disaster record, the operation), so pressing Start again
+   * carries on instead of making a second one (audit 21 Dec 2026). Desk check X3 (25 Dec 2026): a request whose answer
+   * was lost is kept as it was sent and settled first, and a form changed since is saved on that same operation.
    */
-  private started: { form: string; eventId: string | null; round: ReliefCycle | null } | null = null;
+  private started: StartedOperation | null = null;
+  /** Finds out what became of the last save with no clear answer: read by its reference, else sent again as it was. */
+  private async settle(started: StartedOperation, form: string) {
+    const sent = started.sent;
+    if (!sent) return;
+    if (sent.id === null) {
+      // The server uses the reference as the operation's id. A server before 25 Dec 2026 refuses the same create twice.
+      const made = await this.relief.cycle(sent.body.client_uuid).catch((e: unknown) => {
+        if (e instanceof ApiError && e.status === 404) return null;
+        throw e;
+      });
+      if (made) {
+        Object.assign(started, { round: made, form: sent.form, sent: null });
+        return;
+      }
+    }
+    try {
+      await this.send(started, sent);
+    } catch (e) {
+      // Refused for good, and the form has changed since: nothing was made, so the new details go as a new save.
+      if (noAnswer(e) || sent.form === form) throw e;
+    }
+  }
+  private async send(started: StartedOperation, sent: SentOperation): Promise<ReliefCycle> {
+    started.sent = sent;
+    try {
+      const round = sent.id === null ? await this.relief.createCycle(sent.body) : await this.relief.editCycle(sent.id, sent.body);
+      Object.assign(started, { round, form: sent.form, sent: null });
+      return round;
+    } catch (e) {
+      if (!noAnswer(e)) started.sent = null;
+      throw e;
+    }
+  }
   /**
    * Relief stage C: `asDraft` saves the operation as a draft (no program moves, it takes no requests); a draft opened to
    * finish is edited, not made again, and starting it moves the programs only after the server has started it.
    */
   async start(asDraft = false) {
+    this.clock.tick();
     const kind = this.kind();
-    if (!kind || this.problem() || this.planProblem() || this.busy() || !this.mayStart()) return;
+    if (!kind || this.problem() || this.planProblem() || this.busy() || !this.mayStart() || this.programsHidden()) return;
     const programs = asDraft ? [] : this.moving(),
       draft = this.draftOf(),
       office = this.officeId(),
@@ -786,53 +1120,72 @@ export class ReliefNextRoundPage {
     ]);
     const tick = (i: number) => this.progress.update((list) => list.map((s, j) => (j === i ? { ...s, done: true } : s)));
     try {
+      const started = (this.started ??= { event: null, sent: null, round: null, form: '' });
+      let eventId: string | null = null;
+      if (kind === 'disaster') {
+        eventId = recordNew ? await this.recordDisaster(me, started) : this.disaster();
+        if (recordNew) tick(0);
+      }
+      // Made after the disaster is recorded, with its id: pressed again, the page has it as the chosen disaster, and the
+      // form is still the same one (a new code is refused once a program uses the operation).
       const form = JSON.stringify([
         kind,
         office,
         this.name().trim(),
         this.opens(),
         this.closes(),
-        recordNew || this.disaster(),
+        eventId,
         asDraft,
         draft?.id,
         this.rows(),
       ]);
-      if (this.started?.form !== form) this.started = { form, eventId: null, round: null };
-      const started = this.started;
-      let eventId: string | null = null;
-      if (kind === 'disaster') {
-        eventId = recordNew ? (started.eventId ??= await this.recordDisaster(me)) : this.disaster();
-        if (recordNew) tick(0);
+      await this.settle(started, form);
+      let round = started.round;
+      if (!round || started.form !== form) {
+        // Already made by an earlier press: its details are changed, never a second operation made.
+        const at = round ?? draft;
+        const existing: { code: string; name: string; opens_at: string }[] = [];
+        for (let cursor: string | undefined, i = 0; i < 10 && !draft; i++) {
+          const page = await this.relief.cycles({ office_id: office, cursor, limit: 50 });
+          existing.push(...page.items);
+          if (!page.next_cursor) break;
+          cursor = page.next_cursor;
+        }
+        // Matrix S S2.79, S7.14: the code starts with the disaster's hazard (TYPHOON-2026-12-R1), not always FLOOD.
+        const word = operationWord(
+          kind,
+          recordNew ? this.newEvent().hazard : this.disasterHazards().get(eventId ?? ''),
+          recordNew ? this.newEvent().name : (this.disasters()?.find((e) => e.id === eventId)?.name ?? ''),
+        );
+        const data: ReliefCycleData = {
+          office_id: office,
+          code: draft?.code ?? (round?.code.startsWith(word + '-') ? round.code : nextOperationCode(existing, word)),
+          name: this.name().trim(),
+          opens_at: this.opens(),
+          closes_at: this.closes(),
+          // A disaster operation names its damage event (plan 4.1); the server refuses one without it.
+          event_id: eventId,
+          active: true,
+          kind,
+          provenance: draft
+            ? checkedUntilItCloses(draft.provenance, this.closes())
+            : {
+                source: 'Started in the admin portal by ' + me,
+                checked_at: new Date(this.serverClock.now() - 60_000).toISOString(),
+                expires_at: this.closes(),
+              },
+          ...(draft?.barangay_ids?.length ? { barangay_ids: draft.barangay_ids } : {}),
+          // Relief stage C: sent only to a server that keeps them (an older one refuses unknown fields).
+          ...(this.stageC() ? { draft: asDraft, sites: toSites(this.rows()) } : {}),
+        };
+        const client_uuid = crypto.randomUUID();
+        round = await this.send(
+          started,
+          at
+            ? { form, id: at.id, body: { client_uuid, expected_version: at.version, data } }
+            : { form, id: null, body: { client_uuid, data } },
+        );
       }
-      const existing: { code: string; name: string; opens_at: string }[] = [];
-      for (let cursor: string | undefined, i = 0; i < 10 && !draft; i++) {
-        const page = await this.relief.cycles({ office_id: office, cursor, limit: 50 });
-        existing.push(...page.items);
-        if (!page.next_cursor) break;
-        cursor = page.next_cursor;
-      }
-      const data: ReliefCycleData = {
-        office_id: office,
-        code: draft?.code ?? nextCycleCode(existing),
-        name: this.name().trim(),
-        opens_at: this.opens(),
-        closes_at: this.closes(),
-        // A disaster operation names its damage event (plan 4.1); the server refuses one without it.
-        event_id: eventId,
-        active: true,
-        kind,
-        provenance: draft?.provenance ?? {
-          source: 'Started in the admin portal by ' + me,
-          checked_at: new Date(Date.now() - 60_000).toISOString(),
-          expires_at: this.closes(),
-        },
-        ...(draft?.barangay_ids?.length ? { barangay_ids: draft.barangay_ids } : {}),
-        // Relief stage C: sent only to a server that keeps them (an older one refuses unknown fields).
-        ...(this.stageC() ? { draft: asDraft, sites: toSites(this.rows()) } : {}),
-      };
-      const round = (started.round ??= draft
-        ? await this.relief.editCycle(draft.id, { client_uuid: crypto.randomUUID(), expected_version: draft.version, data })
-        : await this.relief.createCycle({ client_uuid: crypto.randomUUID(), data }));
       tick(first);
       for (const [i, p] of programs.entries()) {
         const model = new ReliefRuleModel(
@@ -844,25 +1197,45 @@ export class ReliefNextRoundPage {
           },
           this.config.baseUrl ?? 'unconfigured',
         );
-        await model.initialize(this.access.current().id, p.program.key);
-        const c = model.context(),
-          form = c?.head?.draft?.form;
-        if (!c?.head || !form)
-          throw new Error(
-            p.program.label +
-              ': its allowance could not be read. Open the operation it is in now, choose Change beside it under What families get, and choose the new operation there.',
-          );
-        const saved = await model.save({ ...form, cycle_id: round.id }, c.head.version, c.head.draft?.version ?? 0);
-        const after = model.context()?.head;
-        if (!saved || !after?.draft?.preview.material_hash)
-          throw new Error(p.program.label + ': ' + (model.error() || 'the allowance could not be saved with the new operation.'));
-        const published = await model.publish(after.version, after.draft.version, after.draft.preview.material_hash);
-        if (!published)
-          throw new Error(p.program.label + ': ' + (model.error() || 'the allowance could not be published with the new operation.'));
-        model.destroy();
+        try {
+          await model.initialize(this.access.current().id, p.program.key);
+          // Matrix S S7.11: a change this browser sent and could not confirm (the page was left part way) is checked
+          // first; until it is, the allowance takes no other change.
+          if (model.pending()) await model.recover();
+          if (model.pending())
+            throw new Error(
+              p.program.label +
+                ': your last change to its allowance could not be confirmed. Open its allowance, choose Check if it was saved, then start again.',
+            );
+          // Matrix S S7.11: a server that moves a program in one step is used, so it is never left saved and not published.
+          if (model.canMoveInOneStep()) {
+            if (!(await model.move(round.id)))
+              throw new Error(p.program.label + ': ' + (model.error() || 'it could not be moved to the new operation.'));
+            tick(first + i + 1);
+            continue;
+          }
+          const c = model.context(),
+            form = c?.head?.draft?.form;
+          if (!c?.head || !form)
+            throw new Error(
+              p.program.label +
+                ': its allowance could not be read. Open the operation it is in now, choose Change beside it under What families get, and choose the new operation there.',
+            );
+          // Already saved with the new operation by a start that stopped part way: it is published, not saved again.
+          const ready = form.cycle_id === round.id && !!c.head.draft?.preview.material_hash;
+          if (!ready && !(await model.save(ruleFormForOperation(form, round.id), c.head.version, c.head.draft?.version ?? 0)))
+            throw new Error(p.program.label + ': ' + (model.error() || 'the allowance could not be saved with the new operation.'));
+          const after = model.context()?.head;
+          if (!after?.draft?.preview.material_hash)
+            throw new Error(p.program.label + ': ' + (model.error() || 'the allowance could not be saved with the new operation.'));
+          const published = await model.publish(after.version, after.draft.version, after.draft.preview.material_hash);
+          if (!published)
+            throw new Error(p.program.label + ': ' + (model.error() || 'the allowance could not be published with the new operation.'));
+        } finally {
+          model.destroy();
+        }
         tick(first + i + 1);
       }
-      if (!asDraft) await this.current.load(true);
       this.started = null;
       const n = this.rows().length;
       this.done.set({
@@ -875,8 +1248,19 @@ export class ReliefNextRoundPage {
         draft: asDraft,
         plan: n ? n + (n === 1 ? ' barangay' : ' barangays') : '',
       });
+      // Matrix S S2.62: "started" shows as soon as the last step is done; the programs are read again after it, so the
+      // page no longer waits on every program's allowance before saying so.
+      if (!asDraft) void this.current.load(true, true);
     } catch (e) {
-      this.error.set(planError(e, this.plan.look()) ?? (e instanceof Error && !('code' in e) ? e.message : describeError(e as never)));
+      const round = this.started?.round;
+      this.error.set(
+        this.started?.sent
+          ? 'No clear answer came back, so this operation may already be made. Press the button again when the signal is back: it carries on with that one and never makes a second.'
+          : round && e instanceof ApiError && e.code === 'RELIEF_CYCLE_IN_USE'
+            ? round.name +
+              ' was already made and is in use, so these changes can’t be saved on it here. Put them back as they were to carry on, or change it from Operations.'
+            : (planError(e, this.plan.look()) ?? (e instanceof Error && !('code' in e) ? e.message : describeError(e as never))),
+      );
     } finally {
       this.busy.set(false);
     }

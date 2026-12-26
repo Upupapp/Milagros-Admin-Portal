@@ -1,13 +1,16 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
+import { keepInAddress } from '../../core/address-filters';
 import { ApiError } from '../../core/api-client';
+import { barangayName } from '../../core/barangays';
 import { fmtDate } from '../../core/dates';
 import { tabByKey } from '../../core/nav';
 import { plainKey } from '../../core/plain-words';
 import { preparednessError } from '../../core/preparedness-api';
 import { CHECKS, GROUP_WORDS, RiskGroup, RiskProfileApi, RiskRow, small } from '../../core/risk-profile-api';
 import { Icon } from '../../core/ui';
+import { textHas } from '../../core/text-match';
 import { KpiCard } from '../kpi-card';
 import { ListState } from '../live/live-bits';
 import { PageFrame } from '../page-frame';
@@ -42,7 +45,8 @@ const DAY_MS = 86_400_000;
         <div class="meter" aria-hidden="true">
           <span class="v" [style.width.%]="pct('validated')"></span><span class="p" [style.width.%]="pct('pending')"></span><span class="d" [style.width.%]="pct('stale')"></span>
         </div>
-        <div class="slegend"><span>{{ count('pending') }} not official yet</span><span>{{ count('stale') }} review expired</span><span>{{ count('unassessed') }} not assessed</span></div>
+        <!-- FI-54 (24 Dec 2026): each count opens the list on its group, kept in the address. -->
+        <div class="slegend"><a [routerLink]="[base, 'risk']" [queryParams]="{ group: 'pending' }">{{ count('pending') }} not official yet</a><a [routerLink]="[base, 'risk']" [queryParams]="{ group: 'stale' }">{{ count('stale') }} review expired</a><a [routerLink]="[base, 'risk']" [queryParams]="{ group: 'unassessed' }">{{ count('unassessed') }} not assessed</a></div>
       </div>
     </app-page-frame>
     @if (canView()) {
@@ -50,7 +54,7 @@ const DAY_MS = 86_400_000;
         <app-kpi-card class="rise d1" label="High risk · validated" icon="alert" tone="tone-rose" [value]="'' + highValidated()" note="Validated and still current" [chart]="false" [side]="true">
           <span kpiSide class="kb" role="img" [attr.aria-label]="mixWords(riskMix())"><span class="kseg">@for (m of riskMix(); track m.label) { <i [class]="m.tone" [style.flex-grow]="m.n"></i> }</span>@for (m of riskMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
-        <app-kpi-card class="rise d1" label="Open planning checks" icon="check" tone="tone-gold" [value]="'' + openChecks()" note="Across all barangays" [chart]="false" [side]="true">
+        <app-kpi-card class="rise d1" label="Open planning checks" icon="check" tone="tone-gold" [value]="'' + openChecks()" [note]="acrossWords()" [chart]="false" [side]="true">
           <span kpiSide class="kb" role="img" [attr.aria-label]="mixWords(checkMix())"><span class="kseg">@for (m of checkMix(); track m.label) { <i [class]="m.tone" [style.flex-grow]="m.n"></i> }</span>@for (m of checkMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
         <app-kpi-card class="rise d1" label="Exposed households" icon="home" tone="tone-brand-soft" [value]="exposed().total.toLocaleString('en-PH')" [note]="'In ' + exposed().n + ' of ' + rows().length + ' assessments'" [chart]="false" [side]="true">
@@ -60,7 +64,7 @@ const DAY_MS = 86_400_000;
           <span kpiSide class="kb" role="img" [attr.aria-label]="mixWords(stateMix())"><span class="kseg">@for (m of stateMix(); track m.label) { <i [class]="m.tone" [style.flex-grow]="m.n"></i> }</span>@for (m of stateMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
       </section>
-      <div class="rgrid">
+      <div class="rgrid" [class.few]="!busy() && shown().length < 6">
         <section class="bcard tcard rise d2 span2" aria-labelledby="rp-h" [attr.aria-busy]="busy()">
           <div class="bhead"><h2 id="rp-h">Barangays</h2><span class="tcount">{{ rows().length }}</span><span class="bnote">As of {{ asOf() }}</span></div>
           <div class="ttools">
@@ -91,15 +95,16 @@ const DAY_MS = 86_400_000;
           </div>
           <app-list-state [loading]="busy()" [error]="error()" [count]="shown().length" what="barangays" [empty]="rows().length ? 'No barangays match these filters.' : 'No barangays in your access.'" (retry)="load()" />
           @if (shown().length) {
-            <div class="scroll-x"><table class="blist tlist" style="min-width: 760px"><caption class="sr-only">Barangays</caption>
+            <!-- FI-57 (24 Dec 2026): below 60rem each barangay is a short card, not a 760 px table to scroll sideways. -->
+            <div class="scroll-x"><table class="blist tlist minw as-cards wide"><caption class="sr-only">Barangays</caption>
               <thead><tr><th>Barangay</th><th>Recorded risk</th><th>Assessment</th><th>Planning checks</th><th>Exposed households</th><th>Seniors · PWD</th><th>Incidents (12 mo)</th><th class="tgo"><span class="sr-only">Open</span></th></tr></thead>
               <tbody>@for (r of pageRows(); track r.barangay_id) {
                 <tr class="go" (click)="open(r)">
-                  <td><a class="rowpick tname" [routerLink]="[base, 'risk', r.barangay_id]" (click)="$event.stopPropagation()"><span class="tav" aria-hidden="true">{{ r.barangay.charAt(0) }}</span>
+                  <td data-label="Barangay"><a class="rowpick tname" [routerLink]="[base, 'risk', r.barangay_id]" (click)="$event.stopPropagation()"><span class="tav" aria-hidden="true">{{ r.barangay.charAt(0) }}</span>
                     <span><span class="t">{{ r.barangay }}</span><span class="s">{{ r.hazard || 'Hazard not recorded' }}</span></span></a></td>
-                  <td><span [class]="'tdot ' + r.risk">{{ r.risk === 'unassessed' ? 'Not assessed' : w(r.risk) }}</span></td>
-                  <td class="nowrap"><span [class]="'tag dot ' + groupTone[r.group]">{{ groupWords[r.group] }}</span></td>
-                  <td class="nowrap">
+                  <td data-label="Recorded risk"><span [class]="'tdot ' + r.risk">{{ r.risk === 'unassessed' ? 'Not assessed' : w(r.risk) }}</span></td>
+                  <td data-label="Assessment" class="nowrap"><span [class]="'tag dot ' + groupTone[r.group]">{{ groupWords[r.group] }}</span></td>
+                  <td data-label="Planning checks" class="nowrap">
                     @if (r.group === 'unassessed') { <span class="bnote">No assessment</span> }
                     @else {
                       <span class="tpips" [class.faded]="!r.readiness.counted" [attr.aria-label]="squaresLabel(r)" role="img">@for (c of ordered(r); track c.domain) { <i [class]="c.status"></i> }</span>
@@ -107,9 +112,9 @@ const DAY_MS = 86_400_000;
                       @else { <span class="bnote">{{ r.group === 'stale' ? 'Not counted' : 'Not official' }}</span> }
                     }
                   </td>
-                  <td>@if (r.exposed_households !== null) { <b class="num">{{ r.exposed_households.toLocaleString('en-PH') }}</b> } @else { <span class="bnote">Not recorded</span> }</td>
-                  <td class="nowrap">@if (r.people; as p) { {{ few(p.seniors) }} · {{ few(p.pwd) }} } @else { <span class="bnote">Not in your access</span> }</td>
-                  <td>@if (r.incidents_12mo !== null) { {{ r.incidents_12mo }} } @else { <span class="bnote">Not in your access</span> }</td>
+                  <td data-label="Exposed households">@if (r.exposed_households !== null) { <b class="num">{{ r.exposed_households.toLocaleString('en-PH') }}</b> } @else { <span class="bnote">Not recorded</span> }</td>
+                  <td data-label="Seniors · PWD" class="nowrap">@if (r.people; as p) { {{ few(p.seniors) }} · {{ few(p.pwd) }} } @else { <span class="bnote">Not in your access</span> }</td>
+                  <td data-label="Incidents (12 mo)">@if (r.incidents_12mo !== null) { {{ r.incidents_12mo }} } @else { <span class="bnote">Not in your access</span> }</td>
                   <td class="tgo"><span aria-hidden="true"><app-icon name="chevron" [size]="14" /></span></td>
                 </tr>
               }</tbody>
@@ -117,6 +122,8 @@ const DAY_MS = 86_400_000;
             <app-table-foot [total]="shown().length" [size]="10" label="Pages of barangays" [(page)]="page" />
           }
         </section>
+        <!-- Live run H1.6 (25 Dec 2026): two cards side by side under the table, not one long card down the page. -->
+        <div class="rside">
         <section class="bcard rise d3" aria-labelledby="rc-h">
           <h2 id="rc-h">Planning checks by area</h2>
           <p class="bnote">Counted from the {{ count('validated') }} validated, current assessments.</p>
@@ -125,8 +132,11 @@ const DAY_MS = 86_400_000;
               <div class="seg" aria-hidden="true"><span class="c" [style.flex-grow]="c.complete"></span><span class="o" [style.flex-grow]="c.open"></span><span class="u" [style.flex-grow]="c.unknown"></span></div></li>
           }</ul>
           <div class="legend"><span><i class="c"></i>Complete</span><span><i class="o"></i>Open</span><span><i class="u"></i>Not reviewed</span></div>
-          <button type="button" class="btn small self" (click)="showOpen()">Show barangays with open checks</button>
-          <h3 class="bsub">Barangays by readiness</h3>
+          <!-- Test matrix B7.2: offered only while a check is open; with none, the line says so. -->
+          @if (openChecks()) { <button type="button" class="btn small self" (click)="showOpen()">Show barangays with open checks</button> } @else { <p class="bnote">No planning check is open.</p> }
+        </section>
+        <section class="bcard rise d3" aria-labelledby="rr-h">
+          <h2 id="rr-h">Barangays by readiness</h2>
           <dl class="kvs four">@for (m of words(); track m.label) { <div><dt>{{ m.label }}</dt><dd>{{ m.n }}</dd></div> }</dl>
           <h3 class="bsub">Reviews ending in 30 days</h3>
           @if (ending().length) {
@@ -136,6 +146,7 @@ const DAY_MS = 86_400_000;
             }</ul>
           } @else { <p class="bnote">None in the next 30 days.</p> }
         </section>
+        </div>
       </div>
     } @else {
       <p class="bempty">Needs Barangay preparedness access.</p>
@@ -151,10 +162,29 @@ const DAY_MS = 86_400_000;
     .meter { display: flex; height: 8px; border-radius: var(--r-pill); background: var(--on-brand-line); overflow: hidden; }
     .meter .v { background: var(--white); } .meter .p { background: var(--gold); } .meter .d { background: var(--gold-300); }
     .slegend { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); font-size: var(--fs-xs); color: var(--brand-100); }
-    .cards { --kpi-h: 117.3px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-4); }
-    .rgrid { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(18rem, 1fr); gap: var(--s-4); align-items: start; }
+    .slegend a { color: inherit; text-decoration: underline; text-underline-offset: var(--s-0); }
+    /* Four across where each has room for its breakdown beside the figure; else two and two, never three and one. */
+    .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4); }
+    @media (max-width: 1279px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 540px) { .cards { grid-template-columns: minmax(0, 1fr); } }
+    .rgrid { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(18rem, 1fr); gap: var(--s-4); }
+    /* Beside the table the two cards stand one above the other and end where it does; under it they share a row.
+       The readiness figures take the height that is left, so neither card has an empty foot. */
+    .rside { display: grid; gap: var(--s-4); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+    .rside > * { min-width: 0; }
+    .rgrid.few { grid-template-columns: minmax(0, 1fr); }
+    .rgrid.few .rside { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; }
+    /* Test matrix F7.1 (24 Dec 2026): at 800 px the page was 902 px wide; a grid item's content may not widen its column. */
+    .rgrid > *, .cards > * { min-width: 0; }
+    .tlist.minw { min-width: 760px; }
     .span2 { grid-column: auto; }
-    @media (max-width: 1100px) { .rgrid { grid-template-columns: minmax(0, 1fr); } .span2 { grid-column: auto; } }
+    /* Sakuna review (23 Dec 2026): on a laptop (1366) the table needs the full width, or its last columns are cut;
+       the chart goes under it. */
+    @media (max-width: 1500px) {
+      .rgrid { grid-template-columns: minmax(0, 1fr); } .span2 { grid-column: auto; }
+      .rside { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; }
+    }
+    @media (max-width: 640px) { .rside, .rgrid.few .rside { grid-template-columns: minmax(0, 1fr); } }
     .num { font-weight: 500; color: var(--ink); }
     .cards { --kpi-h: 124px; }
     .kb { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-2xs); color: var(--muted); }
@@ -164,9 +194,14 @@ const DAY_MS = 86_400_000;
     .kseg { display: flex; gap: var(--s-0); height: 6px; border-radius: var(--r-pill); overflow: hidden; background: var(--slate-50); margin-bottom: var(--s-0); }
     .kb .r { background: var(--rose); } .kb .g { background: var(--gold); } .kb .gr { background: var(--green); } .kb .s { background: var(--muted); } .kb .b { background: var(--brand); }
     .kr b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
-    .kvs.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kvs.four { grid-template-columns: repeat(2, minmax(0, 1fr)); flex: 1 1 auto; }
+    .kvs.four > div { justify-content: center; }
+    .kvs.four dd { font-size: var(--fs-xl); font-weight: 600; }
     .kvs.four dt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .nowrap, .blist .s { white-space: nowrap; }
+    /* Beside the menu on a small laptop the columns wrap, so the last ones are not cut off (25 Dec 2026). */
+    @media (max-width: 1400px) { .tlist .nowrap, .tlist .s { white-space: normal; } .tlist th, .tlist td { padding-inline: var(--s-1); } .tlist.minw { min-width: 0; } }
+    @media (min-width: 1001px) and (max-width: 1100px) { .tlist .tav { display: none; } .tlist .tgo { width: var(--s-5); } .tlist tr > :first-child { padding-left: var(--s-3); } .tlist tr > :last-child { padding-right: var(--s-2); } }
     .bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
     .bl { display: flex; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink); margin-bottom: var(--s-1); }
     .seg { display: flex; height: 8px; border-radius: var(--r-pill); overflow: hidden; background: var(--slate-50); }
@@ -183,6 +218,7 @@ export class RiskProfilesBoard {
   private readonly access = inject(AccessService);
   private readonly api = inject(RiskProfileApi);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly base = RISK_BASE;
   protected readonly w = plainKey;
@@ -218,19 +254,24 @@ export class RiskProfilesBoard {
     const f = this.access.scopeFilter();
     return f === 'ALL' ? this.all() : this.all().filter((r) => r.barangay === f);
   });
+  /** Edge matrix Q7 (25 Dec 2026): which barangays the figure is for, so it doesn't claim all of them when one is chosen above. */
+  protected readonly acrossWords = computed(() => {
+    const f = this.access.scopeFilter();
+    if (f !== 'ALL') return 'In ' + barangayName(f);
+    return Array.isArray(this.access.current().scope) ? 'Across your barangays' : 'Across all barangays';
+  });
   /** The search box: part of a barangay's name or its hazard (owner, 12 Dec 2026). */
   protected readonly find = signal('');
   protected readonly shown = computed(() => {
     const k = this.risk(),
       g = this.group(),
-      c = this.checks(),
-      q = this.find().trim().toLowerCase();
+      c = this.checks();
     const list = this.rows().filter(
       (r) =>
         (k === 'all' || r.risk === k) &&
         (g === 'all' || r.group === g) &&
         (c === 'all' || (r.group !== 'unassessed' && (c === 'complete') === (r.readiness.complete === 5))) &&
-        (!q || [r.barangay, r.hazard].some((v) => v.toLowerCase().includes(q))),
+        [r.barangay, r.hazard].some((v) => textHas(v, this.find())),
     );
     return [...list].sort(this.sort() === 'name' ? (a, b) => a.barangay.localeCompare(b.barangay) : attention);
   });
@@ -330,15 +371,44 @@ export class RiskProfilesBoard {
       this.access.current();
       untracked(() => void this.load());
     });
+    // FI-54 (24 Dec 2026): the filters live in the address (`?group=pending`, `?risk=`, `?checks=`), so a count in the
+    // banner opens its group, and a reload or a shared link keeps the same list. Edge matrix O12 (25 Dec 2026): so do the
+    // sort, the search and the page.
+    const q = this.route.snapshot?.queryParamMap;
+    if (q) this.readAddress(q);
+    keepInAddress(
+      () => ({
+        risk: this.risk() === 'all' ? null : this.risk(),
+        group: this.group() === 'all' ? null : this.group(),
+        checks: this.checks() === 'all' ? null : this.checks(),
+        sort: this.sort() === 'name' ? 'name' : null,
+        q: this.find().trim() || null,
+        page: this.page() ? String(this.page() + 1) : null,
+      }),
+      (p) => this.readAddress(p),
+    );
+    // Another choice starts at its first page; the page in the address is kept as the board opens.
+    let before = '';
     effect(() => {
-      this.risk();
-      this.group();
-      this.checks();
-      this.sort();
-      this.find();
-      this.access.scopeFilter();
-      untracked(() => this.page.set(0));
+      const now = JSON.stringify([this.risk(), this.group(), this.checks(), this.sort(), this.find(), this.access.scopeFilter()]);
+      untracked(() => {
+        if (before && now !== before) this.page.set(0);
+        before = now;
+      });
     });
+  }
+  private readAddress(q: ParamMap) {
+    const pick = (k: string, ok: readonly string[]) => {
+        const v = q.get(k) ?? '';
+        return ok.includes(v) ? v : 'all';
+      },
+      page = Number(q.get('page'));
+    this.risk.set(pick('risk', RISK_ORDER));
+    this.group.set(pick('group', this.groups));
+    this.checks.set(pick('checks', ['open', 'complete']));
+    this.sort.set(q.get('sort') === 'name' ? 'name' : 'attention');
+    this.find.set(q.get('q') ?? '');
+    this.page.set(Number.isInteger(page) && page > 1 ? page - 1 : 0);
   }
 
   async load() {
@@ -351,6 +421,8 @@ export class RiskProfilesBoard {
       const r = await this.api.list();
       if (epoch !== this.epoch) return;
       this.all.set(r.items);
+      // A page past the end (fewer barangays since the link was made) opens the last one.
+      this.page.update((p) => Math.min(p, Math.max(0, Math.ceil(this.shown().length / 10) - 1)));
       this.asOfDay.set(r.as_of);
     } catch (e) {
       if (epoch === this.epoch)

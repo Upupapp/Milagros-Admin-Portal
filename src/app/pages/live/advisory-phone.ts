@@ -2,6 +2,36 @@ import { Component, computed, input, signal } from '@angular/core';
 import { Icon } from '../../core/ui';
 
 /** What the phone shows: an advisory's own words and times, already formatted by the page. */
+/** The GSM 7-bit alphabet a plain text message is sent in (ñ and Ñ are in it); the second string takes two places each. */
+const GSM_BASIC =
+  '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà';
+const GSM_EXTENDED = '^{}\\[~]|€\f';
+/**
+ * Edge matrix J17 (24 Dec 2026): how many texts a phone sends this message as. Plain GSM text fits 160 places in one
+ * text and 153 in each part of a longer one; one character outside it (an emoji such as ⚠️, curly quotes) sends the
+ * whole message as Unicode, 70 in one text and 67 in each part, counting an emoji as two.
+ */
+export function smsTexts(text: string): number {
+  let septets = 0;
+  for (const ch of text) {
+    if (GSM_BASIC.includes(ch)) septets += 1;
+    else if (GSM_EXTENDED.includes(ch)) septets += 2;
+    else {
+      const units = text.length;
+      return units <= 70 ? 1 : Math.ceil(units / 67);
+    }
+  }
+  return septets <= 160 ? 1 : Math.ceil(septets / 153);
+}
+/** The most texts one message may take: the server sends none of a longer one (25 Dec 2026). */
+export const MOST_SMS_TEXTS = 3;
+/** The characters that make a phone send the whole message as Unicode (a curly quote, a long dash, an emoji), once each. */
+export function smsWideMarks(text: string): string[] {
+  const plain = (ch: string) => GSM_BASIC.includes(ch) || GSM_EXTENDED.includes(ch);
+  // A space of another width or an emoji's hidden half can't be named: there is nothing to see.
+  return [...new Set([...text].filter((ch) => !plain(ch) && !/[\s\p{M}\p{C}]/u.test(ch)))];
+}
+
 export interface AdvisoryPhoneView {
   title: string;
   body: string;
@@ -24,10 +54,10 @@ export interface AdvisoryPhoneView {
   noLockNotice?: boolean;
 }
 
-/** The app's state line on an ended advisory (remote_citizen_advisories_screen.dart `_state`, mobile 7d3d868). */
+/** The app's state line on an ended advisory (remote_citizen_advisories_screen.dart `_state`; "Replaced" since 26 Dec 2026). */
 export const ENDED_WORDS: Record<NonNullable<AdvisoryPhoneView['ended']>, string> = {
   withdrawn: 'Withdrawn · do not act on this message',
-  superseded: 'Superseded · check current guidance',
+  superseded: 'Replaced · see the newest advisory',
   expired: 'Expired · historical message',
 };
 
@@ -63,7 +93,8 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
       <button type="button" [class.on]="tab() === 'sms'" [attr.aria-pressed]="tab() === 'sms'" (click)="tab.set('sms')">SMS</button>
     </div>
     @let v = view();
-    <div class="phone" aria-live="polite">
+    <!-- S9 (25 Dec 2026): not a live region: the form beside it already has the words, so they are not read twice while typing. -->
+    <div class="phone">
       <div class="screen" [class.lock]="tab() === 'lock'">
         <span class="island" aria-hidden="true"></span>
         <div class="sbar" aria-hidden="true"><span>{{ tab() === 'lock' ? '' : '9:41' }}</span><span>5G</span></div>
@@ -117,7 +148,7 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
           <div class="pscreen">
             <small class="pday">Text message</small>
             <div class="psms">{{ v.sms || 'The SMS text appears here.' }}</div>
-            @if (v.sms) { <small class="pcount">{{ v.sms.length }} characters · {{ v.sms.length <= 160 ? '1 text' : texts(v.sms.length) + ' texts' }}</small> }
+            @if (v.sms) { <small class="pcount">{{ v.sms.length }} characters · {{ smsTexts(v.sms) === 1 ? '1 text' : smsTexts(v.sms) + ' texts' }}</small> }
           </div>
         }
         <span class="home" aria-hidden="true"></span>
@@ -130,9 +161,10 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
     .pvtabs { align-self: stretch; flex-wrap: nowrap; }
     .pvtabs > button { flex: 1 1 0; min-width: 0; padding-inline: var(--s-2); white-space: nowrap; font-size: var(--fs-sm); }
     /* Owner (14 Dec 2026): a phone with a phone's proportions, the whole screen from the status bar to the home bar,
-       as a 390 × 844 screen. The app page scrolls inside it as it does on the phone. */
-    .phone { width: min(100%, var(--phone-w)); aspect-ratio: var(--phone-ratio); padding: var(--s-2); border-radius: var(--r-phone); background: var(--ink); box-shadow: var(--shadow-sm); flex: none; }
-    .screen { position: relative; height: 100%; border-radius: var(--r-phone-in); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--text); overflow-wrap: anywhere; }
+       as a 390 × 844 screen. The app page scrolls inside it as it does on the phone. min-height: 0 keeps those proportions
+       however long the message is (live test L1.5, 25 Dec 2026: 4,000 letters made the phone 3,987 px tall). */
+    .phone { display: flex; flex-direction: column; width: min(100%, var(--phone-w)); min-height: 0; aspect-ratio: var(--phone-ratio); padding: var(--s-2); border-radius: var(--r-phone); background: var(--ink); box-shadow: var(--shadow-sm); flex: none; }
+    .screen { position: relative; flex: 1 1 0; min-height: 0; border-radius: var(--r-phone-in); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--text); overflow-wrap: anywhere; }
     .screen.lock { background: linear-gradient(var(--brand-800), var(--brand-900)); color: var(--white); }
     .island { position: absolute; top: var(--s-2); left: 50%; transform: translateX(-50%); width: 84px; height: var(--s-5); border-radius: var(--r-pill); background: var(--ink); }
     .sbar { flex: none; display: flex; justify-content: space-between; padding: var(--s-2) var(--s-5) var(--s-1); min-height: var(--s-7); font-size: var(--fs-2xs); font-weight: 600; }
@@ -204,7 +236,5 @@ export class AdvisoryPhone {
   });
   /** Withdrawn or superseded: the server sends residents no message, area, level, times or source. */
   protected readonly hidden = computed(() => this.view().ended === 'withdrawn' || this.view().ended === 'superseded');
-  protected texts(n: number) {
-    return Math.ceil(n / 153);
-  }
+  protected readonly smsTexts = smsTexts;
 }

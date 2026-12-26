@@ -1,15 +1,22 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Icon } from '../core/ui';
+import { OpenPages, STOP_CSS } from './open-pages';
 
 @Component({
   selector: 'app-not-found',
-  imports: [RouterLink],
+  imports: [Icon, OpenPages, RouterLink],
   template: `
-    <section class="card stack rise" style="gap: var(--s-2); max-width: 560px">
-      <h1 style="font-size: var(--fs-xl); font-weight: 600">That page doesn't exist</h1>
-      <p style="font-size: var(--fs-md); line-height: 1.55; color: var(--text)">The address may be mistyped. Use the menu to find what you need.</p>
-      <a class="btn primary" routerLink="/" style="align-self: flex-start">Go to my first page</a>
+    <section class="card halt rise">
+      <span class="pic" aria-hidden="true"><app-icon name="search" [size]="24" /></span>
+      <div class="say">
+        <h1>That page doesn't exist</h1>
+        <p>The address may be mistyped, or the page was moved. Choose one of your pages, or search for what you need.</p>
+      </div>
+      <div class="acts"><a class="btn primary" routerLink="/">Go to my first page</a></div>
     </section>
+    <app-open-pages />
   `,
+  styles: STOP_CSS,
 })
 export class NotFound {}

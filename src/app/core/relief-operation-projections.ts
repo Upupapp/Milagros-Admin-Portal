@@ -1,5 +1,5 @@
 import type * as T from './relief-operations-types';
-import type { RuleEditorContext } from './relief-rule-editor';
+import { HOLD_HOURS, type RuleEditorContext } from './relief-rule-editor';
 import type { ReliefAssessmentContext } from '../pages/relief-assessment-editor';
 import { ruleFormToDraft } from './relief-rule-form';
 import { reasonTexts } from './relief-reason-text';
@@ -38,6 +38,11 @@ const PLAIN_RULE_WORDS: Record<string, string> = {
   'Choice exceeds the published quantity': 'An amount residents can choose is more than the maximum.',
   'Choice must equal the exact quantity': 'With a fixed amount, residents can only choose that amount.',
   'No rule draft has been saved.': 'Nothing is saved yet.',
+  // N3 (25 Dec 2026): sent when the item (or the operation) is past its day; choosing it again never helped.
+  'Where this reference came from cannot be confirmed. Reload the page and choose it again.':
+    'The item or the relief operation is past its “Check again by” day. Ask whoever manages the relief catalogue to check it again.',
+  // Matrix G J30.2 (24 Dec 2026): never the developer words; the box asks for hours.
+  'Enter positive safe-integer seconds': HOLD_HOURS,
 };
 export const plainRuleWords = (detail: string) => PLAIN_RULE_WORDS[detail] ?? detail;
 export function projectRules(c: T.RuleContext, actorLabel: string): RuleEditorContext {
@@ -45,7 +50,8 @@ export function projectRules(c: T.RuleContext, actorLabel: string): RuleEditorCo
     d = h?.draft,
     a = h?.active,
     line = a?.material.items[0],
-    label = line ? c.options.items.find((x) => x.id === line.item_id && x.unit.item_version === line.unit.item_version)?.label : null;
+    // By its id only: after any edit of the item, the published allowance read "1 pack of the item" (R2, 25 Dec 2026).
+    label = line ? c.options.items.find((x) => x.id === line.item_id)?.label : null;
   return {
     program: c.program,
     actor: { person_id: c.actor.person_id, label: actorLabel },
@@ -119,6 +125,15 @@ function itemsOf(publication: T.PublishedRule, items: T.ItemOption[]) {
 function packOf(p: T.FamilyPack | null | undefined) {
   return p ? { date: p.date, quantity: p.quantity, unit_code: p.unit_code, received: p.stage === 'received' } : null;
 }
+/**
+ * Whether a program's allowance was published for the program as it is now, its details and dates: the server takes no new
+ * choice from one that wasn't, and every try only said that something had changed (reader's round of 26 Dec 2026). An older
+ * server doesn't send the program as it is now: then nothing is said, and its refusal is shown as before.
+ */
+function ruleHolds(rule: T.PublishedRule, now: T.EligibilityOption | undefined) {
+  const then = rule.material?.eligibility;
+  return !then || !now || (then.service_version === now.service_version && then.window_version === now.window_version);
+}
 export function projectAssessment(c: T.OperationContext, actorLabel: string): ReliefAssessmentContext {
   const m = c.mapping,
     e = c.evaluation;
@@ -143,9 +158,17 @@ export function projectAssessment(c: T.OperationContext, actorLabel: string): Re
       items: itemsOf(p.publication, p.items),
       // Ella (20 Dec 2026): staff choose the relief operation, the newest picked; each says the family's last pack.
       operations: operationChoices(p).map((o) => ({
+        // Past its closing day an operation is still listed until someone closes it. Nothing can be approved from it, but a
+        // request with no choice yet goes into it to be declined; a server from before 26 Dec refuses that.
+        ...(Date.parse(o.cycle.closes_at) < Date.parse(c.server_time)
+          ? { ended_on: o.cycle.closes_at, ...(p.eligibility ? {} : { shut: true }) }
+          : ruleHolds(o.publication, p.eligibility)
+            ? {}
+            : { renew: true }),
         id: o.cycle.id,
         label: o.cycle.label,
         latest: o.latest,
+        opens_at: o.cycle.opens_at,
         rule_id: o.publication.id,
         rule_version: o.publication.revision,
         items: itemsOf(o.publication, o.items),
@@ -156,6 +179,9 @@ export function projectAssessment(c: T.OperationContext, actorLabel: string): Re
     mapped: m
       ? {
           program_key: m.program.key,
+          program_label: m.program.label,
+          cycle_label: m.cycle.label,
+          item_label: m.line.item.label,
           rule_version: m.publication.revision,
           cycle_id: m.cycle.id,
           item_id: m.line.item.id,

@@ -36,6 +36,15 @@ test('live pages show no internal wording', () => {
   assert.deepEqual(found, []);
 });
 
+// 26 Dec 2026: the screens say "center" and the reasons after an error said "centre". The access keys keep their spelling.
+test('one spelling: a reason or a live page never says "centre"', () => {
+  const words = (text) => [...text.matchAll(/\b[Cc]entres?\b/g)].map((m) => m[0]);
+  const copy = readFileSync('src/app/core/error-copy.ts', 'utf8').replace(/^\s*(?:\/\/|\/?\*).*$/gm, '');
+  assert.deepEqual(words(copy), []);
+  const found = pages.flatMap((f) => words(visibleText(readFileSync(join(dir, f), 'utf8'))).map((w) => `${f}: ${w}`));
+  assert.deepEqual(found, []);
+});
+
 test('the sidebar names the practice tools plainly', () => {
   assert.doesNotMatch(readFileSync('src/app/layout/shell.ts', 'utf8'), /Test-stage/);
 });

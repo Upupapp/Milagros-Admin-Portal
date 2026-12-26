@@ -1,5 +1,15 @@
 import { ExecutiveComparison, ExecutiveKind, ExecutiveMetric, ExecutiveReport } from './executive-api';
-import { cellsOf, comparedFigures, countCells, reportView, stockAmount, stockUnit } from './report-view';
+import {
+  NONE_NAMED_SAY,
+  NO_NEEDS_SAY,
+  cameWords,
+  cellsOf,
+  comparedFigures,
+  countCells,
+  reportView,
+  stockAmount,
+  stockUnit,
+} from './report-view';
 
 /** Synthetic reports: the figures of one saved report as the cards of Reports & executive (owner, 18 Dec 2026). */
 const metric = (domain: string, name: string, value: string | null, more: Partial<ExecutiveMetric> = {}): ExecutiveMetric =>
@@ -58,6 +68,43 @@ describe('A saved report as cards', () => {
     ]);
     expect(v.waiting).toBe('25 families not validated yet');
     expect(v.tile).toMatchObject({ value: '22', words: 'houses damaged' });
+  });
+  it('matrix S S7-DATA-2 (25 Dec 2026): Damage & needs lists the needs it holds, validated first, and only that kind has them', () => {
+    const needs = [
+      metric('damage', 'need:food', '40', { label: 'Food packs', unit: 'packs', validation: 'Preliminary', coverage: ['c'] }),
+      // The server's shape (25 Dec 2026): "need:<words>", labelled "Need: <words>"; a report without an amount counted apart.
+      metric('damage', 'need:drinking water', '1200', {
+        label: 'Need: drinking water',
+        unit: 'litres',
+        coverage: ['a', 'b'],
+        unknown: 1,
+      } as Partial<ExecutiveMetric>),
+      metric('damage', 'need:tarpaulin', '1', { label: 'Tarpaulin', unit: 'households', coverage: ['b'] }),
+      metric('damage', 'need:medicine', null, { label: 'Medicine', unit: 'units', coverage: ['a'] }),
+    ];
+    const v = reportView(report('damage', [...damage, ...needs]));
+    expect(v.needs!.say).toBe('');
+    expect(v.needs!.items).toEqual([
+      { label: 'Drinking water', value: '1,200 liters', where: '2 barangays · 1 without an amount' },
+      { label: 'Medicine', value: 'Not recorded', where: '1 barangay' },
+      { label: 'Tarpaulin', value: '1 household', where: '1 barangay' },
+      { label: 'Food packs', value: '40 packs', where: '1 barangay · not validated yet' },
+    ]);
+    // The need rows are not damage figures: the cards and the barangays that reported stay as they were.
+    expect(v.damage).toMatchObject({ houses: '22', reported: 3 });
+    // A report made before the server added needs says so and where they are; a newer one says none was written.
+    const older = report('damage', damage);
+    (older.manifest as { dependencies: unknown[] }).dependencies = [
+      {
+        domain: 'damage',
+        reason:
+          'Flow counts, historical canonical population deduplication, needs-unit totals and combined economic loss are unavailable; no invented aggregate',
+      },
+    ];
+    expect(reportView(older).needs).toEqual({ items: [], say: NO_NEEDS_SAY });
+    expect(NO_NEEDS_SAY).toContain('Each damage report in Damage & needs lists what its barangay needs.');
+    expect(reportView(report('damage', damage)).needs).toEqual({ items: [], say: NONE_NAMED_SAY });
+    expect(reportView(report('executive', [...damage, ...needs])).needs).toBeNull();
   });
   it('keeps the cards at 0 when no barangay has reported, and shows a dash when the maker had no access', () => {
     const none = reportView(report('executive', []));
@@ -127,6 +174,17 @@ describe('A saved report as cards', () => {
       ['North', 'cans'],
       ['South', 'can'],
     ]);
+  });
+  it('matrix S S2.84 (25 Dec 2026): says who checked in during the period, counting those who left since, when the report has it', () => {
+    const v = reportView(
+      report('evacuation', [
+        metric('evacuation', 'people_checked_in_in_period', '12', { kind: 'Flow', unit: 'persons' } as Partial<ExecutiveMetric>),
+        metric('evacuation', 'families_checked_in_in_period', '5', { kind: 'Flow', unit: 'families' } as Partial<ExecutiveMetric>),
+      ]),
+    );
+    expect(v.relief!.came).toBe('12 people in 5 families checked in during this time, counting those who have left since.');
+    expect(reportView(report('evacuation', [])).relief!.came).toBe('');
+    expect(cameWords('1', null)).toBe('1 person checked in during this time, counting those who have left since.');
   });
   it('puts people in centers against the places there are', () => {
     const v = reportView(

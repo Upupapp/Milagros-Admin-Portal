@@ -5,9 +5,13 @@ import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
 import { InventoryContext, ReliefStockApi, StockLot, StockOutcome } from '../../core/relief-stock-api';
-import { ReliefStockPage } from './relief-stock';
+import { DONOR_SUGGESTIONS, ReliefStockPage } from './relief-stock';
 import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
+import { asTyped } from '../../../testing/typed';
 import { until } from '../../../testing/until';
+import { StockBatchApi } from '../../core/stock-batch-api';
+import type { CreateBatch } from '../../core/stock-batch-api';
+import { nextBatchCode } from '../../core/relief-cycle-code';
 
 const person = (actions = ['View', 'Receive stock', 'Declare opening stock']): Person => ({
   id: 'staff-person',
@@ -161,6 +165,19 @@ describe('normal stock command safety', () => {
     expect(api.receive).toHaveBeenCalledTimes(1);
   });
 
+  it('stock typed and not recorded asks before it is left; once recorded, nothing does (25 Dec 2026)', async () => {
+    const { page, fixture } = await setup(),
+      el = fixture.nativeElement as HTMLElement,
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    el.dispatchEvent(new Event('click', { bubbles: true }));
+    expect(page.typed.leave()).toBe(true);
+    asTyped(el, () => enter(page));
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('This stock isn’t recorded yet. Leave this page and discard what you entered?');
+    page.outcome.set(outcome('00000000-0000-4000-8000-000000000001'));
+    expect(page.typed.leave()).toBe(true);
+  });
+
   it('opens the explicitly linked current batch without declaring or receiving stock', async () => {
     const { page, api } = await setup('lot');
     expect(api.balance).toHaveBeenCalledTimes(1);
@@ -199,6 +216,22 @@ describe('normal stock command safety', () => {
     reloaded.destroy();
   });
 
+  it('keeps an unconfirmed receipt with a long supplier or donor (up to 1,000, as the server takes) across a reload', async () => {
+    const { page, fixture, api } = await setup();
+    enter(page);
+    page.set('provider', 'd'.repeat(1000));
+    page.set('confirmed', true);
+    api.receive.mockRejectedValue(new ApiError(0, 'NETWORK', 'Unavailable'));
+    await page.submit();
+    expect(page.pending()?.body.fields).toMatchObject({ provider: 'd'.repeat(1000) });
+    fixture.destroy();
+    const reloaded = TestBed.createComponent(ReliefStockPage);
+    reloaded.detectChanges();
+    await reloaded.whenStable();
+    await vi.waitFor(() => expect(reloaded.componentInstance.busy()).toBe(false));
+    expect(reloaded.componentInstance.pending()?.body.fields).toMatchObject({ provider: 'd'.repeat(1000) });
+    reloaded.destroy();
+  });
   it('treats own404 as unresolved, retains the marker and sends no automatic second command', async () => {
     const { page, api } = await setup();
     enter(page);
@@ -272,6 +305,9 @@ describe('normal stock command safety', () => {
       expect.objectContaining({ expected_version: 2, expected_item_version: 7, fields: expect.objectContaining({ quantity: '0' }) }),
       expect.any(Function),
     );
+    // Walkthrough (22 Dec 2026): after a starting count the main button leads to the delivery.
+    expect(page.nextLabel(page.outcome()!)).toBe('Add the delivery');
+    expect(page.nextLabel(outcome('r'))).toBe('Receive more');
   });
 
   it('retains stale-version input and requires explicit comparison/adoption and reconfirmation', async () => {
@@ -571,7 +607,7 @@ describe('AC 1.3 office assignment hint on stock work', () => {
     const { fixture } = await render({ offices: 0, extra: 0 }, 0, true);
     const text = (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
     expect(text).toContain('You aren’t assigned to a warehouse yet');
-    expect(text).toContain('Ask your office head or the Super Admin.');
+    expect(text).toContain('Ask the Super Admin.');
     expect(text).not.toContain('No warehouses yet');
   });
   it('is not shown when warehouses are in scope', async () => {
@@ -652,12 +688,26 @@ describe('relief plan (19 Dec 2026): Receive stock names only what the person ca
       receive: vi.fn(),
       recover: vi.fn(),
     };
+    // FI-59: the batch made on this page comes back as sent, with the reference as its id.
+    const made = (body: CreateBatch) => ({
+      id: body.client_uuid,
+      version: 1,
+      warehouse_id: body.data.warehouse_id,
+      item_id: body.data.item_id,
+      lot_code: body.data.lot_code,
+      expiry_kind: body.data.expiry_kind,
+      expires_on: body.data.expires_on,
+      unit_code: 'kg',
+      precision: 3,
+    });
+    const batches = { create: vi.fn(async (body: CreateBatch) => made(body)), current: vi.fn() };
     TestBed.configureTestingModule({
       imports: [ReliefStockPage],
       providers: [
         provideRouter([]),
         { provide: AccessService, useValue: { current, signedIn, viewingAs, mode: 'api' } },
         { provide: ReliefStockApi, useValue: api },
+        { provide: StockBatchApi, useValue: batches },
         { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
         { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'stock-receive' }, queryParamMap: { get: () => null } } } },
       ],
@@ -669,7 +719,7 @@ describe('relief plan (19 Dec 2026): Receive stock names only what the person ca
       () => fixture.detectChanges(),
     );
     fixture.detectChanges();
-    return { el: fixture.nativeElement as HTMLElement, page, fixture };
+    return { el: fixture.nativeElement as HTMLElement, page, fixture, api, batches, made };
   }
   const options = (el: HTMLElement) =>
     [...el.querySelectorAll<HTMLOptionElement>('select[name="batch"] option')].map((o) => o.textContent!.trim());
@@ -694,14 +744,173 @@ describe('relief plan (19 Dec 2026): Receive stock names only what the person ca
     ]);
   });
 
-  it('sends A new batch to New empty batch with the warehouse and item chosen', async () => {
-    const { el, page, fixture } = await receive(['View', 'Receive stock', 'Manage relief catalogue']);
-    await page.pickBatch('new');
+  it('FI-59 (matrix G): opens on the warehouse this person last received into', async () => {
+    localStorage.setItem('milagros-admin.relief-last-warehouse:staff-person', JSON.stringify('second'));
+    try {
+      const { page } = await receive(['View', 'Receive stock'], [{ ...lot().warehouse, id: 'second', name: 'Annex', active: true }]);
+      expect(page.warehouse()).toBe('second');
+    } finally {
+      localStorage.removeItem('milagros-admin.relief-last-warehouse:staff-person');
+    }
+  });
+
+  it('G-DATA-9 (matrix G): Supplier or donor suggests the usual sources; a name can still be typed after them', async () => {
+    const { el, page, fixture } = await receive(['View', 'Receive stock']);
+    await page.pickBatch('lot');
+    await until(
+      () => !!el.querySelector('input[name="provider"]'),
+      () => fixture.detectChanges(),
+    );
+    const box = el.querySelector('input[name="provider"]') as HTMLInputElement;
+    expect(box.getAttribute('list')).toBe('stock-donors');
+    expect(box.maxLength).toBe(1000);
+    expect([...el.querySelectorAll('#stock-donors option')].map((o) => o.getAttribute('value'))).toEqual([...DONOR_SUGGESTIONS]);
+  });
+
+  // FI-59 (24 Dec 2026): A new batch is made on Receive stock, then chosen, so a delivery is logged in one page.
+  /** A box found by the words of its label (the label's text before its required mark). */
+  const box = (el: HTMLElement, words: string) =>
+    [...el.querySelectorAll('label')]
+      .find((l) => (l.firstChild?.textContent ?? '').trim() === words)
+      ?.querySelector<HTMLInputElement | HTMLSelectElement>('input, select') ?? null;
+  const pick = (control: HTMLInputElement | HTMLSelectElement, value: string) => {
+    control.value = value;
+    control.dispatchEvent(new Event(control instanceof HTMLSelectElement ? 'change' : 'input'));
+  };
+  const press = (el: HTMLElement, words: string) =>
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.trim() === words)!;
+  async function newBatch() {
+    const t = await receive(['View', 'Receive stock', 'Manage relief catalogue']);
+    await t.page.pickBatch('new');
+    await until(
+      () => !!box(t.el, 'Batch code'),
+      () => t.fixture.detectChanges(),
+    );
+    return t;
+  }
+
+  it('FI-59: makes A new batch here with a suggested code, then chooses it to receive into', async () => {
+    const { el, page, fixture, api, batches } = await newBatch();
+    expect(el.querySelector('a[href^="/sakuna/relief-and-logistics/batch-create"]')).toBeNull();
+    const suggested = nextBatchCode(['Batch', 'Batch'], 'Rice');
+    await until(
+      () => (box(el, 'Batch code') as HTMLInputElement).value === suggested,
+      () => fixture.detectChanges(),
+    );
+    expect(press(el, 'Make the batch').disabled).toBe(true);
+    expect(el.textContent).toContain('Fill in Expiry.');
+    pick(box(el, 'Expiry')!, 'known');
     fixture.detectChanges();
-    const link = el.querySelector('a[href^="/sakuna/relief-and-logistics/batch-create"]')!;
-    expect(link.textContent).toBe('Make the new batch');
-    expect(link.getAttribute('href')).toBe('/sakuna/relief-and-logistics/batch-create?warehouse=warehouse&item=item');
-    expect(page.selected()).toBeNull();
+    expect(el.textContent).toContain('Fill in Expiry date.');
+    pick(box(el, 'Expiry')!, 'not_applicable');
+    fixture.detectChanges();
+    expect(box(el, 'Expiry date')).toBeNull();
+    api.balance.mockImplementation(async (id: string) => ({ ...lot(2, false), lot_id: id, lot_code: suggested }));
+    const reads = api.inventory.mock.calls.length;
+    press(el, 'Make the batch').click();
+    await until(
+      () => !!page.selected() && page.selected()!.lot_id !== 'lot',
+      () => fixture.detectChanges(),
+    );
+    const sent = batches.create.mock.calls[0]![0];
+    expect(sent.data).toEqual({
+      warehouse_id: 'warehouse',
+      item_id: 'item',
+      lot_code: suggested,
+      expiry_kind: 'not_applicable',
+      expires_on: null,
+    });
+    expect(page.selected()!.lot_id).toBe(sent.client_uuid);
+    expect(page.batchChoice()).toBe(sent.client_uuid);
+    // The batches are read again, so the new one is in the Batch box.
+    expect(api.inventory.mock.calls.length).toBe(reads + 1);
+    // An empty new batch needs its starting count first: 0 is filled in for the person to tick and save.
+    expect(page.mode()).toBe('opening');
+    expect(page.input().quantity).toBe('0');
+    expect(page.input().reason).toBe('New batch, made empty just now');
+    expect(page.input().confirmed).toBe(false);
+  });
+
+  it('offers “Not known yet” only on a server that records the expiry later (25 Dec 2026)', async () => {
+    const old = await newBatch();
+    const kinds = (el: HTMLElement) => [...box(el, 'Expiry')!.querySelectorAll('option')].map((o) => o.textContent!.trim());
+    expect(kinds(old.el)).not.toContain('Not known yet');
+    expect(old.el.textContent).toContain('stock with no expiry date can’t be received');
+    old.page.expiryLater.set(true);
+    old.fixture.detectChanges();
+    expect(kinds(old.el)).toContain('Not known yet');
+    expect(old.el.textContent).toContain('until its expiry is recorded on the batch’s page');
+    pick(box(old.el, 'Expiry')!, 'unknown');
+    old.fixture.detectChanges();
+    press(old.el, 'Make the batch').click();
+    await until(
+      () => old.batches.create.mock.calls.length === 1,
+      () => old.fixture.detectChanges(),
+    );
+    expect(old.batches.create.mock.calls[0]![0].data).toMatchObject({ expiry_kind: 'unknown', expires_on: null });
+  });
+
+  it('learns from the batches read whether the expiry can be recorded later', async () => {
+    const { page, api } = await receive(['View', 'Receive stock', 'Manage relief catalogue']);
+    expect(page.expiryLater()).toBe(false);
+    // An item with no batch here yet: any batch in the warehouse says it.
+    page.lots.set([]);
+    api.inventory.mockResolvedValue({
+      items: [{ ...lot(), record_expiry: { allowed: false, reasons: ['EXPIRY_ALREADY_RECORDED'] } }],
+      next_cursor: null,
+      server_time: serverTime,
+    });
+    await page.pickBatch('new');
+    await until(() => page.expiryLater());
+    expect(api.inventory).toHaveBeenLastCalledWith('warehouse', undefined, undefined, expect.anything());
+  });
+
+  it('FI-59: a reply that never came back is checked by its reference first, so a second press never makes two', async () => {
+    const { el, page, fixture, api, batches, made } = await newBatch();
+    pick(box(el, 'Expiry')!, 'not_applicable');
+    batches.create.mockRejectedValueOnce(new ApiError(0, 'NETWORK_ERROR', 'No reply'));
+    fixture.detectChanges();
+    press(el, 'Make the batch').click();
+    await until(
+      () => !!page.batchError(),
+      () => fixture.detectChanges(),
+    );
+    expect(el.querySelector('.newbatch [role="alert"]')!.textContent).toContain('It isn’t clear whether the batch was made.');
+    expect((box(el, 'Batch code') as HTMLInputElement).readOnly).toBe(true);
+    const sent = batches.create.mock.calls[0]![0];
+    batches.current.mockResolvedValueOnce(made(sent));
+    api.balance.mockImplementation(async (id: string) => ({ ...lot(), lot_id: id }));
+    press(el, 'Check and make the batch').click();
+    await until(
+      () => page.selected()?.lot_id === sent.client_uuid,
+      () => fixture.detectChanges(),
+    );
+    expect(batches.current).toHaveBeenCalledWith(sent.client_uuid, expect.anything());
+    expect(batches.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('FI-59: a refused code can be changed and sent as a new request', async () => {
+    const { el, page, fixture, batches } = await newBatch();
+    pick(box(el, 'Expiry')!, 'not_applicable');
+    batches.create.mockRejectedValueOnce(new ApiError(409, 'DUPLICATE', 'Batch code already used'));
+    fixture.detectChanges();
+    press(el, 'Make the batch').click();
+    await until(
+      () => !!page.batchError(),
+      () => fixture.detectChanges(),
+    );
+    expect(page.batchError()).not.toContain('It isn’t clear');
+    expect((box(el, 'Batch code') as HTMLInputElement).readOnly).toBe(false);
+    pick(box(el, 'Batch code')!, 'RICE-DONOR-A');
+    fixture.detectChanges();
+    press(el, 'Make the batch').click();
+    await until(
+      () => batches.create.mock.calls.length === 2,
+      () => fixture.detectChanges(),
+    );
+    const [first, second] = batches.create.mock.calls.map((c) => c[0]);
+    expect(second!.data.lot_code).toBe('RICE-DONOR-A');
+    expect(second!.client_uuid).not.toBe(first!.client_uuid);
   });
 
   it('names the tick box by its label on the form when it is not ticked', async () => {

@@ -1,5 +1,7 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AccessService, can } from '../../core/access';
+import { checkInStart } from '../../core/check-in-access';
+import { RouterLink } from '@angular/router';
 import { ApiError, describeError } from '../../core/api-client';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { EvacBundle, EvacuationApi } from '../../core/evacuation-api';
@@ -23,7 +25,11 @@ import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
 import { exportFileName } from '../../core/file-names';
 
-const reason = (code: string) => PROFILING_REASON[code] ?? code;
+/** Edge matrix I46 (24 Dec 2026): a reason in words, never a code; one this page has no words for reads as not allowed. */
+const reason = (code: string) => PROFILING_REASON[code] ?? 'not allowed for you here';
+/** "The file was not made: …" with this page's reason, or the portal's own sentence for any other refusal (never a code). */
+const refused = (start: string, e: ApiError) =>
+  Object.hasOwn(PROFILING_REASON, e.code) ? start + ': ' + PROFILING_REASON[e.code] + '.' : start + '. ' + describeError(e);
 
 /**
  * Sakuna › Evacuation centres › Evacuee family profiling (Sakuna v2 §5): the LGU's Pre-DisasterProfile template filled by
@@ -34,11 +40,12 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
  */
 @Component({
   selector: 'app-family-profiling',
-  imports: [PageFrame, Icon, AgeCards],
+  imports: [PageFrame, Icon, AgeCards, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="evacuee-monitoring" title="Evacuee family profiling" [live]="true"
       desc="The LGU's family profiling form, filled from a center's records.">
-      @if (canExport() && (!summary() || canTake())) {
+      <!-- Connected modules (23 Dec 2026): Print and Download show once a center is chosen, not greyed out before. -->
+      @if (canExport() && centreId() && (!summary() || canTake())) {
         <div inBanner class="wrap" style="gap: var(--s-2)">
           <button type="button" class="btn ghost" [disabled]="!canTake() || printing()" (click)="printRoster()"><app-icon name="print" [size]="16" />{{ printing() ? 'Preparing the roster…' : 'Print roster' }}</button>
           <button type="button" class="btn light" [disabled]="!canTake() || busy() || (needsPartial() && !partialOk())" (click)="download()"><app-icon name="download" [size]="16" />{{ busy() ? 'Preparing the file…' : 'Download Excel' }}</button>
@@ -46,7 +53,8 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
       }
     </app-page-frame>
 
-    <div class="fgrid">
+    <div class="fgrid" [class.one]="noCentres()">
+      @if (!noCentres()) {
       <section class="card stack" style="gap: var(--s-2)" aria-labelledby="fp-c" [attr.aria-busy]="loadingCentres()">
         <h2 id="fp-c">Center</h2>
         @if (centresError()) {
@@ -54,8 +62,6 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
           <button type="button" class="btn small" style="align-self: flex-start" (click)="loadCentres()">Try again</button>
         } @else if (loadingCentres() && !centres().length) {
           <p class="muted" role="status">Loading centers…</p>
-        } @else if (!centres().length) {
-          <p class="muted" role="status">No center in your scope has people recorded present.</p>
         } @else {
           <div class="clist" role="radiogroup" aria-labelledby="fp-c">
             @for (c of centres(); track c.centre_id) {
@@ -91,6 +97,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
           </div>
         }
       </section>
+      }
 
       <section class="card stack" style="gap: var(--s-3)" aria-labelledby="fp-s" [attr.aria-busy]="loadingSummary()">
         <div class="shead">
@@ -100,7 +107,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
           }
         </div>
         @if (!centreId()) {
-          <div class="empty"><span class="ring"><app-icon name="building" [size]="40" /></span><h3>Choose a center</h3><p>The people in its file will show here.</p></div>
+          <div class="empty"><span class="ring"><app-icon name="building" [size]="40" /></span>@if (noCentres()) { <h3>Nothing to fill in yet</h3><p role="status">No one is checked in at a center in your scope yet. The form fills from the families checked in at a center.</p>@if (checkIn(); as to) { <a class="btn small" [routerLink]="to">Check in a family</a> } } @else { <h3>Choose a center</h3><p>The people in its file will show here.</p> }</div>
         } @else if (summaryError()) {
           <p class="note bad" role="alert">{{ summaryError() }}</p>
         } @else if (loadingSummary() && !summary()) {
@@ -140,7 +147,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
-    .fgrid { display: grid; grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); gap: var(--s-3); align-items: stretch; }
+    .fgrid { display: grid; grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); gap: var(--s-3); align-items: stretch; } .fgrid.one { grid-template-columns: minmax(0, 1fr); }
     .fgrid > .card { margin: 0; min-width: 0; }
     .clist { display: flex; flex-direction: column; gap: var(--s-2); }
     .crow { display: flex; align-items: flex-start; gap: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); cursor: pointer; }
@@ -192,9 +199,20 @@ export class FamilyProfiling {
   private readonly refs = inject(CentreProfilesApi);
   readonly tab = tabByKey('sakuna')!;
   readonly date = fmtDate;
-  readonly centres = signal<ProfilingCentre[]>([]);
+  /** Every center the server listed, before the barangay limit below. */
+  private readonly loadedCentres = signal<ProfilingCentre[]>([]);
+  /**
+   * Edge matrix M5 (24 Dec 2026): the centers to choose from, inside the barangays this person may see (their access,
+   * narrowed by the header's choice). Every list is limited to the person's barangays (ACCESS_MODEL.md).
+   */
+  readonly centres = computed(() => {
+    const names = this.access.barangaysFor(this.tab);
+    return names === null ? this.loadedCentres() : this.loadedCentres().filter((c) => names.includes(c.barangay));
+  });
   readonly loadingCentres = signal(false);
   readonly centresError = signal('');
+  /** No one is checked in anywhere in scope: one card says so, instead of two half-empty ones. */
+  readonly noCentres = computed(() => !this.loadingCentres() && !this.centresError() && !this.centres().length);
   readonly centreId = signal<string | null>(null);
   readonly roomId = signal<string | null>(null);
   readonly summary = signal<ProfilingSummary | null>(null);
@@ -209,6 +227,8 @@ export class FamilyProfiling {
   readonly withheld = signal({ families: 0, people: 0 });
   readonly printing = signal(false);
   readonly printError = signal('');
+  /** Where checking in a family starts for this person; '' when they can't. */
+  readonly checkIn = computed(() => checkInStart(this.access));
   readonly canExport = computed(() => can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Export reports'));
   /** No one in the person's scope is present (the server says PROFILING_EMPTY, or the file would hold no one). */
   readonly nothingInScope = computed(() => {
@@ -284,6 +304,12 @@ export class FamilyProfiling {
       this.access.current();
       untracked(() => void this.loadCentres());
     });
+    // M5: a center the header's barangay no longer shows is no longer the chosen one.
+    effect(() => {
+      const shown = this.centres(),
+        id = untracked(this.centreId);
+      if (id && this.loadedCentres().length && !shown.some((c) => c.centre_id === id)) untracked(() => this.centreId.set(null));
+    });
     effect(() => {
       this.centreId();
       this.roomId();
@@ -313,16 +339,16 @@ export class FamilyProfiling {
     this.centresError.set('');
     try {
       const r = await this.api.centres(abort.signal);
-      this.centres.set(r.items);
-      if (this.centreId() && !r.items.some((c) => c.centre_id === this.centreId())) {
+      this.loadedCentres.set(r.items);
+      if (this.centreId() && !this.centres().some((c) => c.centre_id === this.centreId())) {
         this.centreId.set(null);
         this.summary.set(null);
       }
     } catch (e) {
       if (abort.signal.aborted) return;
-      this.centres.set([]);
+      this.loadedCentres.set([]);
       this.centresError.set(
-        e instanceof ApiError && e.status === 403 ? 'Family profiling is not available to you: ' + reason(e.code) + '.' : describeError(e),
+        e instanceof ApiError && e.status === 403 ? refused('Family profiling is not available to you', e) : describeError(e),
       );
     } finally {
       if (!abort.signal.aborted) this.loadingCentres.set(false);
@@ -354,9 +380,7 @@ export class FamilyProfiling {
     } catch (e) {
       if (epoch !== this.sEpoch || abort.signal.aborted) return;
       this.summaryError.set(
-        e instanceof ApiError && [403, 404, 409].includes(e.status)
-          ? 'The summary cannot be shown: ' + reason(e.code) + '.'
-          : describeError(e),
+        e instanceof ApiError && [403, 404, 409].includes(e.status) ? refused('The summary cannot be shown', e) : describeError(e),
       );
     } finally {
       if (epoch === this.sEpoch) this.loadingSummary.set(false);
@@ -426,7 +450,7 @@ export class FamilyProfiling {
             rows.length +
             ' more ' +
             (centre.present_families - rows.length === 1 ? 'family is' : 'families are') +
-            " recorded present here but could not be listed. Check the centre's own records.",
+            " recorded present here but could not be listed. Check the center's own records.",
         );
       if (s.withheld_families)
         lines.push(
@@ -488,9 +512,7 @@ export class FamilyProfiling {
         );
       } else {
         this.downloadError.set(
-          e instanceof ApiError && [403, 404, 409, 503].includes(e.status)
-            ? 'The file was not made: ' + reason(e.code) + '.'
-            : describeError(e),
+          e instanceof ApiError && [403, 404, 409, 503].includes(e.status) ? refused('The file was not made', e) : describeError(e),
         );
       }
     } finally {

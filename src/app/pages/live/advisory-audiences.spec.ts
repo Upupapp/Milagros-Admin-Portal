@@ -6,10 +6,10 @@ import { AccessService, Person } from '../../core/access';
 import { AlertReviewStore, communitiesFor } from '../../core/alert-review';
 import { AlertCommunity, AlertsApi } from '../../core/alerts-api';
 import { ApiError } from '../../core/api-client';
-import { SampleAudiences, canManageAudiences } from '../../core/audiences';
+import { ComposeStash, SampleAudiences, canManageAudiences } from '../../core/audiences';
 import { ResidentStore } from '../../core/resident-store';
 import { until } from '../../../testing/until';
-import { AdvisoryAudiences } from './advisory-audiences';
+import { AdvisoryAudiences, backToComposer } from './advisory-audiences';
 
 const person = (actions: string[], scope: Person['scope'] = 'lgu'): Person => ({
   id: 'mdrrmo1',
@@ -137,6 +137,43 @@ describe('Advisory audiences (FE-24), API build', () => {
     expect(text()).toContain('Old list (sample)');
   });
 
+  it('FI-60 (24 Dec 2026): the side panel is filled: figures with none chosen, then Add a resident with room for matches', async () => {
+    const { f, el, text, button } = setup();
+    await until(
+      () => !!el.querySelector('.pfacts'),
+      () => f.detectChanges(),
+    );
+    const facts = [...el.querySelectorAll('.pfacts > div')].map((d) => [...d.children].map((c) => c.textContent!.trim()).join(' '));
+    expect(facts).toEqual(['Active audiences 1', 'Residents in them 1', 'Checks that ran out 0']);
+    button('Tawad creekside households (sample)').click();
+    await until(
+      () => text().includes('Sample Resident One') && !!el.querySelector('.addbox .addhint'),
+      () => f.detectChanges(),
+    );
+    expect(el.querySelector('.pfacts')).toBeNull();
+    expect(el.querySelector('.addbox .addhint')!.textContent).toContain('Matches show here, each with Add.');
+    button('Archived · 1').click();
+    f.detectChanges();
+    button('Old list (sample)').click();
+    await until(
+      () => !!el.querySelector('.addbox.shut'),
+      () => f.detectChanges(),
+    );
+    expect(el.querySelector('.addbox.shut')!.textContent).toContain('Residents can be added again once it is restored.');
+    expect(button('Restore', el.querySelector('.addbox.shut')!)).toBeTruthy();
+  });
+
+  it('edge matrix N27 (24 Dec 2026): leaving Audiences anywhere but back to the advisory lets the kept draft go', () => {
+    const { f } = setup();
+    const stash = TestBed.inject(ComposeStash);
+    stash.keep('api:', { title: 'Typed before Audiences' });
+    f.destroy();
+    expect(stash.take('api:')).toBeNull();
+    expect(backToComposer('/sakuna/advisories-and-alerts/compose')).toBe(true);
+    expect(backToComposer('/sakuna/advisories-and-alerts/compose/a1')).toBe(true);
+    expect(backToComposer('/sakuna/advisories-and-alerts')).toBe(false);
+    expect(backToComposer('/sakuna/advisories-and-alerts/composed')).toBe(false);
+  });
   it("adds with this audience's membership version, shows other audiences as information only, and removes only after the confirm step", async () => {
     const { f, el, api, text, button } = setup();
     await until(
@@ -244,6 +281,55 @@ describe('Advisory audiences (FE-24), API build', () => {
     expect(el.querySelector('aside li .acts')).not.toBeNull();
   });
 
+  it('an audience typed and not saved asks before the page is left; one only opened, or closed, does not (25 Dec 2026)', async () => {
+    const { f, el, text, button } = setup();
+    await until(
+      () => text().includes('Tawad creekside households (sample)'),
+      () => f.detectChanges(),
+    );
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false),
+      page = f.componentInstance;
+    button('New audience').click();
+    f.detectChanges();
+    expect(page.typed.leave()).toBe(true);
+    const name = el.querySelector<HTMLInputElement>('aside label.field input')!;
+    name.value = 'Sample creekside';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('This audience isn’t saved. Discard what you typed?');
+    ask.mockReturnValue(true);
+    button('Cancel').click();
+    expect(page.typed.leave()).toBe(true);
+    ask.mockRestore();
+  });
+
+  it('25 Dec 2026: another audience, New audience and Cancel ask before what was typed goes; "stay" keeps the form', async () => {
+    const { f, el, text, button } = setup();
+    const saved = 'Tawad creekside households (sample)';
+    await until(
+      () => text().includes(saved),
+      () => f.detectChanges(),
+    );
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    button('New audience').click();
+    f.detectChanges();
+    const name = () => el.querySelector<HTMLInputElement>('aside label.field input');
+    name()!.value = 'Sample creekside';
+    name()!.dispatchEvent(new Event('input', { bubbles: true }));
+    f.detectChanges();
+    for (const press of [saved, 'New audience', 'Cancel']) {
+      button(press).click();
+      f.detectChanges();
+      expect(name()?.value).toBe('Sample creekside');
+    }
+    expect(ask).toHaveBeenCalledTimes(3);
+    ask.mockReturnValue(true);
+    button(saved).click();
+    f.detectChanges();
+    expect(el.querySelector('#side-h')!.textContent).toBe(saved);
+    ask.mockRestore();
+  });
+
   it('names the field a VALIDATION_FAILED points at', async () => {
     const { f, el, api, text, button } = setup();
     await until(
@@ -271,6 +357,133 @@ describe('Advisory audiences (FE-24), API build', () => {
       () => text().includes('Checked against: targeting source is required.'),
       () => f.detectChanges(),
     );
+  });
+
+  describe('desk check X4 (25 Dec 2026): Create never makes a second audience', () => {
+    const filled = async (name = 'Sample audience') => {
+      const s = setup();
+      await until(
+        () => s.text().includes('Tawad creekside households (sample)'),
+        () => s.f.detectChanges(),
+      );
+      s.button('New audience').click();
+      s.f.detectChanges();
+      const box = (label: string) =>
+        [...s.el.querySelectorAll('aside label.field')]
+          .find((l) => l.textContent!.trim().startsWith(label))!
+          .querySelector<HTMLInputElement | HTMLSelectElement>('input, select')!;
+      const set = (label: string, value: string) => {
+        box(label).value = value;
+        box(label).dispatchEvent(new Event(box(label).tagName === 'SELECT' ? 'change' : 'input'));
+      };
+      set('Name', name);
+      set('Barangay', 'b-tawad');
+      set('Checked against', 'Sample household list');
+      s.f.detectChanges();
+      return { ...s, box, set };
+    };
+    it('after a lost answer, sends the very same request again and holds the boxes until it is settled', async () => {
+      const { f, api, text, button, box } = await filled();
+      api.createCommunity.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+      button('Create audience').click();
+      await until(
+        () => !!button('Check and create') && !button('Check and create').disabled,
+        () => f.detectChanges(),
+      );
+      expect(text()).toContain('this audience may already be made');
+      expect((box('Name') as HTMLInputElement).readOnly).toBe(true);
+      const made = community({ id: 'c9', name: 'Sample audience', member_count: 0 });
+      api.createCommunity.mockResolvedValueOnce(made);
+      api.communities.mockResolvedValue({ items: [community(), made], next_cursor: null });
+      button('Check and create').click();
+      await until(
+        () => text().includes('Sample audience was created.'),
+        () => f.detectChanges(),
+      );
+      const [first, second] = api.createCommunity.mock.calls;
+      expect(second[0]).toEqual(first[0]);
+    });
+    it('a name the barangay already has marks the box, with that audience one press away', async () => {
+      const { f, api, el, button, set } = await filled('tawad creekside households (sample)');
+      button('Create audience').click();
+      f.detectChanges();
+      expect(api.createCommunity).not.toHaveBeenCalled();
+      expect(el.querySelector('#aud-same')!.textContent).toContain('Brgy. Tawad already has an audience with this name.');
+      set('Name', 'Tawad riverside (sample)');
+      f.detectChanges();
+      expect(el.querySelector('#aud-same')).toBeNull();
+      set('Name', 'Tawad creekside households (sample)');
+      f.detectChanges();
+      button('Create audience').click();
+      f.detectChanges();
+      button('Open it').click();
+      f.detectChanges();
+      expect(el.querySelector('#side-h')!.textContent).toBe('Tawad creekside households (sample)');
+    });
+  });
+
+  it('edge matrix I27 (24 Dec 2026): after someone else saved first, Save changes again sends the version just read', async () => {
+    const { f, api, text, button } = setup();
+    await until(
+      () => text().includes('Tawad creekside households (sample)'),
+      () => f.detectChanges(),
+    );
+    (f.componentInstance as unknown as { startEdit: (c: AlertCommunity) => void }).startEdit(community());
+    f.detectChanges();
+    api.editCommunity.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'stale'));
+    api.communities.mockResolvedValue({ items: [community({ version: 2, name: 'Renamed in another tab (sample)' })], next_cursor: null });
+    button('Save changes').click();
+    await until(
+      () => api.communities.mock.calls.length >= 2 && !!button('Save changes') && !button('Save changes').disabled,
+      () => f.detectChanges(),
+    );
+    await until(
+      () => (f.componentInstance as unknown as { editing: () => AlertCommunity | null }).editing()?.version === 2,
+      () => f.detectChanges(),
+    );
+    api.editCommunity.mockResolvedValueOnce(community({ version: 3 }));
+    button('Save changes').click();
+    await until(
+      () => api.editCommunity.mock.calls.length === 2,
+      () => f.detectChanges(),
+    );
+    expect(api.editCommunity.mock.calls[0][1].expected_version).toBe(1);
+    expect(api.editCommunity.mock.calls[1][1].expected_version).toBe(2);
+  });
+
+  it('after someone else saved first, the boxes left alone take what they saved, so Save again never undoes it (25 Dec 2026)', async () => {
+    const { f, api, text, button } = setup();
+    await until(
+      () => text().includes('Tawad creekside households (sample)'),
+      () => f.detectChanges(),
+    );
+    const page = f.componentInstance as unknown as {
+      startEdit: (c: AlertCommunity) => void;
+      editing: () => AlertCommunity | null;
+      checked: { set: (v: string) => void };
+    };
+    page.startEdit(community());
+    page.checked.set('Sample list of 25 December');
+    f.detectChanges();
+    api.editCommunity.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'stale'));
+    api.communities.mockResolvedValue({ items: [community({ version: 2, name: 'Renamed in another tab (sample)' })], next_cursor: null });
+    button('Save changes').click();
+    await until(
+      () => page.editing()?.version === 2 && !button('Save changes').disabled,
+      () => f.detectChanges(),
+    );
+    f.detectChanges();
+    expect(text()).toContain('Someone else saved this audience first, so yours isn’t saved yet.');
+    api.editCommunity.mockResolvedValueOnce(community({ version: 3 }));
+    button('Save changes').click();
+    await until(
+      () => api.editCommunity.mock.calls.length === 2,
+      () => f.detectChanges(),
+    );
+    expect(api.editCommunity.mock.calls[1][1]).toMatchObject({
+      expected_version: 2,
+      data: { name: 'Renamed in another tab (sample)', provenance: { source: 'Sample list of 25 December' } },
+    });
   });
 
   it('says so, and loads nothing, without Manage advisory targeting', async () => {

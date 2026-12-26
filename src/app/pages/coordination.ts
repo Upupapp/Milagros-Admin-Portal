@@ -27,6 +27,7 @@ import {
 } from '../core/directory-review';
 import { exactDateTime, ManilaPipe } from '../core/dates';
 import { Toasts } from '../core/toast';
+import { textHas } from '../core/text-match';
 
 const emptyRule = (): OperationRule => ({
   domain: 'incident',
@@ -102,7 +103,7 @@ export class CoordinationPage {
       .filter(
         (c) =>
           (this.group() === 'All' || c.data.group === this.group()) &&
-          `${c.data.name} ${c.data.organization} ${c.data.barangay}`.toLowerCase().includes(this.search().toLowerCase()),
+          textHas(`${c.data.name} ${c.data.organization} ${c.data.barangay}`, this.search()),
       ),
   );
   readonly visibleContacts = computed(() => this.contacts().slice(this.page() * 8, this.page() * 8 + 8));
@@ -110,7 +111,7 @@ export class CoordinationPage {
   readonly audit = computed(() =>
     this.store
       .readAudit(this.access.current())
-      .filter((a) => `${a.action} ${a.entity} ${a.actor} ${a.reason}`.toLowerCase().includes(this.search().toLowerCase()))
+      .filter((a) => textHas(`${a.action} ${a.entity} ${a.actor} ${a.reason}`, this.search()))
       .slice(this.page() * 12, this.page() * 12 + 12),
   );
   readonly publicRows = computed(() => (this.canView() ? this.store.publicProjection() : []));

@@ -48,10 +48,13 @@ type Edit = { key: string; kind: 'window' | 'close' };
                 @if (mode() === 'dates') {
                   <div class="wrap" style="gap: var(--s-2)">
                     <label class="field">Opens<span class="req-mark" aria-hidden="true">*</span><input type="date" aria-required="true" [value]="from()" (input)="from.set($any($event.target).value)" /></label>
-                    <label class="field">Closes<span class="req-mark" aria-hidden="true">*</span><input type="date" aria-required="true" [value]="to()" (input)="to.set($any($event.target).value)" /></label>
+                    <label class="field">Closes<span class="req-mark" aria-hidden="true">*</span><input type="date" aria-required="true" [value]="to()" (input)="to.set($any($event.target).value)" [attr.aria-invalid]="datesBad() ? 'true' : null" [attr.aria-describedby]="datesBad() ? 'dates-bad' : null" /></label>
                   </div>
+                  @if (datesBad()) { <p class="notice bad" id="dates-bad" role="alert">The closing date must be on or after the opening date.</p> }
+                  @else if (!from() || !to()) { <p class="muted">Choose both dates to save.</p> }
                 }
-                <label class="field">Slots (leave empty for no limit)<input type="number" min="0" step="1" [value]="slots()" (input)="slots.set($any($event.target).value)" /></label>
+                <label class="field">Slots (leave empty for no limit)<input type="number" min="1" step="1" [attr.aria-invalid]="slotsBad() ? 'true' : null" [attr.aria-describedby]="slotsBad() ? 'slots-bad' : null" [value]="slots()" (input)="slots.set($any($event.target).value)" /></label>
+                @if (slotsBad()) { <p class="notice bad" id="slots-bad" role="alert">Enter 1 slot or more, or leave it empty for no limit. To stop new applications, use Close applications instead.</p> }
               </fieldset>
             } @else {
               <label class="field">Why are applications closed? Residents read this.<span class="req-mark" aria-hidden="true">*</span><textarea rows="2" aria-required="true" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="Funds for this quarter are used up."></textarea></label>
@@ -145,12 +148,15 @@ export class LiveWindows {
     this.editing.set({ key: p.key, kind: 'window' });
   }
 
+  /** Said beside the field, so Save is never grey without a reason. */
+  protected readonly datesBad = computed(() => this.mode() === 'dates' && !!this.from() && !!this.to() && this.from() > this.to());
+  protected readonly slotsBad = computed(() => this.slots() !== '' && !(Number.isInteger(+this.slots()) && +this.slots() >= 1));
   protected readonly ready = computed(() => {
     const e = this.editing();
     if (!e) return false;
     if (e.kind === 'close') return this.reason().trim().length >= 5;
-    if (this.mode() === 'dates' && !(this.from() && this.to() && this.from() <= this.to())) return false;
-    return this.slots() === '' || (Number.isInteger(+this.slots()) && +this.slots() >= 0);
+    if (this.mode() === 'dates' && (!this.from() || !this.to())) return false;
+    return !this.datesBad() && !this.slotsBad();
   });
 
   protected save(p: Program) {
@@ -196,7 +202,10 @@ export class LiveWindows {
             (this.updated().size ? ' with the changes tagged Updated' : '') +
             '; check it and try again.',
         );
-      } else this.problem.set(e instanceof ApiError && e.status === 400 && e.serverMessage ? e.serverMessage + '.' : describeError(e));
+      } else
+        this.problem.set(
+          e instanceof ApiError && e.status === 400 && e.serverMessage ? e.serverMessage.replace(/\.?$/, '.') : describeError(e),
+        );
     } finally {
       this.busy.set(false);
     }

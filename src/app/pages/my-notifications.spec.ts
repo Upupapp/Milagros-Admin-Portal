@@ -8,7 +8,7 @@ import { AccessService } from '../core/access';
 import { load, save } from '../core/persist';
 import { Toasts } from '../core/toast';
 
-// My notifications (owner, 27 Nov 2026), in the sample-data build: Waiting for action with one filter row over the
+// My work queue (owner, 27 Nov 2026), in the sample-data build: Waiting for action with one filter row over the
 // lanes, and System notices with one filter row over the notices by day.
 async function open(url: string, as = 'sa', keep = false) {
   if (!keep) localStorage.clear();
@@ -58,15 +58,15 @@ const hours = (card: Element) => {
   return Number(m[1]) * (m[2] === 'd' ? 24 : m[2] === 'h' ? 1 : 1 / 60);
 };
 
-describe('My notifications › Waiting for action', () => {
+describe('My work queue › Waiting for action', () => {
   const cards = (t: Awaited<ReturnType<typeof open>>) => {
     for (const more of t.q('.lane .more').filter((b) => text(b).startsWith('Show all'))) t.click(more);
     return t.q('li.card-item');
   };
 
-  it('is titled My notifications, opens on Waiting for action, and counts both tabs', async () => {
+  it('is titled My work queue, opens on Waiting for action, and counts both tabs', async () => {
     const t = await open('/dashboard/my-work-queue');
-    expect(text(t.q('h1')[0])).toBe('My notifications');
+    expect(text(t.q('h1')[0])).toBe('My work queue');
     const tabs = t.q('[role=tab]').map(text);
     expect(tabs[0]).toMatch(/^Waiting for action \d+$/);
     expect(tabs[1]).toBe('System notices 3 new');
@@ -152,7 +152,7 @@ describe('My notifications › Waiting for action', () => {
   });
 });
 
-describe('My notifications › System notices', () => {
+describe('My work queue › System notices', () => {
   const notices = (t: Awaited<ReturnType<typeof open>>) => t.q('li.notice').map(text);
 
   it('opens from the address, lists the sample notices by day, and links only where the person can go', async () => {

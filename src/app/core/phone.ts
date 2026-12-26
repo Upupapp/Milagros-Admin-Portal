@@ -18,3 +18,29 @@ export function localPhone(value: string | null | undefined): string {
   if (/^[3-8]\d{8}$/.test(n)) return `(0${n.slice(0, 2)}) ${n.slice(2, 5)}-${n.slice(5)}`;
   return value;
 }
+
+/**
+ * The link that calls the number written in a line of text: "0917 123 4567", "+63 56 578 2035", "(056) 578-2035, captain".
+ * None when the text holds no number, or more than one: then the person reads the line and picks.
+ */
+export function callLink(text: string | null | undefined): string | null {
+  const found = (text ?? '').match(/\+?\d[\d\s().-]{5,}\d/g) ?? [];
+  if (found.length !== 1) return null;
+  const digits = found[0].replace(/\D/g, '');
+  if (digits.length < 7 || digits.length > 12) return null;
+  return 'tel:' + (found[0].startsWith('+') ? '+' : '') + digits;
+}
+
+/** The digits of every number in a text, each in its local form: "+63 917 123 4567" and "0917-123-4567" read the same. */
+const localDigits = (text: string) =>
+  text
+    .replace(/\+63/g, '0')
+    .replace(/\D/g, '')
+    .replace(/^63(?=\d{9,10}$)/, '0');
+
+/** Whether a list's search box holds a number written in the text, with or without its spaces, dashes or +63. */
+export const phoneHas = (text: string | null | undefined, query: string) => {
+  const typed = query.trim();
+  const q = /^[+(\d][\d\s().-]*$/.test(typed) ? localDigits(typed) : '';
+  return !!q && localDigits(text ?? '').includes(q);
+};

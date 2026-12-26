@@ -1,6 +1,22 @@
 import { Component, DestroyRef, ElementRef, ViewChild, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { QrReader } from '../core/qr-reader';
+import { FAMILY_RECORD_PREFIX } from '../core/family-record-locator';
+import { QrReader, scannerNotLoaded } from '../core/qr-reader';
+import { reliefReferenceFromTyped, reliefReferenceValid } from '../core/relief-qr';
 import { Icon } from '../core/ui';
+
+/**
+ * CG18h and CG18i (25 Dec 2026): a family's other QRs read well too, and the page said "Looking up the family" and did nothing.
+ * What the scanned QR is instead, with the two ways on; '' for a relief QR.
+ */
+function notReliefQr(text: string): string {
+  if (reliefReferenceValid(reliefReferenceFromTyped(text))) return '';
+  const what = text.startsWith(FAMILY_RECORD_PREFIX)
+    ? 'This is the family’s QR for check-in at a center, not their relief QR.'
+    : /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(text)
+      ? 'This is a Resident ID, not the relief QR.'
+      : 'This is not a relief QR.';
+  return what + ' Ask the family to show the relief QR in their app, or find them under Ready to hand out.';
+}
 
 @Component({
   selector: 'app-relief-qr-capture',
@@ -17,7 +33,8 @@ import { Icon } from '../core/ui';
         }
       </div>
       @if (active()) {
-        <p class="hint" role="status">Point the camera at one QR. It will stop after a code is read.</p>
+        <!-- 25 Dec 2026: the scanner itself comes with the first scan; on a slow line a QR held up before it is there reads as a fault. -->
+        <p class="hint" role="status">{{ working() ? 'Getting the scanner ready…' : 'Point the camera at one QR. It will stop after a code is read.' }}</p>
       }
       <div class="acts">
         @if (active() || working()) {
@@ -78,6 +95,7 @@ export class ReliefQrCapture {
   readonly disabled = input(false);
   /** The program is chosen, so a read code is looked up straight away. */
   readonly ready = input(false);
+  /** The code of a relief QR; '' for any other QR, so a family found before doesn't stay open for the next person. */
   readonly decoded = output<string>();
   /** Where the last code came from, so the next family can start the camera again. */
   readonly lastSource = signal<'camera' | 'image' | null>(null);
@@ -138,7 +156,8 @@ export class ReliefQrCapture {
         this.message.set(
           error instanceof DOMException && error.name === 'NotAllowedError'
             ? 'Camera permission was denied. Read a QR image or type the code under the relief QR.'
-            : 'Camera could not start. Read a QR image or type the code under the relief QR.',
+            : scannerNotLoaded(error, 'Type the code under the relief QR') ||
+                'Camera could not start. Read a QR image or type the code under the relief QR.',
         );
       }
     } finally {
@@ -147,8 +166,10 @@ export class ReliefQrCapture {
   }
   private accept(text: string, source: 'camera' | 'image') {
     this.stop();
-    if (!text || text.length > 2048) {
-      this.message.set('This is not a relief QR. Type the code under the relief QR.');
+    const wrong = notReliefQr(text.trim());
+    if (wrong) {
+      this.message.set(wrong);
+      this.decoded.emit('');
       return;
     }
     this.lastSource.set(source);
@@ -173,9 +194,12 @@ export class ReliefQrCapture {
     try {
       const text = await this.reader.image(file);
       if (generation === this.generation && !this.disabled()) this.accept(text, 'image');
-    } catch {
+    } catch (error) {
       if (generation === this.generation)
-        this.message.set('No readable QR was found. Try a clearer image or type the code under the relief QR.');
+        this.message.set(
+          scannerNotLoaded(error, 'Type the code under the relief QR') ||
+            'No readable QR was found. Try a clearer image or type the code under the relief QR.',
+        );
     } finally {
       if (generation === this.generation) this.working.set(false);
     }

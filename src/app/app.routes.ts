@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { API_CONFIG } from './core/api-config';
-import { Router, Routes } from '@angular/router';
+import { CanMatchFn, Router, Routes } from '@angular/router';
 import { DISASTER_SUBS } from './core/disasters-api';
 import {
   anySubGuard,
@@ -20,8 +20,14 @@ import {
   personPageGuard,
 } from './core/guards';
 import { leaveConfiguration } from './core/configuration-guard';
+import { leaveTyped } from './core/typed-work';
 import { leaveBalitaCompose } from './pages/live/balita-leave';
 import { leaveAddResident } from './pages/live/add-resident-leave';
+import { leaveCentreTeams } from './pages/live/centre-teams-leave';
+import { leaveImport } from './pages/live/import-leave';
+import { leaveContactEdit } from './pages/live/coordination-leave';
+import { leaveCommandResource } from './pages/live/command-leave';
+import { leaveNextRound } from './pages/live/relief-next-round-leave';
 import { IMPORT_AREAS, importGuard } from './pages/live/import-kinds';
 import { Shell } from './layout/shell';
 import { reliefNeedsMatcher } from './core/relief-needs-route';
@@ -47,6 +53,9 @@ const oldReportAddress = (old: string) => {
   const queryParams = snapshot ? { snapshot } : old === 'afteraction' ? { open: old } : { make: old, event, from };
   return router.createUrlTree([base + '/library'], { queryParams });
 };
+
+/** Everybody's offices open here; with `?person=` the same address is the page of that person's offices (26 Dec 2026). */
+const noPerson: CanMatchFn = (_route, _segments, at) => !at.queryParamMap.get('person');
 
 export const routes: Routes = [
   {
@@ -96,6 +105,13 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
+      // W11: every signed-in staff member may change their own password; it needs no access, only the server.
+      {
+        path: 'account/password',
+        canMatch: [apiMode],
+        title: 'Change password · Milagros Admin',
+        loadComponent: () => import('./pages/live/change-password').then((m) => m.ChangePasswordPage),
+      },
       // Dashboard redesign DB-03: each section's Overview, before every `:tab/:sub` pattern (overview-routes.ts).
       ...OVERVIEW_ROUTES,
       ...[
@@ -109,6 +125,9 @@ export const routes: Routes = [
         pathMatch: 'full',
         canMatch: [apiMode],
         canActivate: view === 'matrix' ? [subGuard, personPageGuard] : [subGuard],
+        // Test matrix E6.3 (24 Dec 2026): leaving a contact edit with unsaved changes asks first.
+        // B5 (26 Dec 2026): so does what one person can do with emergency contacts.
+        ...(view === 'verify' ? { canDeactivate: [leaveContactEdit] } : view === 'matrix' ? { canDeactivate: [leaveTyped] } : {}),
         // Flow 4 (17 Dec 2026): the directory is a board like Hotlines (its banner draws the Hotlines tabs itself).
         data: { tab, sub, view, ...(view === 'directory' ? { board: true } : {}) },
         title: COORDINATION_TITLES[view] + ' · Milagros Admin',
@@ -144,6 +163,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'reports-and-executive' },
         title: 'Reports · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/executive-live').then((m) => m.LiveExecutivePage),
       },
       // Owner (18 Dec 2026): two tabs. The older addresses lead to the same place in them: a kind opens the New report
@@ -178,6 +198,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'damage-and-needs' },
         title: 'Damage and needs · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/board/damage-board').then((m) => m.DamageBoard),
       },
       // Owner (17 Dec 2026): the list and the summary are on the page itself; their old addresses lead there.
@@ -199,6 +220,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'damage-and-needs', view },
         title: 'Damage and needs · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/damage-live').then((m) => m.LiveDamagePage),
       })),
       ...[
@@ -253,6 +275,7 @@ export const routes: Routes = [
           ...(view === 'compose' ? { item: 'Advisories & alerts', action: 'Edit advisory' } : {}),
         },
         title: title + ' · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/alerts-live').then((m) => m.LiveAlertsPage),
       })),
       ...[
@@ -277,6 +300,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'advisories-and-alerts', item: 'Advisories & alerts', action: 'Manage advisory targeting' },
         title: 'Advisory audiences · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/advisory-audiences').then((m) => m.AdvisoryAudiences),
       },
       ...[
@@ -293,6 +317,13 @@ export const routes: Routes = [
         pathMatch: 'full',
         canMatch: [apiMode],
         canActivate: [subGuard],
+        // Test matrix E1.17 (24 Dec 2026): leaving a half-filled team or asset asks first; N25 (25 Dec 2026): so does every
+        // step of an incident, the intake, the inbox and the shift check on the Teams list.
+        ...(view === 'resource-edit'
+          ? { canDeactivate: [leaveCommandResource] }
+          : ['queue', 'chat'].includes(view)
+            ? {}
+            : { canDeactivate: [leaveTyped] }),
         data: {
           tab: 'sakuna',
           sub: 'command-and-response',
@@ -321,6 +352,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
         title: 'Program allowance · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/relief-program-rules').then((m) => m.ReliefProgramRulesPage),
       },
       {
@@ -330,6 +362,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
         title: 'New relief operation · Milagros Admin',
+        canDeactivate: [leaveNextRound],
         loadComponent: () => import('./pages/live/relief-next-round').then((m) => m.ReliefNextRoundPage),
       },
       {
@@ -339,6 +372,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
         title: 'Relief operations · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/relief-operations').then((m) => m.ReliefOperationsPage),
       },
       // Relief stage B (21 Dec 2026): move stock to another warehouse, or set it aside and release it.
@@ -349,6 +383,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
         title: 'Move stock · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/stock-move').then((m) => m.StockMovePage),
       },
       // Redesign brief (21 Dec 2026): one relief operation on a page of its own.
@@ -358,6 +393,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
         title: 'Relief operation · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/relief-operation-detail').then((m) => m.ReliefOperationDetailPage),
       },
       {
@@ -389,6 +425,7 @@ export const routes: Routes = [
         path: 'access/admin-users/:personId/relief-intake-assignments',
         canMatch: [apiMode],
         canActivate: [subGuard],
+        canDeactivate: [leaveTyped],
         data: { tab: 'access', sub: 'admin-users' },
         title: 'Relief reviews · Milagros Admin',
         loadComponent: () => import('./pages/live/relief-intake-assignments').then((m) => m.ReliefIntakeAssignmentsPage),
@@ -401,6 +438,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
         title: 'Relief requests · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/relief-intakes').then((m) => m.ReliefIntakesPage),
       },
       {
@@ -418,6 +456,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
         title: 'Create inventory batch · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/stock-batch-create').then((m) => m.StockBatchCreatePage),
       },
       {
@@ -427,6 +466,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
         title: 'Physical stock correction · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/stock-correction').then((m) => m.StockCorrectionPage),
       },
       // Inventory as a plain stock tally (Ella, 22 Dec 2026): one row per item per warehouse; a batch keeps its own page
@@ -446,6 +486,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
         title: 'Stock batch · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/stock-batch').then((m) => m.StockBatchPage),
       },
       {
@@ -455,6 +496,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics', view: 'stock-receive' },
         title: 'Receive stock · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/relief-stock').then((m) => m.ReliefStockPage),
       },
       // All warehouses and All items (Ella's redesign, 21 Dec 2026), reached from the head of Inventory's table; and one
@@ -467,6 +509,7 @@ export const routes: Routes = [
           canActivate: [subGuard],
           data: { tab: 'sakuna', sub: 'relief-and-logistics', kind },
           title: (kind === 'warehouse' ? 'Warehouses' : 'Items') + ' · Milagros Admin',
+          canDeactivate: [leaveTyped],
           loadComponent: () => import('./pages/live/relief-catalogue-page').then((m) => m.ReliefCataloguePage),
         },
         {
@@ -554,6 +597,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'evacuee-monitoring' },
         title: 'Family transfer · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/normal-transfer').then((m) => m.NormalTransferPage),
       },
       {
@@ -574,6 +618,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'centre-readiness', view },
         title: 'Center readiness · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/centre-readiness').then((m) => m.LiveCentreReadiness),
       })),
       // One page for both (Kim, 16 Dec 2026): `:id/arrival` opens it with that family already chosen.
@@ -584,6 +629,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'evacuee-monitoring' },
         title: 'Check in · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/check-in').then((m) => m.CheckInPage),
       },
       {
@@ -593,6 +639,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'evacuee-monitoring' },
         title: 'Check in · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/check-in').then((m) => m.CheckInPage),
       },
       {
@@ -602,6 +649,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'evacuee-monitoring' },
         title: 'Record departures · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/normal-checkout').then((m) => m.NormalCheckoutPage),
       },
       ...[
@@ -619,6 +667,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'evacuee-monitoring', view, board: true },
         title: 'Family registry · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/evacuees').then((m) => m.LiveEvacuees),
       })),
       { path: 'sakuna/synthetic-checkout', pathMatch: 'full', redirectTo: 'sakuna/synthetic-checkout/checkout' },
@@ -662,7 +711,7 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'centre-configuration' },
-        title: 'Original evidence · Milagros Admin',
+        title: 'Evidence files · Milagros Admin',
         loadComponent: () => import('./pages/live/centre-originals').then((m) => m.LiveCentreOriginals),
       },
       { path: 'sakuna/centre-configuration', pathMatch: 'full', redirectTo: 'sakuna/centre-configuration/overview' },
@@ -711,6 +760,7 @@ export const routes: Routes = [
         canActivate: [path === 'sakuna/evacuation-centres' ? centresEntryGuard : subGuard],
         data: { tab: 'sakuna', sub: 'centre-profiles', view, ...(path === 'sakuna/evacuation-centres' ? { board: true } : {}) },
         title: path === 'sakuna/evacuation-centres' ? 'Evacuation centers · Milagros Admin' : 'Center profiles · Milagros Admin',
+        ...(view === 'profile' ? { canDeactivate: [leaveTyped] } : {}),
         loadComponent:
           path === 'sakuna/evacuation-centres'
             ? () => import('./pages/board/sakuna-centres-board').then((m) => m.SakunaCentresBoard)
@@ -815,6 +865,8 @@ export const routes: Routes = [
         pathMatch: 'full',
         canMatch: [apiMode],
         canActivate: [subGuard],
+        // N24 (25 Dec 2026): typed evidence, checks or a validation ask before they are lost.
+        canDeactivate: [leaveTyped],
         data: { tab: 'sakuna', sub: 'barangay-preparedness', view },
         title: 'Preparedness · Milagros Admin',
         loadComponent: () => import('./pages/live/preparedness-live').then((m) => m.LivePreparednessPage),
@@ -835,6 +887,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'residents', sub: 'household-vulnerability', view },
         title: 'Family vulnerability · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/vulnerability-live').then((m) => m.LiveVulnerabilityPage),
       })),
       ...[
@@ -906,6 +959,7 @@ export const routes: Routes = [
           canMatch: [apiMode],
           canActivate: [importGuard],
           data: { tab: area, sub: IMPORT_AREAS[area].sub, area, view },
+          ...(view === 'new' ? { canDeactivate: [leaveImport] } : {}),
           title: IMPORT_AREAS[area].title + ' · Milagros Admin',
           loadComponent: () => import('./pages/live/imports-page').then((m) => m.ImportsPage),
         })),
@@ -1198,6 +1252,7 @@ export const routes: Routes = [
         canActivate: [anySubGuard],
         data: { tab: 'sakuna', sub: 'reports-and-executive', subs: DISASTER_SUBS, board: true },
         title: 'Disasters · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/disasters').then((m) => m.Disasters),
       },
       // Sakuna step 5b (Kim, 19 Nov 2026): who a disaster affected, by sector (Damage & needs), and one of its own SitReps.
@@ -1247,6 +1302,7 @@ export const routes: Routes = [
           board: true,
         },
         title: 'Center teams · Milagros Admin',
+        canDeactivate: [leaveCentreTeams],
         loadComponent: () => import('./pages/live/centre-teams').then((m) => m.CentreTeamsPage),
       },
       {
@@ -1256,6 +1312,7 @@ export const routes: Routes = [
         canActivate: [anySubGuard],
         data: { tab: 'sakuna', sub: 'reports-and-executive', subs: DISASTER_SUBS, board: true },
         title: 'Disaster · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/disasters').then((m) => m.Disasters),
       },
       {
@@ -1395,25 +1452,26 @@ export const routes: Routes = [
         path: 'settings/data-retention',
         canMatch: [apiMode],
         canActivate: [subGuard],
-        data: { tab: 'settings', sub: 'data-retention', area: 'retention' },
+        canDeactivate: [leaveTyped],
+        data: { tab: 'settings', sub: 'data-retention' },
         title: 'Data retention · Milagros Admin',
-        loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard),
+        loadComponent: () => import('./pages/live/retention-live').then((m) => m.LiveRetention),
       },
       {
         path: 'settings/barangays',
         canMatch: [apiMode],
         canActivate: [subGuard],
-        data: { tab: 'settings', sub: 'barangays', area: 'barangays' },
+        data: { tab: 'settings', sub: 'barangays' },
         title: 'Barangays · Milagros Admin',
-        loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard),
+        loadComponent: () => import('./pages/live/barangays-live').then((m) => m.LiveBarangays),
       },
       {
         path: 'settings/status-labels',
         canMatch: [apiMode],
         canActivate: [subGuard],
-        data: { tab: 'settings', sub: 'status-labels', area: 'status-labels' },
+        data: { tab: 'settings', sub: 'status-labels' },
         title: 'Status labels · Milagros Admin',
-        loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard),
+        loadComponent: () => import('./pages/live/status-labels-live').then((m) => m.LiveStatusLabels),
       },
       {
         path: 'directory/office-hours',
@@ -1427,6 +1485,7 @@ export const routes: Routes = [
         path: 'settings/branding',
         canMatch: [apiMode],
         canActivate: [subGuard],
+        canDeactivate: [leaveTyped],
         data: { tab: 'settings', sub: 'branding' },
         title: 'Branding · Milagros Admin',
         loadComponent: () => import('./pages/live/settings-live').then((m) => m.LiveBranding),
@@ -1445,6 +1504,7 @@ export const routes: Routes = [
         path: 'access/roles/new',
         canMatch: [apiMode],
         canActivate: [subGuard],
+        canDeactivate: [leaveTyped],
         data: { tab: 'access', sub: 'roles' },
         title: 'New role · Milagros Admin',
         loadComponent: () => import('./pages/live/role-new').then((m) => m.RoleNew),
@@ -1454,6 +1514,7 @@ export const routes: Routes = [
         path: 'access/roles',
         canMatch: [apiMode],
         canActivate: [subGuard],
+        canDeactivate: [leaveTyped],
         data: { tab: 'access', sub: 'roles' },
         title: 'Roles · Milagros Admin',
         loadComponent: () => import('./pages/live/roles-live').then((m) => m.RolesLive),
@@ -1481,6 +1542,7 @@ export const routes: Routes = [
         pathMatch: 'full',
         canMatch: [apiMode],
         canActivate: [subGuard],
+        canDeactivate: [leaveTyped],
         data: { tab: 'access', sub: 'admin-users' },
         title: 'Create staff account · Milagros Admin',
         loadComponent: () => import('./pages/live/staff-create').then((m) => m.StaffCreatePage),
@@ -1489,6 +1551,7 @@ export const routes: Routes = [
         path: 'access/admin-users',
         canMatch: [apiMode],
         canActivate: [subGuard],
+        canDeactivate: [leaveTyped],
         data: { tab: 'access', sub: 'admin-users' },
         title: 'Admin users · Milagros Admin',
         loadComponent: () => import('./pages/live/admin-users').then((m) => m.LiveAdminUsers),
@@ -1548,7 +1611,7 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'dashboard', sub: 'my-work-queue' },
-        title: 'My notifications · Milagros Admin',
+        title: 'My work queue · Milagros Admin',
         loadComponent: () => import('./pages/live/work-queue').then((m) => m.LiveWorkQueue),
       },
       {
@@ -1556,7 +1619,7 @@ export const routes: Routes = [
         canMatch: [localMode],
         canActivate: [subGuard],
         data: { tab: 'dashboard', sub: 'my-work-queue' },
-        title: 'My notifications · Milagros Admin',
+        title: 'My work queue · Milagros Admin',
         loadComponent: () => import('./pages/work-queue').then((m) => m.WorkQueue),
       },
       {
@@ -1584,22 +1647,33 @@ export const routes: Routes = [
         path: 'access/permissions',
         canMatch: [apiMode],
         canActivate: [subGuard, personPageGuard],
+        canDeactivate: [leaveTyped],
         data: { tab: 'access', sub: 'permissions' },
-        title: 'Permissions · Milagros Admin',
+        title: 'What they can do · Milagros Admin',
         loadComponent: () => import('./pages/live/permissions').then((m) => m.LivePermissionsPage),
       },
       {
         path: 'access/permissions/office-access',
+        canMatch: [noPerson],
         canActivate: [subGuard],
+        canDeactivate: [leaveTyped],
         data: { tab: 'access', sub: 'permissions' },
-        title: 'Office assignments · Milagros Admin',
+        title: 'Who has which offices · Milagros Admin',
+        loadComponent: () => import('./pages/live/offices-overview').then((m) => m.OfficesOverviewPage),
+      },
+      {
+        path: 'access/permissions/office-access',
+        canActivate: [subGuard],
+        canDeactivate: [leaveTyped],
+        data: { tab: 'access', sub: 'permissions' },
+        title: 'Offices · Milagros Admin',
         loadComponent: () => import('./pages/live/office-access').then((m) => m.OfficeAccessPage),
       },
       {
         path: 'access/permissions',
         canActivate: [subGuard],
         data: { tab: 'access', sub: 'permissions' },
-        title: 'Permissions · Milagros Admin',
+        title: 'What they can do · Milagros Admin',
         loadComponent: () => import('./pages/access-editor').then((m) => m.AccessEditor),
       },
       {

@@ -1,93 +1,97 @@
-import { Component, DestroyRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
-import { DidNote } from '../../core/did-note';
+import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { AccessService, can, canOpenSub, scopeChange } from '../../core/access';
-import { API_CONFIG } from '../../core/api-config';
-import { ApiError, describeError } from '../../core/api-client';
-import { APPLY_ROLE_LABELS, StaffCreateApi, CreateStaffBody, StaffRoleOption, barangaysWithRole } from '../../core/staff-create-api';
-import { tabByKey } from '../../core/nav';
-import { PageFrame } from '../page-frame';
-import { OfficeAccessApi } from '../../core/office-access-api';
+import { AccessService, can, canOpenSub } from '../../core/access';
+import type { PermissionUser } from '../../core/admin-permissions-api';
+import { ApiError, describeError, fieldLabel, fieldProblems, plainProblem } from '../../core/api-client';
 import { CoordinationApi } from '../../core/coordination-api';
-import { setUpFromRole } from '../../core/office-fill';
-import { RoleGives } from './role-gives';
-import type { PermissionCatalog, PermissionUserDetail } from '../../core/admin-permissions-api';
-import { plainKey } from '../../core/plain-words';
+import { DidNote } from '../../core/did-note';
+import { tabByKey } from '../../core/nav';
+import { NewAccount, NewStaff, Outcome, Place, Wanted } from '../../core/new-staff';
+import { OfficeAccessApi } from '../../core/office-access-api';
+import { StaffCreateApi, StaffRoleOption, emailProblem, plainName, sameEmail, sameName } from '../../core/staff-create-api';
 import { Toasts } from '../../core/toast';
-import { InfoTip } from '../info-tip';
-type Pending = { schema: 1; actor: string; body: CreateStaffBody; person_id: string | null };
-const blank = () => ({ name: '', email: '', role_title: '' });
-export function validStaffCreatePending(value: unknown, actor: string): value is Pending {
-  if (!value || typeof value !== 'object') return false;
-  const p = value as Partial<Pending>,
-    b = p.body;
-  return (
-    p.schema === 1 &&
-    p.actor === actor &&
-    (p.person_id === null || (typeof p.person_id === 'string' && !!p.person_id)) &&
-    !!b &&
-    typeof b.name === 'string' &&
-    !!b.name &&
-    b.name.length <= 120 &&
-    typeof b.email === 'string' &&
-    !!b.email &&
-    b.email.length <= 320 &&
-    typeof b.role_title === 'string' &&
-    b.role_title.length <= 120 &&
-    (b.scope === 'lgu' || (Array.isArray(b.scope) && b.scope.every((x) => typeof x === 'string'))) &&
-    Object.keys(b).sort().join(',') === 'email,name,role_title,scope'
-  );
+import { typedWork } from '../../core/typed-work';
+import { Icon } from '../../core/ui';
+import { PageFrame } from '../page-frame';
+import { revealAlert, revealPart } from '../reveal-alert';
+import { copyText } from './admission-reference';
+import { RoleGives } from './role-gives';
+
+type Field = 'name' | 'email' | 'role' | 'scope';
+/** The server's own words for a field, and the value it refused: they go away once that is changed. */
+type Refusals = Partial<Record<Field, { value: string; text: string }>>;
+/** A message under a field, with the person it is about. */
+interface Says {
+  text: string;
+  person?: PermissionUser;
 }
+const FIELDS: Record<Field, string> = { name: 'Name', email: 'Email', role: 'Role', scope: 'Barangays' };
+/** The fields as the server names them. */
+const LABELS = { name: 'name', email: 'email', role_title: 'role', scope: 'scope', 'scope/*': 'scope' };
+const OTHER = 'Other roles';
+const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs.at(-1));
+const off = (u: PermissionUser) => (u.disabled_at ? ' (turned off)' : '');
+
 @Component({
   selector: 'app-staff-create',
-  imports: [DidNote, FormsModule, RouterLink, InfoTip, PageFrame, RoleGives],
+  imports: [DidNote, FormsModule, Icon, RouterLink, PageFrame, RoleGives],
   templateUrl: './staff-create.html',
-  styleUrls: ['../vulnerability.css', '../centres.css'],
-  styles: [
-    ':host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}input,select,textarea{max-width:100%;min-width:0}fieldset{min-width:0;border:0;padding:0;margin:0}p,dd,code{overflow-wrap:anywhere}.scope-list{display:flex;flex-wrap:wrap;gap:var(--s-2) var(--s-5);max-height:18rem;overflow:auto}.scope-list legend{margin-bottom:var(--s-2)}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--s-3)}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}.hint{margin:0;font-size:var(--fs-sm);color:var(--muted)}.wrap .why{align-self:center}',
-  ],
+  styleUrl: './staff-create.css',
 })
 export class StaffCreatePage {
-  readonly w = plainKey;
   protected readonly accessTab = tabByKey('access')!;
-  readonly api = inject(StaffCreateApi);
+  protected readonly access = inject(AccessService);
+  protected readonly staff = inject(NewStaff);
+  private readonly api = inject(StaffCreateApi);
+  private readonly officeApi = inject(OfficeAccessApi);
+  private readonly coord = inject(CoordinationApi);
+  private readonly toasts = inject(Toasts);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
-  /** Owner, 18 Dec 2026: a new account gets a role, and the role gives what it can do (common practice). */
-  readonly roles = signal<StaffRoleOption[]>([]);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  /** What was typed and chosen. */
+  readonly form = signal({ name: '', email: '' });
   readonly roleKey = signal('');
-  readonly role = computed(() => this.roles().find((r) => r.key === this.roleKey()) ?? null);
-  readonly roleProblem = signal('');
-  readonly touched = signal(false);
-  readonly roleGroups = computed(() => {
-    const by = new Map<string, StaffRoleOption[]>();
-    for (const r of this.roles()) {
-      const o = (r.office ?? '').trim() || 'Other roles';
-      by.set(o, [...(by.get(o) ?? []), r]);
-    }
-    return [...by]
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([office, roles]) => ({ office, roles: roles.sort((a, b) => a.title.localeCompare(b.title)) }));
-  });
-  private readonly toasts = inject(Toasts);
-  readonly access = inject(AccessService);
-  private config = inject(API_CONFIG);
-  readonly form = signal(blank());
-  readonly scopeMode = signal('');
+  /** A whole-LGU role for someone who works in some barangays only. */
+  readonly some = signal(false);
   readonly selected = signal<string[]>([]);
-  readonly review = signal(false);
-  readonly catalog = signal<PermissionCatalog | null>(null);
-  readonly pending = signal<Pending | null>(null);
-  readonly account = signal<PermissionUserDetail | null>(null);
-  readonly creationResponse = signal(false);
-  readonly confirmedPersonId = signal('');
-  readonly busy = signal(false);
-  readonly writing = signal(false);
-  readonly storageError = signal(false);
-  readonly authorityLost = signal(false);
-  readonly error = signal('');
+  /** For someone who can't give a role: the whole LGU, some barangays, or none yet. */
+  readonly scopeMode = signal('');
+  /** The fields the person has left: a message under them waits for that. */
+  private readonly left = signal({ name: false, email: false });
+  private readonly refusals = signal<Refusals>({});
+
+  /** What the page read. */
+  readonly loading = signal(false);
+  readonly roles = signal<StaffRoleOption[]>([]);
+  readonly rolesProblem = signal('');
+  readonly barangays = signal<Place[]>([]);
+  readonly barangaysProblem = signal('');
+  /** Whether this server makes sign-ins for new staff; null when it didn't say. */
+  readonly makes = signal<boolean | null>(null);
+  /** Everyone with a staff account, to say at once whose name or email this is. */
+  private readonly people = signal<PermissionUser[]>([]);
+  /** Office and barangay names, for saying which offices and contacts a role gives. */
+  protected readonly places = signal<ReadonlyMap<string, string>>(new Map());
+
+  /** What is going on. */
+  readonly sending = signal(false);
+  /** The account whose answer never came, until we know. */
+  readonly unsure = signal<Wanted | null>(null);
+  /** After an account with something left to do: its list is shown without the form. */
+  readonly result = signal(false);
+  protected readonly madeHere = signal(false);
+  readonly problem = signal('');
   readonly notice = signal('');
+  /** What came of "Give the role now", in the list. */
+  protected readonly told = signal('');
+  /** The request as it was copied, or as it is to be copied by hand when the browser refused. */
+  private readonly sent = signal<{ text: string; copied: boolean } | null>(null);
+  /** The server took the right to make accounts away. */
+  private readonly lost = signal(false);
+
   readonly actor = computed(() => JSON.stringify([this.access.signedIn()?.id, this.access.current().id]));
   readonly canRead = computed(
     () =>
@@ -96,6 +100,7 @@ export class StaffCreatePage {
       can(this.access.current(), 'access', 'Admin users', 'View'),
   );
   readonly canGrant = computed(() => this.canRead() && can(this.access.current(), 'access', 'Permissions', 'Grant'));
+  readonly mayCreate = computed(() => this.canGrant() && !this.lost());
   /**
    * Giving the new account its role (`POST /staff/users/:id/apply-role`) needs the Roles page and both Grant and Revoke on
    * Permissions (Milagros-Backend access/admin-routes.ts, access/admin.ts `applyRole`); without them it starts with no access.
@@ -106,439 +111,533 @@ export class StaffCreatePage {
       canOpenSub(this.access.current(), 'access', 'roles') &&
       can(this.access.current(), 'access', 'Permissions', 'Revoke'),
   );
-  readonly canPermissions = computed(
-    () => canOpenSub(this.access.current(), 'access', 'permissions') && can(this.access.current(), 'access', 'Permissions', 'View'),
-  );
-  readonly body = computed<CreateStaffBody>(() => ({
-    ...this.form(),
-    name: this.form().name.trim(),
-    email: this.form().email.trim(),
-    role_title: this.form().role_title.trim(),
-    scope: this.scopeMode() === 'lgu' ? 'lgu' : this.scopeMode() === 'barangays' ? [...this.selected()] : [],
-  }));
-  readonly valid = computed(() => {
-    const b = this.body();
-    return (
-      !!b.name &&
-      b.name.length <= 120 &&
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email) &&
-      b.email.length <= 320 &&
-      b.role_title.length <= 120 &&
-      ['none', 'lgu', 'barangays'].includes(this.scopeMode()) &&
-      (this.scopeMode() !== 'barangays' || this.selected().length > 0) &&
-      (!this.roles().length || !!this.role()) &&
-      this.selected().every((id) => this.catalog()?.barangays.some((b) => b.id === id))
-    );
+
+  /** Owner, 18 Dec 2026: a new account gets a role, and the role gives what it can do (common practice). */
+  readonly role = computed(() => (this.mayApplyRole() ? (this.roles().find((r) => r.key === this.roleKey()) ?? null) : null));
+  /** The roles by office, as Change role in Admin users lists them. */
+  protected readonly roleGroups = computed(() => {
+    const by = new Map<string, StaffRoleOption[]>();
+    for (const r of this.roles()) {
+      const office = r.office?.trim() || OTHER;
+      by.set(office, [...(by.get(office) ?? []), r]);
+    }
+    return [...by]
+      .sort((a, b) => Number(a[0] === OTHER) - Number(b[0] === OTHER) || a[0].localeCompare(b[0]))
+      .map(([office, roles]) => ({ office, roles: roles.sort((a, b) => a.title.localeCompare(b.title)) }));
   });
-  readonly canSubmit = computed(
-    () =>
-      this.canGrant() &&
-      !!this.catalog()?.capabilities.grant &&
-      !this.authorityLost() &&
-      !this.busy() &&
-      !this.writing() &&
-      !this.pending() &&
-      !this.storageError() &&
-      this.review() &&
-      this.valid(),
-  );
-  /** The form is complete and the account can be sent (Create account). */
-  readonly createReady = computed(
-    () =>
-      this.valid() &&
-      this.canGrant() &&
-      !!this.catalog()?.capabilities.grant &&
-      !this.authorityLost() &&
-      !this.busy() &&
-      !this.writing() &&
-      !this.pending() &&
-      !this.storageError(),
-  );
-  /** What is still missing, in words: every part at once, and a mistyped email first (live test, 19 Dec 2026). */
+  /** Whose role it is, and where. */
+  protected readonly roleLine = computed(() => {
+    const r = this.role();
+    if (!r) return '';
+    const where = r.scope === 'barangay' ? 'or the barangays you choose.' : 'or the whole LGU.',
+      office = r.office?.trim();
+    return office ? `${office}, f${where}` : `F${where}`;
+  });
+
+  /** The barangays are ticked one by one: for a barangay role, or when a whole-LGU role is for some barangays only. */
+  readonly ticks = computed(() => {
+    const r = this.role();
+    if (this.mayApplyRole()) return !!r && (r.scope === 'barangay' || this.some());
+    return this.scopeMode() === 'barangays';
+  });
+  private readonly ticked = computed(() => this.barangays().filter((b) => this.selected().includes(b.id)));
+  /** Always short enough for one line: a second line would move the ticks below it while they are being pressed. */
+  protected readonly chosen = computed(() => {
+    const names = this.ticked().map((b) => b.name);
+    return names.length > 1 ? `${names.length} barangays` : (names[0] ?? 'Choose below');
+  });
+  /** Null until the barangays are known. */
+  private readonly scope = computed<'lgu' | Place[] | null>(() => {
+    if (this.ticks()) return this.ticked().length ? this.ticked() : null;
+    if (this.mayApplyRole()) return this.role() ? 'lgu' : null;
+    return this.scopeMode() === 'lgu' ? 'lgu' : this.scopeMode() === 'none' ? [] : null;
+  });
+
+  readonly emailSays = computed<Says | null>(() => {
+    const email = this.form().email.trim(),
+      left = this.left().email,
+      wrong = emailProblem(email),
+      no = this.refusals().email;
+    if (wrong) return left ? { text: wrong } : null;
+    const person = left ? this.people().find((u) => sameEmail(u.email, email)) : undefined;
+    if (person) return { text: `This email already has an account: ${person.name}${off(person)}.`, person };
+    return no && sameEmail(no.value, email) ? { text: no.text } : null;
+  });
+  readonly nameSays = computed<Says | null>(() => {
+    const name = plainName(this.form().name),
+      no = this.refusals().name;
+    if (!name) return null;
+    const person = this.left().name ? this.people().find((u) => sameName(u.name, name)) : undefined;
+    // The same person by name and by email is said once, at the email.
+    if (person && person.id === this.emailSays()?.person?.id) return null;
+    if (person)
+      return {
+        text: `${person.name} already has an account${off(person)}. If this is another person, add a middle initial or the office.`,
+        person,
+      };
+    return no && sameName(no.value, name) ? { text: no.text } : null;
+  });
+  protected readonly roleSays = computed(() => (this.roleKey() ? '' : (this.refusals().role?.text ?? '')));
+  protected readonly scopeSays = computed(() => {
+    const no = this.refusals().scope;
+    return no && no.value === JSON.stringify(this.selected()) ? no.text : '';
+  });
+
+  /** What is still missing, every part at once: it gets shorter while the form is filled. What is wrong with an email stands at the email. */
   readonly missing = computed(() => {
-    const b = this.body();
-    const badEmail = !!b.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email);
+    if (this.loading()) return 'Reading the roles and barangays…';
+    const email = this.form().email.trim();
     const need = [
-      !b.name && 'their name',
-      !b.email && 'their email',
-      this.roles().length && !this.role() && 'their role',
-      !this.scopeMode() && 'their barangays',
-      this.scopeMode() === 'barangays' && !this.selected().length && 'at least one barangay',
+      !plainName(this.form().name) && 'name',
+      !email ? 'email' : emailProblem(email) && 'a valid email',
+      this.mayApplyRole() && !this.role() && 'role',
+      !this.mayApplyRole() && !this.scopeMode() && 'barangays',
+      this.ticks() && !this.ticked().length && 'at least one barangay',
     ].filter((x): x is string => !!x);
-    const list = need.length < 2 ? need.join('') : need.slice(0, -1).join(', ') + ' and ' + need.at(-1);
-    return [
-      badEmail && 'Check their email: it needs a name, @ and a domain, like name@milagros.gov.ph.',
-      need.length && 'Still needed: ' + list + '.',
-    ]
-      .filter(Boolean)
-      .join(' ');
+    return need.length ? 'Still needed: ' + list(need) + '.' : '';
   });
-  private epoch = 0;
-  private controller: AbortController | null = null;
+  /** The four facts, once they are complete. */
+  readonly wanted = computed<Wanted | null>(() => {
+    const scope = this.scope(),
+      r = this.role();
+    if (this.missing() || !scope) return null;
+    return { name: plainName(this.form().name), email: this.form().email.trim(), role: r && { key: r.key, title: r.title }, scope };
+  });
+  readonly ready = computed(() => !!this.wanted() && !this.sending() && !this.unsure() && !this.staff.doing());
+  /** Beside the buttons: the step it is at, or what is still needed. */
+  protected readonly step = computed(() => {
+    const doing = this.staff.doing();
+    if (this.sending()) return doing?.step || (this.role() ? 'Checking the role…' : 'Making the account…');
+    return doing ? `${doing.name}: ${doing.step}` : '';
+  });
+
+  /** The message for the system administrator, on a server that makes no sign-ins. */
+  readonly request = computed(() => {
+    const w = this.wanted(),
+      office = this.role()?.office?.trim();
+    if (!w || this.makes() !== false) return '';
+    return [
+      'Please make a sign-in for Milagros Admin:',
+      '',
+      'Name: ' + w.name,
+      'Email: ' + w.email,
+      'Role: ' + (w.role ? w.role.title + (office ? ` (${office})` : '') : 'the Super Admin gives it'),
+      'Barangays: ' + (w.scope === 'lgu' ? 'Whole LGU' : w.scope.map((b) => b.name).join(', ') || 'none yet'),
+      '',
+      'Please tell them their first password, and tell me when it is done.',
+    ].join('\n');
+  });
+  /** What was copied, for as long as the form still says the same. */
+  protected readonly copied = computed(() => {
+    const s = this.sent();
+    return s && s.text === this.request() ? s : null;
+  });
+
+  protected readonly unfinished = computed(() => this.staff.made().filter((n) => n.todo.length));
+  protected readonly finished = computed(() => this.staff.made().filter((n) => !n.todo.length));
+
+  readonly typed = typedWork({
+    read: () => ({
+      ...this.form(),
+      role: this.roleKey(),
+      some: this.some(),
+      scope: this.scopeMode(),
+      barangays: this.selected(),
+    }),
+    write: (v) => {
+      this.form.set({ name: v.name, email: v.email });
+      this.roleKey.set(v.role);
+      this.some.set(v.some);
+      this.scopeMode.set(v.scope);
+      this.selected.set(v.barangays);
+    },
+    key: () => 'staff-create',
+    ask: () =>
+      this.sending()
+        ? 'The account is still being made. Leave this page? A message tells you when it is done.'
+        : this.unsure()
+          ? "We don't know yet if the account was made. Leave this page? It is checked again when you come back."
+          : this.makes() === false
+            ? "This request isn't copied yet. Leave this page and discard what you entered?"
+            : "This account isn't created yet. Leave this page and discard what you entered?",
+  });
+
+  /** Which of the two buttons was pressed. */
+  private another = false;
+  /** The page looks something up by itself, without a press: the cursor stays where it is. */
+  private quiet = false;
+  /** The page was left; what it began goes on in {@link NewStaff}. */
+  private gone = false;
+  /** Goes up each time the page starts anew, so an older answer changes nothing. */
+  private turn = 0;
+
   constructor() {
     effect(() => {
       this.actor();
-      this.canRead();
       this.canGrant();
       untracked(() => this.reset());
     });
     inject(DestroyRef).onDestroy(() => {
-      this.epoch++;
-      this.controller?.abort();
+      this.gone = true;
+      this.turn++;
     });
-    void this.readPlaces();
+  }
+
+  /** Someone else is signed in, or may do more or less than before: nothing of before stays on the screen. */
+  private reset() {
+    this.turn++;
+    this.typed.keep();
+    this.next();
+    this.roleKey.set('');
+    this.some.set(false);
+    this.selected.set([]);
+    this.scopeMode.set('');
+    this.roles.set([]);
+    this.people.set([]);
+    this.unsure.set(null);
+    this.sending.set(false);
+    this.madeHere.set(false);
+    this.notice.set('');
+    this.told.set('');
+    this.lost.set(false);
+    this.typed.settled();
+    if (this.mayCreate()) void this.open(this.turn);
+  }
+  /** The next person: the role and the barangays stay, everything about the last one goes. */
+  protected next() {
+    this.form.set({ name: '', email: '' });
+    this.left.set({ name: false, email: false });
+    this.refusals.set({});
+    this.problem.set('');
+    this.sent.set(null);
+    this.result.set(false);
+  }
+  protected addAnother() {
+    this.next();
+    // Emptied by the page, not by the person: leaving the empty form asks nothing.
+    this.typed.settled();
+    this.point('name');
+  }
+
+  private async open(turn: number) {
+    void this.readPlaces(turn);
+    void this.readPeople(turn);
+    // What was begun before this page was left ends first; what is still to do is looked up after it.
+    await Promise.all([this.load(turn), this.staff.idle()]);
+    if (turn !== this.turn) return;
+    void this.staff.refresh();
+    const w = this.staff.unanswered();
+    if (w && this.typed.dirty()) {
+      // Already typing the next one while the last was still being made: that stays.
+      this.notice.set(`We don't know yet if ${w.name}'s account was made. It is looked up when you open this page again.`);
+    } else if (w) {
+      this.fill(w);
+      this.unsure.set(w);
+      await this.check(false);
+    } else if (this.typed.bringBack()) this.notice.set('What you typed before is back. Check it before you go on.');
+  }
+  private fill(w: Wanted) {
+    this.form.set({ name: w.name, email: w.email });
+    this.roleKey.set(w.role?.key ?? '');
+    const some = w.scope !== 'lgu' && w.scope.length > 0;
+    this.selected.set(w.scope === 'lgu' ? [] : w.scope.map((b) => b.id));
+    this.some.set(some && this.role()?.scope === 'lgu');
+    this.scopeMode.set(w.scope === 'lgu' ? 'lgu' : some ? 'barangays' : 'none');
+    this.typed.touch();
+  }
+
+  /** The roles, the barangays, and whether this server makes sign-ins. What failed says so in its own place. */
+  protected async load(turn = this.turn) {
+    this.loading.set(true);
+    const give = this.mayApplyRole();
+    const [roles, catalog, makes] = await Promise.allSettled([
+      give ? this.api.roles() : Promise.resolve({ items: [] as StaffRoleOption[] }),
+      this.api.catalog(),
+      this.api.makesSignIns(),
+    ]);
+    if (turn !== this.turn) return;
+    this.loading.set(false);
+    if (makes.status === 'fulfilled' && makes.value !== null) this.makes.set(makes.value);
+    if (roles.status === 'fulfilled') this.roles.set(roles.value.items);
+    if (this.roles().length && !this.role()) this.roleKey.set('');
+    this.rolesProblem.set(roles.status === 'rejected' ? describeError(roles.reason) : '');
+    if (catalog.status === 'fulfilled') this.barangays.set(catalog.value.barangays);
+    this.barangaysProblem.set(catalog.status === 'rejected' ? describeError(catalog.reason) : '');
+    const refused = [roles, catalog].some((r) => r.status === 'rejected' && r.reason instanceof ApiError && r.reason.status === 403);
+    if (refused || (catalog.status === 'fulfilled' && !catalog.value.capabilities.grant)) this.lost.set(true);
+  }
+  private async readPeople(turn: number) {
+    const people = await this.api.everyone().catch(() => null);
+    if (people && turn === this.turn) this.people.set(people);
   }
   /**
    * Office names from a list this person can read (no refused Coordination directory read in the background, live test
    * 19 Dec 2026) and barangay names; a list that can't be read leaves only its own places unnamed in the preview.
    */
-  private async readPlaces() {
+  private async readPlaces(turn: number) {
     const [offices, barangays] = await Promise.all([
-      Promise.resolve()
-        .then(() => this.injector.get(OfficeAccessApi).officeChoices(this.access.current()))
-        .catch(() => []),
-      Promise.resolve()
-        .then(() => this.injector.get(CoordinationApi).barangays())
-        .then((b) => b.items)
-        .catch(() => []),
+      this.officeApi.officeChoices(this.access.current()).catch(() => []),
+      this.coord.barangays().then(
+        (b) => b.items,
+        () => [],
+      ),
     ]);
-    this.places.set(new Map([...offices, ...barangays].map((x) => [x.id, x.name] as const)));
+    if (turn === this.turn) this.places.set(new Map([...offices, ...barangays].map((x) => [x.id, x.name] as const)));
   }
-  private key() {
-    return (
-      'milagros.staff-create.pending.v1:' +
-      encodeURIComponent(this.config.baseUrl ?? 'unconfigured') +
-      ':' +
-      encodeURIComponent(this.actor())
-    );
+
+  protected type(field: 'name' | 'email', value: string) {
+    this.form.update((f) => ({ ...f, [field]: value }));
+    this.left.update((l) => ({ ...l, [field]: false }));
+    this.problem.set('');
   }
-  private reset() {
-    this.epoch++;
-    this.controller?.abort();
-    this.controller = new AbortController();
-    this.form.set(blank());
-    this.scopeMode.set('');
-    this.selected.set([]);
-    this.review.set(false);
-    this.catalog.set(null);
-    this.pending.set(null);
-    this.account.set(null);
-    this.creationResponse.set(false);
-    this.confirmedPersonId.set('');
-    this.error.set('');
-    this.notice.set('');
-    this.storageError.set(false);
-    this.authorityLost.set(false);
-    this.busy.set(false);
-    this.writing.set(false);
-    if (!this.canRead()) return;
-    try {
-      const raw = sessionStorage.getItem(this.key());
-      if (raw) {
-        const p: unknown = JSON.parse(raw);
-        if (!validStaffCreatePending(p, this.actor())) throw Error('Invalid earlier status');
-        this.pending.set(p);
-        this.notice.set('The details you sent earlier are kept. The account will not be created twice.');
-      }
-    } catch {
-      this.storageError.set(true);
-      this.error.set('Earlier submission status cannot be read safely. Account creation is blocked.');
-    }
-    if (this.canGrant()) void this.loadCatalog();
+  protected leave(field: 'name' | 'email') {
+    if (this.form()[field].trim()) this.left.update((l) => ({ ...l, [field]: true }));
   }
-  async loadCatalog() {
-    if (this.busy() || this.writing() || !this.canGrant()) return;
-    const epoch = this.epoch;
-    this.busy.set(true);
-    try {
-      const [c, roles] = await Promise.all([
-        this.api.catalog(this.controller?.signal),
-        this.mayApplyRole()
-          ? Promise.resolve()
-              .then(() => this.api.roles(this.controller?.signal))
-              .then((r) => r.items)
-              .catch(() => [] as StaffRoleOption[])
-          : ([] as StaffRoleOption[]),
-      ]);
-      if (epoch === this.epoch) {
-        this.catalog.set(c);
-        this.roles.set(roles);
-      }
-    } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
-    } finally {
-      if (epoch === this.epoch) this.busy.set(false);
-    }
-  }
-  private handle(e: unknown) {
-    this.error.set(
-      e instanceof ApiError && e.status === 501
-        ? "This server can't make sign-in accounts, so no account was created and no email was sent."
-        : describeError(e, { name: 'Name', email: 'Email', scope: 'Barangays', role_title: 'Role' }),
-    );
-    if (e instanceof ApiError && [401, 403].includes(e.status)) {
-      this.authorityLost.set(true);
-      this.account.set(null);
-      this.form.set(blank());
-      this.review.set(false);
-      this.catalog.set(null);
-    }
-  }
-  set(key: 'name' | 'email' | 'role_title', value: string) {
-    if (this.pending() || this.writing()) return;
-    this.form.update((f) => ({ ...f, [key]: value }));
-    this.review.set(false);
-    this.error.set('');
-  }
-  /** Choosing a role fills the title and the barangays it expects (whole LGU, or choose barangays). */
+  /** Ticks stay: the next role may be for the same barangays (Barangay Secretary, then Barangay Treasurer). */
   chooseRole(key: string) {
-    if (this.pending() || this.writing()) return;
     this.roleKey.set(key);
-    const r = this.role();
-    this.form.update((f) => ({ ...f, role_title: r?.title ?? '' }));
-    if (r) {
-      this.scopeMode.set(r.scope === 'lgu' ? 'lgu' : 'barangays');
-      this.selected.set([]);
-    }
-    this.review.set(false);
+    this.some.set(false);
+    this.problem.set('');
   }
-  /** Office and barangay names, for saying which contacts a role gives. */
-  private readonly places = signal<Map<string, string>>(new Map());
-  /** Create account: one press, no separate review step. */
-  async create() {
-    this.touched.set(true);
-    if (!this.createReady()) return;
-    this.review.set(true);
-    await this.submit();
+  protected onlySome(on: boolean) {
+    this.some.set(on);
+    this.problem.set('');
   }
-  setScope(value: string) {
-    if (this.pending() || this.writing()) return;
-    this.scopeMode.set(value);
+  protected setScope(mode: string) {
+    this.scopeMode.set(mode);
+    this.problem.set('');
+  }
+  protected tick(id: string, on: boolean) {
+    this.selected.update((ids) => (on ? [...new Set([...ids, id])] : ids.filter((x) => x !== id)));
+    this.problem.set('');
+  }
+  protected untick() {
     this.selected.set([]);
-    this.review.set(false);
   }
-  toggle(id: string, checked: boolean) {
-    if (this.pending() || this.writing()) return;
-    this.selected.update((ids) => (checked ? [...new Set([...ids, id])] : ids.filter((x) => x !== id)));
-    this.review.set(false);
+
+  /** Create account, and Create and add another: one press, no separate review step. */
+  async create(another = false) {
+    if (this.makes() === false || !this.ready()) return;
+    this.another = another;
+    this.left.set({ name: true, email: true });
+    await this.send(async () => {
+      if (this.role() && !(await this.roleStillThere())) return null;
+      const w = this.wanted();
+      if (w) return this.staff.make(w, this.role());
+      this.say('The role was changed just now. Look at the form again, then press Create account. Nothing was sent.');
+      return null;
+    });
   }
-  scopeText(scope: CreateStaffBody['scope']) {
-    return scope === 'lgu'
-      ? 'Whole LGU'
-      : scope.length
-        ? scope.map((id) => this.catalog()?.barangays.find((b) => b.id === id)?.name ?? id).join(', ')
-        : 'No barangays assigned';
+  /** Whether the account of the lost answer is there. `go`: the person pressed for it, so it gets its role at once. */
+  protected async check(go: boolean) {
+    const w = this.unsure();
+    if (!w || this.sending()) return;
+    this.quiet = !go;
+    this.left.set({ name: true, email: true });
+    // Without the list of roles nothing is known about theirs: it is given later, from the list of accounts.
+    const known = !w.role || this.roles().length > 0;
+    const role = this.roles().find((r) => r.key === w.role?.key) ?? null;
+    await this.send(() => this.staff.look(w, role, go && known)).finally(() => (this.quiet = false));
   }
-  accessGroupCount(user: PermissionUserDetail) {
-    return Object.keys(user.person.tabs).length;
-  }
-  prepareReview() {
-    if (this.valid() && this.canGrant() && !this.pending()) this.review.set(true);
-  }
-  private retained(p: Pending) {
-    try {
-      const raw = sessionStorage.getItem(this.key());
-      if (!raw || JSON.stringify(JSON.parse(raw)) !== JSON.stringify(p)) throw Error('Earlier status changed');
-      return true;
-    } catch {
-      this.storageError.set(true);
-      this.error.set('Submission status changed or cannot be read. No further create request will be sent.');
-      return false;
-    }
-  }
-  private store(p: Pending, prior?: Pending) {
-    try {
-      if (prior) {
-        if (!this.retained(prior)) return false;
-      } else if (sessionStorage.getItem(this.key()) !== null) throw Error('Earlier unresolved submission exists');
-      sessionStorage.setItem(this.key(), JSON.stringify(p));
-      this.pending.set(p);
-      return true;
-    } catch {
-      this.storageError.set(true);
-      this.error.set('This browser cannot keep track of the request, so the account was not created.');
-      return false;
-    }
-  }
-  private clear(p: Pending) {
-    if (!this.retained(p)) return false;
-    try {
-      sessionStorage.removeItem(this.key());
-      this.pending.set(null);
-      return true;
-    } catch {
-      this.storageError.set(true);
-      this.error.set('Cannot clear submitted status safely. Another create is blocked.');
-      return false;
-    }
-  }
-  async submit() {
-    if (!this.canSubmit()) return;
-    const p: Pending = { schema: 1, actor: this.actor(), body: structuredClone(this.body()), person_id: null };
-    if (!this.store(p)) return;
-    const epoch = this.epoch;
-    this.confirmedPersonId.set('');
-    this.creationResponse.set(false);
-    this.account.set(null);
-    this.writing.set(true);
-    this.error.set('');
+  private async send(job: () => Promise<Outcome | null>) {
+    const who = this.actor();
+    this.sending.set(true);
+    this.problem.set('');
     this.notice.set('');
+    this.refusals.set({});
     try {
-      const created = await this.api.create(p.body);
-      if (epoch !== this.epoch || !this.retained(p)) return;
-      if (
-        !created.person_id ||
-        !created.id ||
-        created.super_admin ||
-        !created.person ||
-        Object.keys(created.person.tabs).length ||
-        created.email?.trim().toLowerCase() !== p.body.email.toLowerCase() ||
-        created.name.trim() !== p.body.name
-      )
-        throw new ApiError(0, 'STAFF_CREATE_UNVERIFIED', 'Creation response could not be verified');
-      const confirmed = { ...p, person_id: created.person_id };
-      this.creationResponse.set(true);
-      this.confirmedPersonId.set(created.person_id);
-      if (!this.store(confirmed, p)) {
-        this.notice.set('The account was created, but this page could not note it. Do not create it again.');
+      const o = await job();
+      if (o && o.kind !== 'left' && this.actor() === who) await this.ended(o);
+    } finally {
+      if (this.actor() === who) this.sending.set(false);
+    }
+  }
+  /** The role as it is now: the page may stand open since the morning, and nothing is sent for a role deleted at noon. */
+  private async roleStillThere(): Promise<boolean> {
+    const was = this.role()!;
+    try {
+      this.roles.set((await this.api.roles()).items);
+    } catch (e) {
+      if (!this.shut(e)) this.say(describeError(e) + ' Nothing was sent.');
+      return false;
+    }
+    if (this.role()) return true;
+    this.roleKey.set('');
+    this.refuse({ role: { value: was.key, text: `The role ${was.title} was deleted. Choose another.` } });
+    return false;
+  }
+
+  private async ended(o: Outcome) {
+    const w = this.unsure() ?? this.wanted();
+    if (o.kind !== 'unknown') this.unsure.set(null);
+    switch (o.kind) {
+      case 'made':
+        return this.made(o.account);
+      case 'refused':
+        return this.refused(o.error);
+      case 'missing':
+        this.people.set(o.everyone);
+        return this.say(
+          "The account wasn't made: no answer came back. Press Create account to send it again, or change the details first.",
+        );
+      case 'taken':
+        this.people.set(o.everyone);
+        return this.refuse({ email: { value: w?.email ?? '', text: 'This email already has an account.' } });
+      case 'unknown':
+        this.unsure.set(w);
+        this.tell("We don't know yet if the account was made.", w);
+        return this.show();
+      case 'left':
         return;
-      }
-      this.notice.set(
-        this.role() ? 'Account created. Giving it its role…' : 'Account created. It has no access yet; give it a role on their page.',
-      );
-      if (!this.role()) this.toasts.success('Staff account created.');
-      try {
-        const current = await this.api.current(created.person_id, this.controller?.signal);
-        if (epoch !== this.epoch) return;
-        if (current.id !== created.id || current.person_id !== created.person_id)
-          throw new ApiError(409, 'TARGET_MISMATCH', 'Current staff identity differs');
-        this.account.set(current);
-        await this.giveRole(current, confirmed, epoch);
-      } catch (e) {
-        if (epoch === this.epoch) this.handle(e);
-      }
-    } catch (e) {
-      if (epoch === this.epoch) {
-        const known =
-          e instanceof ApiError &&
-          ([400, 401, 403, 501].includes(e.status) || (e.status === 409 && ['NAME_TAKEN', 'DUPLICATE'].includes(e.code)));
-        if (known) this.clear(p);
-        this.handle(e);
-        if (!known)
-          this.notice.set(
-            'Creation outcome unresolved. Do not submit again. Current lookup can establish existence only, not which request created the account.',
-          );
-      }
-    } finally {
-      if (epoch === this.epoch) this.writing.set(false);
     }
   }
-  /**
-   * The new account gets its role (replacing its empty access), then its Sakuna offices and emergency contacts start
-   * at the role's office. Then their page in Admin users opens, like other systems do after "Create user".
-   */
-  private async giveRole(created: PermissionUserDetail, p: Pending, epoch: number) {
-    const r = this.role();
-    if (!r) return;
+  private async made(n: NewAccount) {
+    const ready = `${n.name}'s account is ready${n.role ? ' with the role ' + n.role.title : ''}.`,
+      open = () => this.router.navigate(['/access/admin-users'], { queryParams: { person: n.person_id } });
+    this.next();
+    this.typed.settled();
+    // Found by itself when the page opened: it stands in the list, and the form is free for the next one.
+    if (this.quiet) return;
+    this.madeHere.set(true);
+    if (this.gone) {
+      // Never pulled away from the page they went to: the message has the way back.
+      if (!n.todo.length) this.toasts.success(ready, { label: 'Open', run: () => void open() });
+      else this.toasts.show('info', `${n.name}'s account is made. Something is still to do.`, this.back('See what'));
+      return;
+    }
+    if (this.another) {
+      if (!n.todo.length) this.toasts.success(ready);
+      else this.toasts.show('info', `${n.name}'s account is made. What is still to do stands under the form.`);
+      this.point('name');
+      return;
+    }
+    if (!n.todo.length) {
+      const first = ` They sign in with ${n.email}. Ask the system administrator for their first password.`;
+      this.toasts.success(ready + first, { label: 'OK', run: () => {} });
+      // Owner, 18 Dec 2026: with nothing left to do, their page opens. The account has its role by now, so a page that
+      // doesn't open (weak line, new version) is not a failed save: it is in the list, with its link.
+      if (await open().catch(() => false)) return;
+    }
+    this.result.set(true);
+    if (!this.gone) revealPart(this.host, this.injector, '#made-h');
+  }
+  private async refused(e: unknown) {
+    if (this.shut(e)) return;
+    // This server makes no sign-ins: the same form then makes a request for whoever does, and everything typed stays.
+    if (e instanceof ApiError && e.status === 501) {
+      this.makes.set(false);
+      return this.tell("New sign-ins can't be made here yet.", this.wanted());
+    }
+    const w = this.wanted();
+    if (w && e instanceof ApiError && (e.code === 'NAME_TAKEN' || e.code === 'DUPLICATE')) {
+      const everyone = await this.api.everyone().catch(() => null);
+      if (everyone) this.people.set(everyone);
+      return this.refuse(
+        e.code === 'NAME_TAKEN'
+          ? { name: { value: w.name, text: 'Someone else has this name. Add a middle initial or the office.' } }
+          : { email: { value: w.email, text: usedBy(e, !!everyone) } },
+      );
+    }
+    const at: Refusals = {};
+    const values: Record<Field, string> = { name: w?.name ?? '', email: w?.email ?? '', role: '', scope: JSON.stringify(this.selected()) };
+    if (e instanceof ApiError && e.status === 400)
+      for (const p of fieldProblems(e)) {
+        const f = fieldLabel(p.path, LABELS) as Field | null;
+        if (f && f !== 'role') at[f] ??= { value: values[f], text: `Check it: ${plainProblem(p.message)}.` };
+      }
+    if (Object.keys(at).length) this.refuse(at);
+    else this.say(describeError(e, { ...FIELDS, role_title: FIELDS.role }));
+  }
+  /** Signed out (the sign-in page says so, and what was typed comes back after it), or no longer allowed. */
+  private shut(e: unknown): boolean {
+    if (!(e instanceof ApiError) || (e.status !== 401 && e.status !== 403)) return false;
+    if (e.status === 403) {
+      this.typed.keep();
+      this.lost.set(true);
+      this.tell("You can't create staff accounts any more.", null);
+    }
+    return true;
+  }
+
+  /** A refusal at its field, with the cursor in it. */
+  private refuse(at: Refusals) {
+    this.refusals.set(at);
+    const first = (['name', 'email', 'role', 'scope'] as const).find((f) => at[f])!;
+    this.tell(at[first]!.text, this.wanted());
+    this.point(first === 'name' && !this.nameSays() ? 'email' : first);
+  }
+  private say(text: string) {
+    this.problem.set(text);
+    this.tell(text, this.wanted());
+    this.show();
+  }
+  /** Moves the reader to what the press ended with. */
+  private show() {
+    if (!this.gone && !this.quiet) revealAlert(this.host, this.injector);
+  }
+  /** The page was left: what went wrong is said where the person is now. */
+  private tell(text: string, w: Wanted | null) {
+    if (this.gone) this.toasts.show('error', w ? `${w.name}: ${text}` : text, this.back('Open the page'));
+  }
+  private back(label: string) {
+    return { label, run: () => void this.router.navigate(['/access/admin-users/create']) };
+  }
+  private point(field: Field) {
+    if (this.gone || this.quiet) return;
+    const at = { name: '[name=staff-name]', email: '[name=staff-email]', role: '[name=staff-role]', scope: '.ticks input' }[field];
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(at)?.focus(), { injector: this.injector });
+  }
+
+  /** "Give the role now", for an account that is there without its role. */
+  protected async giveRole(n: NewAccount) {
+    this.told.set('');
+    if (!this.roles().length) await this.load();
+    if (!this.roles().length) return this.told.set("The list of roles couldn't be read. " + this.rolesProblem());
+    const said = await this.staff.again(n, this.roles()),
+      now = this.staff.made().find((x) => x.person_id === n.person_id);
+    // The last one of the list was deleted meanwhile: the list is gone, so it is said above the form.
+    if (said && !this.staff.made().length) return this.notice.set(said);
+    this.told.set(said || (now?.given && now.role ? `${n.name} has the role ${now.role.title} now.` : ''));
+  }
+
+  /** On a server that makes no sign-ins: the four facts as a message for the system administrator. */
+  protected async copyRequest() {
+    const text = this.request();
+    if (!text) return;
+    const copied = await copyText(text);
+    if (this.gone || text !== this.request()) return;
+    this.sent.set({ text, copied });
+    if (copied) return this.typed.settled();
+    // The browser refused: the message is selected, so Ctrl+C copies it.
+    const select = () => {
+      const message = this.host.nativeElement.querySelector('.message');
+      if (message) window.getSelection()?.selectAllChildren(message);
+    };
+    afterNextRender(select, { injector: this.injector });
+  }
+
+  /** Back from seeing the portal as someone else, on this page: accounts are made under one's own name. */
+  protected async ownView() {
+    const me = this.access.signedIn();
+    if (!me) return;
     try {
-      // A barangay role takes the barangays chosen here in the same write (backend 1f26626, 19 Dec 2026).
-      const ids = barangaysWithRole(this.access.current(), r.scope, p.body.scope);
-      let withRole = await this.api.applyRole(created.id, r.key, created.version, ids);
-      if (epoch !== this.epoch) return;
-      // Otherwise the role sets their barangays (the whole LGU for a whole-LGU role, those they had or none for a barangay
-      // role; an older server drops the barangays sent), so the ones chosen here are sent on their own when they differ.
-      const scopeWords = await this.keepChosenScope(withRole, p.body.scope).catch(
-        (e: unknown) => `Their barangays couldn't be set as chosen (${describeError(e)}); set them on their page.`,
-      );
-      if (epoch !== this.epoch) return;
-      if (typeof scopeWords !== 'string') withRole = scopeWords;
-      const me = this.access.signedIn();
-      const words = await setUpFromRole(
-        { offices: this.injector.get(OfficeAccessApi), coord: this.injector.get(CoordinationApi) },
-        { personId: created.person_id, tabs: withRole.person?.tabs ?? {}, scope: withRole.scope },
-        r,
-        !!me?.superAdmin && !this.access.viewingAs(),
-      );
-      if (typeof scopeWords === 'string' && scopeWords) this.toasts.info(scopeWords);
-      if (!this.clear(p)) return;
-      const done = `${created.name}'s account is ready with the role ${r.title}.`;
-      this.toasts.success(done);
-      await this.router.navigate(['/access/admin-users'], { queryParams: { person: created.person_id } });
-      if (words) this.toasts.success(words);
+      await this.access.viewAs(me.id);
+      this.access.takeViewAsReturn();
     } catch (e) {
-      if (epoch === this.epoch)
-        this.roleProblem.set(
-          `The account was created, but the role ${r.title} couldn't be given (${describeError(e, APPLY_ROLE_LABELS)}). Give it on their page.`,
-        );
+      this.problem.set("Couldn't switch the view. " + describeError(e));
     }
   }
-  /**
-   * After the role: the barangays chosen on the form, when the role set others (`PUT /staff/users/:id/grants`). The server
-   * takes that only with Permissions, and Grant to add or Revoke to take away (access/admin.ts `setGrants`). Returns the
-   * account as saved, or what to tell the person when nothing was sent ('' when the barangays already match).
-   */
-  private async keepChosenScope(withRole: PermissionUserDetail, chosen: CreateStaffBody['scope']): Promise<PermissionUserDetail | string> {
-    const names = (ids: string[]) => ids.map((id) => this.catalog()?.barangays.find((b) => b.id === id)?.name ?? id);
-    const want = chosen === 'lgu' ? 'lgu' : names(chosen);
-    const have = withRole.scope;
-    const sameScope = want === 'lgu' || have === 'lgu' ? want === have : want.length === have.length && want.every((x) => have.includes(x));
-    if (sameScope) return '';
-    const me = this.access.current();
-    const change = scopeChange(have, want);
-    const allowed =
-      canOpenSub(me, 'access', 'permissions') &&
-      (!change.adds || can(me, 'access', 'Permissions', 'Grant')) &&
-      (!change.removes || can(me, 'access', 'Permissions', 'Revoke'));
-    if (!allowed)
-      return `The role set their barangays to ${have === 'lgu' ? 'the whole LGU' : have.length ? have.join(', ') : 'none'}, not the ones you chose.`;
-    return this.api.setScope(withRole.id, want, withRole.person?.tabs ?? {}, withRole.version);
-  }
-  async readCurrent() {
-    const p = this.pending();
-    if (!p || !this.canRead() || this.authorityLost() || this.busy() || this.writing() || !this.retained(p)) return;
-    const epoch = this.epoch;
-    this.busy.set(true);
-    this.error.set('');
-    this.account.set(null);
-    try {
-      const personId = this.confirmedPersonId() || p.person_id;
-      if (personId) {
-        const current = await this.api.current(personId, this.controller?.signal);
-        if (epoch !== this.epoch) return;
-        if (
-          current.person_id !== personId ||
-          current.email?.trim().toLowerCase() !== p.body.email.toLowerCase() ||
-          current.name.trim().toLowerCase() !== p.body.name.toLowerCase()
-        )
-          throw new ApiError(409, 'TARGET_MISMATCH', 'Current staff identity differs');
-        this.account.set(current);
-      } else {
-        const result = await this.api.lookup(p.body, this.controller?.signal);
-        if (epoch !== this.epoch) return;
-        this.account.set(result.account);
-        this.notice.set(
-          result.account
-            ? 'A matching current account exists. This does not prove that the earlier request created it.'
-            : result.complete
-              ? 'No matching staff profile appeared in the checked roster. The create outcome remains unresolved; it will not be repeated.'
-              : 'Lookup reached its page limit. Outcome remains unresolved; no create request is repeated.',
-        );
-      }
-    } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
-    } finally {
-      if (epoch === this.epoch) this.busy.set(false);
-    }
-  }
-  finish() {
-    const p = this.pending();
-    if (!p || !this.account() || this.busy() || this.writing() || !this.clear(p)) return;
-    this.form.set(blank());
-    this.scopeMode.set('');
-    this.selected.set([]);
-    this.review.set(false);
-    this.creationResponse.set(false);
-    this.confirmedPersonId.set('');
-    this.notice.set('Current account review completed. No creation request was repeated.');
-  }
+}
+
+/**
+ * Whose email it is when nobody in the staff list has it. A newer server says so (`details.account`); today's only says that
+ * it is used, and then it is a resident's, or of someone whose staff account was deleted. When the staff list couldn't be read
+ * again (`read`), it may also be a colleague's new account, so no more is said than what is sure.
+ */
+function usedBy(e: ApiError, read: boolean): string {
+  const who = (e.details as { account?: string } | undefined)?.account;
+  if (who === 'resident') return "This email belongs to a resident's account in the app. Use another email.";
+  if (who === 'deleted') return 'This email belonged to a staff account that was deleted. Use another email.';
+  if (who === 'staff' || !read) return 'This email already has an account. Look for it in Admin users, or use another email.';
+  return "This email already has an account: a resident's in the app, or a staff account that was deleted. Use another email.";
 }

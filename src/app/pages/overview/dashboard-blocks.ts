@@ -2,22 +2,23 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
-import { BlockState, Source, deniedSource, formatCount, manilaToday, plural, shiftDay, stateOf } from '../../core/overview';
+import { BlockState, Source, deniedSource, formatCount, plural, shiftDay, stateOf } from '../../core/overview';
 import { ServiceAnalytics, ServiceAnalyticsApi, waitDays } from '../../core/service-analytics-api';
 const upper = (t: string) => t[0].toUpperCase() + t.slice(1);
 import { AutoRefresh } from '../live/live-refresh';
 import { LabelBars, LegendItem, LineChart, LineSeries, Legend } from './charts';
 import { StaffWorkItem, StaffWorkQueue, workDestination } from '../live/work-queue';
-import { workStatus } from '../../core/work-items';
+import { staffTotal, workStatus } from '../../core/work-items';
 import { OverviewBlock } from './overview-block';
-import { TONE_FILL, toneOf } from '../../core/status';
+import { statusText, TONE_FILL, toneOf } from '../../core/status';
 import { weekday } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 
 const validQueue = (q: unknown): q is StaffWorkQueue =>
   !!q && typeof q === 'object' && typeof (q as StaffWorkQueue).total === 'number' && Array.isArray((q as StaffWorkQueue).items);
 const waited = (iso: string) => {
   const d = (Date.now() - Date.parse(iso)) / 86_400_000;
-  return Number.isFinite(d) ? upper(waitDays(d)) : 'Not recorded';
+  return Number.isFinite(d) ? upper(waitDays(d, d * 24)) : 'Not recorded';
 };
 
 /**
@@ -34,7 +35,7 @@ const waited = (iso: string) => {
         <thead><tr><th>Record</th><th>Barangay</th><th>Waiting</th><th>Status</th></tr></thead>
         <tbody>@for (i of rows(); track i.kind + ':' + i.id) {
           <tr><td>@if (dest(i); as d) { <a [routerLink]="d.commands" [queryParams]="d.query ?? null">{{ i.title }} · {{ i.ref }}</a> } @else { {{ i.title }} · {{ i.ref }} }</td>
-            <td data-label="Barangay">{{ i.barangay || 'Not recorded' }}</td><td data-label="Waiting">{{ wait(i.since) }}</td><td data-label="Status"><span [class]="'pill tone-' + tone(status(i))">{{ status(i) }}</span></td></tr>
+            <td data-label="Barangay">{{ i.barangay || 'Not recorded' }}</td><td data-label="Waiting">{{ wait(i.since) }}</td><td data-label="Status"><span [class]="'pill tone-' + tone(status(i))">{{ statusText(status(i)) }}</span></td></tr>
         }</tbody>
       </table></div>
     </app-overview-block>
@@ -43,6 +44,7 @@ const waited = (iso: string) => {
   styles: `:host { display: flex; flex-direction: column; min-width: 0; } :host > app-overview-block { flex: 1; display: grid; }`,
 })
 export class NeedsAction {
+  protected readonly statusText = statusText;
   private readonly api = inject(ApiClient);
   readonly queue = signal<StaffWorkQueue | null>(null);
   readonly error = signal<unknown>(null);
@@ -55,10 +57,11 @@ export class NeedsAction {
   readonly state = computed<BlockState>(() => {
     if (this.error()) return this.error() instanceof ApiError && (this.error() as ApiError).status === 403 ? 'denied' : 'error';
     if (!this.loaded()) return 'loading';
-    return this.queue()!.total === 0 ? 'empty' : 'ok';
+    return staffTotal(this.queue()!) === 0 ? 'empty' : 'ok';
   });
-  readonly caption = computed(() => (this.queue() ? formatCount(this.queue()!.total) + ' for me · oldest first' : 'Oldest first'));
-  readonly rows = computed(() => (this.queue()?.items ?? []).slice(0, 5));
+  readonly caption = computed(() => (this.queue() ? formatCount(staffTotal(this.queue()!)) + ' for me · oldest first' : 'Oldest first'));
+  /** The five oldest that wait for staff: a request that waits for the resident needs nothing from them (dash-16). */
+  readonly rows = computed(() => (this.queue()?.items ?? []).filter((i) => i.waiting_for !== 'resident').slice(0, 5));
   private readonly refresher = new AutoRefresh(() => this.load(true));
   constructor() {
     void this.load(false);
@@ -66,8 +69,13 @@ export class NeedsAction {
     inject(DestroyRef).onDestroy(() => this.refresher.stop());
   }
   async load(quiet: boolean): Promise<boolean> {
+    if (!quiet) {
+      // "Try again" shows that it is reading, also when it fails once more.
+      this.loaded.set(false);
+      this.error.set(null);
+    }
     try {
-      const q = await this.api.get<unknown>('/staff/work-queue', { query: { limit: 5 } });
+      const q = await this.api.get<unknown>('/staff/work-queue', { query: { limit: 100 } });
       if (!validQueue(q)) throw new Error('The work queue reply was not in the expected form.');
       this.queue.set(q);
       this.error.set(null);
@@ -215,7 +223,7 @@ export class RequestCharts {
   readonly weekdays = computed(() => ((this.q('dokyu') ?? this.q('tulong'))?.filed_trend.points ?? []).map((p) => WEEKDAY(p.start)));
   /** M-3: the open statuses in workflow order, then "Released this week" as the last bar (`--brand`), one scale. */
   readonly pipelineBars = computed(() => {
-    const rows = this.pipeline().map((r) => ({ ...r, tone: TONE_FILL[toneOf(r.label)] }));
+    const rows = this.pipeline().map((r) => ({ ...r, tone: TONE_FILL[toneOf(r.key)] }));
     const readable = this.kinds()
       .map((k) => this.q(k))
       .filter((x) => !!x);
@@ -235,7 +243,7 @@ export class RequestCharts {
     const sum: Record<string, number> = {};
     for (const k of this.kinds())
       for (const [s, n] of Object.entries(this.q(k)?.by_status ?? {})) if (PIPELINE.includes(s)) sum[s] = (sum[s] ?? 0) + n;
-    return PIPELINE.filter((s) => s in sum).map((s) => ({ key: s, label: s, value: sum[s] }));
+    return PIPELINE.filter((s) => s in sum).map((s) => ({ key: s, label: statusText(s), value: sum[s] }));
   });
   readonly released = computed(() => {
     const readable = this.kinds()
@@ -244,6 +252,7 @@ export class RequestCharts {
     return readable.length ? formatCount(readable.reduce((n, x) => n + x!.released_in_range, 0)) : 'Not available';
   });
   private readonly refresher = new AutoRefresh(() => this.load(true));
+  private readonly serverClock = inject(ServerClock);
   constructor() {
     effect(() => {
       this.kinds();
@@ -253,7 +262,8 @@ export class RequestCharts {
     inject(DestroyRef).onDestroy(() => this.refresher.stop());
   }
   async load(quiet: boolean): Promise<boolean> {
-    const to = manilaToday(),
+    if (!quiet) this.errors.set({}); // "Try again" shows that it is reading, also when it fails once more
+    const to = this.serverClock.today(),
       from = shiftDay(to, -6);
     const out = await Promise.all(
       this.kinds().map(async (k) => {

@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -17,10 +17,11 @@ import { Icon } from '../core/ui';
       <form class="big" role="search" (submit)="$event.preventDefault(); go(box.value)">
         <label class="sr-only" for="big">Search the portal</label>
         <app-icon name="search" />
-        <input #box id="big" type="search" [value]="q()" (input)="go(box.value)" [placeholder]="api ? 'A page, a service or program, a person, a barangay' : 'A name, a reference like DOK-2026-1188, a barangay, a service, a page'" autocomplete="off" />
+        <input #box id="big" type="search" [value]="q()" (input)="go(box.value)" [placeholder]="'A name, a reference like DOK-2026-1188, a barangay, a service, a page'" autocomplete="off" />
       </form>
       @if (q()) {
-        <p class="muted" role="status">{{ hits().length }} {{ hits().length === 1 ? 'result' : 'results' }} for "{{ q() }}", from the {{ size() }} things you can open.</p>
+        <p class="muted" role="status">{{ hits().length }} {{ hits().length === 1 ? 'result' : 'results' }} for "{{ q() }}"{{ api ? '.' : ', from the ' + size() + ' things you can open.' }}{{ svc.asking() ? ' Looking for records…' : '' }}</p>
+        @if (svc.recordsFailed()) { <p class="muted" role="status">Records could not be searched just now. The pages found are listed. Try again in a moment.</p> }
         @if (hits().length) {
           <!-- Picker B (owner, 11 Dec 2026): one segmented bar; past six options, five show and the rest are under More. -->
           <div class="segbar kinds" role="group" aria-label="Filter results by kind">
@@ -41,7 +42,7 @@ import { Icon } from '../core/ui';
           </div>
         }
       } @else {
-        <p class="muted">Search everything you can open: pages, {{ api ? '' : 'records, ' }}services and programs, people and barangays. Spelling slips and Filipino or English words both work, for example "ayuda", "docs" or "clearnace".</p>
+        <p class="muted">Search everything you can open: pages, {{ api ? 'residents, requests, payments' : 'records' }}, services and programs, people and barangays. Spelling slips and Filipino or English words both work, for example "ayuda", "docs" or "clearnace".</p>
       }
     </section>
 
@@ -61,11 +62,11 @@ import { Icon } from '../core/ui';
       </section>
     }
 
-    @if (q() && !hits().length) {
+    @if (q() && !hits().length && !svc.asking()) {
       <section class="card stack rise" style="gap: var(--s-2)">
         <h2>Nothing matches "{{ q() }}"</h2>
         @if (suggestion()) { <p style="font-size: var(--fs-md)">Did you mean <a [routerLink]="['/search']" [queryParams]="{ q: suggestion() }">{{ suggestion() }}</a>?</p> }
-        <p class="muted" style="line-height: 1.6">Search only covers the tabs, items and barangays in your access. Try fewer words{{ api ? '' : ', a reference number' }}, or a barangay name.</p>
+        <p class="muted" style="line-height: 1.6">Search only covers the tabs, items and barangays in your access. Try fewer words, a reference number, or a barangay name.</p>
       </section>
     }
 
@@ -94,7 +95,7 @@ export class Search {
   protected readonly svc = inject(SearchService);
   private readonly access = inject(AccessService);
   private readonly router = inject(Router);
-  /** API builds search pages, services and programs, people and barangays; records are the sample-data build's only. */
+  /** API builds find records through the server's own search; the sample-data build has them in the browser. */
   protected readonly api = this.access.mode === 'api';
   protected readonly q = toSignal(inject(ActivatedRoute).queryParamMap.pipe(map((p) => (p.get('q') ?? '').trim())), { initialValue: '' });
   protected readonly only = signal<ResultType | null>(null);
@@ -102,7 +103,8 @@ export class Search {
 
   constructor() {
     effect(() => {
-      this.q();
+      const q = this.q();
+      untracked(() => this.svc.askRecords(q));
       this.only.set(null);
       this.expanded.set({});
     });

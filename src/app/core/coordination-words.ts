@@ -15,7 +15,7 @@ export const CONTACT_LABELS: Record<ContactKey, string> = {
   name: 'Name',
   organization: 'Organization',
   group: 'Service group',
-  office_id: 'Office',
+  office_id: 'Office in charge',
   phone: 'Phone',
   website: 'Website',
   visibility: 'Shown to',
@@ -75,6 +75,22 @@ export const AVAILABILITY_LABELS: Record<string, string> = {
   reported_available: 'Reported available',
   reported_unavailable: 'Reported unavailable',
 };
+
+/**
+ * How much each box of a contact takes: the server's own limits, so nothing typed is refused only after Save. `source` is
+ * the whole source line (the choice's words and the link together); `reason` is why a contact is taken out.
+ */
+export const CONTACT_MAX = {
+  name: 120,
+  organization: 160,
+  phone: 40,
+  website: 1000,
+  public_location: 300,
+  private_location: 1000,
+  private_note: 4000,
+  source: 2000,
+  reason: 2000,
+} as const;
 
 /** The server's `details[].path` for each field on the contact's writes, so a VALIDATION_FAILED names the field. */
 export const CONTACT_FIELD_LABELS: FieldLabels = {
@@ -232,6 +248,11 @@ export function sourceLabel(p: SourcePick): string {
   const says = p.key === 'other' ? p.other.trim() : (SOURCE_CHOICES.find((c) => c.key === p.key)?.says ?? '');
   const link = p.link.trim();
   return says && link ? says + ', ' + link : says || link;
+}
+/** How much one of the source's two boxes still takes: the line they make together has one limit. */
+export function sourceRoom(p: SourcePick, box: 'link' | 'other'): number {
+  const rest = box === 'link' ? sourceLabel({ ...p, link: '' }) : p.link.trim();
+  return Math.max(0, CONTACT_MAX.source - (rest ? rest.length + 2 : 0));
 }
 /** The two things residents are told to do when the line does not answer. */
 export const FALLBACK_CHOICES: readonly { key: string; label: string; says: string }[] = [

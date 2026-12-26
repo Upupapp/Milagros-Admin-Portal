@@ -1,11 +1,17 @@
 import { TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { Component, signal } from '@angular/core';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { CentreTeams, DisastersApi } from '../../core/disasters-api';
+import { until } from '../../../testing/until';
 import { CentreTeamsPage } from './centre-teams';
+import { leaveCentreTeams } from './centre-teams-leave';
+
+/** Another page, to leave to. */
+@Component({ template: '' })
+class Elsewhere {}
 
 // Sakuna step 4 (Kim, 19 Nov 2026): a disaster's evacuation centre teams. Sample staff and centres only.
 const person = (items: Record<string, string[]>): Person => ({
@@ -49,6 +55,7 @@ const teams = (canAssign = true): CentreTeams => ({
         { person_id: 'lead', name: 'Sample Leader', title: 'MDRRMO head' },
         { person_id: 'm1', name: 'Sample Member', title: 'MDRRMO staff' },
         { person_id: 'm2', name: 'Sample Officer', title: 'MSWDO staff' },
+        { person_id: 'm3', name: 'Sample Second Officer', title: 'MSWDO staff' },
       ]
     : [],
 });
@@ -68,7 +75,10 @@ async function setup(opts: { who?: Person; data?: CentreTeams } = {}) {
   };
   TestBed.configureTestingModule({
     providers: [
-      provideRouter([{ path: 'sakuna/disasters/:id/teams', component: CentreTeamsPage }]),
+      provideRouter([
+        { path: 'sakuna/disasters/:id/teams', component: CentreTeamsPage, canDeactivate: [leaveCentreTeams] },
+        { path: 'sakuna/disasters', component: Elsewhere },
+      ]),
       {
         provide: AccessService,
         useValue: {
@@ -84,14 +94,14 @@ async function setup(opts: { who?: Person; data?: CentreTeams } = {}) {
     ],
   });
   const harness = await RouterTestingHarness.create();
-  await harness.navigateByUrl('/sakuna/disasters/d1/teams', CentreTeamsPage);
+  const cmp = await harness.navigateByUrl('/sakuna/disasters/d1/teams', CentreTeamsPage);
   await new Promise((r) => setTimeout(r));
   const el = () => {
     harness.fixture.detectChanges();
     return harness.routeNativeElement as HTMLElement;
   };
   const text = () => el().textContent?.replace(/\s+/g, ' ') ?? '';
-  return { api, el, text };
+  return { api, el, text, cmp };
 }
 
 describe('Sakuna step 4: center teams', () => {
@@ -130,6 +140,68 @@ describe('Sakuna step 4: center teams', () => {
     await new Promise((r) => setTimeout(r));
     expect(s.api.setTeam).toHaveBeenCalledWith('d1', 'c2', { expected_version: 0, members: [{ person_id: 'm2', role: 'leader' }] });
     expect(s.text()).toContain('Team saved for Sample Center: Tawad.');
+  });
+
+  // Live test D8.3 and D8.10 (24 Dec 2026): an unsaved team was dropped without a word on switching centers or leaving.
+  // FI-52 (24 Dec 2026): switching centers now keeps the choices; only leaving the page asks.
+  it('keeps unsaved choices on each center while another is open, and asks before leaving the page with them', async () => {
+    const s = await setup();
+    await until(() => !!s.el().querySelector('#ct-slot-0'));
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const heading = () => s.el().querySelector('#ct-team-h')!.textContent!.trim();
+    const button = (i: number) => s.el().querySelectorAll<HTMLButtonElement>('.clist button')[i]!;
+    const choose = (slot: number, who: string) => {
+      const sel = s.el().querySelector<HTMLSelectElement>('#ct-slot-' + slot)!;
+      sel.value = who;
+      sel.dispatchEvent(new Event('change'));
+    };
+    // Nothing changed yet: leaving asks nothing.
+    expect(s.cmp.leave()).toBe(true);
+    choose(2, 'm2');
+    expect(button(0).textContent).toContain('not saved yet');
+    // Opening another center asks nothing and keeps the choice.
+    button(1).click();
+    await until(() => heading() === 'Sample Center: Tawad');
+    expect(ask).not.toHaveBeenCalled();
+    expect(s.text()).toContain('Also not saved yet: Sample Center: Bacolod.');
+    // The officer chosen there is marked on this center's lists.
+    const m2 = Array.from(s.el().querySelector<HTMLSelectElement>('#ct-slot-0')!.options).find((o) => o.value === 'm2')!;
+    expect(m2.disabled).toBe(true);
+    expect(m2.textContent).toContain('(chosen for Sample Center: Bacolod, not saved)');
+    choose(0, 'm3');
+    button(0).click();
+    await until(() => heading() === 'Sample Center: Bacolod');
+    expect(s.el().querySelector<HTMLSelectElement>('#ct-slot-2')!.value).toBe('m2');
+    // Leaving the page asks, naming both centers, through the route's guard; No keeps the page and the choices.
+    expect(await TestBed.inject(Router).navigateByUrl('/sakuna/disasters')).toBe(false);
+    expect(ask).toHaveBeenLastCalledWith(
+      'The teams you chose for Sample Center: Bacolod and Sample Center: Tawad aren’t saved. Leave this page and discard them?',
+    );
+    expect(s.el().querySelector<HTMLSelectElement>('#ct-slot-2')!.value).toBe('m2');
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+    // Saving one center saves only that one, from the version its choices started on; the other stays unsaved.
+    Array.from(s.el().querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Save team')!
+      .click();
+    await until(() => s.api.setTeam.mock.calls.length === 1);
+    expect(s.api.setTeam).toHaveBeenCalledWith('d1', 'c1', {
+      expected_version: 2,
+      members: [
+        { person_id: 'lead', role: 'leader' },
+        { person_id: 'm1', role: 'member' },
+        { person_id: 'm2', role: 'member' },
+      ],
+    });
+    await until(() => s.text().includes('Team saved for Sample Center: Bacolod.'));
+    expect(s.cmp.leave()).toBe(false);
+    expect(ask).toHaveBeenLastCalledWith('The team you chose for Sample Center: Tawad isn’t saved. Leave this page and discard it?');
+    // Putting the choice back as it was saved is not a change.
+    button(1).click();
+    await until(() => heading() === 'Sample Center: Tawad');
+    choose(0, '');
+    expect(s.cmp.leave()).toBe(true);
   });
 
   it('shows the team read-only to those who cannot assign, and exports the personnel report', async () => {

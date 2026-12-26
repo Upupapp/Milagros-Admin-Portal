@@ -1,4 +1,4 @@
-import { Component, Directive, ElementRef, afterNextRender, inject, input } from '@angular/core';
+import { Component, DestroyRef, Directive, ElementRef, afterNextRender, inject, input } from '@angular/core';
 import { ICONS } from './icons';
 
 /** An inline stroke icon by name. */
@@ -26,20 +26,39 @@ export const initials = (name: string) =>
 /**
  * UI review FE-11 (3 Dec 2026): a row of chips or tabs (`.chiprow` in styles.css) is one line that scrolls sideways on a
  * phone, and always with more than 8 (`many`). On load the chip that is on is scrolled into view, sideways only, so the
- * page itself never jumps.
+ * page itself never jumps. It is again when another chip is chosen, or when counts that arrive later push it out of
+ * sight; a row the person moved by hand stays where they put it.
  */
 @Directive({ selector: '[appChipRow]', host: { class: 'chiprow', '[class.many]': 'many()' } })
 export class ChipRow {
   readonly many = input(false);
   constructor() {
     const row = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-    afterNextRender(() => revealActiveChip(row));
+    let on: Element | null = null,
+      left = 0;
+    const reveal = () => {
+      const now = row.querySelector(ACTIVE_CHIP);
+      if (now === on && Math.abs(row.scrollLeft - left) > 1) return;
+      revealActiveChip(row);
+      on = now;
+      left = row.scrollLeft;
+    };
+    afterNextRender(reveal);
+    const watch = new MutationObserver(reveal);
+    watch.observe(row, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributeFilter: ['class', 'aria-pressed', 'aria-current'],
+    });
+    inject(DestroyRef).onDestroy(() => watch.disconnect());
   }
 }
+const ACTIVE_CHIP = '.on, [aria-pressed="true"], [aria-current="page"]';
 /** Scrolls a chip row sideways so its active chip is in view (with room for the fade at the right edge). */
 export function revealActiveChip(row: HTMLElement) {
   if (row.scrollWidth <= row.clientWidth) return;
-  const on = row.querySelector<HTMLElement>('.on, [aria-pressed="true"], [aria-current="page"]');
+  const on = row.querySelector<HTMLElement>(ACTIVE_CHIP);
   if (!on) return;
   const r = on.getBoundingClientRect(),
     b = row.getBoundingClientRect(),
@@ -50,7 +69,7 @@ export function revealActiveChip(row: HTMLElement) {
 
 /** Filter chips above a list: one is on at a time. */
 /**
- * One filter row above a list (My notifications, the bell; owner, 27 Nov 2026): a search pill, labelled dropdowns and
+ * One filter row above a list (My work queue, the bell; owner, 27 Nov 2026): a search pill, labelled dropdowns and
  * checkboxes on one line that wraps on a narrow screen. A dropdown is as wide as its chosen option (`field-sizing`), or
  * as its widest one where a browser cannot do that, so no option is ever cut off.
  */

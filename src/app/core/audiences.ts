@@ -17,6 +17,7 @@ import { ApiError, FieldLabels } from './api-client';
 import { BARANGAYS } from './barangays';
 import { load, save } from './persist';
 import { ResidentStore } from './resident-store';
+import { textHas } from './text-match';
 
 /**
  * FE-24 (owner, 18 Nov 2026): Sakuna › Advisories & alerts › Audiences. An audience is the backend's advisory
@@ -74,15 +75,23 @@ export function canManageAudiences(p: Person, mode: 'api' | 'local'): boolean {
  */
 @Injectable({ providedIn: 'root' })
 export class ComposeStash {
-  private held: { key: string; draft: unknown; reason: string } | null = null;
-  keep(key: string, draft: unknown, reason = '') {
-    this.held = { key, draft: structuredClone(draft), reason };
+  private held: { key: string; draft: unknown; reason: string; typed: boolean; saved: unknown } | null = null;
+  /**
+   * `typed`: the author changed something, so leaving the composer after coming back still asks (N27).
+   * `saved` (25 Dec 2026): the saved advisory the boxes were filled from, to tell on the way back that someone saved it since.
+   */
+  keep(key: string, draft: unknown, reason = '', typed = false, saved: unknown = null) {
+    this.held = { key, draft: structuredClone(draft), reason, typed, saved: structuredClone(saved) };
   }
   /** The draft kept for this composer address, once; null otherwise. */
-  take<T>(key: string): { draft: T; reason: string } | null {
+  take<T>(key: string): { draft: T; reason: string; typed: boolean; saved: T | null } | null {
     const h = this.held;
     this.held = null;
-    return h && h.key === key ? { draft: h.draft as T, reason: h.reason } : null;
+    return h && h.key === key ? { draft: h.draft as T, reason: h.reason, typed: h.typed, saved: h.saved as T | null } : null;
+  }
+  /** Edge matrix N27 (24 Dec 2026): the way back was not taken, so a later, fresh Compose starts empty. */
+  drop() {
+    this.held = null;
   }
 }
 
@@ -257,9 +266,7 @@ export class SampleAudiences implements AudienceSource {
     const s = this.state();
     const items = this.residents
       .everyone()
-      .filter(
-        (r) => r.barangay === c.barangay_id && !r.blocked && (r.name.toLowerCase().includes(needle) || r.id.toLowerCase().includes(needle)),
-      )
+      .filter((r) => r.barangay === c.barangay_id && !r.blocked && (textHas(r.name, needle) || textHas(r.id, needle)))
       .sort((a, b) => a.name.localeCompare(b.name))
       .slice(0, 20)
       .map((r): AlertCandidate => {

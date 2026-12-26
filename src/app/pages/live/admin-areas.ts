@@ -1,22 +1,32 @@
 import type { ContentItem } from '../../core/content-api';
-import { tabByKey } from '../../core/nav';
-import { Area, lines, nullIfBlank, orNot, s, when } from './content-areas';
+import { Area, lastEdit, lines, nullIfBlank, orNot, s, taken, when } from './content-areas';
 import { fmtDate } from '../../core/dates';
 import { num } from '../../core/money';
 import { barangayHall } from '../../core/barangays';
-import { toneOf } from '../../core/status';
-import type { TabGrant } from '../../core/access';
-import { contactActionWords, contactActions } from '../../core/contacts-access';
+import { statusText, toneOf } from '../../core/status';
+import { codeProblem } from './template-help';
 
 /**
  * A5 lists from the backend (API mode), on the same board as A4 content: Directory (offices, officials, barangay
- * halls), Support (Help & FAQ, problem reports, privacy requests), notification templates, and System settings
- * (data retention; barangays and status labels are read-only reference data).
+ * halls), Support (Help & FAQ, problem reports, privacy requests) and notification templates. Office hours and the pages of
+ * System settings have pages of their own (barangays, status labels and data retention since 26 Dec 2026).
  *
- * v1.1.5: every write sends `expected_version` (0 for a retention rule never set); a 409 VERSION_CONFLICT reloads the
- * record (single GET for offices, officials and halls; from the list for FAQ, templates and retention) and shows the
- * yellow warning with the changed fields tagged Updated.
+ * v1.1.5: every write sends `expected_version`; a 409 VERSION_CONFLICT reloads the record (single GET for offices,
+ * officials and halls; from the list for FAQ and templates) and shows the yellow warning with the changed fields tagged
+ * Updated.
  */
+/**
+ * The offices whose head the app takes from Elected officials, by the same keys (Milagros-Mobile
+ * `services/api/directory_api.dart`, `_electedHead`): a name typed on the office never reaches residents (desk-X01).
+ */
+const ELECTED_HEAD = new Set(['mayors-office', 'vice-mayor']);
+const ELECTED_KEPT = {
+  when: (x: ContentItem) => ELECTED_HEAD.has(s(x['key'])),
+  text: 'Change it in',
+  label: 'Elected officials',
+  tab: 'directory',
+  sub: 'elected-officials',
+};
 const yesNo = (v: unknown) => (v ? 'Yes' : 'No');
 const shownPill = (x: ContentItem) => toneOf(shownText(x));
 const shownText = (x: ContentItem) => (x['shown'] === false ? 'Hidden' : 'Shown');
@@ -25,49 +35,12 @@ const KIND_LABELS: Record<string, string> = {
   sb_member: 'Sangguniang Bayan member',
   ex_officio: 'Ex officio member',
 };
-const ACTION_LABELS: Record<string, string> = { archive: 'Archive', delete: 'Delete', keep: 'Keep' };
+/** dash-25: the words staff and residents see elsewhere, without the server's version tags. */
+const templateWords = (v: unknown) =>
+  statusText(s(v))
+    .replace(/\s*\(v\d+(\.\d+)*\)/g, '')
+    .trim();
 const toNum = (v: unknown) => (s(v).trim() === '' ? undefined : Number(v));
-/** ["Residents · 2 pages", "Dokyu · 5 pages"…] from a role's grant tree: each section and how many of its pages. */
-function grantList(g: unknown): string[] {
-  if (!g || typeof g !== 'object') return [];
-  return Object.entries(g as Record<string, { subs?: string[] }>).map(([tab, v]) => {
-    const n = v.subs?.length ?? 0;
-    return (tabByKey(tab)?.label ?? tab) + ' · ' + n + (n === 1 ? ' page' : ' pages');
-  });
-}
-/** Flow 4 (17 Dec 2026): what a role lets its holders do with emergency contacts, in words. */
-function contactsBox(x: ContentItem): string {
-  const actions = contactActions(x['grant'] as Record<string, TabGrant> | undefined);
-  return actions.includes('View') ? contactActionWords(actions) + '.' : "Can't open emergency contacts.";
-}
-/** "Residents (2), Dokyu (5)…", or "No access yet". */
-function grantSummary(g: unknown): string {
-  return grantList(g).join(', ') || 'No access yet';
-}
-const scopeText = (x: ContentItem) => (x['scope'] === 'barangay' ? 'Own barangays' : 'Whole LGU');
-const holdersOf = (x: ContentItem) => (Array.isArray(x['holders']) ? (x['holders'] as unknown[]) : []);
-/** Flow 4 (17 Dec 2026): staff names by person ID, read by the Roles board, so "Held by" names people instead of IDs. */
-const HOLDER_NAMES = new Map<string, string>();
-export function setRoleHolderNames(names: Iterable<readonly [string, string]>) {
-  HOLDER_NAMES.clear();
-  for (const [id, name] of names) HOLDER_NAMES.set(id, name);
-}
-const holderName = (h: unknown) =>
-  typeof h === 'string' ? (HOLDER_NAMES.get(h) ?? '') : s((h as Record<string, unknown> | null)?.['name'] ?? '');
-/**
- * "Content Editor 1, MSWDO Staff 2", or "Content Editor 1 and 1 other staff member": a holder the staff list doesn't
- * name (an account this person can't see) is counted, never shown as its record ID (live test, 17 Dec 2026).
- */
-export function holderWords(holders: unknown[]): string {
-  const named = holders.map(holderName).filter(Boolean);
-  const other = holders.length - named.length;
-  if (!holders.length) return 'Nobody yet';
-  const rest = other ? other + (named.length ? ' other' : '') + (other === 1 ? ' staff member' : ' staff members') : '';
-  if (!named.length) return rest;
-  return rest ? named.join(', ') + ' and ' + rest : named.join(', ');
-}
-const kindText = (x: ContentItem) =>
-  x['built_in'] ? (x['customized_at'] ? 'Built-in, changed here on ' + fmtDate(s(x['customized_at'])) : 'Built-in') : 'Added here';
 
 const del = (noun: string, need: string) => ({
   verb: 'delete',
@@ -79,139 +52,91 @@ const del = (noun: string, need: string) => ({
   confirm: `Delete this ${noun}? Residents stop seeing it in the app. This cannot be undone.`,
 });
 
+/** Support › Help & FAQ: the Section choice that asks for a new section's name. */
+const NEW_SECTION = '+new';
+
+/** What a completed deletion removed, by the server's record names (support/service.ts eraseResident). */
+const ERASED_LABELS: Record<string, string> = {
+  devices: 'Signed-in phones',
+  notification_preferences: 'Notification settings',
+  notifications: 'Notifications',
+  post_likes: 'Likes',
+  post_saves: 'Saved posts',
+  post_viewers: 'Post views',
+  event_interests: 'Events marked Interested',
+  post_comments: 'Comments',
+  wallet_ids: 'IDs in the wallet',
+  signatures: 'Signature',
+  master_file_documents: 'Master file documents',
+  emergency_contacts: 'Emergency contacts',
+  resident_id_claims: 'Resident ID opening record',
+  verification_documents: 'Verification documents',
+  document_requests: 'Document requests',
+  assistance_applications: 'Assistance applications',
+  request_chat_messages: 'Request chat messages',
+  payments: 'Payments',
+  incident_reports: 'Incident reports',
+  individuals: 'Personal details',
+  resident_profiles: 'Resident profile',
+  files: 'Pictures and files',
+  advisory_accountability: 'Advisory records',
+  evacuation_accountability: 'Evacuation records',
+  relief_accountability: 'Relief records',
+  audit_log: 'Audit log',
+};
+const erasedLabel = (key: string, given = '') =>
+  (given !== key && given) || (ERASED_LABELS[key] ?? key.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()));
+/** The server's reason; deletions completed before 25 Dec 2026 kept a technical one, said here in plain words. */
+const keptReason = (r: string) => (/retention policy|erasure policy/i.test(r) ? 'Kept: the LGU has no deletion rule for it yet' : r);
+type Erasure = { erased?: Record<string, number>; kept?: { record: string; label?: string; count?: number; reason?: string }[] };
+const erasureOf = (x: ContentItem) => (x['erasure'] ?? null) as Erasure | null;
+const deletionDone = (x: ContentItem) => x['type'] === 'delete' && x.status === 'Released';
+const WAIT = 'Still being worked out. Open this request again in a minute.';
+/** desk-X04: what the deletion removed and kept, one record type per line. */
+const erasedText = (x: ContentItem) => {
+  const e = erasureOf(x);
+  if (!e) return WAIT;
+  return (
+    Object.entries(e.erased ?? {})
+      .map(([k, n]) => erasedLabel(k) + ': ' + num(n))
+      .join('\n') || 'Nothing'
+  );
+};
+/** What a deletion never touches (support/erasure.ts) and the server doesn't name: the page says it, so nobody promises more. */
+const UNNAMED = 'Family, household and problem reports, if any: kept, because the LGU has no deletion rule for them yet';
+const keptText = (x: ContentItem) => {
+  const e = erasureOf(x);
+  if (!e) return WAIT;
+  const kept = e.kept ?? [];
+  const lines = kept.map(
+    (k) => erasedLabel(k.record, k.label) + (k.count ? ' (' + num(k.count) + ')' : '') + (k.reason ? ': ' + keptReason(k.reason) : ''),
+  );
+  // A server that names them itself needs no line from here.
+  return [...lines, ...(kept.some((k) => /famil|household|problem/i.test(k.record)) ? [] : [UNNAMED])].join('\n');
+};
+
+/**
+ * SUP-09: a problem report's messages after the first one, oldest first. `messages` has both sides (the server says "you"
+ * for the resident); an older server sends only the staff replies.
+ */
+function reportThread(x: ContentItem): { who: string; text: string; at: string }[] {
+  const rows = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : null);
+  const replies = rows(x['replies']) ?? [];
+  const messages = rows(x['messages']);
+  if (!messages) return replies.map((r) => ({ who: orNot(r['by'], 'Office'), text: s(r['text']), at: s(r['at']) }));
+  return messages
+    .filter((m, i) => !(i === 0 && m['from'] !== 'office' && s(m['text']) === s(x['text'])))
+    .map((m) => ({
+      who:
+        m['from'] === 'office'
+          ? s(m['by']) || s(replies.find((r) => r['at'] === m['at'] && r['text'] === m['text'])?.['by']) || 'Office'
+          : s(x['name']) || 'Resident',
+      text: s(m['text']),
+      at: s(m['at']),
+    }));
+}
+
 export const A5_AREAS: Record<string, Area> = {
-  roles: {
-    key: 'roles',
-    tab: 'access',
-    sub: 'roles',
-    item: 'Roles',
-    path: '/staff/roles',
-    title: 'Roles',
-    noun: 'role',
-    idKey: 'key',
-    listOnly: true,
-    search: true,
-    name: (x) => s(x['title']),
-    columns: [
-      { label: 'Role', keys: ['title'], value: (x) => s(x['title']) },
-      { label: 'Office', keys: ['office'], value: (x) => s(x['office']) },
-      { label: 'Level', keys: ['level'], value: (x) => s(x['level']), nowrap: true },
-      { label: 'Barangays', keys: ['scope'], value: scopeText, nowrap: true },
-      { label: 'Holders', keys: ['holders'], value: (x) => String(holdersOf(x).length), nowrap: true },
-    ],
-    // Owner's board 27 B (8 Dec 2026): a two-line list with a level filter; the chosen role large on the right.
-    master: {
-      sub: (x) => [s(x['office']).trim(), s(x['level']).trim()].filter(Boolean).join(' · '),
-      count: (x) => holdersOf(x).length,
-      countLabel: 'holder',
-      filter: { label: 'Filter by level', options: ['Elected', 'Head', 'Staff'], of: (x) => s(x['level']) },
-      chips: (x) => [
-        { text: kindText(x), tone: x['built_in'] ? 'slate' : 'gold', keys: ['built_in', 'customized_at'] },
-        ...(s(x['level']) ? [{ text: s(x['level']), tone: 'slate', keys: ['level'] }] : []),
-        { text: scopeText(x), tone: 'brand-soft', keys: ['scope'] },
-      ],
-      boxes: [
-        { label: 'Office', keys: ['office'], value: (x) => orNot(x['office']) },
-        { label: 'Group', keys: ['group'], value: (x) => orNot(x['group']) },
-        // Owner, 18 Dec 2026: the law behind a position is not shown on the role; it is kept in docs/ROLES.md and on
-        // the role's form (Legal basis), where a new role records where its title comes from.
-        {
-          label: 'Held by',
-          keys: ['holders'],
-          value: (x) => holderWords(holdersOf(x)),
-        },
-        { label: 'Note', keys: ['note'], value: (x) => orNot(x['note']) },
-        { label: 'With emergency contacts', keys: ['grant'], value: contactsBox },
-      ],
-      // Owner, 18 Dec 2026: a role carries what it can do; it is set here, once, not on each person.
-      tags: {
-        label: 'What this role can do',
-        keys: ['grant'],
-        of: (x) => grantList(x['grant']),
-        none: 'Nothing yet. Press Change to choose what this role can do.',
-        change: (x) => ({
-          link: '/access/roles',
-          query: { id: s(x['key']), tab: 'access' },
-          label: 'Change what ' + s(x['title']) + ' can do',
-        }),
-      },
-      icon: 'shield',
-      search: 'Search roles or offices',
-      pageSize: 8,
-    },
-    facts: [
-      { label: 'Office', keys: ['office'], value: (x) => orNot(x['office']) },
-      { label: 'Group', keys: ['group'], value: (x) => orNot(x['group']) },
-      { label: 'Access', keys: ['grant'], value: (x) => grantSummary(x['grant']) },
-      {
-        label: 'Held by',
-        keys: ['holders'],
-        value: (x) => holderWords(holdersOf(x)),
-      },
-      {
-        label: 'Kind',
-        keys: ['built_in', 'customized_at'],
-        value: (x) =>
-          x['built_in'] ? (x['customized_at'] ? 'Built-in, changed here on ' + fmtDate(s(x['customized_at'])) : 'Built-in') : 'Added here',
-      },
-      { label: 'Note', keys: ['note'], value: (x) => orNot(x['note']) },
-    ],
-    fields: [
-      { key: 'title', label: 'Title', type: 'text', required: true, min: 2, max: 120 },
-      { key: 'office', label: 'Office', type: 'text', max: 120 },
-      { key: 'group', label: 'Group', type: 'text', max: 80 },
-      { key: 'level', label: 'Level', type: 'select', options: ['Staff', 'Head', 'Elected'] },
-      {
-        key: 'scope',
-        // Same word as a person's Barangays row in Admin users (owner, 18 Dec 2026: one vocabulary in Access control).
-        label: 'Barangays',
-        type: 'select',
-        options: ['lgu', 'barangay'],
-        optionLabel: (v) => (v === 'barangay' ? "Only each person's own barangays" : 'Whole LGU'),
-      },
-      {
-        key: 'basis',
-        label: 'Legal basis (optional)',
-        type: 'text',
-        max: 240,
-        hint: 'The law or ordinance that creates this position, so its title can be checked. Not shown on the role.',
-      },
-      { key: 'note', label: 'Note', type: 'textarea', max: 500 },
-    ],
-    createNeed: 'Grant',
-    editNeed: 'Grant',
-    values: (x) => ({
-      title: x['title'] ?? '',
-      office: x['office'] ?? '',
-      group: x['group'] ?? '',
-      level: x['level'] ?? 'Staff',
-      scope: x['scope'] ?? 'lgu',
-      basis: x['basis'] ?? '',
-      note: x['note'] ?? '',
-    }),
-    body: (v, creating) => ({
-      title: s(v['title']).trim(),
-      office: s(v['office']).trim(),
-      group: s(v['group']).trim(),
-      level: v['level'] || 'Staff',
-      scope: v['scope'] || 'lgu',
-      basis: s(v['basis']).trim(),
-      note: nullIfBlank(v['note']),
-      ...(creating ? { grant: {} } : {}),
-    }),
-    actions: [
-      {
-        verb: 'delete',
-        label: 'Delete',
-        need: 'Revoke',
-        danger: true,
-        when: (x) => !x['built_in'],
-        done: 'The role was deleted.',
-        confirm: (x) => `Delete the role "${s(x['title'])}"? People who hold it must be given another role first. This cannot be undone.`,
-      },
-    ],
-    empty: 'No roles yet.',
-  },
   offices: {
     key: 'offices',
     tab: 'directory',
@@ -245,13 +170,19 @@ export const A5_AREAS: Record<string, Area> = {
     ],
     fields: [
       { key: 'name', label: 'Office name', type: 'text', required: true, min: 2, max: 120 },
-      { key: 'subtitle', label: 'Subtitle', type: 'text', max: 160 },
-      { key: 'head_name', label: 'Head', type: 'text', max: 120 },
-      { key: 'head_title', label: 'Head title', type: 'text', max: 120 },
+      { key: 'subtitle', label: 'Subtitle', type: 'text', max: 160, keptIn: ELECTED_KEPT },
+      {
+        key: 'head_name',
+        label: 'Head',
+        type: 'text',
+        max: 120,
+        keptIn: { ...ELECTED_KEPT, text: 'Change the name in' },
+      },
+      { key: 'head_title', label: 'Head title', type: 'text', max: 120, keptIn: ELECTED_KEPT },
       { key: 'location', label: 'Location', type: 'text', max: 200 },
       { key: 'phone', label: 'Phone', type: 'text', max: 40 },
       { key: 'email', label: 'Email', type: 'text', max: 120 },
-      { key: 'handles_heading', label: 'Heading above what it handles', type: 'text', max: 80 },
+      { key: 'handles_heading', label: 'Heading above what it handles', type: 'text', max: 60 },
       { key: 'handles', label: 'What it handles (one per line)', type: 'lines' },
       { key: 'five_days', label: 'Open five days a week', type: 'check' },
       { key: 'shown', label: 'Shown in the app', type: 'check' },
@@ -374,16 +305,16 @@ export const A5_AREAS: Record<string, Area> = {
     columns: [
       { label: 'Hall', keys: ['hall_name'], value: (x) => s(x['hall_name']) || barangayHall(s(x['barangay'])) },
       { label: 'Barangay', keys: ['barangay'], value: (x) => s(x['barangay']), nowrap: true },
-      { label: 'Captain', keys: ['captain'], value: (x) => orNot(x['captain']) },
+      { label: 'Punong barangay', keys: ['captain'], value: (x) => orNot(x['captain']) },
       { label: 'Contact', keys: ['contact'], value: (x) => orNot(x['contact']), nowrap: true },
       { label: 'In the app', keys: ['shown'], value: shownText, pill: shownPill, nowrap: true },
     ],
     facts: [
       { label: 'Barangay', keys: ['barangay'], value: (x) => s(x['barangay']) },
       { label: 'Address', keys: ['address'], value: (x) => orNot(x['address']) },
-      { label: 'Captain', keys: ['captain'], value: (x) => orNot(x['captain']) },
+      { label: 'Punong barangay', keys: ['captain'], value: (x) => orNot(x['captain']) },
       { label: 'Contact', keys: ['contact'], value: (x) => orNot(x['contact']) },
-      { label: 'Hours', keys: ['hours_note'], value: (x) => orNot(x['hours_note'], 'Standard hours') },
+      { label: 'Hours', keys: ['hours_note'], value: (x) => orNot(x['hours_note'], 'Not yet available') },
     ],
     fields: [
       { key: 'hall_name', label: 'Hall name', type: 'text', required: true, min: 2, max: 120 },
@@ -445,12 +376,39 @@ export const A5_AREAS: Record<string, Area> = {
       {
         label: 'Last edit',
         keys: ['edited_by', 'updated_at'],
-        value: (x) => when(x['updated_at']) + (x['edited_by'] ? ' by ' + s(x['edited_by']) : ''),
+        value: (x) => lastEdit(x['updated_at'], x['edited_by']),
       },
     ],
     fields: [
-      { key: 'section', label: 'Section', type: 'text', required: true, min: 2, max: 60 },
-      { key: 'question', label: 'Question', type: 'text', required: true, min: 5, max: 200 },
+      {
+        key: 'section',
+        label: 'Section',
+        type: 'select',
+        optionsFrom: 'sections',
+        options: [NEW_SECTION],
+        optionLabel: () => 'Add a new section',
+        blank: 'Choose a section',
+        required: true,
+      },
+      {
+        key: 'new_section',
+        label: 'New section',
+        type: 'text',
+        required: true,
+        min: 2,
+        max: 60,
+        showWhen: (v) => v['section'] === NEW_SECTION,
+        check: (v, c) => (taken('section', v, { ...c, item: null }) ? 'this section is already in the list. Choose it there' : null),
+      },
+      {
+        key: 'question',
+        label: 'Question',
+        type: 'text',
+        required: true,
+        min: 5,
+        max: 200,
+        check: (v, c) => (taken('question', v, c) ? 'this question is already here. Edit that one instead' : null),
+      },
       { key: 'answer', label: 'Answer', type: 'textarea', required: true, min: 10, max: 4000 },
       {
         key: 'status',
@@ -471,7 +429,7 @@ export const A5_AREAS: Record<string, Area> = {
       sort: x['sort'] ?? '',
     }),
     body: (v) => ({
-      section: s(v['section']).trim(),
+      section: s(v['section'] === NEW_SECTION ? v['new_section'] : v['section']).trim(),
       question: s(v['question']).trim(),
       answer: s(v['answer']).trim(),
       status: v['status'] || 'Published',
@@ -491,20 +449,20 @@ export const A5_AREAS: Record<string, Area> = {
     listOnly: true,
     idKey: 'key',
     statuses: ['All', 'Active', 'Paused'],
-    name: (x) => s(x['name']),
+    name: (x) => templateWords(x['name']),
     columns: [
-      { label: 'Template', keys: ['name'], value: (x) => s(x['name']) },
-      { label: 'Sent when', keys: ['when'], value: (x) => s(x['when']) },
+      { label: 'Template', keys: ['name'], value: (x) => templateWords(x['name']) },
+      { label: 'Sent when', keys: ['when'], value: (x) => templateWords(x['when']) },
       { label: 'Updated', keys: ['updated_at'], value: (x) => when(x['updated_at']), nowrap: true },
     ],
     facts: [
-      { label: 'Sent when', keys: ['when'], value: (x) => s(x['when']) },
+      { label: 'Sent when', keys: ['when'], value: (x) => templateWords(x['when']) },
       { label: 'Title', keys: ['title'], value: (x) => s(x['title']) },
       { label: 'Text', keys: ['body'], value: (x) => s(x['body']) },
       {
         label: 'Last edit',
         keys: ['edited_by', 'updated_at'],
-        value: (x) => fmtDate(s(x['updated_at'])) + (x['edited_by'] ? ' by ' + s(x['edited_by']) : ''),
+        value: (x) => lastEdit(x['updated_at'], x['edited_by']),
       },
     ],
     fields: [
@@ -515,15 +473,23 @@ export const A5_AREAS: Record<string, Area> = {
         required: true,
         min: 2,
         max: 120,
-        hint: '{title} and {body} are the built-in wording; data keys such as {reference} also work.',
+        check: (v, c) => codeProblem('title', v, c.item),
       },
-      { key: 'body', label: 'Text', type: 'textarea', required: true, min: 2, max: 500 },
+      {
+        key: 'body',
+        label: 'Text',
+        type: 'textarea',
+        required: true,
+        min: 2,
+        max: 500,
+        check: (v, c) => codeProblem('body', v, c.item),
+      },
       {
         key: 'status',
         label: 'Status',
         type: 'select',
         options: ['Active', 'Paused'],
-        optionLabel: (v) => (v === 'Paused' ? 'Paused (not sent)' : 'Active (sent)'),
+        optionLabel: (v) => (v === 'Paused' ? 'Paused (no phone alert)' : 'Active (sent)'),
       },
     ],
     createNeed: null,
@@ -556,14 +522,6 @@ export const A5_AREAS: Record<string, Area> = {
       { label: 'Screen', keys: ['screen'], value: (x) => orNot(x['screen']) },
       { label: 'App version', keys: ['app_version'], value: (x) => orNot(x['app_version']) },
       {
-        label: 'Replies',
-        keys: ['replies'],
-        value: (x) =>
-          (Array.isArray(x['replies'])
-            ? (x['replies'] as Record<string, unknown>[]).map((r) => s(r['text']) + (r['by'] ? ' (' + s(r['by']) + ')' : '')).join(' · ')
-            : '') || 'None yet',
-      },
-      {
         label: 'Closing note',
         keys: ['closing_note', 'closed_by'],
         value: (x) =>
@@ -574,6 +532,7 @@ export const A5_AREAS: Record<string, Area> = {
               : 'Not closed',
       },
     ],
+    thread: { label: 'Messages', keys: ['replies', 'messages'], of: reportThread },
     createNeed: null,
     actions: [
       {
@@ -597,7 +556,7 @@ export const A5_AREAS: Record<string, Area> = {
         when: (x) => x.status === 'New' || x.status === 'Replied',
         done: 'The report is closed. The resident sees your note in the app.',
         confirm: (x) =>
-          x.status === 'New'
+          x.status === 'New' && !(Array.isArray(x['replies']) && x['replies'].length)
             ? 'Close this report without a reply? Nobody has replied yet, so your note is the answer the resident reads in the app (for example: already fixed, or a duplicate of another report).'
             : 'Close this report? The resident sees it as closed, with your note.',
         ask: [{ key: 'note', label: 'Closing note for the resident', type: 'textarea', required: true, min: 5, max: 500 }],
@@ -628,7 +587,30 @@ export const A5_AREAS: Record<string, Area> = {
       { label: 'Type', keys: ['type'], value: (x) => s(x['type_label'] || x['type']) },
       { label: 'Details', keys: ['details'], value: (x) => orNot(x['details']) },
       { label: 'Due', keys: ['due_at'], value: (x) => fmtDate(s(x['due_at'])) + (x['overdue'] ? ' (overdue)' : '') },
+      {
+        label: 'Received',
+        keys: ['received_via', 'recorded_by'],
+        value: (x) =>
+          (x['received_via'] === 'email' ? 'By e-mail' : x['received_via'] === 'counter' ? 'At the counter' : 'In the app') +
+          (x['recorded_by'] ? ', recorded by ' + s(x['recorded_by']) : ''),
+        // An older server does not say how a request came in.
+        showWhen: (x) => !!x['received_via'],
+      },
       { label: 'Handled by', keys: ['handled_by'], value: (x) => orNot(x['handled_by']) },
+      {
+        label: 'Account',
+        keys: ['status'],
+        value: () => 'Closed at the resident’s request. They can no longer sign in.',
+        showWhen: deletionDone,
+      },
+      { label: 'Removed', keys: ['erasure'], value: erasedText, showWhen: deletionDone },
+      {
+        label: 'Kept, and why',
+        keys: ['erasure'],
+        value: keptText,
+        showWhen: deletionDone,
+        link: { label: 'How long records are kept', tab: 'settings', sub: 'data-retention' },
+      },
     ],
     createNeed: null,
     actions: [
@@ -648,8 +630,18 @@ export const A5_AREAS: Record<string, Area> = {
         need: 'Close',
         primary: () => true,
         when: (x) => x.status === 'Under Verification',
-        done: 'The request is completed. The resident is told in the app.',
-        confirm: 'Complete this request? For an erasure, the data is removed as the law allows.',
+        done: (x) =>
+          x['type'] === 'delete'
+            ? 'The request is completed and the account is closed. The resident gets no alert in the app.'
+            : 'The request is completed. The resident is told in the app.',
+        // IMP-06, SUP-08: each kind of request says what completing it does.
+        confirm: (x) =>
+          ({
+            access: 'Complete this request? The app prepares a copy of the resident’s data and tells them when they can download it.',
+            correct: 'Complete this request? Correct the details in the resident’s record first. The resident reads your note in the app.',
+            delete:
+              'Complete this request? The account is closed for good. The resident can no longer sign in and gets no alert, so tell them before you continue. Records that must be kept are kept, and this request lists them. The family, the household and the problem reports stay too.',
+          })[s(x['type'])] ?? 'Complete this request? The resident reads your note in the app.',
         ask: [{ key: 'note', label: 'What was done', type: 'textarea', required: true, min: 10, max: 1000 }],
         body: (_x, v) => ({ note: s(v['note']).trim() }),
       },
@@ -658,7 +650,8 @@ export const A5_AREAS: Record<string, Area> = {
         label: 'Decline',
         need: 'Close',
         danger: true,
-        when: (x) => x.status === 'Under Verification',
+        // SUP-07: also when the identity cannot be confirmed.
+        when: (x) => x.status === 'Pending Review' || x.status === 'Under Verification',
         // Batch 4 decisions (owner, 8 Dec 2026): residents read a declined privacy request as Cancelled, never Rejected,
         // since only a request's rejection can be appealed (the backend's PRIVACY_STATUS_RESIDENT).
         done: 'The request is declined. The resident sees it as Cancelled, with your reason.',
@@ -668,97 +661,5 @@ export const A5_AREAS: Record<string, Area> = {
       },
     ],
     empty: 'No privacy requests.',
-  },
-  retention: {
-    key: 'retention',
-    tab: 'settings',
-    sub: 'data-retention',
-    item: 'Data retention',
-    path: '/staff/settings/retention',
-    title: 'Data retention',
-    noun: 'rule',
-    listOnly: true,
-    idKey: 'record',
-    editMethod: 'put',
-    name: (x) => s(x['label']),
-    columns: [
-      { label: 'Record', keys: ['label'], value: (x) => s(x['label']) },
-      {
-        label: 'Kept for',
-        keys: ['keep_days'],
-        value: (x) => (x['keep_days'] === null || x['keep_days'] === undefined ? 'Always' : s(x['keep_days']) + ' days'),
-        nowrap: true,
-      },
-      { label: 'Then', keys: ['action'], value: (x) => ACTION_LABELS[s(x['action'])] ?? s(x['action']), nowrap: true },
-      {
-        label: 'Set',
-        keys: ['set_at', 'set_by'],
-        value: (x) => (x['set_at'] ? fmtDate(s(x['set_at'])) + (x['set_by'] ? ' by ' + s(x['set_by']) : '') : 'Default'),
-        nowrap: true,
-      },
-    ],
-    facts: [
-      { label: 'Basis', keys: ['basis'], value: (x) => orNot(x['basis']) },
-      { label: 'Status', keys: ['status'], value: (x) => s(x['status']) },
-    ],
-    fields: [
-      { key: 'keep_days', label: 'Keep for (days; blank keeps it always)', type: 'number', min: 1, max: 36500 },
-      { key: 'action', label: 'Then', type: 'select', options: ['archive', 'delete', 'keep'], optionLabel: (v) => ACTION_LABELS[v] ?? v },
-      { key: 'basis', label: 'Legal basis', type: 'text', max: 200, hint: 'For example the NPC circular or records schedule.' },
-    ],
-    createNeed: null,
-    editNeed: 'Edit',
-    values: (x) => ({ keep_days: x['keep_days'] ?? '', action: x['action'] ?? 'archive', basis: x['basis'] ?? '' }),
-    body: (v) => ({ keep_days: toNum(v['keep_days']) ?? null, action: v['action'] || 'archive', basis: nullIfBlank(v['basis']) }),
-    actions: [],
-    empty: 'No retention rules.',
-  },
-  barangays: {
-    key: 'barangays',
-    tab: 'settings',
-    sub: 'barangays',
-    item: 'Barangays',
-    path: '/staff/settings/barangays',
-    title: 'Barangays',
-    noun: 'barangay',
-    search: false,
-    name: (x) => s(x['name']),
-    columns: [
-      { label: 'Barangay', keys: ['name'], value: (x) => s(x['name']) + (x['alt_name'] ? ' (' + s(x['alt_name']) + ')' : '') },
-      {
-        label: 'Population (2020)',
-        keys: ['population_2020'],
-        value: (x) => num(Number(x['population_2020'] ?? 0)),
-        nowrap: true,
-      },
-      { label: 'Residents in the app', keys: ['residents'], value: (x) => s(x['residents'] ?? 0), nowrap: true },
-      { label: 'Staff working here', keys: ['scoped_staff'], value: (x) => s(x['scoped_staff'] ?? 0), nowrap: true },
-    ],
-    facts: [{ label: 'Code', keys: ['code'], value: (x) => s(x['code']) }],
-    createNeed: null,
-    actions: [],
-    empty: 'No barangays.',
-  },
-  'status-labels': {
-    key: 'status-labels',
-    tab: 'settings',
-    sub: 'status-labels',
-    item: 'Status labels',
-    path: '/staff/settings/status-labels',
-    title: 'Status labels',
-    noun: 'label',
-    idKey: 'key',
-    search: false,
-    name: (x) => s(x['label']),
-    columns: [
-      { label: 'Label', keys: ['label'], value: (x) => s(x['label']) },
-      { label: 'For', keys: ['kind'], value: (x) => s(x['kind']).replace(/^./, (c) => c.toUpperCase()), nowrap: true },
-      { label: 'Finished', keys: ['is_done'], value: (x) => yesNo(x['is_done']), nowrap: true },
-      { label: 'Resident can cancel', keys: ['allows_citizen_cancel'], value: (x) => yesNo(x['allows_citizen_cancel']), nowrap: true },
-    ],
-    facts: [{ label: 'Key', keys: ['key'], value: (x) => s(x['key']) }],
-    createNeed: null,
-    actions: [],
-    empty: 'No status labels.',
   },
 };

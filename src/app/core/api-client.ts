@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { API_CONFIG } from './api-config';
 import { serverCopy } from './error-copy';
+import { ServerClock } from './server-clock';
 
 /**
  * The backend's one error shape, `{error: {code, message, details}}`, as a thrown value.
@@ -38,8 +39,28 @@ export function fieldProblems(err: ApiError): FieldProblem[] {
     }));
 }
 
+/**
+ * The server could not read the record's id in the address (/disasters/abc): a 400 or 422 about the id, or about nothing
+ * else. `names` are the ids the read sends besides `id` ("lot_id").
+ */
+export function badRecordId(err: unknown, ...names: string[]): boolean {
+  if (!(err instanceof ApiError) || (err.status !== 400 && err.status !== 422)) return false;
+  const paths = fieldProblems(err).map((p) => p.path.replace(/^\//, '').toLowerCase());
+  return !paths.length || paths.some((p) => p === 'id' || p.endsWith('/id') || names.includes(p));
+}
+
+/**
+ * A link that leads to no record (edge cases N1 to N18, 25 Dec 2026): nothing there, or an id the server can't read. The
+ * page shows `app-not-here` with a way back to its list, never "Id: enter a valid ID" with a Try again that can't help.
+ * A 403 is each page's own: it may name the access that is missing.
+ */
+export const noSuchRecord = (err: unknown, ...names: string[]): boolean =>
+  (err instanceof ApiError && err.status === 404) || badRecordId(err, ...names);
+
 /** What a person reads for an error code. Copy is the portal's own; the server's message is only a last resort. */
 const COPY: Record<string, string> = {
+  // Matrix G M11 (24 Dec 2026): the barangay chosen at the top isn't one this page can find (the page sets this code).
+  BARANGAY_UNKNOWN: 'That barangay isn’t in the list here. Choose another barangay at the top, or all of them.',
   // Relief plan 4.12 (18 Dec 2026): the allowance, waiting list and one-open-request codes, in staff words.
   RELIEF_NOT_YET_ELIGIBLE: 'This family can’t get its next pack yet. Put the request on the waiting list.',
   RELIEF_PENDING_PACK: 'This family has a pack waiting to be collected. Hand that one out first.',
@@ -98,7 +119,8 @@ const COPY: Record<string, string> = {
   READINESS_CHECKS_REQUIRED: 'Tick every readiness check before you save.',
   DISPATCH_TEAM_LEAD_REQUIRED: 'Choose a team lead from the teams you selected.',
   CAPABILITY_SHORTFALL: "The teams you chose don't cover what this incident needs. Add a team, or change the needs.",
-  RESOURCE_NOT_AVAILABLE: "That team can't be sent now. Check its readiness and whether it is out on another incident.",
+  RESOURCE_NOT_AVAILABLE:
+    'Not enough of that team is free now. Send fewer, or check its readiness and whether it is out on another incident.',
   INCIDENT_NOT_VALIDATED: 'Validate the incident before you send a team.',
   RESPONDER_EVENT_SCOPE: "A person you chose isn't assigned to this disaster. Choose another team.",
   CANCEL_NOT_PERMITTED: "This dispatch can't be cancelled at this stage.",
@@ -110,7 +132,8 @@ const COPY: Record<string, string> = {
   CLOSURE_COUNT_REQUIRED: 'Some details need fixing. People assisted: enter a number, 0 if none.',
   RESPONSE_REQUIRED:
     'Closure can be proposed once the response has started, or for a received report reviewed as a duplicate or not actionable.',
-  NO_HANDOFF_REASON_REQUIRED: 'Some details need fixing. Why no receiving coordination applies: fill this in.',
+  NO_HANDOFF_REASON_REQUIRED:
+    'Some details need fixing. Why not (under “Did another office take in people from this incident?”): fill this in.',
   // Advisories: review and approval only work while the advisory is within its issue and expiry times.
   ADVISORY_NOT_CURRENT:
     'An advisory can be reviewed and approved only between its issue time and its expiry time. Wait until the issue time, or edit the draft so it starts now.',
@@ -185,7 +208,12 @@ const PLAIN: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Too big: expected array to have <=(\d+) items?$/i, (m) => `add no more than ${m[1]}`],
   [/^Invalid (?:option|enum value)\b/i, () => 'choose one of the options'],
   [/^Invalid (?:UUID|GUID)\b/i, () => 'enter a valid ID'],
+  // Live (24 Dec 2026, test matrix D2.5): zod's "Invalid ISO datetime" for a date and time left empty or mistyped.
+  [/^Invalid ISO datetime\b/i, () => 'choose a date and time'],
+  [/^Invalid ISO date\b/i, () => 'choose a date'],
   [/^Invalid input: expected \w+, received \w+$/i, () => 'check this value'],
+  // Matrix G J24 (24 Dec 2026): zod's regex check ("Invalid string: must match pattern /^…$/") never shows its pattern.
+  [/^Invalid string: must match pattern\b/i, () => 'check how it is written'],
   // Final run (11 Dec 2026): "Give the due date (due_on) as YYYY-MM-DD", for a date field left empty.
   [/^Give the .+ as YYYY-MM-DD$/i, () => 'choose a date'],
   // Live (20 Dec 2026): 'Unknown barangay "X"; use one of the 27 (GET /api/v1/barangays)'.
@@ -294,14 +322,16 @@ export interface RequestOptions {
 @Injectable({ providedIn: 'root' })
 export class ApiClient {
   private readonly config = inject(API_CONFIG);
+  private readonly serverClock = inject(ServerClock);
 
   /** Supplied by the session owner (AccessService). */
   token: () => string | null = () => null;
   viewAs: () => string | null = () => null;
   onUnauthorized: (err: ApiError) => void = () => {};
   /**
-   * Renews the session (`POST /auth/refresh`) and reports whether it worked. Supplied by the session owner.
-   * Calls go through {@link refreshOnce}, so many expiries or 401s at the same time share one refresh.
+   * Renews the session (`POST /auth/refresh`) and reports whether it worked; it fails when the server gave no answer.
+   * Supplied by the session owner. Calls go through {@link refreshOnce}, so many expiries or 401s at the same time share
+   * one refresh.
    */
   refreshSession: (() => Promise<boolean>) | null = null;
   /** True when the access token has expired or is about to (checked before sending). */
@@ -311,10 +341,29 @@ export class ApiClient {
   /** One refresh at a time: every caller that needs it waits for the same call. */
   refreshOnce(): Promise<boolean> {
     if (!this.refreshSession) return Promise.resolve(false);
-    this.refreshing ??= this.refreshSession()
-      .catch(() => false)
-      .finally(() => (this.refreshing = null));
+    this.refreshing ??= this.refreshSession().finally(() => (this.refreshing = null));
     return this.refreshing;
+  }
+
+  /**
+   * Waits for the shared renewal, but no longer than the call's own signal allows. The renewal itself goes on, because its key
+   * works only once, and the next call joins it. A reload on a line that hangs said "Loading…" without a way out (25 Dec 2026).
+   */
+  private renewed(signal?: AbortSignal): Promise<boolean> {
+    const renewal = this.refreshOnce();
+    if (!signal) return renewal;
+    return new Promise<boolean>((done, fail) => {
+      // As fetch does below: out of time reads as a lost connection, and a page that was left as nothing at all.
+      const stop = () =>
+        fail(
+          (signal.reason as Error | undefined)?.name === 'TimeoutError'
+            ? new ApiError(0, 'NETWORK', 'Network error')
+            : new DOMException('Request context changed', 'AbortError'),
+        );
+      if (signal.aborted) stop();
+      else signal.addEventListener('abort', stop, { once: true });
+      void renewal.then(done, fail).finally(() => signal.removeEventListener('abort', stop));
+    });
   }
 
   get enabled() {
@@ -360,8 +409,13 @@ export class ApiClient {
   }
 
   async request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
-    // An access token about to expire is renewed first (shared with any other call doing the same).
-    if (!opts.anonymous && !opts.retried && this.refreshSession && this.token() && this.tokenExpiring()) await this.refreshOnce();
+    // An access token about to expire is renewed first (shared with any other call doing the same). When that gets no answer
+    // the call goes out all the same: the token may have a moment left, and a 401 below asks once more. A command that may
+    // not be sent again is not sent at all, because its 401 would end the session.
+    if (!opts.anonymous && !opts.retried && this.refreshSession && this.token() && this.tokenExpiring())
+      await this.renewed(opts.signal).catch((e: unknown) => {
+        if (opts.retryUnauthorized === false || opts.signal?.aborted) throw e;
+      });
     const headers: Record<string, string> = { accept: 'application/json', ...opts.headers };
     const token = opts.anonymous ? null : this.token();
     if (token) headers['authorization'] = 'Bearer ' + token;
@@ -380,6 +434,7 @@ export class ApiClient {
       throw new DOMException('Request context changed', 'AbortError');
 
     let res: Response;
+    const sent = Date.now();
     try {
       res = await fetch(this.url(path, opts.query), { method, headers, body, signal: opts.signal });
     } catch (e) {
@@ -387,13 +442,18 @@ export class ApiClient {
       if ((e as Error)?.name === 'AbortError') throw e;
       throw new ApiError(0, 'NETWORK', 'Network error');
     }
+    const got = Date.now();
 
     if (res.ok) {
       if (res.status === 204 || res.status === 304) return undefined as T;
       if (opts.responseType === 'blob') return (await res.blob()) as unknown as T;
       if (opts.responseType === 'download') return { blob: await res.blob(), headers: res.headers } as unknown as T;
       const text = await res.text();
-      return (text ? JSON.parse(text) : undefined) as T;
+      const answer = (text ? JSON.parse(text) : undefined) as T;
+      // Only a fresh read: a save sent a second time gets its first answer back, with the server's time of then.
+      // The `Date` header only of a signed-in read: no cache keeps that answer, so the time on it is the time of now.
+      if (method === 'GET') this.serverClock.learn(answer, sent, got, token ? res.headers.get('date') : null);
+      return answer;
     }
 
     const err = await toApiError(res);
@@ -401,8 +461,9 @@ export class ApiClient {
       // The token changed while this call was out (another call refreshed it): just try again with the new one.
       if (opts.retryUnauthorized !== false && !opts.retried && this.token() && this.token() !== token)
         return this.request<T>(method, path, { ...opts, retried: true });
-      // Otherwise renew once (shared) and try again; a refresh that fails ends the session.
-      if (opts.retryUnauthorized !== false && !opts.retried && this.refreshSession && (await this.refreshOnce()))
+      // Otherwise renew once (shared) and try again. A refused refresh ends the session; one without an answer fails this
+      // call as a dropped request does, and the person stays signed in (25 Dec 2026).
+      if (opts.retryUnauthorized !== false && !opts.retried && this.refreshSession && (await this.renewed(opts.signal)))
         return this.request<T>(method, path, { ...opts, retried: true });
       // Any 401 that is left means the session is over (expired, revoked, disabled).
       this.onUnauthorized(err);

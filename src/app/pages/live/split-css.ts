@@ -25,7 +25,11 @@ export const SPLIT_CSS = `
   }
 `;
 
-/** On a narrow screen the panel sits above the list, so bring it into view when a card is chosen. */
-export function showPanel(panel: HTMLElement | undefined) {
-  if (panel && typeof matchMedia === 'function' && matchMedia('(max-width: 1000px)').matches) panel.scrollIntoView?.({ block: 'start' });
+/**
+ * On a narrow screen the panel sits above (or below) the list, so bring it into view when a card is chosen. `below` is
+ * the width the page stacks at: 1000px here, 1100px on the boards (board-kit's .bsplit).
+ */
+export function showPanel(panel: HTMLElement | null | undefined, below = 1000) {
+  if (panel && typeof matchMedia === 'function' && matchMedia(`(max-width: ${below}px)`).matches)
+    panel.scrollIntoView?.({ block: 'start' });
 }

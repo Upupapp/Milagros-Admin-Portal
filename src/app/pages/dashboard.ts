@@ -5,7 +5,7 @@ import { BARANGAYS } from '../core/barangays';
 import { tabByKey } from '../core/nav';
 import { PageData } from '../core/page-data';
 import { Icon } from '../core/ui';
-import { toneOf } from '../core/status';
+import { statusText, toneOf } from '../core/status';
 import { KpiCard } from './kpi-card';
 import { num } from '../core/money';
 
@@ -119,7 +119,7 @@ const sample = (pop: number) => ({
                 <tr>
                   <td><a class="rec" [routerLink]="q.page" [queryParams]="q.query"><span class="chip" [class]="'chip tone-' + tone(q.status)" style="width: var(--ctl-sm); height: var(--ctl-sm)"><app-icon [name]="q.icon" [size]="16" /></span><span class="stack" style="gap: var(--s-0)"><span style="font-weight: 500">{{ q.what }}</span><span class="muted">{{ q.id }} · {{ q.tabLabel }}</span></span></a></td>
                   <td style="color: var(--slate)">{{ q.barangay }}</td>
-                  <td><span class="pill" [class]="'pill tone-' + tone(q.status)">{{ q.status }}</span></td>
+                  <td><span class="pill" [class]="'pill tone-' + tone(q.status)">{{ statusText(q.status) }}</span></td>
                 </tr>
               }
             </tbody>
@@ -188,6 +188,7 @@ const sample = (pop: number) => ({
   `,
 })
 export class Dashboard {
+  protected readonly statusText = statusText;
   protected readonly access = inject(AccessService);
   private readonly data = inject(PageData);
   private readonly tab = tabByKey('dashboard')!;
@@ -249,7 +250,7 @@ export class Dashboard {
       { label: 'Post Balita', icon: 'news', link: ['/', 'balita', 'balita-posts'], tab: 'balita' },
       { label: 'Send a broadcast', icon: 'send', link: ['/', 'notifications', 'broadcasts'], tab: 'notifications' },
       { label: 'Send advisory', icon: 'alert', link: ['/', 'sakuna', 'advisories-and-alerts'], tab: 'sakuna' },
-      { label: 'Add admin user', icon: 'users', link: ['/', 'access', 'admin-users'], tab: 'access' },
+      { label: 'Create staff account', icon: 'users', link: ['/', 'access', 'admin-users'], tab: 'access' },
     ].filter((a) => canOpenSub(me, a.tab, a.link[2]));
   });
 
@@ -293,9 +294,9 @@ export class Dashboard {
         where: 'Tulong applications',
       },
       {
-        label: 'Mark to Release',
+        label: statusText('Mark to Release'),
         value: fmt(t.release),
-        note: 'Waiting for pickup',
+        note: 'Dokyu, waiting for pickup',
         icon: 'box',
         tone: 'green',
         link: this.link('dokyu', 'release-and-pickup'),
@@ -336,7 +337,7 @@ export class Dashboard {
     const queue = this.link('dokyu', 'request-queue');
     const pickup = this.link('dokyu', 'release-and-pickup');
     return stages.map(([label, , color], i) => ({
-      label,
+      label: statusText(label),
       color,
       value: fmt(values[i]),
       pct: Math.round((values[i] / max) * 100),

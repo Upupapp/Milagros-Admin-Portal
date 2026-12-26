@@ -162,6 +162,33 @@ describe('QR-assisted authenticated request lookup', () => {
     expect(model.result()?.result).toBe('already_received');
     expect(model.physicalOpen()).toBe(false);
   });
+  it('edge matrix L19 (24 Dec 2026): a request on the waiting list, waiting for a second approval or under appeal opens its card', async () => {
+    for (const stage of ['waiting', 'make_up_pending', 'appeal_under_review']) {
+      const { api, model } = setup();
+      const blocked = {
+        ...result(),
+        result: 'blocked',
+        intake: { ...result().intake, stage },
+        claim: { ...result().claim, state: 'approved' },
+        capabilities: { open_physical: false, release: false, receive: false },
+      };
+      api.resolve.mockResolvedValue(blocked);
+      await model.lookup();
+      expect(model.error()).toBe('');
+      expect(model.result()?.intake.stage).toBe(stage);
+      model.open();
+      expect(model.physicalOpen()).toBe(false);
+      // One that says it could be released while it waits is not believed.
+      api.resolve.mockResolvedValue({
+        ...blocked,
+        result: 'matched',
+        capabilities: { open_physical: true, release: true, receive: false },
+      });
+      await model.lookup();
+      expect(model.result()).toBeNull();
+      expect(model.error()).toContain('could not be checked, so nothing can be handed out');
+    }
+  });
   it('reports wrong program, revoked and unknown errors without echoing server private text', async () => {
     for (const error of [
       new ApiError(409, 'RELIEF_QR_PROGRAM_CYCLE_MISMATCH', 'secret'),

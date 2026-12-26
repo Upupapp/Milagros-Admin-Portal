@@ -62,32 +62,34 @@
 } @if (notice()) {
 <p [appDidNote]="notice()" role="status">{{ notice() }}</p>
 } @if (conflict()) {
-<section class="card stack">
-  <h2>Newer assessment · draft preserved</h2>
-  <p>No change was applied. Compare saved evidence and checks before deliberately replacing your draft.</p>
-  <button class="btn" [disabled]="busy()" (click)="compare()">Load latest for comparison</button>
+<section class="card stack" data-reveal tabindex="-1">
+  <h2>Someone saved a newer version</h2>
+  <p>Nothing was saved. What you typed is kept. Compare the two, then keep yours or use theirs.</p>
+  <button class="btn" [disabled]="busy()" (click)="compare()">Compare with their version</button>
   @if (latest(); as current) { @if (draft(); as local) {
   <section class="stack" aria-label="Assessment conflict comparison">
-    <h3>Latest server versus your draft</h3>
-    @for (field of fields; track field) {
+    <h3>What differs</h3>
+    @for (field of fields; track field) { @if (value(current.assessment, field) !== value(local, field)) {
     <p>
-      <strong>{{ fieldLabels[field] }}</strong><br />Latest server: {{ value(current.assessment, field) }}<br />Your draft: {{ value(local,
-      field) }}
+      <strong>{{ fieldLabels[field] }}</strong><br />Saved now: {{ value(current.assessment, field) }}<br />Yours: {{ value(local, field) }}
     </p>
-    } @for (check of current.assessment.actions; track check.id) { @for (proposed of local.actions; track proposed.id) { @if (proposed.id
-    === check.id) {
+    } } @for (check of current.assessment.actions; track check.id) { @for (proposed of local.actions; track proposed.id) { @if (proposed.id
+    === check.id && (proposed.status !== check.status || proposed.owner !== check.owner || proposed.evidence !== check.evidence)) {
     <p>
-      <strong>{{ w(check.domain) }}</strong><br />Latest server: {{ w(check.status) }} · {{ check.owner || 'Unassigned' }} · {{
-      check.evidence || 'Evidence not recorded' }}<br />Your draft: {{ w(proposed.status) }} · {{ proposed.owner || 'Unassigned' }} · {{
-      proposed.evidence || 'Evidence not recorded' }}
+      <strong>{{ w(check.domain) }}</strong><br />Saved now: {{ w(check.status) }} · {{ check.owner || 'Unassigned' }} · {{ check.evidence
+      || 'Evidence not recorded' }}<br />Yours: {{ w(proposed.status) }} · {{ proposed.owner || 'Unassigned' }} · {{ proposed.evidence ||
+      'Evidence not recorded' }}
     </p>
     } } }
     <p>
-      Latest validation {{ w(current.assessment.validation.state) }} · publication {{ current.assessment.publication ? 'Recorded' : 'Not
-      published' }} · {{ w(current.freshness) }}
+      Saved validation: {{ w(current.assessment.validation.state) }} · {{ current.assessment.publication ? 'published' : 'not published' }}
     </p>
   </section>
-  <button class="btn" [disabled]="busy()" (click)="discard()">Discard draft and load latest</button>
+  <p>Keeping yours changes only the boxes you changed. The rest stays as they saved it.</p>
+  <div class="row wrap">
+    <button class="btn primary" [disabled]="busy()" (click)="keepMine()">Keep what I typed</button>
+    <button class="btn" [disabled]="busy()" (click)="discard()">Use their version instead</button>
+  </div>
   } }
 </section>
 } @if (!id()) { @if (view === 'registry') {
@@ -245,8 +247,9 @@
 <section class="card list" aria-labelledby="pc-h">
   <h2 id="pc-h" class="sr-only">Planning checks</h2>
   @if (actions().length) {
+  <!-- FI-57 (24 Dec 2026): below 60rem each check is a short card (styles.css, table.as-cards.wide). -->
   <div class="scroll-x">
-    <table>
+    <table class="as-cards wide">
       <caption class="sr-only">
         Planning checks
       </caption>
@@ -264,12 +267,12 @@
         @for (check of actions(); track check.id) {
         <tr>
           <th scope="row">{{ short(check.barangay) }}</th>
-          <td>{{ w(check.domain) }}</td>
-          <td>
+          <td data-label="Area">{{ w(check.domain) }}</td>
+          <td data-label="Status">
             <span class="pill plain" [class]="checkTone(check.status)">{{ w(check.status) }}</span>
           </td>
-          <td [class.none]="!check.owner">{{ check.owner || 'Unassigned' }}</td>
-          <td [class.none]="!check.evidence">{{ check.evidence || 'Not recorded' }}</td>
+          <td data-label="Owner" [class.none]="!check.owner">{{ check.owner || 'Unassigned' }}</td>
+          <td data-label="Evidence" [class.none]="!check.evidence">{{ check.evidence || 'Not recorded' }}</td>
           <td class="act">
             <a class="go" [routerLink]="link(canEdit() ? 'edit' : 'profile', check.barangay_id)" [queryParams]="{ step: 2 }"
               >Review {{ short(check.barangay) }} ›</a
@@ -322,7 +325,9 @@
       }
     </ol>
   </aside>
-  <fieldset class="card pbody" [disabled]="busy() || conflict() || dirtyChecks()">
+  @let missing = partMissing(d, part());
+  <!-- S8 (25 Dec 2026): what is still missing is tied to the fields' group and to the button it keeps greyed. -->
+  <fieldset class="card pbody" [disabled]="busy() || conflict() || dirtyChecks()" [attr.aria-describedby]="missing.length ? 'ev-missing' : null">
     <legend class="sr-only">Evidence and review expiry date</legend>
     <div class="phd">
       <h3>{{ parts[part()].title }}</h3>
@@ -353,12 +358,12 @@
     } @case (1) {
     <div class="fgrid">
       <label class="field"
-        >Exposed households<span class="req-mark" aria-hidden="true">*</span><input type="number" aria-required="true" min="0" step="1" name="exposed" [(ngModel)]="d.exposed_households" /><small
+        >Exposed households<span class="req-mark" aria-hidden="true">*</span><input type="number" aria-required="true" min="0" step="1" max="100000" name="exposed" [(ngModel)]="d.exposed_households" /><small
           >Enter 0 if none</small
         ></label
       >
       <label class="field"
-        >Proposed center capacity<span class="req-mark" aria-hidden="true">*</span><input type="number" aria-required="true" min="0" step="1" name="capacity" [(ngModel)]="d.capacity" /><small
+        >Proposed center capacity<span class="req-mark" aria-hidden="true">*</span><input type="number" aria-required="true" min="0" step="1" max="100000" name="capacity" [(ngModel)]="d.capacity" /><small
           >Enter 0 if none</small
         ></label
       >
@@ -388,19 +393,19 @@
     <p class="note" [class.bad]="n.bad" [class.warn]="!n.bad" [attr.role]="n.bad ? 'alert' : 'status'" data-reveal tabindex="-1">
       {{ n.text }}
     </p>
-    } @let missing = partMissing(d, part()); @if (missing.length) {
-    <p class="missing" role="status">Fill in {{ missing.join(', ') }} to {{ part() < parts.length - 1 ? 'continue' : 'save' }}.</p>
+    } @if (missing.length) {
+    <p class="missing" id="ev-missing" role="status">Fill in {{ missing.join(', ') }} to {{ part() < parts.length - 1 ? 'continue' : 'save' }}.</p>
     }
     <div class="pact">
-      <button type="button" class="btn" (click)="leaving.set(true)">Cancel</button>
+      <button type="button" class="btn" (click)="cancelEdit()">Cancel</button>
       @if (part() > 0) {
       <button type="button" class="btn" (click)="part.set(part() - 1)">‹ Back: {{ parts[part() - 1].title }}</button>
       } @if (part() < parts.length - 1) {
-      <button type="button" class="btn primary" [disabled]="missing.length > 0" (click)="part.set(part() + 1)">
+      <button type="button" class="btn primary" [disabled]="missing.length > 0" [attr.aria-describedby]="missing.length ? 'ev-missing' : null" (click)="part.set(part() + 1)">
         Continue: {{ parts[part() + 1].title }} ›
       </button>
       } @else {
-      <button class="btn primary" type="submit" [disabled]="missing.length > 0 || evidenceMissing(d).length > 0">Save evidence</button>
+      <button class="btn primary" type="submit" [disabled]="missing.length > 0 || evidenceMissing(d).length > 0" [attr.aria-describedby]="missing.length ? 'ev-missing' : null">Save evidence</button>
       }
     </div>
   </fieldset>
@@ -616,16 +621,39 @@
     </ul>
     @if (canPublish()) {
     <div class="gacts">
-      <button class="btn primary" [disabled]="busy() || conflict() || !!publishBlock()" (click)="save('publish')">
+      <button class="btn primary" [disabled]="busy() || conflict() || !!publishBlock()" (click)="asking.set('publish')">
         Publish current assessment
       </button>
       @if (publishBlock(); as why) {
       <small>{{ why }}</small>
       }
-      <button class="btn small" [disabled]="busy() || conflict() || dirty() || !b.assessment.publication" (click)="save('withdraw')">
-        {{ b.assessment.publication ? 'Withdraw publication' : 'Withdraw publication (nothing published)' }}
+      <button class="btn small" [disabled]="busy() || conflict() || dirty() || !b.assessment.publication" (click)="asking.set('withdraw')">
+        {{ b.assessment.publication ? 'Take it off the app' : 'Not on the app' }}
       </button>
+      <!-- FI-54: after a validation or a publication, on to the next barangay waiting for validation. -->
+      @if (nextUp(); as n) {
+      <a class="btn small" [routerLink]="link('edit', n.id)" [queryParams]="{ step: 3 }" (click)="go(2)"
+        >Next barangay to validate: {{ n.name }} ›</a
+      >
+      } @else if (nextUp() === null) {
+      <small role="status">No other barangay is waiting for your validation.</small>
+      }
     </div>
+    <!-- Test matrix B7.15: publishing and taking it off the app reach residents, so each asks first. -->
+    @if (asking(); as a) {
+    <app-confirm-dialog
+      [title]="a === 'publish' ? 'Publish ' + barangayLabel() + '’s preparedness?' : 'Take ' + barangayLabel() + '’s preparedness off the app?'"
+      [confirmLabel]="a === 'publish' ? 'Yes, publish' : 'Yes, take it off'"
+      cancelLabel="Not now"
+      [danger]="a === 'withdraw'"
+      (confirm)="asking.set(null); save(a)"
+      (cancel)="asking.set(null)"
+    >
+      <p>
+        {{ a === 'publish' ? 'Residents see this validated assessment in the app.' : 'Residents stop seeing it in the app until it is published again.' }}
+      </p>
+    </app-confirm-dialog>
+    }
     @if (noteFor('validate'); as n) { @if (n.kind !== 'validation') {
     <p class="note" [class.bad]="n.bad" [class.warn]="!n.bad" [attr.role]="n.bad ? 'alert' : 'status'" data-reveal tabindex="-1">
       {{ n.text }}

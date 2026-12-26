@@ -1,7 +1,7 @@
 import { Person, visibleBarangays } from './access';
 import { describeError } from './api-client';
-import { BARANGAYS } from './barangays';
-import { MONTHS, manilaDay, timeOfDay } from './dates';
+import { BARANGAYS, barangayName } from './barangays';
+import { MONTHS, manilaDay, realDate, timeOfDay } from './dates';
 import { num, peso } from './money';
 import { RegisterSource, sourceReason } from './incident-register-api';
 import { TAB_ITEMS, tabByKey } from './nav';
@@ -64,9 +64,6 @@ export const MAX_RANGE_DAYS_OF: Record<OverviewSection, number> = {
 };
 
 const DAY = 86_400_000;
-const ISO = /^\d{4}-\d{2}-\d{2}$/;
-/** A real calendar date (2026-02-31 is not). */
-export const realDate = (d: string) => ISO.test(d) && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d;
 /** Today in Manila, as YYYY-MM-DD. */
 export const manilaToday = (now = new Date()) => manilaDay(now);
 export const shiftDay = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
@@ -402,6 +399,22 @@ export function barangayChoices(p: Person, tab: OverviewSection): { all: string;
   return { all: 'All my barangays', names: [...scoped], fixed: scoped.length === 1 };
 }
 
+/**
+ * Edge matrix M10 (25 Dec 2026): what to say when the barangay in a link is not one this person can see: the page then
+ * shows all of theirs, and that is not what the link asked for. '' when the page follows it.
+ */
+export function barangayLinkProblem(asked: string | undefined, choices: { names: string[]; fixed: boolean }): string {
+  if (!asked || asked === 'ALL' || choices.names.includes(asked)) return '';
+  const shown = choices.fixed
+    ? barangayName(choices.names[0])
+    : choices.names.length === BARANGAYS.length
+      ? 'every barangay'
+      : 'all your barangays';
+  return BARANGAYS.some((b) => b.name === asked)
+    ? barangayName(asked) + ' in this link isn’t in your access, so the page shows ' + shown + '.'
+    : 'The barangay in this link isn’t one in Milagros, so the page shows ' + shown + '.';
+}
+
 /** The filters from a query, falling back to the section's default preset and the header scope. Unknown values are dropped. */
 export function filtersFromQuery(
   q: Record<string, string | undefined>,
@@ -640,7 +653,7 @@ export function seesAllItems(p: Person, tab: 'dokyu' | 'tulong'): boolean {
 export function endPoint(basis: string | undefined, fallback: string): string {
   const words: Record<string, string> = {
     submitted_to_released: 'Request to Released',
-    submitted_to_mark_to_release: 'Request to Mark to Release',
+    submitted_to_mark_to_release: 'Request to Ready for pickup',
     submitted_to_first_decision: 'Request to first decision',
     submitted_to_approved: 'Submitted to verified',
   };

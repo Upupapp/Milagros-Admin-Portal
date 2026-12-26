@@ -19,6 +19,7 @@ export interface DashboardItem {
   status: string;
   since: string;
   days_waiting: number;
+  hours_waiting?: number;
   link: string;
   /** v0.7 */ incident_type?: string | null;
   target_working_days?: number | null;
@@ -200,7 +201,7 @@ export function urgentView(
           .join(' · ');
       main =
         canOpenSub(me, 'sakuna', 'command-and-response') && top.kind === 'command_incident'
-          ? { label: 'Open the incident queue', commands: ['/sakuna/command-and-response/queue'] }
+          ? { label: 'Open the incident queue', commands: ['/sakuna/command-and-response/queue'], query: { phase: 'received' } }
           : canOpenSub(me, 'sakuna', 'incident-reports') || canOpenSub(me, 'sakuna', 'command-and-response')
             ? { label: 'Open incident reports', commands: ['/sakuna/incident-reports'] }
             : null;
@@ -223,7 +224,7 @@ export function urgentView(
               ' (published: ' +
               plural(top.target_working_days, 'working day', 'working days') +
               ')'
-            : 'waiting ' + waitDays(top.days_waiting),
+            : 'waiting ' + waitDays(top.days_waiting, top.hours_waiting),
         ].join(' · ');
       main =
         kind === 'dokyu'
@@ -239,8 +240,8 @@ export function urgentView(
       const n = figs?.mark_to_release ?? u.candidates.filter((c) => c.category === 'pickup' && c.kind === top.kind).length;
       headline =
         plural(n, kind === 'dokyu' ? 'document is' : 'application is', kind === 'dokyu' ? 'documents are' : 'applications are') +
-        ' marked to release';
-      detail = 'Longest waiting ' + waitDays(top.days_waiting);
+        ' ready for pickup';
+      detail = 'Longest waiting ' + waitDays(top.days_waiting, top.hours_waiting);
       main =
         kind === 'dokyu'
           ? canOpenSub(me, 'dokyu', 'release-and-pickup')
@@ -259,7 +260,7 @@ export function urgentView(
         top.kind === 'verification'
           ? 'The oldest waiting verification'
           : 'The oldest open ' + (top.kind === 'tulong' ? 'application' : 'request');
-      detail = [top.title, top.ref, 'waiting ' + waitDays(top.days_waiting)].join(' · ');
+      detail = [top.title, top.ref, 'waiting ' + waitDays(top.days_waiting, top.hours_waiting)].join(' · ');
   }
   const dest = recordLink(top);
   const second: Link | null = dest ? { ...dest, label: top.category === 'oldest_open' ? 'Open record' : 'Open ' + top.ref } : null;

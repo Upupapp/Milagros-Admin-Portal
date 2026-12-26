@@ -36,6 +36,7 @@ import {
 import { exactDateTime, ManilaPipe } from '../core/dates';
 import { Toasts } from '../core/toast';
 import { phaseTone } from '../core/status';
+import { textHas } from '../core/text-match';
 import { RowOpen } from './row-open';
 
 const localTime = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 23);
@@ -114,7 +115,7 @@ export class CommandPage {
     prioritizeIncidents(
       this.rows().filter(
         (i) =>
-          `${i.id} ${i.title} ${i.barangay} ${i.source}`.toLowerCase().includes(this.query().toLowerCase()) &&
+          textHas(`${i.id} ${i.title} ${i.barangay} ${i.source}`, this.query()) &&
           (this.filter() === 'All' || (this.filter() === 'Active' ? incidentActive(i) : i.stage === this.filter())) &&
           (this.severity() === 'All' || i.severity === this.severity()),
       ),

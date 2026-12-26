@@ -6,9 +6,10 @@ import { ApiError, describeError } from '../../core/api-client';
 import { API_CONFIG } from '../../core/api-config';
 import { batchName } from '../../core/relief-batch-name';
 import { qtyUnit } from '../../core/relief-qty';
-import { ReliefStockApi, exactDecimalValid, type InventoryContext, type StockLot } from '../../core/relief-stock-api';
+import { ReliefStockApi, exactDecimalValid, readAllLots, type InventoryContext, type StockLot } from '../../core/relief-stock-api';
 import { countAtoms } from '../../core/stock-correction-api';
 import { MOVE_ERRORS, MOVE_LABELS, StockMoveApi, type StockMoveOutcome } from '../../core/stock-move-api';
+import { typedWork } from '../../core/typed-work';
 import { warehouseInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
@@ -37,6 +38,16 @@ export function moveProblem(lot: StockLot | null, d: Draft): string {
   return '';
 }
 
+/** True when a batch read again differs from the one the form was filled from: its record or its stock. */
+export function changedSince(was: StockLot, now: StockLot): boolean {
+  return (
+    now.lot_version !== was.lot_version ||
+    now.balance.on_hand !== was.balance.on_hand ||
+    now.balance.available !== was.balance.available ||
+    now.balance.reserved !== was.balance.reserved
+  );
+}
+
 /**
  * Inventory › Move stock (relief stage B, 21 Dec 2026): move part of a batch to another warehouse of the same office. One
  * request per save; the same request is resent unchanged after an unclear answer, so it is never done twice. Ella (22 Dec
@@ -46,7 +57,7 @@ export function moveProblem(lot: StockLot | null, d: Draft): string {
   selector: 'app-stock-move',
   imports: [FormsModule, RouterLink, ReliefTabs, Icon, BackLink],
   template: `
-    <app-relief-tabs active="inventory" desc="Move stock to another warehouse." />
+    <app-relief-tabs scope="none" active="inventory" desc="Move stock to another warehouse." />
     <header class="rhead">
       <a class="rlink" appBackLink="/sakuna/relief-and-logistics/inventory" #bk="back"
         ><app-icon name="back" [size]="14" />{{ bk.label('Inventory') }}</a
@@ -68,6 +79,7 @@ export function moveProblem(lot: StockLot | null, d: Draft): string {
       <section class="rcard" aria-labelledby="move-done">
         <h3 id="move-done">{{ doneTitle() }}</h3>
         <p>{{ doneLine() }}</p>
+        @if (leftLine()) { <p class="rhint">{{ leftLine() }}</p> }
         <div class="racts">
           <a class="btn primary" routerLink="/sakuna/relief-and-logistics/inventory" [queryParams]="{ warehouse: warehouse() }">Back to Inventory</a>
           <button type="button" class="btn" (click)="again()">Do another</button>
@@ -88,9 +100,12 @@ export function moveProblem(lot: StockLot | null, d: Draft): string {
           <label class="rfield"
             >Batch<span class="req-mark" aria-hidden="true">*</span
             ><select name="lot" [ngModel]="lotId()" (ngModelChange)="pickLot($event)" [disabled]="sending() || busy()">
-              <option value="">{{ busy() ? 'Reading batches…' : lots().length ? 'Choose the batch' : 'No batches here' }}</option>
-              @for (l of lots(); track l.lot_id) {
-                <option [value]="l.lot_id">{{ l.item.name }} · {{ batchName(l.lot_code) }}</option>
+              <option value="">{{ busy() ? 'Reading batches…' : movable().length ? 'Choose the batch' : 'No batch here has stock free to move' }}</option>
+              @for (l of movable(); track l.lot_id) {
+                <option [value]="l.lot_id">{{ l.item.name }} · {{ batchName(l.lot_code) }} · {{ qty(l.balance.available, l) }} free</option>
+              }
+              @if (stuck(); as l) {
+                <option [value]="l.lot_id">{{ l.item.name }} · {{ batchName(l.lot_code) }} · {{ l.balance.available === null ? 'not counted yet' : 'none free to move' }}</option>
               }
             </select></label
           >
@@ -109,7 +124,7 @@ export function moveProblem(lot: StockLot | null, d: Draft): string {
           <label class="rfield"
               >Move to<span class="req-mark" aria-hidden="true">*</span
               ><select name="to" [ngModel]="draft().to" (ngModelChange)="set('to', $event)" [disabled]="sending()">
-                <option value="">{{ targets().length ? 'Choose the warehouse' : 'No other warehouse of this office' }}</option>
+                <option value="">{{ targets().length ? 'Choose the warehouse' : 'No other warehouse you can move it to' }}</option>
                 @for (w of targets(); track w.id) {
                   <option [value]="w.id">{{ w.name }}</option>
                 }
@@ -181,6 +196,13 @@ export class StockMovePage {
   readonly lots = signal<StockLot[]>([]);
   readonly lotId = signal('');
   readonly lot = computed(() => this.lots().find((l) => l.lot_id === this.lotId()) ?? null);
+  /** Walkthrough (22 Dec 2026): only batches with stock free to give can move, so only they are offered. */
+  readonly movable = computed(() => this.lots().filter((l) => (countAtoms(l.balance.available ?? '', l.unit.precision) ?? 0n) > 0n));
+  /** The batch the page opened with, when nothing in it can move: its box still names it (it stood empty, 25 Dec 2026). */
+  readonly stuck = computed(() => {
+    const l = this.lot();
+    return l && !this.movable().includes(l) ? l : null;
+  });
   readonly draft = signal<Draft>(blank());
   readonly busy = signal(false);
   readonly sending = signal(false);
@@ -195,6 +217,11 @@ export class StockMovePage {
     return from ? ws.filter((w) => w.id !== from.id && w.office_id === from.office_id && warehouseInUse(w)) : [];
   });
   readonly problem = computed(() => moveProblem(this.lot(), this.draft()));
+  /** Live run L1.9 (25 Dec 2026): a filled form was lost to the side menu without a question. */
+  readonly typed = typedWork({
+    read: () => ({ lot: this.lotId(), ...this.draft() }),
+    ask: 'This stock isn’t moved yet. Leave this page and discard what you entered?',
+  });
   /** One request ID per exact request: an unclear answer is retried with the same ID, a changed request gets a new one. */
   private uuid: { key: string; id: string } | null = null;
   private epoch = 0;
@@ -223,6 +250,7 @@ export class StockMovePage {
       this.loadError.set(describeError(e));
     }
   }
+  /** Every batch of the warehouse: the server lists the oldest first, 50 at a time, so a new batch was never offered (25 Dec 2026). */
   async pickWarehouse(id: string, lot = '') {
     this.controller?.abort();
     const controller = (this.controller = new AbortController()),
@@ -234,10 +262,11 @@ export class StockMovePage {
     if (!id) return;
     this.busy.set(true);
     try {
-      const page = await this.stock.inventory(id, undefined, undefined, controller.signal);
+      const lots = await readAllLots(this.stock, id, undefined, controller.signal);
       if (epoch !== this.epoch) return;
-      this.lots.set(page.items);
-      if (page.items.some((l) => l.lot_id === lot)) this.lotId.set(lot);
+      this.lots.set(lots);
+      if (lots.some((l) => l.lot_id === lot)) this.lotId.set(lot);
+      else if (lot) this.error.set('That batch isn’t in this warehouse’s list. Choose the batch to move.');
     } catch (e) {
       if (epoch === this.epoch && !controller.signal.aborted) this.error.set(describeError(e));
     } finally {
@@ -248,8 +277,8 @@ export class StockMovePage {
     const id = this.warehouse();
     if (!id) return;
     try {
-      const page = await this.stock.inventory(id);
-      if (this.warehouse() === id) this.lots.set(page.items);
+      const lots = await readAllLots(this.stock, id);
+      if (this.warehouse() === id) this.lots.set(lots);
     } catch {
       // The message already asks to refresh.
     }
@@ -279,6 +308,15 @@ export class StockMovePage {
     const amount = qtyUnit(d.quantity, d.lot.unit.unit_code);
     return 'Moved ' + amount;
   }
+  /** After a move: what the batch still has free here, from the server's answer, so the next move starts from it. */
+  leftLine() {
+    const d = this.done(),
+      now = d?.outcome.current;
+    if (!d || !now || now.lot_id !== d.lot.lot_id || now.balance.available === null) return '';
+    return (
+      batchName(now.lot_code) + ' now has ' + qtyUnit(now.balance.available, now.unit.unit_code) + ' free in ' + now.warehouse.name + '.'
+    );
+  }
   doneLine() {
     const d = this.done();
     if (!d) return '';
@@ -297,6 +335,7 @@ export class StockMovePage {
   again() {
     this.done.set(null);
     this.draft.set(blank());
+    this.typed.settled();
     this.uuid = null;
     void this.pickWarehouse(this.warehouse(), this.lotId());
   }
@@ -306,12 +345,32 @@ export class StockMovePage {
       d = this.draft();
     if (!l || this.sending() || this.problem()) return;
     const key = JSON.stringify([l.lot_id, l.lot_version, d.quantity.trim(), d.to, d.reference.trim(), d.reason.trim()]);
-    if (this.uuid?.key !== key) this.uuid = { key, id: crypto.randomUUID() };
-    const client_uuid = this.uuid.id,
+    // The same request again after an unclear answer: resent as it was, so the server answers its first outcome.
+    const resend = this.uuid?.key === key;
+    if (!resend) this.uuid = { key, id: crypto.randomUUID() };
+    const client_uuid = this.uuid!.id,
       quantity = d.quantity.trim();
     this.sending.set(true);
     this.error.set('');
     try {
+      // Matrix G I35: a page left open while the same batch moved in another tab or on another computer moved a second
+      // pack without a word. Before a new move, the batch is read again; if its stock changed since the page read it,
+      // nothing is sent, the new figures are shown, and the person checks and presses again.
+      if (!resend) {
+        const fresh = await this.stock.balance(l.lot_id).catch(() => null);
+        if (fresh && changedSince(l, fresh)) {
+          this.lots.update((all) => all.map((x) => (x.lot_id === fresh.lot_id ? fresh : x)));
+          this.uuid = null;
+          this.error.set(
+            'This batch changed since you opened this page: it now has ' +
+              this.qty(fresh.balance.available, fresh) +
+              ' free (it had ' +
+              this.qty(l.balance.available, l) +
+              ' free). Nothing was moved. Check the amount, then press Move the stock again.',
+          );
+          return;
+        }
+      }
       const outcome = await this.api.transfer(l.lot_id, {
         client_uuid,
         expected_version: l.lot_version,
@@ -322,6 +381,7 @@ export class StockMovePage {
       });
       this.uuid = null;
       this.done.set({ outcome, quantity, lot: l, to: d.to });
+      this.typed.settled();
     } catch (e) {
       const code = e instanceof ApiError ? e.code : '';
       const unclear = !(e instanceof ApiError) || e.status === 0 || e.status >= 500;

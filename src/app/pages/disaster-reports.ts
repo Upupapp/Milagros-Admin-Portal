@@ -25,6 +25,7 @@ import { exactDateTime } from '../core/dates';
 import { Toasts } from '../core/toast';
 import { peso } from '../core/money';
 import { exportFileName } from '../core/file-names';
+import { textHas } from '../core/text-match';
 const initialPeriod = () => {
   const end = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
   return { from: new Date(Date.parse(end) - 24 * 3600000).toISOString(), through: end, cutoff: end };
@@ -96,9 +97,7 @@ export class DisasterReportsPage {
   }));
   readonly dirty = computed(() => !!this.snapshot() && JSON.stringify(this.snapshot()!.params) !== JSON.stringify(this.params()));
   readonly library = computed(() =>
-    this.store
-      .library(this.access.current())
-      .filter((s) => `${s.id} ${s.kind} ${s.params.event}`.toLowerCase().includes(this.libraryQuery().toLowerCase())),
+    this.store.library(this.access.current()).filter((s) => textHas(`${s.id} ${s.kind} ${s.params.event}`, this.libraryQuery())),
   );
   readonly candidates = computed(() =>
     this.store.library(this.access.current()).filter((s) => s.kind === this.view && s.id !== this.snapshot()?.id),

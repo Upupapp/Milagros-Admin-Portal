@@ -1,6 +1,7 @@
 import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AccessService } from '../../core/access';
+import { keepSearch } from '../../core/list-search';
 import { sectorFromLink } from '../../core/sectors';
 import { SectorClear } from '../sector-chips';
 import { tabByKey } from '../../core/nav';
@@ -8,7 +9,7 @@ import { pageFor } from '../../core/pages';
 import { RemoteList } from '../../core/remote-list';
 import { HouseholdRow, ResidentsApi } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
-import { BarangayPick } from '../barangay-pick';
+import { BarangayPick, noBarangayYet } from '../barangay-pick';
 import { PageFrame } from '../page-frame';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
 import { RegistryApi, canExportHouseholds } from '../../core/registry-api';
@@ -155,6 +156,7 @@ export class LiveHouseholds {
   protected readonly maxDots = 6;
 
   constructor() {
+    keepSearch('households', this.query, (words) => this.find(words));
     effect(() => {
       this.query();
       this.sector();
@@ -189,9 +191,16 @@ export class LiveHouseholds {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.query.set(v.trim()), 300);
   }
-  protected readonly emptyText = computed(() =>
-    this.query() || this.sector() || this.access.scopeFilter() !== 'ALL'
-      ? 'No household matches these filters.'
-      : 'No households are recorded in your barangays yet.',
+  private find(words: string) {
+    clearTimeout(this.timer);
+    this.typed.set(words);
+    this.query.set(words);
+  }
+  protected readonly emptyText = computed(
+    () =>
+      noBarangayYet(this.access.current()) ||
+      (this.query() || this.sector() || this.access.scopeFilter() !== 'ALL'
+        ? 'No household matches these filters.'
+        : 'No households are recorded in your barangays yet.'),
   );
 }

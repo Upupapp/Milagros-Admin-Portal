@@ -1,5 +1,5 @@
 import { Component, DestroyRef, ElementRef, ViewChild, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { QrReader } from '../core/qr-reader';
+import { QrReader, scannerNotLoaded } from '../core/qr-reader';
 
 @Component({
   selector: 'app-family-record-capture',
@@ -12,7 +12,7 @@ import { QrReader } from '../core/qr-reader';
  <input #file type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label="Read a QR image on this device" [disabled]="disabled()||working()||active()" (change)="readImage($event)" />
  <div class="extra" [hidden]="!active()&&!working()&&!message()">
   <video #preview muted playsinline [hidden]="!active()" aria-label="Family record camera preview"></video>
-  @if(active()){<p role="status">Point the camera at one QR. It stops after a code is read.</p>}
+  @if(active()){<p role="status">{{working()?'Getting the scanner ready…':'Point the camera at one QR. It stops after a code is read.'}}</p>}
   @if(working()&&!active()){<p role="status">Opening camera or reading image…</p>}
   @if(message()){<p role="status" aria-live="polite">{{message()}}</p>}
  </div>
@@ -24,8 +24,8 @@ import { QrReader } from '../core/qr-reader';
   <div class="actions"><button type="button" class="btn" [disabled]="disabled()||working()||active()" (click)="start()">Start camera</button>
   <button type="button" class="btn" [disabled]="!active()&&!working()" (click)="stop()">Stop camera</button></div>
   <label class="field">Or read a QR image on this device<input type="file" accept="image/png,image/jpeg,image/webp" [disabled]="disabled()||working()||active()" (change)="readImage($event)" /></label>
-  <p class="muted">The image is decoded on this device. It is not uploaded. You can also enter the readable reference below.</p>
-  @if(active()){<p role="status">Point the camera at one QR. It will stop after a code is read.</p>}
+  <p class="muted">The picture is read on this device and isn’t sent anywhere. You can also type a name in Find the family.</p>
+  @if(active()){<p role="status">{{working()?'Getting the scanner ready…':'Point the camera at one QR. It will stop after a code is read.'}}</p>}
   @if(working()&&!active()){<p role="status">Opening camera or reading image…</p>}
   @if(message()){<p role="status" aria-live="polite">{{message()}}</p>}
  </section>
@@ -74,7 +74,7 @@ export class FamilyRecordCapture {
     const generation = this.generation;
     this.message.set('');
     if (!navigator.mediaDevices?.getUserMedia) {
-      this.message.set('Camera capture is unavailable. Read a QR image or enter the readable reference.');
+      this.message.set('The camera can’t be used here. Read a QR image or type a name in Find the family.');
       return;
     }
     this.working.set(true);
@@ -104,8 +104,9 @@ export class FamilyRecordCapture {
         this.stop();
         this.message.set(
           error instanceof DOMException && error.name === 'NotAllowedError'
-            ? 'Camera permission was denied. Read a QR image or enter the readable reference.'
-            : 'Camera could not start. Read a QR image or enter the readable reference.',
+            ? 'Camera permission was denied. Read a QR image or type a name in Find the family.'
+            : scannerNotLoaded(error, 'Type a name in Find the family') ||
+                'Camera could not start. Read a QR image or type a name in Find the family.',
         );
       }
     } finally {
@@ -115,10 +116,10 @@ export class FamilyRecordCapture {
   private accept(text: string) {
     this.stop();
     if (!text || text.length > 256) {
-      this.message.set('This is not a supported family record reference. Use the readable reference or manual family review.');
+      this.message.set('This QR isn’t a family’s QR for check-in. Type a name in Find the family.');
       return;
     }
-    this.message.set('Code read. Choose the current office and check the family record explicitly.');
+    this.message.set('Code read.');
     this.decoded.emit(text);
   }
   async readImage(event: Event) {
@@ -127,7 +128,7 @@ export class FamilyRecordCapture {
     input.value = '';
     if (!file || this.disabled() || this.working() || this.active()) return;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
-      this.message.set('Choose a PNG, JPEG or WebP image up to 10 MB, or enter the readable reference.');
+      this.message.set('Choose a PNG, JPEG or WebP image up to 10 MB, or type a name in Find the family.');
       return;
     }
     this.stop();
@@ -137,9 +138,12 @@ export class FamilyRecordCapture {
     try {
       const text = await this.reader.image(file);
       if (generation === this.generation && !this.disabled()) this.accept(text);
-    } catch {
+    } catch (error) {
       if (generation === this.generation)
-        this.message.set('No readable QR was found. Try a clearer image or enter the readable reference.');
+        this.message.set(
+          scannerNotLoaded(error, 'Type a name in Find the family') ||
+            'No readable QR was found. Try a clearer image or type a name in Find the family.',
+        );
     } finally {
       if (generation === this.generation) this.working.set(false);
     }

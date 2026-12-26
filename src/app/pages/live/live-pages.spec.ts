@@ -55,10 +55,10 @@ describe('residents from the server (API mode, A2)', () => {
     sessionStorage.clear();
   });
 
-  it('lists the registry from the server with a Live data label, and sends search, status and the barangay filter', async () => {
+  it('lists the registry from the server, without a word about the data, and sends search, status and the barangay filter', async () => {
     const { access, settle, text, body, click } = await open('sa', '/residents/resident-registry');
     await settle(() => text().includes('Sample Resident 20'));
-    expect(text()).toContain('Live data');
+    expect(text()).not.toMatch(/(Live|Sample) data/);
     expect(text()).not.toContain('Sample data');
     expect(text()).toContain('3 people');
     expect(query('/staff/registry/people').get('limit')).toBe('25');
@@ -77,6 +77,17 @@ describe('residents from the server (API mode, A2)', () => {
     access.scopeFilter.set('Matanglad');
     await settle(() => query('/staff/registry/people').get('barangay') === 'Matanglad');
     await settle(() => text().includes('No one matches these filters.'));
+  });
+
+  it('opens on the barangay of the link, for this page only, and leaves out one that doesn’t exist', async () => {
+    const { access, settle, text } = await open('sa', '/residents/resident-registry?barangay=Matanglad');
+    await settle(() => query('/staff/registry/people').get('barangay') === 'Matanglad');
+    expect(access.scopeFilter()).toBe('Matanglad');
+    await settle(() => !!document.querySelector('app-live-resident-registry .pc') && !text().includes('Sample Resident 20'));
+    TestBed.resetTestingModule();
+    const other = await open('sa', '/residents/resident-registry?barangay=Nowhere');
+    await other.settle(() => other.text().includes('Sample Resident 20'));
+    expect(query('/staff/registry/people').get('barangay')).toBeNull();
   });
 
   it('shows loading, then an error with Try again, then the rows', async () => {
@@ -348,6 +359,27 @@ describe('residents from the server (API mode, A2)', () => {
     expect(body.querySelector('.panel form #he-h')!.textContent).toBe('Edit the household');
   });
 
+  it('the household page: a member who could not be added, the reason at the top is brought into view (26 Dec 2026)', async () => {
+    const { settle, text, body, click, harness } = await open('sa', '/residents/household/' + HOUSEHOLD);
+    await settle(() => text().includes('Sample Member 19-1'));
+    click('Add a member');
+    const form = body.querySelector('form.mform')!;
+    const field = (label: string) => Array.from(form.querySelectorAll('label')).find((l) => l.textContent!.startsWith(label))!;
+    const name = field('Full name').querySelector('input')!;
+    name.value = 'Sample Member 19-1';
+    name.dispatchEvent(new Event('input'));
+    const rel = field('Relationship').querySelector('select')!;
+    rel.value = 'Sibling';
+    rel.dispatchEvent(new Event('change'));
+    form.querySelector<HTMLInputElement>('input[value="walk_in"]')!.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    click('Add the member');
+    await settle(() => document.activeElement?.getAttribute('role') === 'alert');
+    expect(document.activeElement!.textContent).toContain('That person is already listed in this family');
+    // The form stays open with what was typed.
+    expect(field('Full name').querySelector('input')!.value).toBe('Sample Member 19-1');
+  });
+
   it('shows the households panel read-only without Edit on Households', async () => {
     const { settle, text, body } = await open('viewer', '/residents/households');
     await settle(() => body.querySelectorAll('.panel tbody tr').length === 3);
@@ -381,9 +413,10 @@ describe('residents from the server (API mode, A2)', () => {
     click('Same person: keep first account');
     const dialog = body.querySelector('[role=alertdialog]')!;
     expect(dialog.textContent).toContain('Block the second sign-up from verification');
-    expect(dialog.textContent).toContain('Neither account is deleted, and requests will not be moved.');
+    expect(dialog.textContent).toContain('Neither account is deleted. Requests sent from a second sign-up stay with it.');
+    expect(dialog.textContent).toContain('the family listed on it joins the account that is kept.');
     expect(document.activeElement!.textContent!.trim()).toBe('Cancel');
-    click('Confirm same');
+    click('Yes, same person');
     await settle(() => db.duplicates[0].status === 'settled');
     expect(calls('/staff/duplicates/1265e250-65a2-4677-bbc6-bf875ef0708e/resolve')[0].body).toEqual({
       decision: 'same',
@@ -397,11 +430,12 @@ describe('residents from the server (API mode, A2)', () => {
     await settle(() => text().includes('Reopen this pair'));
     expect(body.querySelector('.panel-head')!.textContent).toContain('Reopen this pair');
     click('Reopen this pair');
+    expect(body.querySelector('[role=alertdialog]')!.textContent).toContain('Family members who joined the kept account stay there');
     const why = body.querySelector<HTMLTextAreaElement>('textarea')!;
     why.value = 'Wrong pair, checked again';
     why.dispatchEvent(new Event('input'));
     harness.detectChanges();
-    click('Confirm reopen');
+    click('Yes, reopen it');
     await settle(() => db.duplicates[0].status === 'open');
     expect(calls('/staff/duplicates/1265e250-65a2-4677-bbc6-bf875ef0708e/reopen')[0].body).toEqual({ reason: 'Wrong pair, checked again' });
   });
@@ -596,10 +630,12 @@ describe('residents from the server (API mode, A2)', () => {
   });
 
   it('shows no household edit buttons without Edit on Households', async () => {
-    const { settle, text } = await open('viewer', '/residents/household/' + HOUSEHOLD);
+    const { settle, text, body } = await open('viewer', '/residents/household/' + HOUSEHOLD);
     await settle(() => text().includes('Sample Member 19-1'));
     expect(text()).not.toContain('Edit the household');
     expect(text()).not.toContain('Add a member');
+    // The history is a page of the Audit log, which this person can't open.
+    expect(body.querySelector('a[href*="/access/audit-log"]')).toBeNull();
     // Owner (7 Dec 2026): no helper paragraph under the header.
     expect(text()).not.toContain('correcting them needs Edit on Households');
     expect(text()).not.toContain('The head keeps these details in the app');
@@ -621,6 +657,7 @@ describe('residents from the server (API mode, A2)', () => {
     );
     expect(Array.from(body.querySelectorAll('.hhead .acts .btn')).map((b) => b.textContent!.trim())).toEqual([
       'Open the head of household',
+      'History',
       'Edit the household',
       'Add a member',
     ]);

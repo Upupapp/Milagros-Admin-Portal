@@ -68,6 +68,10 @@
 .why.warn {
   color: var(--gold-800);
 }
+/* Live test D9.3: a required cell left blank in the file reads "no address" in the row, not an empty space. */
+.miss {
+  color: var(--rose);
+}
 .foot {
   margin-top: 0;
 }

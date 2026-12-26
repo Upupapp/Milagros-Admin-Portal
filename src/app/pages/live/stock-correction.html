@@ -1,12 +1,12 @@
 @if (canView()) {
-  <app-relief-tabs active="inventory" sub="correction" desc="Fix a count when the shelf differs from the screen." />
+  <app-relief-tabs scope="none" active="inventory" sub="correction" desc="Fix a count when the shelf differs from the screen." />
 }
 <header class="rhead">
   <a class="rlink" appBackLink="/sakuna/relief-and-logistics/inventory" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Inventory') }}</a>
   <h2>Correct a stock count</h2>
 </header>
 @if (error()) {
-  <p class="rnote bad" role="alert">{{ error() }}</p>
+  <p class="rnote bad" role="alert" data-reveal>{{ error() }}</p>
 }
 @if (notice()) {
   <p [appDidNote]="notice()" role="status">{{ notice() }}</p>
@@ -67,7 +67,7 @@
     </section>
   }
   @if (context(); as c) {
-    <div class="cogrid" [class.solo]="!selected()">
+    <div class="cogrid">
       @if (selected()) {
       <section class="rcard batch" aria-labelledby="batch-heading">
         <div class="rtitle">
@@ -161,7 +161,7 @@
               @if (selected()) {
                 <div class="racts rfoot">
                   <span class="sp"></span>
-                  <button class="btn primary" [disabled]="busy()" (click)="choosing.set(false)">Next: Count</button>
+                  <button class="btn primary" [disabled]="busy()" (click)="toCount()">Next: Count</button>
                 </div>
               }
             }
@@ -209,14 +209,24 @@
                         (ngModelChange)="set('source', $event)"
                       ></textarea>
                     </label>
+                    <!-- Matrix G G-DATA-10: the reason from a list, then a note ("Other" needs one). -->
                     <label class="rfield"
-                      >Why the count is different<span class="req-mark" aria-hidden="true">*</span><textarea
+                      >Why the count is different<span class="req-mark" aria-hidden="true">*</span
+                      ><select name="count-why" required aria-required="true" [ngModel]="why().why" (ngModelChange)="setWhy($event)">
+                        <option value="">Choose a reason</option>
+                        @for (r of reasons; track r) {
+                          <option [value]="r">{{ r }}</option>
+                        }
+                      </select>
+                    </label>
+                    <label class="rfield"
+                      >Note@if (why().why === 'Other') {<span class="req-mark" aria-hidden="true">*</span>} @else { (Optional)}<textarea
                         name="count-reason"
-                        maxlength="2000"
-                        required aria-required="true"
-                        placeholder="For example: 2 packs damaged by water"
-                        [ngModel]="input().reason"
-                        (ngModelChange)="set('reason', $event)"
+                        maxlength="1960"
+                        [attr.aria-required]="why().why === 'Other' ? 'true' : null"
+                        placeholder="For example: 2 packs torn open by rats"
+                        [ngModel]="why().note"
+                        (ngModelChange)="setNote($event)"
                       ></textarea>
                     </label>
                   </fieldset>
@@ -233,13 +243,35 @@
                       Enter a number in {{ unit(2, l.unit.unit_code) }}{{ l.unit.precision ? ', up to ' + l.unit.precision + ' decimal places' : '' }}.
                     </p>
                   }
+                  @if (since(); as s) {
+                    <!-- A count typed in later (25 Dec 2026): what went out or came in after it, the number for now, or the count as typed. -->
+                    <div class="rnote warn since" role="alert" data-reveal>
+                      <p>{{ s.text }}</p>
+                      <div class="racts">
+                        @if (s.now) {
+                          <button type="button" class="btn primary" [disabled]="locked()" (click)="useSince()">Use {{ amount(s.now, l.unit.unit_code) }}</button>
+                        }
+                        @if (s.again) {
+                          <button type="button" class="btn primary" [disabled]="locked()" (click)="prepareReview()">Try again</button>
+                        }
+                        @if (!s.now && !s.again) {
+                          <button type="button" class="btn primary" [disabled]="locked()" (click)="countAgain()">Count again</button>
+                        }
+                        @if (s.kept) {
+                          <button type="button" class="btn" [disabled]="locked()" (click)="keepCount()">Keep {{ amount(s.count, l.unit.unit_code) }}</button>
+                        }
+                      </div>
+                    </div>
+                  }
                   <div class="racts rfoot">
                     <button type="button" class="btn rbtn" [disabled]="locked()" (click)="choosing.set(true)"><app-icon name="back" [size]="16" />Back</button>
                     <span class="sp"></span>
-                    @if (missing()) {
+                    @if (checking()) {
+                      <span class="rhint" role="status">Checking what went out after you counted…</span>
+                    } @else if (missing()) {
                       <span class="rhint">{{ missing() }}</span>
                     }
-                    <button class="btn primary" [disabled]="!valid() || locked() || !canAdjust() || !l.adjust?.allowed || storageError()">Review count</button>
+                    <button class="btn primary" [disabled]="!valid() || !!since() || locked() || !canAdjust() || !l.adjust?.allowed || storageError()">Review count</button>
                   </div>
                 </form>
               }
@@ -266,7 +298,7 @@
                     </div>
                     <div>
                       <dt>Counted</dt>
-                      <dd>{{ when(input().occurred) }}</dd>
+                      <dd>{{ worked() || when(input().occurred) }}</dd>
                     </div>
                     <div>
                       <dt>Counted by</dt>
@@ -324,16 +356,16 @@
       }
       @if (entries().length) {
         <app-stock-history [entries]="lastEntries()" />
-        @if (entries().length > historyShown || historyMore()) {
-          <p class="rhint">
-            The last {{ historyShown }} of {{ entries().length }}{{ historyMore() ? ' or more' : '' }} entries.
-            @if (selected(); as l) {
-              <a [routerLink]="['/sakuna/relief-and-logistics/inventory', l.lot_id]">See the batch’s whole history</a>
-            }
-          </p>
-        }
-      } @else {
-        <p>No entries yet. If the count didn’t change, nothing new is recorded.</p>
+      }
+      @if (historyLong() || entries().length > historyShown) {
+        <p class="rhint">
+          {{ historyLong() ? 'This batch’s history is too long to show here.' : 'The last ' + historyShown + ' of ' + entries().length + ' entries.' }}
+          @if (selected(); as l) {
+            <a [routerLink]="['/sakuna/relief-and-logistics/inventory', l.lot_id]">See the batch’s whole history</a>
+          }
+        </p>
+      } @else if (!entries().length && !ledgerError()) {
+        <p>{{ readingHistory() ? 'Reading the history…' : 'No entries yet. If the count didn’t change, nothing new is recorded.' }}</p>
       }
     </section>
   }

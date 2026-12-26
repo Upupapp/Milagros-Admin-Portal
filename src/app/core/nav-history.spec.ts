@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { Router, RoutesRecognized, provideRouter } from '@angular/router';
 import { NavHistory } from './nav-history';
 import { until } from '../../testing/until';
 
@@ -19,6 +19,7 @@ describe('NavHistory', () => {
           { path: 'list', component: Blank, title: 'Advisories & alerts · Milagros Admin' },
           { path: 'advisory', component: Blank, title: 'Advisory · Milagros Admin' },
           { path: 'coverage', component: Blank, title: 'Coverage & outreach · Milagros Admin' },
+          { path: 'search', component: Blank, title: 'Search · Milagros Admin' },
         ]),
       ],
     });
@@ -87,6 +88,51 @@ describe('NavHistory', () => {
     expect(history.previous()?.url).toBe('/list');
   });
 
+  it('a name searched for in a list is not kept in the browser: Back has it until a reload, then opens the list without it', async () => {
+    const KEY = 'milagros-admin.nav-trail.v1';
+    for (const [url, kept] of [
+      ['/list?q=Sample%20Name', '/list'],
+      ['/list?q=Sample%20Name&tab=2', '/list?tab=2'],
+      ['/list?tab=2&q=Sample%20Name', '/list?tab=2'],
+      // The page number belongs to the search, so it goes with it; without a search it stays.
+      ['/list?tab=2&q=Sample%20Name&page=3', '/list?tab=2'],
+      ['/list?tab=2&page=3', '/list?tab=2&page=3'],
+      ['/search?q=rice', '/search?q=rice'],
+    ]) {
+      sessionStorage.clear();
+      const first = reload();
+      await first.router.navigateByUrl(url);
+      await first.router.navigateByUrl('/advisory');
+      expect(first.history.previous()?.url).toBe(url);
+      expect(sessionStorage.getItem(KEY)).not.toContain('Sample');
+      const again = reload();
+      await again.router.navigateByUrl('/advisory');
+      expect(again.history.previous()?.url).toBe(kept);
+    }
+  });
+
+  it('tells a page being opened whether the person goes back to it, so a list knows when to bring its search back (25 Dec 2026)', async () => {
+    const { history, router } = setup();
+    const seen: [string, boolean][] = [];
+    router.events.subscribe((e) => {
+      if (e instanceof RoutesRecognized) seen.push([e.url, history.returning()]);
+    });
+    await router.navigateByUrl('/list?status=open');
+    await router.navigateByUrl('/advisory');
+    history.back();
+    await until(() => router.url === '/list?status=open');
+    await router.navigateByUrl('/advisory');
+    await router.navigateByUrl('/list?status=open');
+    expect(seen).toEqual([
+      ['/list?status=open', false],
+      ['/advisory', false],
+      ['/list?status=open', true],
+      ['/advisory', false],
+      ['/list?status=open', false],
+    ]);
+    expect(history.returning()).toBe(false);
+  });
+
   it('another address opened in the same tab starts fresh', async () => {
     const first = setup();
     await first.router.navigateByUrl('/list');
@@ -121,5 +167,31 @@ describe('NavHistory', () => {
     await router.navigateByUrl('/sign-in');
     await router.navigateByUrl('/list');
     expect(history.previous()).toBeNull();
+  });
+
+  it('N25 (25 Dec 2026): staying on a page that asked about typed work leaves the trail as it was', async () => {
+    let stay = true,
+      asked = 0;
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'list', component: Blank, title: 'List · Milagros Admin' },
+          { path: 'form', component: Blank, title: 'Form · Milagros Admin', canDeactivate: [() => (asked++, !stay)] },
+          { path: 'other', component: Blank, title: 'Other · Milagros Admin' },
+        ]),
+      ],
+    });
+    const history = TestBed.inject(NavHistory),
+      router = TestBed.inject(Router);
+    await router.navigateByUrl('/list');
+    await router.navigateByUrl('/form');
+    history.back();
+    await until(() => asked === 1 && !router.currentNavigation());
+    expect(router.url).toBe('/form');
+    expect(history.previous()?.title).toBe('List');
+    stay = false;
+    // The list opened from a link this time, not by going back: the form stays on the trail.
+    await router.navigateByUrl('/list');
+    expect(history.previous()?.title).toBe('Form');
   });
 });

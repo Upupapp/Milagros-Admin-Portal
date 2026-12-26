@@ -6,6 +6,7 @@ import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { ReliefOperationModel } from '../../core/relief-operation-model';
+import { ReliefAssessmentEditor } from '../relief-assessment-editor';
 import type { AssessmentEditorIntent } from '../relief-assessment-editor';
 import { ReliefOperationPage, capabilityReasons } from './relief-operation';
 
@@ -114,6 +115,34 @@ describe('ReliefOperationPage', () => {
     expect(
       (x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-8/assessment"]'),
     ).not.toBeNull();
+  });
+
+  it('26 Dec 2026: another request’s waiting choice stops only saving, and one card says where to check it', async () => {
+    const x = await setup(),
+      open = { allowed: true, reasons: [] },
+      time = '2026-12-26T01:00:00.000Z';
+    x.page.model.context.set({
+      intake: { id: 'intake-1', version: 1, stage: 'under_review', need: 'Sample need', family_label: 'Sample family' },
+      applicable_assignment: { id: 'a1', version: 1, scope: { kind: 'tulong_overall' } },
+      programs: [],
+      mapping: null,
+      identity: { status: 'current', source_label: 'Sample record', checked_at: time, reasons: [] },
+      coverage: { status: 'current', complete_family_and_centre: true, generation: 'g', checked_at: null, reasons: [], entries: [] },
+      evaluation: null,
+      capabilities: { map: open, evaluate: open },
+      server_time: time,
+    } as never);
+    x.page.model.pending.set({ intake_id: 'intake-8', uuid: '00000000-0000-4000-8000-000000000005' } as never);
+    const text = x.render();
+    expect(text).toContain('Another program choice is not confirmed yet');
+    expect(text).not.toContain('We could not confirm your last save');
+    const editor = x.harness.fixture.debugElement.query((d) => d.componentInstance instanceof ReliefAssessmentEditor);
+    expect((editor.componentInstance as ReliefAssessmentEditor).locked()).toBe(true);
+    await x.page.dispatch({ kind: 'coverage' } as AssessmentEditorIntent);
+    expect(x.navigate).toHaveBeenLastCalledWith(['/sakuna/relief-and-logistics/needs', 'intake-1', 'coverage']);
+    x.init.mockClear();
+    await x.page.dispatch({ kind: 'compare' } as AssessmentEditorIntent);
+    expect(x.init).toHaveBeenCalledWith('staff-person', 'intake-1');
   });
 
   it('shows the pending reference for this need while its details are unavailable', async () => {

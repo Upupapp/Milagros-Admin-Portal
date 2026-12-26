@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient } from './api-client';
-import { PHASE_LABELS, RESIDENT_PHASE, phaseTone } from './status';
+import { num } from './money';
+import { PHASE_LABELS, incidentState, noTeamOutcome, phaseTone, residentView } from './status';
 
 /**
  * Sakuna v2 §2: the Incident reports register (`GET /staff/incident-register`, API-CONTRACT §1). One read-only list
@@ -31,6 +32,8 @@ export interface RegisterItem {
   reported_urgency: string | null;
   reviewed_severity: string | null;
   phase: string | null;
+  /** The review's decision ("duplicate", "not_actionable"), once the server sends it with the row; an older one leaves it out. */
+  decision?: string | null;
   legacy_status: string | null;
   resolution: string | null;
   source: { channel: RegisterChannel; staff_channel: string | null };
@@ -58,6 +61,28 @@ export interface RegisterPage {
   sources: { command: RegisterSource<StoreMatch>; legacy: RegisterSource<StoreMatch> };
 }
 
+/**
+ * Counts for the register's filters (`GET /staff/incident-register/summary`). `received_decided` (25 Dec 2026): the received
+ * reports already reviewed as a duplicate or not actionable, which `by_phase.received` then leaves out; an older server
+ * sends no such part and counts them with the others.
+ */
+export interface RegisterCounts {
+  sources: {
+    command: RegisterSource<{ by_phase: Record<string, number>; received_decided?: { duplicate: number; not_actionable: number } }>;
+  };
+}
+/**
+ * "5 received: 3 awaiting validation, 2 reviewed and ready to close." The Awaiting validation tile counts the first part and
+ * its list shows them all, so the list says how they add up. '' when nothing is reviewed yet, or on an older server.
+ */
+export function receivedSplit(c: RegisterCounts | null | undefined): string {
+  const d = c?.sources?.command?.data,
+    done = d?.received_decided ? d.received_decided.duplicate + d.received_decided.not_actionable : 0;
+  if (!d || !done) return '';
+  const waiting = d.by_phase['received'] ?? 0;
+  return `${num(waiting + done)} received: ${waiting ? num(waiting) : 'none'} awaiting validation, ${num(done)} reviewed and ready to close.`;
+}
+
 /** The filters the page, its summary and its exports share. Blank values are left out of the query. */
 export interface RegisterFilters {
   from?: string;
@@ -70,6 +95,8 @@ export interface RegisterFilters {
   /** Sakuna step 6: a disaster's id, or `none` for reports not linked to a disaster (older-app reports never are). */
   event_id?: string;
   q?: string;
+  /** Sakuna review (23 Dec 2026): leave out closed reports (the server's `open_only=true`). */
+  open_only?: 'true';
 }
 
 /** A legacy report as `GET /staff/incidents/:idOrRef` returns it (StaffIncident). */
@@ -138,8 +165,12 @@ export function sourceLabel(x: Pick<RegisterItem, 'source'>): string {
 export function sourceTone(x: Pick<RegisterItem, 'source'>): string {
   return x.source.channel === 'resident_app' ? 'brand-soft' : x.source.channel === 'staff_intake' ? 'slate' : 'gold';
 }
-export function statusLabel(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_status'>): string {
-  if (x.kind === 'command') return x.phase ? (PHASE_LABELS[x.phase] ?? x.phase) : 'Not recorded';
+/** Edge cases (25 Dec 2026): a received report already reviewed as a duplicate or not actionable: nothing is left to validate. */
+export function reviewedNoTeam(x: Pick<RegisterItem, 'kind' | 'phase' | 'decision'>): boolean {
+  return x.kind === 'command' && x.phase === 'received' && !!noTeamOutcome(x.decision);
+}
+export function statusLabel(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_status' | 'decision'>): string {
+  if (x.kind === 'command') return x.phase ? incidentState(x.phase, x.decision).label : 'Not recorded';
   return x.legacy_status ?? 'Not recorded';
 }
 /**
@@ -147,9 +178,9 @@ export function statusLabel(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_sta
  * "mine says Processing" find it under Responding. Null for staff-entered, imported and older-app rows, which no
  * resident follows in the app.
  */
-export function residentStatus(x: Pick<RegisterItem, 'kind' | 'phase' | 'source'>): string | null {
+export function residentStatus(x: Pick<RegisterItem, 'kind' | 'phase' | 'source' | 'decision'>): string | null {
   if (x.kind !== 'command' || x.source.channel !== 'resident_app' || !x.phase) return null;
-  return RESIDENT_PHASE[x.phase]?.status ?? null;
+  return residentView(x.phase, x.decision)?.status ?? null;
 }
 /**
  * The phase filter's choices, in the staff words only (owner, 16 Dec 2026: the "(app: …)" words made the dropdown hard
@@ -157,8 +188,9 @@ export function residentStatus(x: Pick<RegisterItem, 'kind' | 'phase' | 'source'
  */
 export const PHASE_CHOICES: [string, string][] = Object.entries(PHASE_LABELS).filter(([k]) => k !== 'legacy_closed');
 /** A row's tone: its phase, or its older-app status, in that phase's colour (`phaseTone`, core/status.ts). */
-export function statusTone(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_status'>): string {
-  return phaseTone(x.kind === 'command' ? x.phase : x.legacy_status);
+export function statusTone(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_status' | 'decision'>): string {
+  if (x.kind === 'command') return x.phase ? incidentState(x.phase, x.decision).tone : 'slate';
+  return phaseTone(x.legacy_status);
 }
 
 /**
@@ -193,7 +225,7 @@ export function sourceReason(code: string): string {
     EVAC_OFFICE_UNASSIGNED: 'no evacuation office is assigned to you; ask the person who manages Access control',
     READINESS_CENTRE_UNASSIGNED: 'no center is assigned to you for readiness',
   };
-  return say[code] ?? 'the server could not read it (' + code + ')';
+  return say[code] ?? 'the server could not read it';
 }
 
 @Injectable({ providedIn: 'root' })
@@ -205,6 +237,9 @@ export class IncidentRegisterApi {
       query: { ...filterQuery(filters), limit, cursor: cursor ?? undefined },
       signal,
     });
+  }
+  counts(filters: RegisterFilters, signal?: AbortSignal) {
+    return this.api.get<RegisterCounts>('/staff/incident-register/summary', { query: filterQuery(filters), signal });
   }
   legacy(idOrRef: string, signal?: AbortSignal) {
     return this.api.get<LegacyIncident>('/staff/incidents/' + encodeURIComponent(idOrRef), { signal });

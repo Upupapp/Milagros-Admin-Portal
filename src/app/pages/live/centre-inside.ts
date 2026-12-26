@@ -1,6 +1,6 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, computed, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { RView } from '../../core/centre-readiness-api';
+import { RTotals, RView } from '../../core/centre-readiness-api';
 import { plural } from '../../core/overview';
 
 /** Families listed before "Show all": the center page stays about one scroll. */
@@ -46,12 +46,23 @@ export function familiesInside(v: RView | null) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/**
+ * The server's reasons at a center that never took anyone in: not set up, or never approved. Any other reason without a
+ * list or a saved count says nothing about who is inside.
+ */
+const NONE_YET = [
+  'EXPLICIT_MDRRMO_APPROVAL_REQUIRED',
+  'READINESS_CONFIGURATION_REQUIRED',
+  'READINESS_MANAGED_REQUIRED',
+  'READINESS_SOURCE_CHANGED',
+];
+
 /** Who is inside a center, one row per family with its room and Check out (Kim, 16 Dec 2026). */
 @Component({
   selector: 'app-centre-inside',
   imports: [RouterLink],
   template: `
-    <h2 id="ci-h">Who is inside <span class="fine">· {{ plural(families().length, 'family', 'families') }}, {{ plural(people(), 'person', 'people') }}</span></h2>
+    <h2 id="ci-h">Who is inside @if (figures(); as k) { <span class="fine">· {{ plural(k.families, 'family', 'families') }}, {{ plural(k.people, 'person', 'people') }}</span> }</h2>
     @if (families().length) {
       <ul>
         @for (f of shown(); track f.id) {
@@ -65,7 +76,17 @@ export function familiesInside(v: RView | null) {
       </ul>
       @if (families().length > limit && !all()) { <button type="button" class="more" (click)="all.set(true)">Show all {{ families().length }} families</button> }
     } @else {
-      <p class="empty">{{ view()?.basis ? 'No one is inside. Families show here once they are checked in.' : 'The list of people inside needs center readiness access with private details.' }}</p>
+      <!-- Test matrix B2.17: a center not set up or approved yet has no list for anyone; only a missing read is about access. -->
+      <div class="empty">
+        <p>{{ emptyText() }}</p>
+        <!-- EC-2 (25 Dec 2026): people are inside but their names can't be read here: the page that has them, and the fix. -->
+        @if (savedInside() && (canOpenList() || (fixInSetup() && canOpenSetup()))) {
+          <span class="acts">
+            @if (canOpenList()) { <a class="btn small" routerLink="/sakuna/evacuee-monitoring" [queryParams]="{ center: centre(), status: 'inside' }">See them in Evacuees</a> }
+            @if (fixInSetup() && canOpenSetup()) { <button type="button" class="btn small" (click)="openSetup.emit()">Open Setup</button> }
+          </span>
+        }
+      </div>
     }
   `,
   styles: `
@@ -79,17 +100,76 @@ export function familiesInside(v: RView | null) {
     .t span { font-size: var(--fs-sm); color: var(--muted); }
     .btn { flex: none; }
     .more { align-self: flex-start; min-height: var(--ctl-sm); padding: 0; border: 0; background: none; color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
-    .empty { flex: 1; display: grid; place-items: center; margin: 0; padding: var(--s-4); border-radius: var(--r-md); background: var(--brand-wash); font-size: var(--fs-sm); color: var(--muted); text-align: center; }
+    .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-md); background: var(--brand-wash); font-size: var(--fs-sm); color: var(--muted); text-align: center; }
+    .empty p { margin: 0; }
+    .acts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); }
     @media (max-width: 600px) { li { flex-wrap: wrap; } .t { flex-basis: 60%; } }
   `,
 })
 export class CentreInside {
   readonly view = input<RView | null>(null);
+  /** The center's id, for the way to its families in Evacuees. */
+  readonly centre = input('');
   readonly canCheckOut = input(false);
+  /** This person can open Evacuees, where the families inside are listed by name. */
+  readonly canOpenList = input(false);
+  /** This person can open the center's Setup, which brings the names back. */
+  readonly canOpenSetup = input(false);
+  readonly openSetup = output<void>();
   protected readonly plural = plural;
   protected readonly limit = SHOWN;
   protected readonly all = signal(false);
   readonly people = computed(() => this.view()?.basis?.present.length ?? 0);
+  /**
+   * EC-2 (25 Dec 2026): the count saved with the last check-in or check-out, when the list of names can't be read. After
+   * a new phone number in the profile this card said "0 families, 0 people. No one is inside" with 60 people inside.
+   */
+  readonly saved = computed<RTotals | null>(() => {
+    const v = this.view();
+    return !v || v.basis ? null : (v.counter?.counts ?? null);
+  });
+  protected readonly savedInside = computed(() => (this.saved()?.present ?? 0) > 0);
+  private readonly reasons = computed(() => {
+    const v = this.view();
+    return !v || v.basis ? [] : v.applicability.reasons;
+  });
+  private readonly withheld = computed(() => this.reasons().includes('READINESS_PRIVATE_REQUIRED'));
+  /** The names come back once something is put right in Setup: the link to the profile, or a room taken out of use. */
+  protected readonly fixInSetup = computed(() =>
+    this.reasons().some((r) => r === 'READINESS_SOURCE_CHANGED' || r === 'READINESS_ROOM_UNAVAILABLE'),
+  );
+  /** Neither the list nor a count could be read, and the reason doesn't say that no one is inside. */
+  private readonly unread = computed(() => !this.saved() && this.reasons().some((r) => !NONE_YET.includes(r)));
+  /** The figures beside the heading, from the list or the saved count; none while they load or can't be known. */
+  protected readonly figures = computed(() => {
+    const v = this.view(),
+      k = this.saved();
+    if (v?.basis) return { families: this.families().length, people: this.people() };
+    if (k) return { families: k.present_families, people: k.present };
+    return !v || this.unread() ? null : { families: 0, people: 0 };
+  });
+  /** Why the list is empty: no one inside, a center not set up yet, no access to the private list, or a list that can't be read. */
+  readonly emptyText = computed(() => {
+    const v = this.view(),
+      n = this.saved()?.present ?? 0;
+    if (!v) return 'Loading…';
+    if (v.basis) return 'No one is inside. Families show here once they are checked in.';
+    if (this.withheld()) return 'The list of people inside needs center readiness access with private details.';
+    if (n) return plural(n, 'person is', 'people are') + ' inside, by the saved count. ' + this.whyNoNames(n === 1);
+    if (this.unread()) return 'Who is inside can’t be shown just now: some records of this center have to be checked first.';
+    return 'No one is inside. Families can be checked in once its rooms are set up and its readiness is approved.';
+  });
+  private whyNoNames(one: boolean) {
+    const names = one ? 'The name' : 'Their names';
+    if (this.reasons().includes('READINESS_SOURCE_CHANGED'))
+      return names + (one ? ' shows' : ' show') + ' here again once Setup is linked to the new profile.';
+    if (this.reasons().includes('READINESS_ROOM_UNAVAILABLE'))
+      return (
+        names +
+        ' can’t be shown just now: someone is in, or on the way to, a room that was taken out of use. Put that room back in use in Setup, or check them out in Evacuees.'
+      );
+    return names + ' can’t be shown just now: some records of this center have to be checked first.';
+  }
   readonly families = computed(() => familiesInside(this.view()));
   protected readonly shown = computed(() => (this.all() ? this.families() : this.families().slice(0, SHOWN)));
 }

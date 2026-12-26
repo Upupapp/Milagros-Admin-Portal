@@ -74,7 +74,7 @@ async function render(
       .fn()
       .mockResolvedValue(more.record ?? { id: 'w1', address: 'Purok 2, beside the barangay hall', description: '', active: true }),
     editWarehouse: more.edit ?? vi.fn(),
-    item: vi.fn().mockResolvedValue({ id: 'i1', category: 'food', low_buffer: '50' }),
+    item: vi.fn(async (id: string) => ({ id, category: 'food', low_buffer: '50' })),
     barangays: vi.fn().mockResolvedValue([
       { id: 'b1', name: 'Tawad' },
       { id: 'b2', name: 'Bacolod' },
@@ -150,6 +150,13 @@ describe('a warehouse’s and an item’s own page (master table, Ella, 22 Dec 2
     expect(x.firstCells()).toEqual(['R-2', 'R-1']);
     expect(x.link('Receive stock of it')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-receive?item=i1');
     expect(x.link('Edit')).toBeUndefined();
+  });
+
+  it('D2 (25 Dec 2026): an item the person’s warehouses don’t hold is not said to be nowhere', async () => {
+    const x = await render('item', 'i2', ['View'], {}, { warehouses: [annex] });
+    expect(x.el.textContent).toContain('No stock of this item in your warehouses yet.');
+    expect(x.el.textContent).not.toContain('No stock of this item yet.');
+    expect(x.facts()).toContain('Kept in: None of your warehouses');
   });
 
   it('says the place is not here when the person does not work with it', async () => {

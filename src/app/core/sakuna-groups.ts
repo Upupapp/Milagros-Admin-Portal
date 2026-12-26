@@ -1,4 +1,4 @@
-import { Person, canOpenSub } from './access';
+import { Person, can, canOpenSub } from './access';
 
 /**
  * Sakuna v2 §1 (AUDIT-NAV.md, revision 2): how the Sakuna sidebar is grouped. This is display only.
@@ -20,6 +20,8 @@ export interface GroupTab {
   note?: string;
   /** Shown when the person can open any of these subs (the subs the route's guard checks). */
   subs: string[];
+  /** Shown only when the person also holds this action on this item: the page refuses without it (test matrix C5.2). */
+  action?: [item: string, action: string];
   /** Only in this mode (the page exists only there). */
   mode?: Mode;
   /** Hidden from the Super Admin when the server refuses the Super Admin on that page by rule. */
@@ -80,7 +82,13 @@ export const SAKUNA_GROUPS: Group[] = [
         subs: ['command-and-response'],
         match: new RegExp('^' + cr + '/(resources|resource-edit)(/|$)'),
       },
-      { label: 'Add a report', path: cr + '/intake', subs: ['command-and-response'], match: re(cr + '/intake') },
+      {
+        label: 'Add a report',
+        path: cr + '/intake',
+        subs: ['command-and-response'],
+        action: ['Command & response', 'Edit'],
+        match: re(cr + '/intake'),
+      },
     ],
   },
   {
@@ -178,14 +186,15 @@ export const SAKUNA_GROUPS: Group[] = [
         mode: 'api',
         match: /^\/sakuna\/evacuation-centres\/family-profiling(\/|$)/,
       },
-      // The server decides centre reviews only for an ordinary named person (REVIEW_AUTHORITY: no Super Admin or
-      // view-as), so the Super Admin is not shown a link it cannot use.
+      // Live run H2.DRRM.3 (25 Dec 2026): this is a practice review with sample policy; it approves nothing for real and
+      // the staging server has no policy to read. Like the practice arrival and checkout below, it is not linked.
       {
         label: 'Administrative review',
         path: '/sakuna/centre-administrative-review',
         subs: ['centre-administrative-review'],
         mode: 'api',
         notSuperAdmin: true,
+        unlinked: true,
         match: /^\/sakuna\/centre-administrative-review(\/|$)/,
       },
     ],
@@ -284,7 +293,11 @@ export const GROUPED_SUBS = new Set(SAKUNA_GROUPS.flatMap((g) => [...g.tabs, ...
 const allowed =
   (p: Person, mode: Mode, tab = 'sakuna') =>
   (t: GroupTab) =>
-    !t.unlinked && (!t.mode || t.mode === mode) && !(t.notSuperAdmin && p.superAdmin) && t.subs.some((s) => canOpenSub(p, tab, s));
+    !t.unlinked &&
+    (!t.mode || t.mode === mode) &&
+    !(t.notSuperAdmin && p.superAdmin) &&
+    t.subs.some((s) => canOpenSub(p, tab, s)) &&
+    (!t.action || can(p, tab, t.action[0], t.action[1]));
 
 /** The tabs of a group this person can open, in order. */
 export function visibleTabs(g: Group, p: Person, mode: Mode): GroupTab[] {

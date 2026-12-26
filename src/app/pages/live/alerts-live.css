@@ -79,7 +79,20 @@ pre {
 .cprev {
   align-self: stretch;
 }
+/* Down to a tablet the phone stays beside the form (alone under it, it had 240 px of nothing at each side). */
 @media (max-width: 1100px) {
+  .cpanes {
+    grid-template-columns: minmax(0, 1fr) 21rem;
+  }
+  .cform .g2,
+  .cform .gaud {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gmsg.gmsg > * {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 739px) {
   .cpanes {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -237,6 +250,17 @@ input.auto {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* When it runs is read to its last word, on a second line where the box is narrow (look check, 25 Dec 2026). */
+.pick.when .pv {
+  white-space: normal;
+}
+/* So is who gets it, up to two lines; a long list of communities ends in "…" and opens with the box. */
+.pick.aud .pv {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
 }
 .pick .pv.ph {
   color: var(--muted);
@@ -883,15 +907,18 @@ input.auto {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: center;
   gap: var(--s-3);
   padding: var(--s-3);
   border-radius: var(--r-md);
   background: var(--slate-50);
 }
+/* Its words keep the width: where the button does not fit beside them it goes under them (look check, 25 Dec 2026: a
+   strip of 70 px and 18 lines on a phone). */
 .ended > span:nth-child(2) {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  flex: 1 1 14rem;
   min-width: 0;
 }
 .ended b {
@@ -1134,6 +1161,17 @@ input.switch:disabled {
 .hw {
   text-align: right;
 }
+/* On a phone the time stands under the words, which take the whole width. */
+@media (max-width: 600px) {
+  .hlist summary {
+    grid-template-columns: var(--ctl-sm) minmax(0, 1fr);
+    row-gap: var(--s-0);
+  }
+  .hw {
+    grid-column: 2;
+    text-align: left;
+  }
+}
 .hlist pre {
   margin: 0 0 var(--s-3);
   padding: var(--s-3);
@@ -1158,18 +1196,82 @@ input.switch:disabled {
   align-items: center;
   gap: var(--s-2) var(--s-3);
 }
+/* No dead space (live test X4, 25 Dec 2026): the message's column and the phone's card end at one line, whichever is
+   longer. Under 1100 px they stand one under the other, as in Compose. */
 .rvgrid {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 26rem;
+  align-items: stretch;
   gap: var(--s-3);
 }
+@media (max-width: 1279px) {
+  .rvgrid {
+    grid-template-columns: minmax(0, 1fr) 21rem;
+  }
+}
+@media (max-width: 739px) {
+  .rvgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .rvmain {
-  flex: 999 1 34rem;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
+}
+/* Look check (25 Dec 2026): on a tablet the narrow column beside the phone ran 400 px past it. There the delivery log
+   and the history go under both, over the whole width. */
+@media (min-width: 740px) and (max-width: 1100px) {
+  .rvgrid {
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+  }
+  .rvmain {
+    display: contents;
+  }
+  .rvmain > .rvmsg {
+    grid-area: 1 / 1;
+  }
+  .rvmain > .rvreach {
+    grid-area: 2 / 1;
+  }
+  .rvmain > .rvside {
+    grid-area: 3 / 1;
+  }
+  .rvmain > .rvfolds {
+    grid-area: 4 / 1 / auto / -1;
+  }
+  .rvgrid > .rvright {
+    grid-area: 1 / 2 / span 3;
+  }
+}
+/* Live check (26 Dec 2026): at 1366 a withdrawn advisory left an empty area under its phone. An ended one has nothing to
+   approve or publish there any more, so on a wide screen too the delivery log and the history go under both, and the
+   three cards beside the phone share the height it leaves. */
+@media (min-width: 740px) {
+  .rvgrid.over {
+    grid-template-rows: none;
+  }
+  .over > .rvmain {
+    display: contents;
+  }
+  .over .rvmsg {
+    grid-area: 1 / 1;
+    justify-content: space-between;
+  }
+  .over .rvreach {
+    grid-area: 2 / 1;
+    justify-content: space-between;
+  }
+  .over .rvside {
+    grid-area: 3 / 1;
+  }
+  .over .rvfolds {
+    grid-area: 4 / 1 / auto / -1;
+  }
+  .over > .rvright {
+    grid-area: 1 / 2 / span 3;
+  }
 }
 .rvmsg {
   display: flex;
@@ -1307,22 +1409,29 @@ input.switch:disabled {
 .rvfbody .note {
   margin: 0;
 }
+.rvfbody .chans > .note {
+  margin-top: var(--s-2);
+}
 /* Owner (14 Dec 2026): the right column is wide enough for a phone with a phone's proportions and holds only the
    phone, at its top; review and approve sit at the bottom of the left column. */
 .rvright {
-  flex: 1 1 25rem;
-  max-width: 26rem;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
 }
 .rvphone {
-  flex: none;
+  flex: 1;
   margin: 0;
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
+}
+/* Beside a long message or form the phone stays in view while the page scrolls. */
+.cprev > app-advisory-phone,
+.rvphone > app-advisory-phone {
+  position: sticky;
+  top: var(--s-4);
 }
 .rvphone h2 {
   margin: 0;
@@ -1330,26 +1439,19 @@ input.switch:disabled {
   font-weight: 600;
 }
 /* Under the message in the left column, compressed (owner, 14 Dec 2026): the track across the top, the lists and
-   channels at the left and the confirmation and button beside them, no taller than its content. */
+   channels at the left and the confirmation and button beside them. It takes what the column has left beside the phone:
+   the lists share it and the button sits at the bottom. */
 .rvside {
-  flex: none;
+  flex: 1 0 auto;
   margin: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--s-3) var(--s-4);
 }
 .rvside > .rvtrack,
 .rvside > .ended {
   grid-column: 1 / -1;
-}
-.rvside > .rvact {
-  justify-content: flex-start;
-}
-@media (max-width: 700px) {
-  .rvside {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 .rvtrack {
   list-style: none;
@@ -1401,6 +1503,7 @@ input.switch:disabled {
   padding: var(--s-3);
   display: flex;
   flex-direction: column;
+  justify-content: space-evenly;
   gap: var(--s-2);
   border-radius: var(--r-md);
   background: var(--paper);
@@ -1485,4 +1588,75 @@ input.switch:disabled {
   flex: 1 1 auto;
   color: var(--muted);
   font-size: var(--fs-sm);
+}
+
+/* FI-35 (24 Dec 2026): open centers to point residents to, under What to do; a click adds "Go to …" to it. */
+.ocpick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.ocpick .chint {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+/* FI-35: right after publishing, the next steps (send now, back to the disaster) under "Published". */
+.rvnext {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+/* Two to a row where they fit, so the card stays short beside its lists; a note keeps a row of its own. */
+.rvnext > .btn {
+  flex: 1 1 12rem;
+  width: auto;
+}
+.rvnext > p {
+  flex: 1 0 100%;
+}
+/* DR-57 (24 Dec 2026): the ready-made draft picker at the top of the message, with its one line beside it. */
+.starter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-2) var(--s-3);
+  padding-bottom: var(--s-2);
+  border-bottom: 1px solid var(--line);
+}
+.starter .field {
+  flex: 1 1 18rem;
+}
+.starter .why {
+  flex: 1 1 14rem;
+  min-height: var(--ctl);
+  color: var(--muted);
+}
+/* R5 (25 Dec 2026): who an advisory goes to stands out in the question before it is published. */
+app-confirm-dialog b {
+  font-weight: 500;
+  color: var(--ink);
+}
+/* WA2 (25 Dec 2026): the older advisories still in effect beside a published one, each with the way to end it. */
+.olds {
+  display: grid;
+  gap: var(--s-2);
+  margin: var(--s-2) 0;
+  padding: 0;
+  list-style: none;
+}
+.olds li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.olds li > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.olds small {
+  display: block;
+  font-size: var(--fs-xs);
 }

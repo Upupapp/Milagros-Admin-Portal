@@ -45,39 +45,35 @@ describe('access model', () => {
       TABS.filter((t) => canOpenTab(p, t.key))
         .map((t) => t.key)
         .sort(),
-    ).toEqual(['dashboard', 'dokyu', 'residents', 'tulong']);
+    ).toEqual(['dashboard', 'residents', 'tulong']);
     expect(canOpenSub(p, 'tulong', 'applications')).toBe(true);
     expect(canOpenSub(p, 'tulong', 'payouts')).toBe(false);
     expect(can(p, 'tulong', 'Medical AICS', 'Approve')).toBe(true);
     expect(can(p, 'tulong', 'Medical AICS', 'Release')).toBe(false);
     expect(can(p, 'tulong', 'Food AICS', 'View')).toBe(false);
-    // FE-19 (owner, 17 Nov 2026): MSWDO staff process the two certified copies. FE-26 (owner, 18 Nov 2026): for now
-    // anyone in the MSWDO approves them too (head only later, PENDING.md).
-    expect(can(p, 'dokyu', 'Live Birth copy', 'Process')).toBe(true);
-    expect(can(p, 'dokyu', 'Death Certificate copy', 'Release')).toBe(true);
-    expect(can(p, 'dokyu', 'Death Certificate copy', 'Approve')).toBe(true);
+    // Kim, 25 Dec 2026: the two certified copies are the Civil Registrar's, not the MSWDO's (FE-19 of 17 Nov reversed).
+    expect(can(p, 'dokyu', 'Live Birth copy', 'View')).toBe(false);
+    expect(can(p, 'dokyu', 'Death Certificate copy', 'Process')).toBe(false);
     expect(can(p, 'dokyu', 'Indigency', 'View')).toBe(false);
   });
 
-  it('FE-19: the MSWDO roles work the two Dokyu certified copies; FE-26: for now head and staff approve', () => {
+  it("Kim, 25 Dec 2026: the two Dokyu certified copies are the Civil Registrar's; the MSWDO roles keep the Senior Citizen ID", () => {
     const copies = ['Live Birth copy', 'Death Certificate copy'];
-    const head = roleByKey('mswdo')!.grant['dokyu'];
-    const staff = roleByKey('mswdo-staff')!.grant['dokyu'];
-    expect(Object.keys(head.items).sort()).toEqual(['Death Certificate copy', 'Live Birth copy', 'Senior Citizen ID']);
-    expect(head.subs).toEqual(['request-queue', 'release-and-pickup']);
-    for (const item of copies) {
-      expect(head.items[item], item).toEqual(['View', 'Process', 'Approve', 'Release']);
-      // FE-26 (owner, 18 Nov 2026): "anyone can approve for now, but it should be head only later" (PENDING.md).
-      expect(staff.items[item], item).toEqual(['View', 'Process', 'Approve', 'Release']);
-      // The Civil Registrar stays the issuing office and keeps them.
-      expect(roleByKey('civil-registrar')!.grant['dokyu'].items[item], item).toEqual(['View', 'Process', 'Approve', 'Release']);
+    for (const key of ['mswdo', 'mswdo-staff']) {
+      const g = roleByKey(key)!.grant['dokyu'];
+      expect(Object.keys(g.items), key).toEqual(['Senior Citizen ID']);
+      expect(g.subs, key).toEqual(['request-queue', 'release-and-pickup']);
     }
-    // The sample MSWDO Head holds exactly the head's role, over the whole LGU.
+    for (const item of copies) {
+      expect(roleByKey('civil-registrar')!.grant['dokyu'].items[item], item).toEqual(['View', 'Process', 'Approve', 'Release']);
+      expect(roleByKey('civil-registrar-staff')!.grant['dokyu'].items[item], item).toEqual(['View', 'Process', 'Release']);
+    }
+    // The sample MSWDO Head holds exactly the head's role, over the whole LGU, and no longer approves them.
     const sample = by('mswdo-head');
     expect(sample.roleKey).toBe('mswdo');
     expect(sample.scope).toBe('lgu');
     expect(sample.tabs).toEqual(roleByKey('mswdo')!.grant);
-    for (const item of copies) expect(can(sample, 'dokyu', item, 'Approve'), item).toBe(true);
+    for (const item of copies) expect(can(sample, 'dokyu', item, 'View'), item).toBe(false);
   });
 
   it('FE-22 (MDRRMO role, approved by the owner, 19 Nov 2026): the sample MDRRMO Head and MDRRMO Staff 1 hold exactly their roles, LGU-wide', () => {
@@ -158,6 +154,9 @@ describe('access model', () => {
       // Close is a problem-report action only: Help & FAQ keeps View and Reply.
       expect(g.items['Help & FAQ'], key).toEqual(['View', 'Reply']);
     }
+    // dash-03 (25 Dec 2026): support work reaches their queue and bell, and nothing else on the dashboard opens.
+    for (const key of ['information', 'information-staff', 'dpo'])
+      expect(roleByKey(key)!.grant['dashboard']?.items['My work queue'], key).toEqual(['View']);
     // The MIO staff still do not publish.
     expect(roleByKey('information-staff')!.grant['balita'].items['Balita posts']).toEqual(['View', 'Write']);
     // MSWDO staff approve and reject Tulong and Dokyu; nothing else changes for them, and other offices' staff still do not.
@@ -243,8 +242,8 @@ describe('access model', () => {
       const mswdo = by('mswdo2');
       expect(canOpenChats(mswdo)).toBe(true);
       expect(canReplyChat(mswdo, 'tulong', 'Burial AICS')).toBe(true);
-      // FE-19: Process on the Live Birth copy, so they answer its chat; nothing on Indigency, so not even read.
-      expect(canReplyChat(mswdo, 'dokyu', 'Live Birth copy')).toBe(true);
+      // Nothing on the Live Birth copy since 25 Dec 2026 (the Civil Registrar's), nor on Indigency: not even read.
+      expect(canReadChat(mswdo, 'dokyu', 'Live Birth copy')).toBe(false);
       expect(canReadChat(mswdo, 'dokyu', 'Indigency')).toBe(false);
       // View only: the chat is read only.
       expect(canReadChat(by('viewer'), 'dokyu', 'Death Certificate copy')).toBe(true);

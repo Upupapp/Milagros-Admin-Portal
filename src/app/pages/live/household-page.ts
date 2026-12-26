@@ -1,4 +1,16 @@
-import { Component, Injector, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -26,6 +38,8 @@ import { Icon, initials as avatar } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { SPLIT_STYLES } from './split-styles';
 import { Toasts } from '../../core/toast';
+import { noAnswer } from '../../core/lost-answer';
+import { revealAlert } from '../reveal-alert';
 import { fmtDate } from '../../core/dates';
 import { optionLabel } from '../../core/display-text';
 import { peso } from '../../core/money';
@@ -50,6 +64,7 @@ import { FamilyHead, type CountTile } from '../family-head';
 import { MemberAvatar, MemberRow, NeedLegend, type NeedMark } from '../member-card';
 import { ActionRail, type RailAction } from '../action-rail';
 import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerability-api';
+import { textHas } from '../../core/text-match';
 import { BackLink } from '../back-link';
 
 /**
@@ -94,6 +109,13 @@ import { BackLink } from '../back-link';
     .fam { display: flex; flex-direction: column; gap: var(--s-2); } .fam h3 { margin: 0; font-size: var(--fs-sm); font-weight: 600; }
     .dot { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--ctl-sm); height: var(--ctl-sm); margin-right: var(--s-2); border-radius: var(--r-pill); background: var(--paper); color: var(--slate); font-size: var(--fs-3xs); font-weight: 600; vertical-align: middle; }
     .dot.head { background: var(--brand); color: var(--white); }
+    .mem td.act { text-align: right; }
+    /* Live check (26 Dec 2026): it slid sideways, with the buttons out of sight, on a phone and also beside the side cards of
+       a small laptop. It goes by the width of its own box: in a narrow one each member is the shared phone card (styles.css),
+       the name first, then each value with its label, the buttons last. */
+    .mem { container: fit / inline-size; }
+    @container fit (min-width: 640px) { .mem td.act { white-space: nowrap; } }
+    @container fit (max-width: 520px) { .mem td:first-child { display: block; } .mem td.act { flex-wrap: wrap; } .mem td.act:empty { display: none; } }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; }
     .mform { padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); } .mform h3 { font-size: var(--fs-md); font-weight: 600; }
     .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
@@ -229,7 +251,7 @@ import { BackLink } from '../back-link';
         </div>
         @if (!canEdit()) { <p class="muted" style="margin: 0; font-size: var(--fs-xs)">Read-only. Correcting these details needs Edit on Households.</p> }
         @if (saved()) { <p class="did-note" role="status">{{ saved() }}</p> }
-        @if (failed()) { <p class="note" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
+        @if (failed()) { <p class="note" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert" data-reveal tabindex="-1">{{ failed() }}</p> }
       </div>
       <div class="detail panel-body">
         @if (editing() === 'home') { <ng-container [ngTemplateOutlet]="homeForm" /> }
@@ -238,11 +260,11 @@ import { BackLink } from '../back-link';
             <h3>{{ f.family_name }} family</h3>
             @let rows = rowsOf(f);
             @if (rows.length) {
-              <div class="scroll-x"><table style="min-width: 520px"><caption class="sr-only">{{ f.family_name }} family</caption>
+              <div class="scroll-x mem"><table class="as-cards"><caption class="sr-only">{{ f.family_name }} family</caption>
                 <thead><tr><th>Member</th><th>Relationship</th>@if (hasAges()) { <th>Age</th> }<th>Occupation</th><th><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>@for (m of rows; track m.id) {
-                  <tr><td style="font-weight: 500"><span class="dot" [class.head]="m.relationship_to_head === 'Head'" aria-hidden="true">{{ initials(m.full_name) }}</span>{{ m.full_name }}@if (updated().has(m.id + ':new')) { <span class="pill tone-gold upd">Updated</span> }@if (m.deceased_on) { <span class="pill tone-slate upd">Deceased · {{ date(m.deceased_on) }}</span> } @else if (m.moved_out_on) { <span class="pill tone-slate upd">Moved out · {{ date(m.moved_out_on) }}{{ m.moved_to ? ' · to ' + m.moved_to : '' }}</span> }</td><td>{{ optionLabel(m.relationship_to_head) }}</td>@if (hasAges()) { <td>{{ ageOf(m) ?? 'Not recorded' }}</td> }<td>{{ m.occupation || 'Not recorded' }}</td>
-                    <td style="text-align: right; white-space: nowrap">@if (m.linked_account_id && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', m.linked_account_id]">Open account</a> }
+                  <tr><td data-label="Member" style="font-weight: 500"><span class="dot" [class.head]="m.relationship_to_head === 'Head'" aria-hidden="true">{{ initials(m.full_name) }}</span>{{ m.full_name }}@if (updated().has(m.id + ':new')) { <span class="pill tone-gold upd">Updated</span> }@if (m.deceased_on) { <span class="pill tone-slate upd">Deceased · {{ date(m.deceased_on) }}</span> } @else if (m.moved_out_on) { <span class="pill tone-slate upd">Moved out · {{ date(m.moved_out_on) }}{{ m.moved_to ? ' · to ' + m.moved_to : '' }}</span> }</td><td data-label="Relationship">{{ optionLabel(m.relationship_to_head) }}</td>@if (hasAges()) { <td data-label="Age">{{ ageOf(m) ?? 'Not recorded' }}</td> }<td data-label="Occupation">{{ m.occupation || 'Not recorded' }}</td>
+                    <td class="act" data-label="">@if (m.linked_account_id && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', m.linked_account_id]">Open account</a> }
                       @if (canEdit() && m.relationship_to_head !== 'Head' && m.version) { <button type="button" class="btn small" (click)="editMember(m)">Edit</button> <button type="button" class="btn small danger" (click)="removing.set(m)">Remove</button> }</td></tr>
                 }</tbody>
               </table></div>
@@ -262,11 +284,12 @@ import { BackLink } from '../back-link';
           <app-family-head class="hhead" [level]="1" headingId="hh-h" [title]="(d.families[0]?.family_name || d.head?.name) + ' household'" [pill]="headPill()" [sub]="subline()">
             <div acts class="acts">
               @if (d.head && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', d.head.account_id]">Open the head of household</a> }
+              @if (canHistory()) { <a class="btn small" routerLink="/access/audit-log/history" [queryParams]="{ entity: 'household', id: d.id }">History</a> }
               @if (canEdit()) { <button type="button" class="btn small" [disabled]="busy()" (click)="editHome()">Edit the household</button> }
               @if (canEdit() && d.families.length) { <button type="button" class="btn small primary" [disabled]="busy()" (click)="addMember()">Add a member</button> }
             </div>
             @if (saved()) { <p class="did-note wide" role="status">{{ saved() }}</p> }
-            @if (failed()) { <p class="note wide" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
+            @if (failed()) { <p class="note wide" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert" data-reveal tabindex="-1">{{ failed() }}</p> }
           </app-family-head>
           <ul class="counts" aria-label="Counts">
             @for (t of counts(); track t.label) { <li [class.alert]="t.alert && t.n !== 0"><span class="kv"><b>{{ t.n + ' ' }}</b><span>{{ t.label }}</span></span>@if (t.side) {
@@ -505,6 +528,8 @@ export class LiveHouseholdPage {
   private readonly access = inject(AccessService);
   /** Links to a resident's page only for someone who may open the registry (the server's rule for that page). */
   protected readonly canRegistry = computed(() => canOpenSub(this.access.current(), 'residents', 'resident-registry'));
+  /** Who changed this family's address, and when: its history, for someone who may read the Audit log (L24). */
+  protected readonly canHistory = computed(() => canOpenSub(this.access.current(), 'access', 'audit-log'));
   private readonly api = inject(ResidentsApi);
   private readonly routeId = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
   /** The household to show when this is the households list's panel (the page itself takes it from the route). */
@@ -518,6 +543,7 @@ export class LiveHouseholdPage {
   protected readonly error = signal('');
   protected readonly missing = signal('');
   private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** The Sectors card links to the family's vulnerability record for someone who may open it. */
   protected readonly canVulnerability = computed(() => canOpenSub(this.access.current(), 'residents', 'household-vulnerability'));
   /** The first family's vulnerability record (the page only), for the need marks on the member cards and the rail. */
@@ -549,6 +575,8 @@ export class LiveHouseholdPage {
         if (id) void this.load();
       });
     });
+    // Leaving the page is like choosing another household: what a save answers after that is said in a toast.
+    inject(DestroyRef).onDestroy(() => (this.shownId = ''));
   }
 
   protected readonly canEdit = computed(() => can(this.access.current(), 'residents', 'Households', 'Edit'));
@@ -724,17 +752,29 @@ export class LiveHouseholdPage {
     this.conflict.set(false);
     this.updated.set(new Set());
     this.editing.set(mode);
-    // On the page the form opens where the person may not be looking: bring it into view.
-    if (!this.panel())
-      afterNextRender(() => document.getElementById(mode === 'home' ? 'he-h' : 'mf-h')?.scrollIntoView?.({ block: 'nearest' }), {
-        injector: this.injector,
-      });
+    // The form opens where the person may not be looking (in the list's panel under the members): bring it into view.
+    afterNextRender(() => document.getElementById(mode === 'home' ? 'he-h' : 'mf-h')?.scrollIntoView?.({ block: 'nearest' }), {
+      injector: this.injector,
+    });
+  }
+
+  /** Another household was chosen, or the page was left, before the answer came: the form is gone, so a toast says it. */
+  private notSaved(whose: string, e: unknown) {
+    this.toasts.error(
+      whose +
+        (noAnswer(e)
+          ? ': we don’t know if your change was saved. Open it again and check.'
+          : e instanceof ApiError && e.code === 'VERSION_CONFLICT'
+            ? ': your change was not saved, because someone else changed it first. Open it again and make your change there.'
+            : ': your change was not saved. ' + householdError(e)),
+    );
   }
 
   /** Runs a household write. Its reply is the whole household page; a conflict reloads it and says whose change won. */
   private async write(run: () => Promise<HouseholdDetail>, done: string, what: 'household' | 'member', name = '') {
     if (this.busy()) return;
-    const at = this.shownId;
+    const at = this.shownId,
+      whose = (this.h()?.families[0]?.family_name || this.h()?.head?.name || 'This') + ' household';
     this.busy.set(true);
     this.failed.set('');
     this.conflict.set(false);
@@ -742,19 +782,23 @@ export class LiveHouseholdPage {
     this.saved.set('');
     try {
       const reply = await run();
-      if (at !== this.shownId) return; // another household was chosen in the list meanwhile
+      if (at !== this.shownId) {
+        this.toasts.success(whose + ': ' + done); // another household was chosen, or the page was left, meanwhile
+        return;
+      }
       this.h.set(reply);
       this.editing.set('');
       this.removing.set(null);
       this.saved.set(done);
       this.toasts.success(done);
     } catch (e) {
-      if (at !== this.shownId) return;
+      if (at !== this.shownId) return this.notSaved(whose, e);
       this.removing.set(null);
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
         this.editing.set('');
         const before = this.h();
         await this.load();
+        if (at !== this.shownId) return this.notSaved(whose, e);
         this.updated.set(changedKeys(before, this.h()));
         this.conflict.set(true);
         this.failed.set(
@@ -762,6 +806,8 @@ export class LiveHouseholdPage {
             ' while you had it open. It has been reloaded with their changes; check it and make your change again.',
         );
       } else this.failed.set(householdError(e));
+      // It is said at the top, and the form or the member's row is often far below it.
+      revealAlert(this.host, this.injector);
     } finally {
       this.busy.set(false);
     }
@@ -1093,10 +1139,10 @@ export class LiveHouseholdPage {
   protected readonly mfind = signal('');
   protected shownRows(f: HouseholdDetail['families'][number]): HouseholdMember[] {
     const first = f === this.h()?.families[0];
-    const q = this.mfind().trim().toLowerCase();
+    const q = this.mfind();
     const show = this.mshow();
     return this.rowsOf(f).filter((m) => {
-      if (q && !m.full_name.toLowerCase().includes(q)) return false;
+      if (!textHas(m.full_name, q)) return false;
       const age = ageOf(m);
       if (show === 'need') return first && !!this.needsOf(m)?.some((n) => n.status === 'required');
       if (show === 'senior') return age !== null && age >= 60;

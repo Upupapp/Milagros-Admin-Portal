@@ -42,8 +42,8 @@ services (`docs/service-builder/07-user-flows.md`).
 
 Settings and content rows open the edit form, which is their next step: services, fees, requirements, programs,
 windows, hotlines, payment methods, categories, posters, welcome screens, app text, templates, office hours,
-barangay halls, FAQ, roles, branding, data retention. Balita posts, events, banners, offices and officials are
-cards with an edit form. Status labels and the audit log are read only.
+FAQ, data retention. Balita posts, events, banners, offices and officials are cards with an edit form. A role has a page
+of its own (Access control › Roles). Barangays, status labels, branding and the audit log are read only.
 
 ## Not built
 

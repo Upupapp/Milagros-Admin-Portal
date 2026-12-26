@@ -16,6 +16,7 @@ describe('did-note: a check only when something was done', () => {
     'Downloaded "Dokyu requests": 8 rows, limited to what you can open.',
     'Submitted to the MDRRMO for review.',
     'Alternate number is “0900 000 0000” again.',
+    'Follow-up marked done: Sample finding.',
   ])('done: %s', (text) => expect(saysDone(text)).toBe(true));
   it.each([
     '',

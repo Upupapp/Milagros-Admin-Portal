@@ -4,6 +4,7 @@ import { AccessService } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { RequestDetail, ServicesApi, sampleOnce } from '../../core/services-api';
+import { DokyuServiceState } from '../../core/dokyu-scope';
 import { Icon } from '../../core/ui';
 import type { PickupRow } from '../live/dokyu-pickup';
 import { CursorPager, ListState, noAccessText } from '../live/live-bits';
@@ -11,6 +12,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs, waited } from './board-kit';
 import { fmtDate } from '../../core/dates';
 import { RowOpen } from '../row-open';
+import { statusText } from '../../core/status';
 import { searchAsYouType } from '../../core/search-as-you-type';
 
 type Status = 'waiting' | 'released' | 'all';
@@ -44,10 +46,10 @@ const PAGE = 10;
           <p class="bnote warn" role="status">{{ denied() }}</p>
         } @else {
           <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="documents"
-            [empty]="q() ? 'Nothing matches this search.' : status() === 'released' ? 'Nothing has been released yet.' : 'No document is waiting for pickup.'" (retry)="load()" />
+            [empty]="svc.noneText(access.current()) || (q() ? 'Nothing matches this search.' : status() === 'released' ? 'Nothing has been released yet.' : 'No document is waiting for pickup.')" (retry)="load()" />
         }
         @if (rows().length) {
-          <div class="scroll-x"><table class="blist" style="min-width: 640px"><caption class="sr-only">{{ status() === 'released' ? 'Released' : status() === 'all' ? 'Waiting and released' : 'Waiting for pickup' }}</caption>
+          <div class="scroll-x"><table class="blist" style="min-width: 540px"><caption class="sr-only">{{ status() === 'released' ? 'Released' : status() === 'all' ? 'Waiting and released' : 'Waiting for pickup' }}</caption>
             <thead><tr><th>Document</th><th>Resident</th><th>Claim at</th><th>{{ status() === 'released' ? 'Released' : 'Waiting' }}</th></tr></thead>
             <tbody>@for (x of rows(); track x.id) {
               <tr [class.on]="x.id === picked()?.id" (click)="choose(x)" [appRowOpen]="['/requests/dokyu', x.id]">
@@ -70,7 +72,7 @@ const PAGE = 10;
             <div><dt>Payment</dt><dd>{{ payment() }}</dd></div>
             <div><dt>{{ x.status === 'Released' ? 'Released on' : 'Ready since' }}</dt><dd>{{ date(x.since) || 'Not recorded' }}</dd></div>
             <div><dt>Claim at</dt><dd>{{ x.pickup || 'Not recorded' }}</dd></div>
-            <div><dt>Status</dt><dd>{{ x.status }}</dd></div>
+            <div><dt>Status</dt><dd>{{ statusText(x.status) }}</dd></div>
             @if (x.released_to) { <div><dt>Claimed by</dt><dd>{{ x.released_to }}</dd></div> }
             @if (x.released_by) { <div><dt>Recorded by</dt><dd>{{ x.released_by }}</dd></div> }
           </dl>
@@ -97,9 +99,11 @@ const PAGE = 10;
   `,
 })
 export class DokyuPickupBoard {
+  protected readonly statusText = statusText;
   private readonly api = inject(ApiClient);
   private readonly services = inject(ServicesApi);
-  private readonly access = inject(AccessService);
+  protected readonly access = inject(AccessService);
+  protected readonly svc = inject(DokyuServiceState);
   protected readonly tab = tabByKey('dokyu')!;
   protected readonly pageSize = PAGE;
   protected readonly date = fmtDate;
@@ -131,6 +135,7 @@ export class DokyuPickupBoard {
   private detailSeq = 0;
 
   constructor() {
+    void this.svc.load();
     effect(() => {
       this.access.current();
       this.access.scopeFilter();

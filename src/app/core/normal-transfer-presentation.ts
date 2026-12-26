@@ -1,5 +1,6 @@
-import type { Current, ExistingTransferSelection, Options, Phase, TransferState } from './normal-transfer-types';
+import type { Current, ExistingTransferSelection, Options, Phase, Reason, TransferState } from './normal-transfer-types';
 import { canonicalCheckoutJSON } from './normal-checkout-model';
+import { ApiError } from './api-client';
 
 export interface TransferMemberChoice {
   id: string;
@@ -234,4 +235,88 @@ export function selectionMatchesOptions(options: Options, selection: ExistingTra
       result.counter_version === binding.counter_version
     );
   });
+}
+
+/** Where receiving centers are given: on the person's own page, tab Offices, part Evacuees (B17, 26 Dec 2026). */
+export const RECEIVING_CENTRES_WHERE =
+  'The Super Admin gives receiving centers on your page: Access control › Admin users › your name › Offices › Evacuees.';
+
+/**
+ * Said at the choice of a destination, and again before the departure, to someone who can't record the arrival there (practice
+ * run, 26 Dec 2026: a desk read it only once the family had left, and then they stood in no center until somebody else was
+ * found). `mayReceive`: their access has “Receive evacuation”, so only the center is missing.
+ */
+export const arrivalByOthersText = (centre: string, mayReceive: boolean): string =>
+  `You can’t record their arrival at ${centre}: ` +
+  (mayReceive ? 'it isn’t among your receiving centers.' : 'that needs “Receive evacuation” in your access.') +
+  ' Before they leave, make sure someone who receives families there will record it. Nobody yet? ' +
+  (mayReceive ? RECEIVING_CENTRES_WHERE : 'Ask the Super Admin.');
+
+/**
+ * A transfer reason in staff words. The server's `detail` is kept where it is already plain; office wording is replaced
+ * (live test D5.6, 24 Dec 2026: "Destination receipt: Current explicit receiving-center assignment required").
+ */
+export function transferReasonText(reason: Pick<Reason, 'code' | 'detail'>): string {
+  const detail = reason.detail ?? '';
+  switch (reason.code) {
+    case 'RECEIVING_ASSIGNMENT_REQUIRED':
+      return 'Only staff who have this center among their receiving centers can record arrivals here. ' + RECEIVING_CENTRES_WHERE;
+    case 'PERMISSION_REQUIRED':
+      if (/^Receive evacuation\b/.test(detail))
+        return (
+          'Recording the arrival needs “Receive evacuation” in your access and this center among your receiving centers. ' +
+          RECEIVING_CENTRES_WHERE
+        );
+      if (/^Manage evacuation\b/.test(detail))
+        return 'This needs “Manage evacuation” in your access. Ask the Super Admin to add it to your role.';
+      return detail;
+    case 'ACTUAL_ACTOR_REQUIRED':
+      return 'Sign in as yourself to do this. It can’t be done while viewing the portal as someone else.';
+    case 'SCOPE_REQUIRED':
+      return 'This family or center is outside the barangays and offices you work on.';
+    case 'POPULATION_RECONCILIATION_REQUIRED':
+      return 'The family’s placement records don’t match yet. Ask an administrator to check them, then refresh.';
+    case 'IDENTITY_CHANGED':
+      return 'The family’s members or needs changed. Refresh and choose again.';
+    case 'TRANSFER_STATE_CHANGED':
+      return 'This transfer changed. Refresh and review it again.';
+    case 'DRAFT_CHANGED':
+      return 'The saved draft changed. Save this draft again.';
+    case 'CONFIRMATION_REQUIRED':
+      return 'Record the in-person check first.';
+    case 'CONFIRMATION_EXPIRED':
+      return 'The in-person check has expired. Check the group again.';
+    case 'COUNTER_CHANGED':
+      return 'The center’s counts changed just now. Refresh and try again.';
+    case 'DEPENDENCY_UNAVAILABLE':
+      return 'Some center details can’t be read right now. Try again in a moment.';
+    case 'SUPPORT_UNAVAILABLE':
+      return 'The destination room can’t give the help these people need.';
+    case 'DESTINATION_UNAVAILABLE':
+      if (/^Current approved destination/.test(detail)) return 'Choose a room in use at a center whose readiness is approved.';
+      if (/^Destination authority changed/.test(detail)) return 'The destination changed just now. Refresh and choose again.';
+      return detail;
+    default:
+      return detail;
+  }
+}
+
+/**
+ * A refusal for missing access, naming what is missing (live test D5.9, 24 Dec 2026: the receiving inbox said only
+ * "Your access does not include this action."). The server names the action in the 403's details; when it doesn't,
+ * `needed` lists the actions the page itself needs, and `held` says which of them the person has.
+ */
+export function missingAccessText(
+  error: unknown,
+  needed: readonly string[] = [],
+  held: (action: string) => boolean = () => true,
+): string | null {
+  if (!(error instanceof ApiError) || error.code !== 'MISSING_ACTION') return null;
+  const d = error.details && typeof error.details === 'object' ? (error.details as { action?: unknown; item?: unknown }) : {};
+  const item = typeof d.item === 'string' && d.item.trim() ? d.item.trim() : 'Evacuee monitoring';
+  const named = typeof d.action === 'string' && d.action.trim() ? [d.action.trim()] : needed.filter((a) => !held(a));
+  if (!named.length) return null;
+  const list = named.map((a) => '“' + a + '”');
+  const words = list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list.at(-1) : list[0];
+  return 'This needs ' + words + ' in your ' + item + ' access. Ask the Super Admin to add it to your role.';
 }

@@ -7,6 +7,7 @@ import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { CursorPager, LIST_STYLES, ListState, noAccessText } from './live-bits';
 import { fmtDate } from '../../core/dates';
+import { statusText } from '../../core/status';
 import { searchAsYouType } from '../../core/search-as-you-type';
 
 /** One row of `GET /staff/pickup` (Release & pickup). */
@@ -72,7 +73,7 @@ const PAGE = 10;
               <td>{{ x.barangay }}</td>
               <td>{{ x.pickup || 'Not recorded' }}</td>
               <td class="nowrap">{{ date(x.since) }}</td>
-              <td>@if (x.status === 'Released') { Released@if (x.released_to) { <span class="muted"> to {{ x.released_to }}</span> } } @else { {{ x.status }} }</td>
+              <td>@if (x.status === 'Released') { Released@if (x.released_to) { <span class="muted"> to {{ x.released_to }}</span> } } @else { {{ statusText(x.status) }} }</td>
               <td>@if (x.can_release) { <a class="btn small" [routerLink]="['/requests/dokyu', x.id]">Release<span class="sr-only">: {{ x.reference_no }}</span></a> }</td>
             </tr>
           }</tbody>
@@ -86,6 +87,7 @@ const PAGE = 10;
     .nowrap { white-space: nowrap; }`,
 })
 export class LiveDokyuPickup {
+  protected readonly statusText = statusText;
   private readonly api = inject(ApiClient);
   private readonly access = inject(AccessService);
   readonly tab = tabByKey('dokyu')!;

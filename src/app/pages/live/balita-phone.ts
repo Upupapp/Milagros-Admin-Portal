@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, ElementRef, afterRenderEffect, computed, inject, input, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Icon } from '../../core/ui';
 import { ContentThumb } from './content-thumb';
@@ -44,6 +44,7 @@ export const BALITA_APP_WORDS = {
   saved: 'Saved posts',
   commentsOff: 'Comments are turned off for this post.',
   viewComments: 'View comments',
+  seeMore: 'See more',
 } as const;
 
 /**
@@ -81,13 +82,14 @@ export function postTime(v: string | null | undefined, now: number = Date.now())
         }
       </span>
     </ng-template>
-    <!-- The feed card (post_card.dart): photo, "Kind · time", title, the whole text, then like, comment, share, save. -->
+    <!-- The feed card (post_card.dart): photo, "Kind · time", title, the first four lines of the text
+         and "See more" on a longer one (as _CardBody there), then like, comment, share, save. -->
     <ng-template #card let-c>
       @if (c.gallery.length > 1) { <ng-container *ngTemplateOutlet="grid; context: { $implicit: c.gallery }" /> }
       @else if (c.photo) { <span class="pic"><app-content-thumb [fileId]="c.photo" ratio="auto" /></span> }
       <span class="eye"><b>{{ c.kind }}</b> · {{ c.time }}</span>
       <b class="tt">{{ c.title }}</b>
-      @if (c.body) { <span class="tx">{{ c.body }}</span> }
+      @if (c.body) { <span class="tx four" [attr.data-card]="c.id">{{ c.body }}</span>@if (long().has(c.id)) { <span class="smore">{{ words.seeMore }}</span> } }
       <span class="soc">
         <span><svg viewBox="0 0 24 24"><path [attr.d]="heart" /></svg><i class="n">{{ c.likes }}</i></span>
         <span><svg viewBox="0 0 24 24"><path [attr.d]="bubble" /></svg>{{ c.comments }}</span>
@@ -153,8 +155,9 @@ export function postTime(v: string | null | undefined, now: number = Date.now())
   styles: `
     :host { display: block; }
     .stage { display: flex; justify-content: center; padding: var(--s-5) var(--s-3); border-radius: var(--r-lg); background: radial-gradient(60% 50% at 50% 30%, var(--brand-100) 0%, var(--brand-100-clear) 100%), linear-gradient(180deg, var(--brand-wash), var(--brand-50)); }
-    .phone { width: min(100%, var(--phone-w)); aspect-ratio: var(--phone-ratio); padding: var(--s-2); border-radius: var(--r-phone); box-shadow: var(--shadow-card-on-brand); background: var(--ink); }
-    .screen { position: relative; height: 100%; border-radius: var(--r-phone-in); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--text); }
+    /* min-height: 0 keeps the phone's proportions however long the post is; its page scrolls inside. */
+    .phone { display: flex; flex-direction: column; width: min(100%, var(--phone-w)); min-height: 0; aspect-ratio: var(--phone-ratio); padding: var(--s-2); border-radius: var(--r-phone); box-shadow: var(--shadow-card-on-brand); background: var(--ink); }
+    .screen { position: relative; flex: 1 1 0; min-height: 0; border-radius: var(--r-phone-in); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--text); }
     .island { position: absolute; top: var(--s-2); left: 50%; transform: translateX(-50%); width: 84px; height: var(--s-5); border-radius: var(--r-pill); background: var(--ink); z-index: 2; }
     svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .app { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: var(--s-2); padding: calc(var(--s-7) + var(--s-3)) var(--s-3) var(--s-2); }
@@ -180,6 +183,8 @@ export function postTime(v: string | null | undefined, now: number = Date.now())
     .eye { color: var(--muted); } .eye b { color: var(--brand); font-weight: 500; }
     .tt { font-size: var(--fs-md); font-weight: 600; color: var(--ink); line-height: 1.25; overflow-wrap: anywhere; }
     .tx { color: var(--text); line-height: 1.45; overflow-wrap: anywhere; white-space: pre-line; }
+    .four { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+    .smore { color: var(--brand-700); font-weight: 500; }
     .soc { display: flex; align-items: center; gap: var(--s-4); color: var(--muted); padding: var(--s-1) 0; } .soc span { display: inline-flex; align-items: center; gap: var(--s-1); } .soc .n { font-style: normal; color: var(--ink); } .soc .bm { margin-left: auto; color: var(--ink); }
     .opened { padding-top: calc(var(--s-7) + var(--s-2)); padding-bottom: var(--s-4); gap: var(--s-2); }
     .dbar { display: flex; align-items: center; gap: var(--s-2); } .dbar b { flex: 1; min-width: 0; text-align: center; font-size: var(--fs-md); font-weight: 500; color: var(--ink); }
@@ -230,6 +235,7 @@ export class BalitaPhone {
   protected readonly mine = computed(() => {
     const p = this.p();
     return {
+      id: 'mine',
       gallery: this.gallery(),
       photo: p.photo,
       kind: this.kindLine(p.kind, p.barangay),
@@ -253,6 +259,20 @@ export class BalitaPhone {
       comments: e.comments ?? 0,
     })),
   );
+  /** The feed cards whose text is longer than the four lines shown. */
+  protected readonly long = signal<ReadonlySet<string>>(new Set());
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  constructor() {
+    afterRenderEffect({
+      read: () => {
+        this.mode();
+        this.mine();
+        this.olderCards();
+        const cut = [...this.host.nativeElement.querySelectorAll<HTMLElement>('.four')].filter((t) => t.scrollHeight > t.clientHeight + 1);
+        this.long.set(new Set(cut.map((t) => t.dataset['card']!)));
+      },
+    });
+  }
   /** The opened post's "Source", worded as the app words it. */
   protected readonly source = computed(() => sourceLine(this.p().official, this.p().author));
   /** Every paragraph, split on blank lines as the app splits them (Announcement.paragraphs). */

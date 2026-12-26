@@ -1,7 +1,9 @@
+import type { Hazard, Level } from './disasters-api';
 import { Injectable, inject } from '@angular/core';
-import { ApiClient, ApiError, describeError } from './api-client';
-import { dateTime } from './dates';
-import { pesoText } from './money';
+import { ApiClient, ApiError, describeError, type FieldLabels } from './api-client';
+import { DISASTER_ENDED } from './error-copy';
+import { dateTime, fmtDate } from './dates';
+import { num, pesoText } from './money';
 export const DAMAGE_KINDS = ['housing', 'infrastructure', 'agriculture', 'livelihood'] as const;
 export const DAMAGE_LABELS = { housing: 'Housing', infrastructure: 'Infrastructure', agriculture: 'Agriculture', livelihood: 'Livelihood' };
 export interface DamageContext {
@@ -146,6 +148,11 @@ export function damageMoney(value: string | null) {
   if (!/^\d+(\.\d{1,2})?$/.test(value)) return 'Invalid PHP';
   return pesoText(value);
 }
+/** " (85 families)" after a barangay's name or its report; nothing when the report gave no count. */
+export function familiesOf(r: DamageAssessment): string {
+  const f = r.data.families;
+  return f === null ? '' : ` (${num(f)} ${f === 1 ? 'family' : 'families'})`;
+}
 export interface DamageFact {
   label: string;
   value: string;
@@ -210,8 +217,26 @@ export function damageFacts(
 }
 /** A category with anything written in it; the server always keeps all four. */
 export const damageFilled = (c: DamageContent['categories'][number]) => c.estimate_php !== null || !!c.description || !!c.source;
-export function damageError(error: unknown) {
+/**
+ * Date and time refused by the server (25 Dec 2026): it names the box and why, `IN_FUTURE` or `BEFORE_DISASTER_STARTED`
+ * with the disaster's first day. An older server names neither, so its refusal keeps the general line.
+ */
+export function damageDateRefused(error: unknown): { before: boolean; started_on: string | null } | null {
+  if (!(error instanceof ApiError) || error.code !== 'INVALID_DAMAGE_CONTENT') return null;
+  const d = (error.details ?? {}) as { field?: unknown; reason?: unknown; started_on?: unknown };
+  if (d.field !== 'observed_at' && !/observed/i.test(JSON.stringify(d))) return null;
+  return { before: d.reason === 'BEFORE_DISASTER_STARTED', started_on: typeof d.started_on === 'string' ? d.started_on : null };
+}
+/**
+ * A damage refusal in plain words. With the report's box names (damage-checks.ts `damageFieldLabels`), a refused value
+ * names its box; a date in the future names Date and time (matrix G J24).
+ */
+export function damageError(error: unknown, labels?: FieldLabels) {
   if (error instanceof ApiError) {
+    const date = damageDateRefused(error);
+    if (date?.before)
+      return `Date and time can’t be before the disaster started${date.started_on ? ' (' + fmtDate(date.started_on) + ')' : ''}. Choose a time on or after that day, then save again.`;
+    if (date) return 'Date and time can’t be later than now. Change it, then save again.';
     const copy: Record<string, string> = {
       VERSION_CONFLICT:
         'Someone else saved this assessment while you were working. Your changes are still here. Compare the two before you save.',
@@ -226,11 +251,31 @@ export function damageError(error: unknown) {
       OFFICE_OUT_OF_SCOPE: 'You are no longer assigned to this office, so its assessments were closed.',
       SUBMISSION_EVIDENCE_REQUIRED:
         'Fill in the date and time, How checked and Reported by, and attach at least one file before you send it.',
+      // Edge matrix I31 (24 Dec 2026): the refusal and the next step, never the "newer version" panel.
+      EVENT_ENDED: DISASTER_ENDED,
+      INVALID_TRANSITION: 'This assessment moved to another step while you had it open. Reload the page to see where it stands now.',
     };
-    if (copy[error.code]) return copy[error.code];
+    if (Object.hasOwn(copy, error.code)) return copy[error.code];
   }
-  return describeError(error);
+  return describeError(error, labels);
 }
+/**
+ * RG4g (25 Dec 2026): the line when no clear answer came to a save, a send or a decision. Between why and what to press it says
+ * what isn't known and what is kept, e.g. `noAnswerLine(e, 'this report isn’t saved yet.', 'try again.')`.
+ */
+export function noAnswerLine(error: unknown, state: string, again: string): string {
+  const offline = error instanceof ApiError && (error.status === 0 || error.status === 408);
+  return offline
+    ? `The server can’t be reached, so ${state} Check your connection, then ${again}`
+    : `Something went wrong, so ${state} Wait a moment, then ${again}`;
+}
+/**
+ * Edge matrix I31 (24 Dec 2026): only a version clash (someone saved this assessment first) opens the "Someone saved a
+ * newer version" panel. Every other refusal (an ended disaster, a locked or already-made assessment, a changed family)
+ * shows its own line and next step.
+ */
+export const damageVersionClash = (error: unknown) =>
+  error instanceof ApiError && error.status === 409 && (error.code === 'VERSION_CONFLICT' || error.code === 'STALE');
 /** Every disaster event (up to 200), so a picker never misses an older one. */
 export async function allDamageEvents(api: Pick<DamageApi, 'events'>, signal?: AbortSignal): Promise<DamageEvent[]> {
   const out: DamageEvent[] = [];
@@ -255,7 +300,11 @@ export async function allDamageAssessments(api: Pick<DamageApi, 'list'>, event: 
   }
   return out;
 }
-/** The three figures in the Damage & needs banner, the same on every page of it. */
+/**
+ * The three figures in the Damage & needs banner, the same on every page of it. Matrix G Q6/G5.4 (24 Dec 2026): like the
+ * Summary, only validated reports are counted as figures; a report sent and not yet checked is counted apart as waiting,
+ * and a draft or a returned report is in neither.
+ */
 export function damageFigures(rows: DamageAssessment[]): { value: string; label: string }[] {
   const sum = (list: DamageAssessment[], key: 'families' | 'houses_total') => {
     const known = list.map((r) => r.data[key]).filter((v): v is number => typeof v === 'number');
@@ -263,11 +312,11 @@ export function damageFigures(rows: DamageAssessment[]): { value: string; label:
     return known.length ? String(known.reduce((a, b) => a + b, 0)) : list.length ? '–' : '0';
   };
   const valid = rows.filter((r) => r.status === 'validated'),
-    pre = rows.filter((r) => r.status !== 'validated');
+    waiting = rows.filter((r) => r.status === 'submitted');
   return [
     { value: sum(valid, 'families'), label: 'families, validated' },
-    { value: sum(pre, 'families'), label: 'families, preliminary' },
-    { value: sum(rows, 'houses_total'), label: 'houses totally damaged' },
+    { value: sum(waiting, 'families'), label: 'families, waiting for review' },
+    { value: sum(valid, 'houses_total'), label: 'houses totally damaged, validated' },
   ];
 }
 @Injectable({ providedIn: 'root' })
@@ -279,7 +328,7 @@ export class DamageApi {
   events(cursor?: string, signal?: AbortSignal) {
     return this.api.get<DamagePage<DamageEvent>>('/staff/damage-events', { query: { limit: 50, cursor }, signal });
   }
-  createEvent(body: { client_uuid: string; name: string; started_on: string; source?: string | null }) {
+  createEvent(body: { client_uuid: string; name: string; started_on: string; source?: string | null; hazard?: Hazard; level?: Level }) {
     return this.api.post<DamageEvent>('/staff/damage-events', body);
   }
   list(event_id: string, cursor?: string, signal?: AbortSignal) {

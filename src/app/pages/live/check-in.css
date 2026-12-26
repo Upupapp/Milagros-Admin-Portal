@@ -163,6 +163,12 @@ h2[tabindex]:focus-visible {
 .opt .pill {
   flex: none;
 }
+/* FI-6: another center that can take them; its name opens its page. */
+.t .cname {
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--brand-700);
+}
 h2 .fine {
   font-weight: 400;
 }
@@ -193,6 +199,13 @@ h2 .fine {
   height: 1.25rem;
   margin: 0;
   accent-color: var(--brand);
+}
+/* 25 Dec 2026: the line around a tick box is as tall as a button on a tablet, so a finger finds it. */
+@media (pointer: coarse) {
+  .who,
+  .here {
+    min-height: var(--ctl-sm);
+  }
 }
 .sec {
   padding-top: var(--s-4);

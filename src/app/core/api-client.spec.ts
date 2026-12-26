@@ -1,9 +1,10 @@
 import { ContentApi } from './content-api';
 import { TestBed } from '@angular/core/testing';
 import { API_CONFIG, resolveApiConfig } from './api-config';
-import { ApiClient, ApiError, describeError, fieldLabel, fieldProblems, isStaleWrite, toApiError } from './api-client';
+import { ApiClient, ApiError, describeError, fieldLabel, fieldProblems, isStaleWrite, noSuchRecord, toApiError } from './api-client';
 import { ResidentsApi } from './residents-api';
 import { ReliefReviewApi } from './relief-review-api';
+import { until } from '../../testing/until';
 
 const BASE = 'http://api.test/api/v1';
 
@@ -133,6 +134,43 @@ describe('the API client', () => {
     }
   });
 
+  it('stops waiting for a renewal when the call’s own time is over; the renewal goes on, and nobody is signed out', async () => {
+    const api = client();
+    let token = 'initial',
+      expiring = true,
+      renew!: (ok: boolean) => void;
+    api.token = () => token;
+    api.tokenExpiring = () => expiring;
+    api.onUnauthorized = vi.fn();
+    api.refreshSession = vi.fn(() => new Promise<boolean>((resolve) => (renew = resolve)));
+    const asked = vi.spyOn(api, 'refreshOnce');
+    s = stub(401, { error: { code: 'TOKEN_EXPIRED', message: 'Expired' } });
+    // Out of time before anything was sent, on a token about to expire.
+    const limit = new AbortController(),
+      waiting = api.get('/first-read', { signal: limit.signal });
+    limit.abort(new DOMException('Timed out', 'TimeoutError'));
+    await expect(waiting).rejects.toMatchObject({ code: 'NETWORK' });
+    expect(s.sent).toHaveLength(0);
+    // The page was left while a 401 was being answered with a renewal: the call joins the one under way.
+    expiring = false;
+    const left = new AbortController(),
+      refused = api.get('/second-read', { signal: left.signal });
+    await until(() => asked.mock.calls.length === 2);
+    left.abort();
+    await expect(refused).rejects.toMatchObject({ name: 'AbortError' });
+    expect(api.onUnauthorized).not.toHaveBeenCalled();
+    // The one renewal is still good for whoever asks next.
+    s.restore();
+    s = stub(200, { ok: true });
+    expiring = true;
+    const next = api.get('/third-read', { signal: new AbortController().signal });
+    token = 'renewed';
+    renew(true);
+    expect(await next).toEqual({ ok: true });
+    expect((s.sent[0].init.headers as Record<string, string>)['authorization']).toBe('Bearer renewed');
+    expect(api.refreshSession).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the default retry with a concurrently renewed token without another refresh', async () => {
     const api = client();
     let token = 'initial';
@@ -257,6 +295,17 @@ describe('the API client', () => {
     expect(fieldLabel('/scope/0', labels)).toBeNull();
     const refused = new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', [{ path: '/scope', message: 'Unknown barangay: Nowhere' }]);
     expect(describeError(refused, labels)).toContain('Barangays');
+  });
+
+  it('says zod\'s "Invalid ISO datetime" as choosing a date and time, under the field\'s label (test matrix D2.5)', () => {
+    const refused = new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', [
+      { path: '/checked_at', message: 'Invalid ISO datetime' },
+      { path: '/evidence', message: 'Required' },
+    ]);
+    expect(describeError(refused, { '/checked_at': 'Details checked on', '/evidence': 'How you checked' })).toBe(
+      'Some details need fixing. Details checked on: choose a date and time. How you checked: fill this in.',
+    );
+    expect(describeError(refused)).toBe('Some details need fixing. Checked at: choose a date and time. Evidence: fill this in.');
   });
 
   it('names the missing triage items of TRIAGE_EVIDENCE_REQUIRED and DUPLICATE_REVIEW_REQUIRED when labels are given', () => {
@@ -518,7 +567,24 @@ describe('isStaleWrite (QA, 10 Dec 2026)', () => {
       describeError(new ApiError(409, 'RESPONSE_REQUIRED', 'Record response, or reviewed duplicate/not-actionable exception')),
     ).toContain('once the response has started');
     expect(describeError(new ApiError(400, 'NO_HANDOFF_REASON_REQUIRED', 'Explain why receiving handoff does not apply'))).toContain(
-      'Why no receiving coordination applies: fill this in.',
+      'Why not (under “Did another office take in people from this incident?”): fill this in.',
     );
+  });
+});
+
+describe('A link that leads to no record (edge cases N1 to N18, 25 Dec 2026)', () => {
+  const about = (path: string, status = 400) => new ApiError(status, 'VALIDATION_FAILED', 'Invalid', [{ path, message: 'Invalid uuid' }]);
+  it('is a record that is not there, or an id the server cannot read', () => {
+    expect(noSuchRecord(new ApiError(404, 'NOT_FOUND', ''))).toBe(true);
+    expect(noSuchRecord(about('/id'))).toBe(true);
+    expect(noSuchRecord(about('/params/id', 422))).toBe(true);
+    expect(noSuchRecord(new ApiError(400, 'VALIDATION_FAILED', ''))).toBe(true);
+    expect(noSuchRecord(about('/lot_id'), 'lot_id')).toBe(true);
+  });
+  it('is never a refused field, a missing access, a lost connection or a server fault', () => {
+    expect(noSuchRecord(about('/title'))).toBe(false);
+    expect(noSuchRecord(about('/lot_id'))).toBe(false);
+    for (const status of [0, 401, 403, 409, 500]) expect(noSuchRecord(new ApiError(status, 'X', ''))).toBe(false);
+    expect(noSuchRecord(new Error('x'))).toBe(false);
   });
 });

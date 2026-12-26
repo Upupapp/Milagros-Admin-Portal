@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { Component, DestroyRef, ElementRef, Signal, computed, inject, input, signal } from '@angular/core';
 import { num } from '../../core/money';
 import { fmtDate, monthYear } from '../../core/dates';
@@ -650,11 +651,11 @@ export class DonutChart {
 /** Rows of a label and value on one line, then a 6 px track and bar in the row's own tone (M-3, R-6, S-5 legend). */
 @Component({
   selector: 'app-label-bars',
-  imports: [ChartTip],
+  imports: [ChartTip, RouterLink],
   template: `
     <ul class="lb hv-list" role="list" [attr.aria-label]="name()" [class.hov]="hv.active() !== null" (mouseleave)="hv.hide()">
       @for (r of rows(); track r.key; let i = $index) {
-        <li class="hv-row" [class.on]="hv.active() === i" (mouseenter)="hover(i, $event)"><span class="top"><span class="l">{{ r.label }}</span><span class="vals"><b>{{ r.text ?? fmtN(r.value) }}</b>@if (r.note) { <span class="muted">{{ r.note }}</span> }</span></span>
+        <li class="hv-row" [class.on]="hv.active() === i" (mouseenter)="hover(i, $event)"><span class="top">@if (r.link) { <a class="l" [routerLink]="r.link.path" [queryParams]="r.link.query ?? null">{{ r.label }}</a> } @else { <span class="l">{{ r.label }}</span> }<span class="vals"><b>{{ r.text ?? fmtN(r.value) }}</b>@if (r.note) { <span class="muted">{{ r.note }}</span> }</span></span>
           <span class="tr" [style.height.px]="height()" aria-hidden="true">@if (pct(r.value) > 0) { <span [style.width.%]="pct(r.value)" [style.background]="r.tone"></span> }</span></li>
       }
     </ul>
@@ -678,7 +679,18 @@ export class DonutChart {
   host: { '[class.spread]': 'spread()' },
 })
 export class LabelBars {
-  readonly rows = input<{ key: string; label: string; value: number; tone: string; text?: string; note?: string }[]>([]);
+  /** FI-19 (24 Dec 2026): a row with `link` names the list it counts; its label opens it. */
+  readonly rows = input<
+    {
+      key: string;
+      label: string;
+      value: number;
+      tone: string;
+      text?: string;
+      note?: string;
+      link?: { path: string | string[]; query?: Record<string, string> | null } | null;
+    }[]
+  >([]);
   /** Designer (9 Dec 2026): `spread` spaces the rows over the height the card leaves them. */
   readonly spread = input(false);
   protected readonly hv = new ChartHover();

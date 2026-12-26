@@ -2,15 +2,18 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
-import { ApiError } from '../../core/api-client';
+import { keepInAddress } from '../../core/address-filters';
+import { ApiError, noSuchRecord } from '../../core/api-client';
 import { DisastersApi, EvacueeRecord, EvacueeTotals } from '../../core/disasters-api';
 import { canImportSakuna } from '../../core/imports-api';
+import { keepSearch } from '../../core/list-search';
 import { tabByKey } from '../../core/nav';
 import { RemoteList } from '../../core/remote-list';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
+import { NotHere } from '../not-here';
 import { BannerFigure, PageFrame } from '../page-frame';
-import { day, disasterViews, shown } from './disasters';
+import { BASE, day, disasterViews, wholeMunicipality, shown } from './disasters';
 import { CursorPager, ListState } from './live-bits';
 import { personName } from '../../core/names';
 
@@ -37,10 +40,13 @@ const notesOf = (r: EvacueeRecord) =>
  */
 @Component({
   selector: 'app-disaster-evacuee-lists',
-  imports: [PageFrame, BoardTabs, Icon, ListState, CursorPager, RouterLink],
+  imports: [PageFrame, BoardTabs, Icon, ListState, CursorPager, RouterLink, NotHere],
   template: `
+    @if (missing()) {
+      <app-not-here what="disaster" why="There is no disaster record at this link." [to]="base" label="Back to disasters" />
+    } @else {
     <app-page-frame [tab]="tab" active="disasters" title="Evacuee lists" [board]="true" [live]="true" icon="users" [figures]="figures()"
-      desc="Lists from the Pre-Disaster Profile form." />
+      [desc]="name() ? 'Lists from the Pre-Disaster Profile form for ' + name() + '.' : 'Lists from the Pre-Disaster Profile form.'" />
     <app-board-tabs label="Disaster views" [tabs]="views()" selected="evacuee-lists" />
     @if (denied()) {
       <p class="bempty" role="status">Past evacuee lists are shown to municipal staff who open Evacuee monitoring, Damage &amp; needs or Reports &amp; executive.</p>
@@ -73,14 +79,15 @@ const notesOf = (r: EvacueeRecord) =>
           </div>
           <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="people" empty="No one on the lists matches." (retry)="list.retry()" />
           @if (list.items().length) {
-            <div class="scroll-x" tabindex="0" aria-label="People on the imported evacuee lists; scroll sideways if needed"><table><caption class="sr-only">People on the lists</caption>
+            <!-- FI-57 (24 Dec 2026): below 60rem each person is a short card (styles.css, table.as-cards.wide). -->
+            <div class="scroll-x" tabindex="0" aria-label="People on the imported evacuee lists; scroll sideways if needed"><table class="as-cards wide"><caption class="sr-only">People on the lists</caption>
               <thead><tr><th scope="col">Name</th><th scope="col">Relationship</th><th scope="col">Date of birth</th><th scope="col">Sex</th><th scope="col">Center</th><th scope="col">Notes</th><th scope="col">In the registry</th></tr></thead>
               <tbody>@for (r of list.items(); track r.id) {
                 <tr [class.head]="r.is_head">
                   <td>{{ nameOf(r) }}@if (r.is_head) { <span class="tag tone-blue">Head</span> }</td>
-                  <td>{{ r.relationship ?? 'Not recorded' }}</td><td>{{ r.birthdate ? day(r.birthdate) : 'Not recorded' }}</td><td>{{ r.sex ?? 'Not recorded' }}</td><td>{{ centreName(r.centre) }}</td>
-                  <td>@for (n of notesOf(r); track n) { <span class="tag tone-slate">{{ n }}</span> } @empty { – }</td>
-                  <td>{{ r.person_link ? 'Yes' : '–' }}</td>
+                  <td data-label="Relationship">{{ r.relationship ?? 'Not recorded' }}</td><td data-label="Date of birth">{{ r.birthdate ? day(r.birthdate) : 'Not recorded' }}</td><td data-label="Sex">{{ r.sex ?? 'Not recorded' }}</td><td data-label="Center">{{ centreName(r.centre) }}</td>
+                  <td data-label="Notes">@for (n of notesOf(r); track n) { <span class="tag tone-slate">{{ n }}</span> } @empty { – }</td>
+                  <td data-label="In the registry">{{ r.person_link ? 'Yes' : '–' }}</td>
                 </tr>
               }</tbody>
             </table></div>
@@ -88,10 +95,11 @@ const notesOf = (r: EvacueeRecord) =>
         </section>
       } @else {
         <div class="bempty" role="status"><p>No evacuee list has been imported for this disaster yet.</p>
-          @if (canImport()) { <a routerLink="/sakuna/imports/new" [queryParams]="{ kind: 'evacuees' }">Import an evacuee list</a> }</div>
+          @if (canImport()) { <a routerLink="/sakuna/imports/new" [queryParams]="{ kind: 'evacuees', event: id() }">Import an evacuee list</a> }</div>
       }
     } @else {
       <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="0" what="evacuee lists" empty="" (retry)="list.retry()" />
+    }
     }
   `,
   styles:
@@ -104,6 +112,8 @@ const notesOf = (r: EvacueeRecord) =>
     .pick select { min-height: var(--ctl); padding: 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); font: inherit; color: var(--ink); max-width: 16rem; }
     table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
     th, td { text-align: left; padding: var(--s-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
+    /* FI-57: as cards, the fields sit close together and only the cards are ruled apart. */
+    @media (max-width: 960px) { table.wide td { padding: 0 var(--s-1); border-bottom: 0; white-space: normal; } }
     th { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
     td.num, th.num { font-variant-numeric: tabular-nums; }
     tr.head td:first-child { font-weight: 600; }
@@ -122,15 +132,28 @@ export class DisasterEvacueeListsPage {
   /** "Juan P. Dela Cruz Jr." from the parts on the list; the name as imported when it has none. */
   protected readonly nameOf = personName;
   protected readonly id = signal('');
+  /** The disaster's name, so the page says whose lists these are (test matrix A3). */
+  protected readonly name = signal('');
   protected readonly totals = signal<EvacueeTotals | null>(null);
   protected readonly denied = signal(false);
+  /** N4: the address leads to no disaster: a panel with the way back to the list. */
+  protected readonly missing = signal(false);
+  protected readonly base = BASE;
   protected readonly centre = signal<string | null>(null);
   protected readonly typed = signal('');
   private readonly query = signal('');
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly canImport = computed(() => canImportSakuna(this.access.current()));
-  protected readonly views = computed(() => disasterViews(this.id(), (slug) => canOpenSub(this.access.current(), 'sakuna', slug)));
+  protected readonly views = computed(() =>
+    disasterViews(
+      this.id(),
+      (slug) => canOpenSub(this.access.current(), 'sakuna', slug),
+      null,
+      undefined,
+      wholeMunicipality(this.access.current()),
+    ),
+  );
   protected readonly figures = computed<BannerFigure[]>(() => {
     const t = this.totals();
     if (!t || !t.people) return [];
@@ -156,24 +179,63 @@ export class DisasterEvacueeListsPage {
         this.denied.set(true);
         return { items: [], next_cursor: null };
       }
+      if (noSuchRecord(e)) {
+        this.missing.set(true);
+        return { items: [], next_cursor: null };
+      }
       throw e;
     }
   }, 50);
 
   constructor() {
-    const destroy = inject(DestroyRef);
+    const destroy = inject(DestroyRef),
+      route = inject(ActivatedRoute);
     destroy.onDestroy(() => clearTimeout(this.timer));
-    inject(ActivatedRoute)
-      .paramMap.pipe(takeUntilDestroyed(destroy))
-      .subscribe((p) => {
-        this.id.set(p.get('id') ?? '');
-        this.totals.set(null);
-        this.denied.set(false);
-        this.centre.set(null);
-        this.typed.set('');
-        this.query.set('');
+    // Edge matrix O7 (25 Dec 2026): the center stays in the address, on reload and on Back (`?center=` alone: no center
+    // named). The search is a person's name: Back brings it back from memory, and an older link's works once.
+    this.find(route.snapshot.queryParamMap.get('q') ?? '');
+    keepSearch(
+      'evacuee-lists:' + (route.snapshot.paramMap.get('id') ?? ''),
+      () => this.query(),
+      (words) => {
+        this.find(words);
         if (this.id()) void this.list.reload();
-      });
+      },
+    );
+    let opened = false;
+    route.paramMap.pipe(takeUntilDestroyed(destroy)).subscribe((p) => {
+      this.id.set(p.get('id') ?? '');
+      this.name.set('');
+      const id = this.id();
+      if (id)
+        void Promise.resolve()
+          .then(() => this.api.get(id))
+          .then(
+            (it) => this.id() === id && this.name.set(it.disaster.name),
+            () => {},
+          );
+      this.totals.set(null);
+      this.denied.set(false);
+      this.missing.set(false);
+      this.centre.set(route.snapshot.queryParamMap.get('center'));
+      // Another disaster's lists start with no search.
+      if (opened) this.find('');
+      opened = true;
+      if (this.id()) void this.list.reload();
+    });
+    keepInAddress(
+      () => ({ center: this.centre(), q: null }),
+      (q) => {
+        this.centre.set(q.get('center'));
+        this.find(q.get('q') ?? '');
+        void this.list.reload();
+      },
+    );
+  }
+  private find(words: string) {
+    clearTimeout(this.timer);
+    this.typed.set(words);
+    this.query.set(words.trim());
   }
   protected type(v: string) {
     this.typed.set(v);

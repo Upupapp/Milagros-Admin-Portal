@@ -13,7 +13,7 @@ const DONE = new RegExp(
       '(?:Warehouse|Item|Round) saved(?: as|[.;:])',
       'Submitted|Sent for|Validated|Returned for correction|Changes requested\\.|Approved|Readiness approved|Recorded\\.',
       'Published|Withdrawn|Replaced by|Shared with residents|Public sharing withdrawn',
-      '(?:Review|Outreach|Administrative review|Task completion|Actual receiving acknowledgment) recorded|Follow-up created',
+      '(?:Review|Outreach|Administrative review|Task completion|Actual receiving acknowledgment) recorded|Follow-up created|Follow-up marked done',
       'Sending was requested|Older-app incident adopted|The batch was created|The account was created without',
       'Removed|Added|Moved|Exported|Downloaded|Brought back',
     ].join('|') +

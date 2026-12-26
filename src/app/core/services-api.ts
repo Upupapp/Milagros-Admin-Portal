@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient, ApiError } from './api-client';
 import type { Page } from './residents-api';
+import { peso } from './money';
 import type { ServiceDefinition } from './service-def';
 import type { ImportedInfo } from './imports-api';
 
@@ -55,7 +56,12 @@ export interface Requirement {
   received: boolean;
   flag: { id: string; reason: string; flagged_at: string } | null;
   file_ids: string[];
+  /** `text`: met by what the resident typed in Purpose, so they correct the words, not a file. `office`: a step the office does itself. Missing on older servers. */
+  answer?: 'file' | 'text' | 'office';
 }
+
+/** Where a request came from, in words: the server stores every walk-in as "Barangay Encoder", whoever filed it. */
+export const sourceText = (source: string) => (source === 'Barangay Encoder' ? 'Walk-in' : source);
 
 export interface HistoryEntry {
   status: string;
@@ -67,7 +73,9 @@ export interface HistoryEntry {
   kind?: 'step' | 'note';
 }
 
-export interface RequestDetail extends RequestRow {
+export interface RequestDetail extends RequestRow, Released {
+  /** Missing on older servers. */
+  contact?: RequestContact | null;
   answers: { step: string; key: string; label: string; value: unknown }[];
   requirements: Requirement[];
   /** BE-11 adds `refund_due`: the request closed undelivered after it was paid, and the money is owed back. */
@@ -78,6 +86,8 @@ export interface RequestDetail extends RequestRow {
     paid: boolean;
     method: string | null;
     reference: string | null;
+    /** The Official Receipt no. of a counter payment (null when none was recorded). Missing on older servers. */
+    or_number?: string | null;
     refund_due?: boolean;
     refund_payment_ids?: string[];
   };
@@ -115,8 +125,58 @@ export interface RequestDetail extends RequestRow {
     fee?: string;
     appeal_until?: string | null;
     claim_code_expires_at?: string | null;
+    /** Tulong: the amount approved, when the approver entered one. Missing on older servers. */
+    amount_approved_centavos?: number | null;
+    amount_approved?: string | null;
+    /** The fee was set by the office for this request, so it can be corrected until it is paid. */
+    fee_assessed?: boolean;
+    /** The fee as it stands now; null while it is not set. Missing on older servers. */
+    fee_centavos?: number | null;
+    /** Money due back or given back (null when none). Missing on older servers. */
+    refund?: RefundView | null;
+    /** The fee is paid, and another payment of the request is owed back or was refunded. Null when none; missing on older servers. */
+    other_refund?: RefundView | null;
     [k: string]: unknown;
   };
+}
+
+/** Money of a request that is due back or was given back: how much, and who gives it. */
+export interface RefundView {
+  state: 'due' | 'partial' | 'refunded';
+  amount_centavos: number;
+  amount: string;
+  office?: string | null;
+}
+
+/** What a Tulong release really gave: the amount and how it was given. Null until released; missing on older servers. */
+export interface Released {
+  amount_released_centavos?: number | null;
+  amount_released?: string | null;
+  released_as?: string | null;
+}
+
+/** The contact details the resident typed for one application (they can differ from their profile). */
+export interface RequestContact {
+  name?: string | null;
+  barangay?: string | null;
+  purok?: string | null;
+  mobile?: string | null;
+  email?: string | null;
+}
+
+/** An open request found by a search whose fee is unpaid, with no payment waiting (GET /staff/payments, for a cashier). */
+export interface UnpaidRequest {
+  request_id: string;
+  request_reference: string;
+  applicant_name: string;
+  type_name: string;
+  item: string;
+  barangay: string;
+  handled_by: 'barangay' | 'lgu';
+  /** How the resident chose to pay. */
+  method: string | null;
+  amount_centavos: number;
+  amount: string;
 }
 
 /** The transition body. Only the fields the chosen step needs are sent. */
@@ -133,6 +193,8 @@ export interface Transition {
   id_type?: string;
   last4?: string;
   grounds?: string;
+  /** A Tulong approval only: the amount approved, in centavos; left out when the approver entered none. */
+  amount_approved_centavos?: number;
   /** QA (1 Dec 2026): a Tulong release's payout (form and the amount released); the server's form when left out. */
   payout?: { form?: 'Cash' | 'Goods' | 'Service'; amount_centavos?: number | null; description?: string };
 }
@@ -212,6 +274,52 @@ export function sampleOnce(text: string | null | undefined): string {
   return t.split(SAMPLE_SUFFIX).length > 2 ? withoutSampleNote(t) + SAMPLE_SUFFIX : t;
 }
 
+/** The Official Receipt no. a counter payment needs (3 to 40 characters, the server's rule). */
+export const OR_NUMBER = { label: 'Official Receipt no.', min: 3, max: 40 } as const;
+export const OR_HINT = 'The number on the paper receipt you hand the resident. It shows on their receipt in the app.';
+export const orNumberOk = (v: string) => v.trim().length >= OR_NUMBER.min && v.trim().length <= OR_NUMBER.max;
+
+/** The Official Receipt no. is already on another payment (409 OR_NUMBER_USED), in words for its field; '' for any other error. */
+export function orUsedText(e: unknown): string {
+  if (!(e instanceof ApiError) || e.code !== 'OR_NUMBER_USED') return '';
+  const ref = (e.details as { payment_ref?: unknown } | undefined)?.payment_ref;
+  return (
+    'This Official Receipt no. is already on ' +
+    (typeof ref === 'string' && ref ? 'payment ' + ref : 'another payment') +
+    '. Check the number on the paper receipt.'
+  );
+}
+
+/**
+ * A document's fee as staff type it, as residents read it: "155" is "₱155.00"; 0 or "free" is "Free"; "Assessed by the
+ * office" stays. The catalogue's sample mark is kept. Null when it cannot be read as a fee.
+ */
+export function readFee(typed: string): string | null {
+  const t = typed.trim();
+  const sample = t.endsWith(SAMPLE_SUFFIX);
+  const core = sample ? t.slice(0, -SAMPLE_SUFFIX.length).trim() : t;
+  if (/^free$/i.test(core)) return 'Free';
+  if (/assessed by the office/i.test(core)) return t;
+  const m = /^₱?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?$/.exec(core);
+  if (!m) return null;
+  const c = Math.round(Number(m[1].replace(/,/g, '') + (m[2] ?? '')) * 100);
+  // Below one peso or above a million the server refuses it.
+  if (c > 100_000_000 || (c && c < 100)) return null;
+  return c ? peso(c) + (sample ? SAMPLE_SUFFIX : '') : 'Free';
+}
+
+/** True when a service's fee is a set amount, so it can be taken at the counter while filing. */
+export const feeIsSet = (fee: string | null | undefined) => /^₱\s?[0-9,]+(?:\.[0-9]+)?$/.test(withoutSampleNote(fee));
+
+/** Pesos as typed, in centavos: null when blank, NaN when not a peso amount from 0.01 to 1,000,000 with up to two decimals. */
+export function typedCentavos(v: string | number | null | undefined): number | null {
+  const t = String(v ?? '').trim();
+  if (!t) return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return NaN;
+  const c = Math.round(Number(t) * 100);
+  return c > 0 && c <= 100_000_000 ? c : NaN;
+}
+
 export interface Payment {
   id: string;
   ref: string;
@@ -233,12 +341,14 @@ export interface Payment {
   version: number;
   /** BE-11: the paid request's status (null when it is gone). Missing on older servers. */
   request_status?: string | null;
-  /** BE-11: paid for a request that then closed undelivered (Cancelled or Rejected), and not fully refunded yet. */
+  /** Paid and owed back, not fully refunded yet: the request closed undelivered (Cancelled or Rejected), or was paid twice. */
   refund_due?: boolean;
   /** What happened to the payment; BE-11 voids a closed request's pending payment (`expired` with a `voided` event). */
   events?: { type: string; at: string }[];
   /** The service's name, when the server sends it (otherwise the page looks it up in the catalogue by item). */
   service_name?: string;
+  /** The Official Receipt no. the cashier entered (null when none). Missing on older servers. */
+  or_number?: string | null;
 }
 
 /** Request statuses that end a request (the backend's DONE_STATUSES): it takes no more payments. */
@@ -289,6 +399,8 @@ export interface WalkIn {
   form_fields: Record<string, unknown>;
   received: string[];
   pay_now?: 'Onsite' | 'GCash' | 'Maya';
+  /** With `pay_now`: the paper Official Receipt no. */
+  or_number?: string;
   remarks?: string;
 }
 
@@ -362,12 +474,17 @@ export class ServicesApi {
   receive(id: string, requirement: string, received: boolean) {
     return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/requirements', { requirement, received });
   }
+  /** `amount` in pesos, with centavos when needed. It can be corrected until the fee is paid. */
   assessFee(id: string, amount: number) {
     return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/fee', { amount });
   }
   /** A counter payment through the mock provider (Onsite cash, or GCash/Maya at the counter). */
-  pay(id: string, method: 'Onsite' | 'GCash' | 'Maya') {
-    return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/payment', { method });
+  /** Records a payment on a request; a counter (Onsite) payment carries the Official Receipt no. */
+  pay(id: string, method: 'Onsite' | 'GCash' | 'Maya', orNumber = '') {
+    return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/payment', {
+      method,
+      ...(method === 'Onsite' && orNumber ? { or_number: orNumber } : {}),
+    });
   }
   reissueClaimCode(id: string) {
     return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/claim-code', {});
@@ -425,12 +542,22 @@ export class ServicesApi {
     );
   }
 
-  /** Payments; v1.1.2 adds `barangay`, `limit`/`cursor` with `total` and `next_cursor`. */
+  /**
+   * Payments; v1.1.2 adds `barangay`, `limit`/`cursor` with `total` and `next_cursor`. Newer servers also take `q` and
+   * `refund_due`, and answer `paid_centavos`: paid less refunds over the whole filtered list. With `q`, a cashier also gets
+   * `unpaid_requests`: requests to collect that have no payment row yet.
+   */
   payments(q: Query) {
-    return this.api.get<{ items: Payment[]; total?: number; next_cursor?: string | null }>('/staff/payments', { query: q });
+    return this.api.get<{
+      items: Payment[];
+      total?: number;
+      paid_centavos?: number;
+      unpaid_requests?: UnpaidRequest[];
+      next_cursor?: string | null;
+    }>('/staff/payments', { query: q });
   }
-  markPaid(id: string) {
-    return this.api.post<Payment>('/staff/payments/' + this.id(id) + '/mark-paid', {});
+  markPaid(id: string, orNumber: string) {
+    return this.api.post<Payment>('/staff/payments/' + this.id(id) + '/mark-paid', orNumber ? { or_number: orNumber } : {});
   }
   refund(id: string, reason: string, amountCentavos?: number) {
     return this.api.post<Payment>(

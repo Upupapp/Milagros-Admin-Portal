@@ -2,12 +2,13 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { readOverviewQuery, undatedNote } from '../../core/list-filters';
 import { AccessService, can } from '../../core/access';
+import { keepSearch } from '../../core/list-search';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
 import { RemoteList } from '../../core/remote-list';
 import { QueueRow, ResidentsApi, verificationLabel } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
-import { BarangayPick } from '../barangay-pick';
+import { BarangayPick, noBarangayYet } from '../barangay-pick';
 import { PageFrame } from '../page-frame';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
 import { fmtDate } from '../../core/dates';
@@ -178,6 +179,7 @@ export class LiveVerificationQueue {
   );
 
   constructor() {
+    keepSearch('verification-queue', this.query, (words) => this.find(words));
     effect(() => {
       this.query();
       this.status();
@@ -193,11 +195,18 @@ export class LiveVerificationQueue {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.query.set(v.trim()), 300);
   }
+  private find(words: string) {
+    clearTimeout(this.timer);
+    this.typed.set(words);
+    this.query.set(words);
+  }
   protected readonly heading = computed(() => (this.status() === 'Open' ? 'Waiting for review' : this.status() + ' verifications'));
-  protected readonly emptyText = computed(() =>
-    this.status() === 'Open' && !this.query() && !this.sector()
-      ? 'Nobody is waiting for verification in your barangays.'
-      : 'No verification matches these filters.',
+  protected readonly emptyText = computed(
+    () =>
+      noBarangayYet(this.access.current()) ||
+      (this.status() === 'Open' && !this.query() && !this.sector()
+        ? 'Nobody is waiting for verification in your barangays.'
+        : 'No verification matches these filters.'),
   );
 
   /** The waiting bands count the open rows the server sent for this page; there is no queue-wide figure for them. */

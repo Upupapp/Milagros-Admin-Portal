@@ -4,6 +4,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
+import { Clock } from '../../core/clock';
+import { ServerClock } from '../../core/server-clock';
 import { BarangayIds } from '../../core/incident-register-api';
 import {
   BAD_SHAPE,
@@ -17,11 +19,13 @@ import {
   SECTION_KEY,
   Source,
   barangayChoices,
+  barangayLinkProblem,
   compareWords,
   daysIn,
   deniedSource,
   filtersFromQuery,
   MAX_RANGE_DAYS_OF,
+  presetOf,
   presetRange,
   queryOf,
   rangeProblem,
@@ -29,6 +33,9 @@ import {
   stateOf,
 } from '../../core/overview';
 import { AutoRefresh } from '../live/live-refresh';
+
+/** Midday of a day in Milagros: the ranges count their days from it. */
+const noon = (day: string) => new Date(day + 'T12:00:00+08:00');
 
 /** The query an analytics endpoint takes: the page's filters, as the server names them. */
 export type ApiQuery = Record<string, string>;
@@ -61,6 +68,8 @@ export class OverviewController {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly ids = inject(BarangayIds);
+  private readonly clock = inject(Clock);
+  private readonly serverClock = inject(ServerClock);
   private readonly readers: ReaderImpl<unknown>[] = [];
   private abort: AbortController | null = null;
   private epoch = 0;
@@ -73,22 +82,29 @@ export class OverviewController {
     { initialValue: {} as Record<string, string | undefined> },
   );
 
+  /** Today by the server's clock: on a computer whose date is wrong, "Last 7 days" ended on another day (26 Dec 2026). */
+  readonly today = computed(() => this.serverClock.today(this.clock.now()));
   /** The barangays this person may pick, from their own scope. */
   readonly choices = computed(() => barangayChoices(this.access.current(), this.section));
-  readonly filters: Signal<OverviewFilters> = computed(() =>
-    filtersFromQuery(this.query(), {
+  readonly filters: Signal<OverviewFilters> = computed(() => {
+    return filtersFromQuery(this.query(), {
+      // Read again on a new day: "Last 7 days" ends today.
+      now: noon(this.today()),
       section: this.section,
       barangays: this.choices().names,
       header: this.access.scopeFilter(),
       sectionValues: this.opts.sectionValues?.(),
       sectionDefault: this.opts.remember?.(),
-    }),
-  );
+    });
+  });
   readonly words = computed(() => compareWords(this.filters().preset, daysIn(this.filters().from, this.filters().to)));
   readonly rangeLine = computed(() => rangeText(this.filters().from, this.filters().to) + ' (Manila)');
   readonly presetLabel = computed(() => PRESETS.find((p) => p.key === this.filters().preset)!.label);
-  /** QA2-20: dates in the address that can't be used are said, not silently replaced. */
-  readonly addressProblem = computed(() => {
+  /** QA2-20 and edge matrix M10: dates or a barangay in the address that can't be used are said, not silently replaced. */
+  readonly addressProblem = computed(() =>
+    [this.dateProblem(), barangayLinkProblem(this.query()['barangay'], this.choices())].filter(Boolean).join(' '),
+  );
+  private readonly dateProblem = computed(() => {
     const q = this.query(),
       from = q['from'] ?? '',
       to = q['to'] ?? '';
@@ -120,7 +136,8 @@ export class OverviewController {
       this.router.getCurrentNavigation?.();
     const own = !!nav?.extras?.state?.ovOwn || (typeof history !== 'undefined' && !!(history.state as { ovOwn?: boolean } | null)?.ovOwn);
     const arrived = own ? '' : (this.route.snapshot?.queryParamMap?.get('barangay') ?? '');
-    if (arrived && this.choices().names.includes(arrived)) this.access.scopeFilter.set(arrived);
+    // Edge matrix M12 (24 Dec 2026): for this visit only; the person's own saved choice comes back when the page closes.
+    const restoreScope = arrived && this.choices().names.includes(arrived) ? this.access.scopeFromLink(arrived) : null;
     // The header scope resets the page's barangay (not on the first read: the address may already carry one).
     let first = true;
     effect(() => {
@@ -138,6 +155,21 @@ export class OverviewController {
         const s = this.filters().section;
         untracked(() => remember.set(s));
       });
+    // O6 (25 Dec 2026): left open past midnight, the page stopped at yesterday, and the night's reports were in no figure. A
+    // period picked on the page is in the address with its dates, so those move on too; dates of their own stay.
+    let day = untracked(this.today);
+    effect(() => {
+      const today = this.today(),
+        was = day;
+      day = today;
+      if (today === was) return;
+      untracked(() => {
+        const from = this.query()['from'],
+          to = this.query()['to'];
+        const preset = from && to ? presetOf(from, to, noon(was)) : 'custom';
+        if (preset !== 'custom') this.set({ preset }, true);
+      });
+    });
     effect(() => {
       const key = JSON.stringify(this.filters()) + '|' + this.access.current().id;
       if (key === this.lastKey) return;
@@ -151,6 +183,7 @@ export class OverviewController {
       this.refresher.stop();
       this.abort?.abort();
       window.removeEventListener('focus', focus);
+      restoreScope?.();
     });
   }
 
@@ -185,17 +218,19 @@ export class OverviewController {
     return r;
   }
 
-  /** Changes filters in the web address (a new history entry, so Back returns to the previous filters). */
-  set(patch: Partial<OverviewFilters>) {
+  /** Changes filters in the web address (a new history entry, so Back returns to the previous filters; `replaceUrl` for none). */
+  set(patch: Partial<OverviewFilters>, replaceUrl = false) {
     const f = { ...this.filters(), ...patch };
     // Before the address changes: "All" leaves the key out of the address, so the remembered value must already be blank.
     if (patch.section !== undefined) this.opts.remember?.set(patch.section);
-    if (patch.preset && patch.preset !== 'custom') Object.assign(f, presetRange(patch.preset as Exclude<RangePreset, 'custom'>));
+    if (patch.preset && patch.preset !== 'custom')
+      Object.assign(f, presetRange(patch.preset as Exclude<RangePreset, 'custom'>, noon(this.today())));
     if (rangeProblem(f.from, f.to, MAX_RANGE_DAYS_OF[this.section])) return;
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: queryOf(f, this.section),
       queryParamsHandling: 'merge',
+      replaceUrl,
       state: { ovOwn: true },
     });
   }

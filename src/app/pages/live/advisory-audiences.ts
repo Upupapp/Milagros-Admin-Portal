@@ -1,12 +1,17 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Navigation, Router } from '@angular/router';
 import { AccessService } from '../../core/access';
-import { AlertCandidate, AlertCommunity, AlertContext, AlertMember } from '../../core/alerts-api';
+import { AlertCandidate, AlertCommunity, AlertCommunityData, AlertContext, AlertMember } from '../../core/alerts-api';
 import { ApiError, describeError } from '../../core/api-client';
-import { AUDIENCE_LABELS, audienceSource, canManageAudiences } from '../../core/audiences';
+import { noAnswer } from '../../core/lost-answer';
+import { AUDIENCE_LABELS, ComposeStash, audienceSource, canManageAudiences } from '../../core/audiences';
+import { keepTyped } from '../../core/keep-typed';
 import { tabByKey } from '../../core/nav';
+import { typedWork } from '../../core/typed-work';
 import { Icon } from '../../core/ui';
+import { revealRefusals } from '../reveal-alert';
 import { PageFrame } from '../page-frame';
+import { ScopeNote } from '../scope-note';
 import { Pager, pageOf } from '../pager';
 import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
@@ -14,6 +19,9 @@ import { fmtDate, manilaDay } from '../../core/dates';
 import { BackLink } from '../back-link';
 
 const BASE = '/sakuna/advisories-and-alerts';
+/** Edge matrix N27 (24 Dec 2026): leaving Audiences for this address is the way back to the draft being composed. */
+export const backToComposer = (url: string) =>
+  url === BASE + '/compose' || url.startsWith(BASE + '/compose/') || url.startsWith(BASE + '/compose?');
 const DAY = 86400000;
 /** "2026-11-18" for a Manila calendar day, `days` from now. */
 /** The end of a Manila calendar day as an instant: what "Valid until" means. */
@@ -31,15 +39,15 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
  */
 @Component({
   selector: 'app-advisory-audiences',
-  imports: [BackLink, PageFrame, ListState, ConfirmDialog, Pager, Icon],
+  imports: [BackLink, PageFrame, ScopeNote, ListState, ConfirmDialog, Pager, Icon],
   template: `
     <a class="back" [appBackLink]="backLink()" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label(backLabel()) }}</a>
-    <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisory audiences" desc="Groups of residents an advisory can go to." [live]="live" [action]="canManage() ? 'New audience' : ''" (act)="startNew()" />
+    <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisory audiences" desc="Groups of residents an advisory can go to." [live]="live" [action]="canManage() ? 'New audience' : ''" (act)="startNew()"><app-scope-note inBanner /></app-page-frame>
     @if (!canManage()) {
       <section class="card stack"><h2>Audiences are not in your access</h2><p class="muted">Setting up audiences needs {{ live ? 'Manage advisory targeting' : 'Publish' }} on Advisories & alerts.</p></section>
     } @else {
       @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
-      @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
+      @if (problem()) { <div class="notice bad" role="alert" data-reveal>{{ problem() }}</div> }
       <div class="split">
         <section class="card" aria-labelledby="aud-h">
           <h2 id="aud-h" class="sr-only">Audiences</h2>
@@ -57,7 +65,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
               <tbody>
                 @for (c of pageRows(); track c.id) {
                   <tr [class.on]="c.id === selectedId()">
-                    <td><button type="button" class="link" [attr.aria-current]="c.id === selectedId() ? 'true' : null" (click)="select(c.id)">{{ c.name }}</button>
+                    <td><button type="button" class="link" [attr.aria-current]="c.id === selectedId() ? 'true' : null" (click)="typed.leave() && select(c.id)">{{ c.name }}</button>
                       @if (expired(c)) { <div><span class="pill tone-gold">Check ran out</span></div> }</td>
                     <td>{{ barangayName(c.barangay_id) }}</td>
                     <td class="num">{{ c.member_count ?? 0 }}</td>
@@ -67,27 +75,41 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
               </tbody>
             </table></div>
           }
+          <!-- No dead space (test matrix B6.5): with a short list, the room beside the panel says how an audience is used. -->
+          @if (!loading() && !error() && shown().length < 5) {
+            <aside class="howto" aria-labelledby="aud-how">
+              <h3 id="aud-how">How an audience reaches residents</h3>
+              <ol>
+                <li><b>Make it</b><span>New audience: its name, barangay, what you checked it against and how long it stays valid.</span></li>
+                <li><b>Add residents</b><span>Choose it in this list, then Add a resident for each person in it.</span></li>
+                <li><b>Use it in an advisory</b><span>In the advisory’s Audience, choose Selected communities and tick it.</span></li>
+              </ol>
+              <button type="button" class="btn small" (click)="startNew()"><app-icon name="plus" [size]="14" />New audience</button>
+            </aside>
+          }
         </section>
 
         <aside class="card side stack" aria-labelledby="side-h">
           @if (panel() === 'form') {
             <h2 id="side-h">{{ editing() ? 'Edit audience' : 'New audience' }}</h2>
-            <label class="field">Name<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" maxlength="200" [value]="name()" (input)="name.set($any($event.target).value)" placeholder="e.g. Tawad creekside households" /></label>
+            <label class="field">Name<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" maxlength="200" [value]="name()" [readonly]="unsure()" [attr.aria-invalid]="!!sameName() || null" [attr.aria-describedby]="sameName() ? 'aud-same' : null" (input)="name.set($any($event.target).value); sameName.set(null)" placeholder="e.g. Tawad creekside households" /></label>
+            @if (sameName(); as same) { <p class="ferr" id="aud-same" role="alert">Brgy. {{ barangayName(same.barangay_id) }} already has an audience with this name{{ same.active ? '' : ' (archived)' }}. <button type="button" class="link" (click)="openSame(same)">Open it</button>, or give this one another name.</p> }
             @if (!editing()) {
               @if ((ctx()?.offices?.length ?? 0) > 1) {
-                <label class="field">Office<select (change)="office.set($any($event.target).value)">@for (o of ctx()!.offices; track o.id) { <option [value]="o.id" [selected]="o.id === office()">{{ o.name }}</option> }</select></label>
+                <label class="field">Office<select [disabled]="unsure()" (change)="office.set($any($event.target).value)">@for (o of ctx()!.offices; track o.id) { <option [value]="o.id" [selected]="o.id === office()">{{ o.name }}</option> }</select></label>
               }
-              <label class="field">Barangay<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" (change)="barangay.set($any($event.target).value)"><option value="" [selected]="!barangay()">Choose a barangay</option>@for (b of ctx()?.barangays ?? []; track b.id) { <option [value]="b.id" [selected]="b.id === barangay()">{{ b.name }}</option> }</select></label>
+              <label class="field">Barangay<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" [disabled]="unsure()" (change)="barangay.set($any($event.target).value); sameName.set(null)"><option value="" [selected]="!barangay()">Choose a barangay</option>@for (b of ctx()?.barangays ?? []; track b.id) { <option [value]="b.id" [selected]="b.id === barangay()">{{ b.name }}</option> }</select></label>
             } @else {
               <p class="muted small">Barangay {{ barangayName(editing()!.barangay_id) }}. The barangay cannot change; make a new audience for another one.</p>
             }
-            <label class="field">Checked against<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" maxlength="1000" [value]="checked()" (input)="checked.set($any($event.target).value)" placeholder="e.g. Barangay household list, 18 Nov 2026" /></label>
-            <label class="field">Valid until<span class="req-mark" aria-hidden="true">*</span><input type="date" aria-required="true" [min]="today()" [max]="lastDay()" [value]="until()" (input)="until.set($any($event.target).value)" /></label>
+            <label class="field">Checked against<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" maxlength="1000" [value]="checked()" [readonly]="unsure()" (input)="checked.set($any($event.target).value)" placeholder="e.g. Barangay household list, 18 Nov 2026" /></label>
+            <label class="field">Valid until<span class="req-mark" aria-hidden="true">*</span><input type="date" aria-required="true" [min]="today()" [max]="lastDay()" [value]="until()" [readonly]="unsure()" (input)="until.set($any($event.target).value)" /></label>
             <p class="muted small">After this date the audience no longer counts for an advisory until someone checks it again.@if (editing() && expired(editing()!)) { Its last check ran out on {{ day(editing()!.provenance.expires_at) }}, so a date 90 days from today is filled in; change it if you need to. }</p>
             @if (editing() && (editing()!.member_count ?? 0) > 0) { <p class="muted small">Advisories approved for this audience but not yet published need approving again after a change. Published advisories stay as they were sent.</p> }
-            @if (formProblem()) { <p class="muted small" role="status">{{ formProblem() }}</p> }
+            @if (unsure()) { <p class="notice bad" role="alert">No clear answer came back, so this audience may already be made. Press Check and create when the signal is back: it opens that one if it was made, and never makes a second.</p> }
+            @else if (formProblem()) { <p class="muted small" role="status">{{ formProblem() }}</p> }
             <div class="wrap" style="gap: var(--s-2)">
-              <button type="button" class="btn primary" [disabled]="busy() || !!formProblem()" (click)="saveForm()">{{ busy() ? 'Saving…' : editing() ? 'Save changes' : 'Create audience' }}</button>
+              <button type="button" class="btn primary" [disabled]="busy() || (!unsure() && !!formProblem())" (click)="saveForm()">{{ busy() ? 'Saving…' : unsure() ? 'Check and create' : editing() ? 'Save changes' : 'Create audience' }}</button>
               <button type="button" class="btn" [disabled]="busy()" (click)="closeForm()">Cancel</button>
             </div>
           } @else if (selected(); as c) {
@@ -126,7 +148,9 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
             </ul>
 
             @if (c.active && !expired(c)) {
-              <h3>Add a resident</h3>
+              <!-- FI-60 (24 Dec 2026): Add a resident fills the rest of the panel, its results showing in the room left. -->
+              <section class="addbox" aria-labelledby="add-h">
+              <h3 id="add-h">Add a resident</h3>
               <form class="find" (submit)="$event.preventDefault(); search()">
                 <label class="field">Find a resident of Barangay {{ barangayName(c.barangay_id) }}<input type="search" maxlength="100" [value]="q()" (input)="q.set($any($event.target).value)" placeholder="Name or resident number" /></label>
                 <button type="submit" class="btn small" [disabled]="searching() || q().trim().length < 2">{{ searching() ? 'Finding…' : 'Find' }}</button>
@@ -145,11 +169,31 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
                   }
                 </ul>
                 @if (found.length > 5) { <p class="muted small">Showing 5 of {{ found.length }}{{ found.length === 20 ? ' or more' : '' }}. Type more of the name.</p> }
+              } @else if (!searchError()) {
+                <p class="muted small addhint">Type two or more letters of a name, or a resident number, then press Find. Matches show here, each with Add.</p>
               }
+              </section>
+            } @else {
+              <section class="addbox shut" aria-labelledby="add-h">
+                <h3 id="add-h">Add a resident</h3>
+                <p class="muted small addhint">{{ c.active ? 'Residents can be added again once its check is renewed: Edit it and give a new Valid until.' : 'Residents can be added again once it is restored.' }}</p>
+                <button type="button" class="btn small" [disabled]="busy()" (click)="c.active ? startEdit(c) : archiving.set(true)">{{ c.active ? 'Edit' : 'Restore' }}</button>
+              </section>
             }
           } @else {
-            <h2 id="side-h">Residents</h2>
-            <p class="muted">Choose an audience to see and change its residents.</p>
+            <div class="pick">
+              <app-icon name="users" [size]="28" />
+              <h2 id="side-h">Residents</h2>
+              <p class="muted">Choose an audience in the list to see and change its residents.</p>
+            </div>
+            <!-- FI-60 (24 Dec 2026): with none chosen, the audiences in three figures fill the panel. -->
+            @if (!loading() && !error()) {
+              <dl class="pfacts">
+                <div><dt>Active audiences</dt><dd>{{ counts().active }}</dd></div>
+                <div><dt>Residents in them</dt><dd>{{ activeResidents() }}</dd></div>
+                <div [class.warn]="ranOut() > 0"><dt>Checks that ran out</dt><dd>{{ ranOut() }}</dd>@if (ranOut()) { <small>Edit each one marked Check ran out and give a new Valid until.</small> }</div>
+              </dl>
+            }
           }
         </aside>
       </div>
@@ -169,11 +213,30 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
     LIST_STYLES +
     FIELD_STYLES +
     `
-    .split { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--s-3); align-items: start; } @media (max-width: 1100px) { .split { grid-template-columns: minmax(0, 1fr); } }
+    .split { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--s-3); align-items: stretch; } @media (max-width: 1100px) { .split { grid-template-columns: minmax(0, 1fr); } }
     /* E2E (10 Dec 2026): the page scrolled sideways at 600 px. A one-column grid of "1fr" grows to its widest content (a
        long unbroken audience name or "Checked against" source, the table); each part now keeps to the page's width, long
        words break, and the table scrolls inside its own box if it still can't fit. */
     .split > * { min-width: 0; }
+    .split > section.card { display: flex; flex-direction: column; }
+    .side .pick { flex: none; padding: var(--s-3) 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2); text-align: center; color: var(--muted); }
+    .side .pick h2 { margin: 0; color: var(--ink); }
+    .howto { flex: 1; display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-3); padding: var(--s-4); border-radius: var(--r-xl); border: 1px dashed var(--line); background: var(--paper); }
+    .howto h3 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+    .howto ol { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: var(--s-3); margin: 0; padding-left: var(--s-5); }
+    .howto li span { display: block; font-size: var(--fs-sm); color: var(--muted); }
+    .howto .btn { align-self: flex-start; }
+    .pfacts { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); grid-auto-rows: minmax(0, 1fr); gap: var(--s-2); margin: 0; }
+    .pfacts > div { display: flex; flex-direction: column; justify-content: center; gap: var(--s-1); padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); background: var(--paper); }
+    .pfacts dt { font-size: var(--fs-sm); color: var(--muted); }
+    .pfacts dd { margin: 0; font-size: var(--fs-2xl); font-weight: 600; color: var(--ink); }
+    .pfacts small { font-size: var(--fs-xs); color: var(--muted); }
+    .pfacts .warn dd { color: var(--gold-800); }
+    .addbox { flex: 1; display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-2); padding: var(--s-3); border-radius: var(--r-xl); border: 1px dashed var(--line); background: var(--paper); }
+    .side .addbox h3 { margin: 0; }
+    .addbox .addhint { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; margin: 0; }
+    .addbox .rows li { background: var(--white); }
+    .addbox.shut .btn { align-self: flex-start; }
     .side, td { overflow-wrap: anywhere; }
     .tablewrap { max-width: 100%; overflow-x: auto; }
     .find { flex-wrap: wrap; }
@@ -236,6 +299,9 @@ export class AdvisoryAudiences {
     active: this.rows().filter((c) => c.active).length,
     archived: this.rows().filter((c) => !c.active).length,
   }));
+  /** FI-60: residents across the active audiences, and active audiences whose check ran out. */
+  protected readonly activeResidents = computed(() => this.rows().reduce((n, c) => n + (c.active ? (c.member_count ?? 0) : 0), 0));
+  protected readonly ranOut = computed(() => this.rows().filter((c) => c.active && this.expired(c)).length);
   protected readonly shown = computed(() =>
     this.rows()
       .filter((c) => c.active === (this.show() === 'active'))
@@ -264,10 +330,19 @@ export class AdvisoryAudiences {
   protected readonly backLink = computed(() => (this.back ? BASE + '/' + this.back : BASE));
   protected readonly backLabel = computed(() => (this.back ? 'Back to the advisory' : 'Advisories & alerts'));
 
+  private readonly router = inject(Router);
+  private readonly stash = inject(ComposeStash);
   constructor() {
+    revealRefusals(() => this.problem());
     inject(DestroyRef).onDestroy(() => {
       this.epoch++;
       this.controller?.abort();
+      // N27: the draft the composer kept is for the way back only; going anywhere else lets it go.
+      const nav =
+        (this.router as unknown as { currentNavigation?: () => Navigation | null }).currentNavigation?.() ??
+        this.router.getCurrentNavigation?.();
+      const to = nav ? this.router.serializeUrl(nav.finalUrl ?? nav.extractedUrl) : '';
+      if (!backToComposer(to)) this.stash.drop();
     });
     effect(() => {
       this.access.current();
@@ -278,6 +353,9 @@ export class AdvisoryAudiences {
         this.rows.set([]);
         this.selectedId.set('');
         this.panel.set('view');
+        this.sentNew = null;
+        this.unsure.set(false);
+        this.sameName.set(null);
         this.clearMembers();
         if (this.canManage()) void this.load();
       });
@@ -338,6 +416,7 @@ export class AdvisoryAudiences {
   }
 
   protected select(id: string) {
+    this.dropSent();
     this.problem.set('');
     this.notice.set('');
     this.panel.set('view');
@@ -404,7 +483,36 @@ export class AdvisoryAudiences {
     }
   }
 
+  /**
+   * Desk check X4 (25 Dec 2026): a new audience still without an answer, kept as it was sent (its check time too). Sent
+   * again it gives back the audience it made, so Create never makes a second one. The boxes wait until it is settled.
+   */
+  private sentNew: { client_uuid: string; data: AlertCommunityData } | null = null;
+  protected readonly unsure = signal(false);
+  /** An audience of this barangay with the name typed (the server takes two of the same name). */
+  protected readonly sameName = signal<AlertCommunity | null>(null);
+  protected openSame(c: AlertCommunity) {
+    this.show.set(c.active ? 'active' : 'archived');
+    this.page.set(Math.max(0, Math.floor(this.shown().findIndex((x) => x.id === c.id) / 10)));
+    this.select(c.id);
+  }
+  /** The form is left while an audience may have been made: the list is read again, so it shows if it was. */
+  private dropSent() {
+    this.sameName.set(null);
+    this.unsure.set(false);
+    if (!this.sentNew) return;
+    this.sentNew = null;
+    void this.load();
+  }
+  /** An audience typed and not saved isn't lost unasked: to a link, Back, another audience, New audience or Cancel. */
+  readonly typed = typedWork({
+    read: () => ({ name: this.name().trim(), barangay: this.barangay(), checked: this.checked().trim(), until: this.until() }),
+    saved: () => this.panel() !== 'form',
+    ask: 'This audience isn’t saved. Discard what you typed?',
+  });
   protected startNew() {
+    if (!this.typed.leave()) return;
+    this.dropSent();
     this.editing.set(null);
     this.name.set('');
     this.barangay.set(this.ctx()?.barangays.length === 1 ? this.ctx()!.barangays[0].id : '');
@@ -413,17 +521,34 @@ export class AdvisoryAudiences {
     this.problem.set('');
     this.notice.set('');
     this.panel.set('form');
+    this.typed.settled();
   }
   protected startEdit(c: AlertCommunity) {
+    this.dropSent();
     this.editing.set(c);
-    this.name.set(c.name);
-    this.checked.set(c.provenance.source);
-    this.until.set(this.expired(c) ? manilaDay(this.now() + 90 * DAY) : manilaDay(Date.parse(c.provenance.expires_at)));
+    this.fill(this.boxes(c));
     this.problem.set('');
     this.notice.set('');
     this.panel.set('form');
+    this.typed.settled();
+  }
+  /** What the form's boxes hold for a saved audience. */
+  private boxes(c: AlertCommunity) {
+    return {
+      name: c.name,
+      checked: c.provenance.source,
+      until: this.expired(c) ? manilaDay(this.now() + 90 * DAY) : manilaDay(Date.parse(c.provenance.expires_at)),
+    };
+  }
+  private fill(b: { name: string; checked: string; until: string }) {
+    this.name.set(b.name);
+    this.checked.set(b.checked);
+    this.until.set(b.until);
   }
   protected closeForm() {
+    if (!this.typed.leave()) return;
+    this.dropSent();
+    this.problem.set('');
     this.panel.set('view');
     this.editing.set(null);
   }
@@ -434,24 +559,36 @@ export class AdvisoryAudiences {
   }
 
   async saveForm(): Promise<void> {
-    if (this.formProblem() || this.busy()) return;
+    if ((this.formProblem() && !this.unsure()) || this.busy()) return;
     const c = this.editing(),
-      epoch = this.epoch;
+      epoch = this.epoch,
+      name = this.name().trim();
+    if (!c && !this.sentNew) {
+      const same = (x: AlertCommunity) => x.barangay_id === this.barangay() && x.name.trim().toLowerCase() === name.toLowerCase();
+      this.sameName.set(this.rows().find((x) => same(x) && x.active) ?? this.rows().find(same) ?? null);
+      if (this.sameName()) return;
+    }
     this.busy.set(true);
     this.problem.set('');
     try {
       const prov = this.provenance(this.checked(), endOfDay(this.until()));
-      const saved = c
-        ? await this.store.editCommunity(c.id, {
-            client_uuid: crypto.randomUUID(),
-            expected_version: c.version,
-            data: { office_id: c.office_id, barangay_id: c.barangay_id, name: this.name().trim(), provenance: prov, active: c.active },
-          })
-        : await this.store.createCommunity({
-            client_uuid: crypto.randomUUID(),
-            data: { office_id: this.office(), barangay_id: this.barangay(), name: this.name().trim(), provenance: prov, active: true },
-          });
+      let saved: AlertCommunity;
+      if (c)
+        saved = await this.store.editCommunity(c.id, {
+          client_uuid: crypto.randomUUID(),
+          expected_version: c.version,
+          data: { office_id: c.office_id, barangay_id: c.barangay_id, name, provenance: prov, active: c.active },
+        });
+      else {
+        this.sentNew ??= {
+          client_uuid: crypto.randomUUID(),
+          data: { office_id: this.office(), barangay_id: this.barangay(), name, provenance: prov, active: true },
+        };
+        saved = await this.store.createCommunity(this.sentNew);
+      }
       if (epoch !== this.epoch) return;
+      this.sentNew = null;
+      this.unsure.set(false);
       this.panel.set('view');
       this.editing.set(null);
       this.notice.set(c ? 'Saved.' : `${saved.name} was created. Add its residents below.`);
@@ -462,7 +599,14 @@ export class AdvisoryAudiences {
       if (this.selectedId() !== saved.id) this.select(saved.id);
       this.notice.set(c ? 'Saved.' : `${saved.name} was created. Add its residents below.`);
     } catch (e) {
-      if (epoch === this.epoch) this.fail(e);
+      if (epoch !== this.epoch) return;
+      if (this.sentNew && noAnswer(e)) {
+        this.unsure.set(true);
+        return;
+      }
+      this.sentNew = null;
+      this.unsure.set(false);
+      this.fail(e);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
@@ -556,7 +700,20 @@ export class AdvisoryAudiences {
     this.problem.set(describeError(e, AUDIENCE_LABELS));
     // Someone else changed it: show what is there now.
     if (e instanceof ApiError && e.status === 409) {
-      void this.load();
+      const open = this.editing();
+      void this.load().then(() => {
+        // Edge matrix I27 (24 Dec 2026): the open edit form now works from the version just read, so saving again
+        // is the person's choice after seeing the message, not a refusal on every try until the form is reopened.
+        const latest = open ? this.rows().find((x) => x.id === open.id) : undefined;
+        if (!open || !latest || latest.version === open.version || this.editing()?.id !== open.id) return;
+        // 25 Dec 2026: the boxes left alone take what the other person saved: the next Save put their old text back.
+        const typed = { name: this.name(), checked: this.checked(), until: this.until() };
+        this.fill(keepTyped(this.boxes(open), typed, this.boxes(latest)));
+        this.editing.set(latest);
+        this.problem.set(
+          'Someone else saved this audience first, so yours isn’t saved yet. What you changed is kept, and the other boxes show what they saved. Check them, then press Save changes again.',
+        );
+      });
       void this.loadMembers();
     }
   }

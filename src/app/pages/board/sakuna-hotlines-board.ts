@@ -1,6 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import {
@@ -9,7 +9,11 @@ import {
   CoordinationContext,
   CoordinationGroup,
   PublicCoordinationContact,
+  choiceLabel,
+  disasterChoices,
+  disasterCounts,
   noDirectoryScope,
+  notMarkedForDisaster,
 } from '../../core/coordination-api';
 import { tabByKey } from '../../core/nav';
 import { isConflict } from '../../core/services-api';
@@ -76,7 +80,19 @@ const CONTACT = '/sakuna/hotlines/verify/';
       @if (canAdd()) { <a inBanner class="btn light" [routerLink]="contactLink('new')"><app-icon name="plus" [size]="16" />Add contact</a> }
       @if (!loading() && !error() && !publicLoading()) { <button inBanner type="button" class="btn light" (click)="print()"><app-icon name="doc" [size]="16" />Print list</button> }
     </app-page-frame>
-    <app-board-tabs label="Hotlines sections" [tabs]="chips()" [selected]="'/sakuna/hotlines'" />
+    <!-- Test matrix E6.1 (FI-55): the list narrowed to the contacts marked for a disaster, as in the Coordination directory. -->
+    <div class="viewrow">
+      <app-board-tabs label="Hotlines sections" [tabs]="chips()" [selected]="'/sakuna/hotlines'" />
+      @if (!publicOnly() && disasterOptions().length) {
+        <div class="vfields">
+          <label class="vfield"><span>Disaster</span>
+            <select name="disaster" aria-label="Disaster" (change)="disaster.set($any($event.target).value)">
+              <option value="" [selected]="!disaster()">All disasters</option>
+              @for (o of disasterOptions(); track o.id) { <option [value]="o.id" [selected]="o.id === disaster()">{{ label(o) }} ({{ taggedCounts().get(o.id) ?? 0 }})</option> }
+            </select></label>
+        </div>
+      }
+    </div>
     @if (notice()) { <p class="did-note" role="status">{{ notice() }}</p> }
     @if (problem()) { <p class="notice bad" role="alert">{{ problem() }}</p> }
     @if (conflict()) { <p class="notice warn" role="status">{{ conflict() }}</p> }
@@ -112,13 +128,17 @@ const CONTACT = '/sakuna/hotlines/verify/';
           }
         } @else {
         <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" what="public contacts" empty="No public contact yet. Add one, verify it and publish it to show it in the app." (retry)="load()" />
-        @for (c of items(); track c.id; let i = $index, first = $first, last = $last) {
+        @if (disaster() && items().length) {
+          @if (!shown().length) { <p class="bnote">{{ notMarked() }}</p> }
+          @else if (canEdit() && !more()) { <p class="bnote">To change the order, choose All disasters.</p> }
+        }
+        @for (c of shown(); track c.id; let i = $index, first = $first, last = $last) {
           <article class="hcard" [class.off]="!isLive(c)">
             <div class="move">
               @if (canMove()) {
                 <button type="button" class="arrow" [disabled]="busy() || first" (click)="move(i, -1)" [attr.aria-label]="'Move ' + c.state.data.name + ' up'"><app-icon name="down" [size]="14" class="up" /></button>
               }
-              <span class="pos">{{ i + (national() ? 2 : 1) }}</span>
+              <span class="pos">{{ items().indexOf(c) + (national() ? 2 : 1) }}</span>
               @if (canMove()) {
                 <button type="button" class="arrow" [disabled]="busy() || last" (click)="move(i, 1)" [attr.aria-label]="'Move ' + c.state.data.name + ' down'"><app-icon name="down" [size]="14" /></button>
               }
@@ -141,8 +161,8 @@ const CONTACT = '/sakuna/hotlines/verify/';
             <div class="acts">
               @if (canPublish() && (isLive(c) || c.verification_current)) {
                 <label class="toggle">
-                  <input type="checkbox" role="switch" [checked]="isLive(c)" [disabled]="busy()" (change)="flip(c, $any($event.target))" />
-                  <span class="track" aria-hidden="true"></span><span>Shown in app</span><ng-container [ngTemplateOutlet]="shownTip" />
+                  <input type="checkbox" role="switch" [attr.aria-label]="(isLive(c) ? 'Shown in app: ' : 'Show in app: ') + c.state.data.name" [checked]="isLive(c)" [disabled]="busy()" (change)="flip(c, $any($event.target))" />
+                  <span class="track" aria-hidden="true"></span><span>{{ isLive(c) ? 'Shown in app' : 'Show in app' }}</span><ng-container [ngTemplateOutlet]="shownTip" />
                 </label>
               } @else if (!isLive(c) && !c.verification_current && canOpenContact()) {
                 <a class="btn small" [routerLink]="contactLink(c.id)">Verify to show it</a>
@@ -155,6 +175,18 @@ const CONTACT = '/sakuna/hotlines/verify/';
         }
         }
         @if (more()) { <p class="bnote">More contacts are in the <a routerLink="/sakuna/hotlines/coordination">Coordination directory</a>.</p> }
+        <!-- No dead space (test matrix A10): with a short list, the room beside the phone says how a contact gets into the app. -->
+        @if (!publicOnly() && !loading() && items().length < 5 && (canAdd() || canPublish())) {
+          <aside class="howto" aria-labelledby="hl-how">
+            <h3 id="hl-how">How a contact gets into the app</h3>
+            <ol>
+              <li><b>Add it</b><span>Its name, phone or website, and the office in charge.</span></li>
+              <li><b>Verify it</b><span>Check it against its source, for example the office’s posted number.</span></li>
+              <li><b>Switch on Show in app</b><span>Residents see it in Emergency contacts, as in the phone beside this list.</span></li>
+            </ol>
+            @if (canAdd()) { <a class="btn small" [routerLink]="contactLink('new')"><app-icon name="plus" [size]="14" />Add contact</a> }
+          </aside>
+        }
       </section>
       <aside class="preview" aria-label="Preview in the resident app">
         <p class="bnote">Preview in the resident app</p>
@@ -162,7 +194,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
              filled from the same public list the app reads, GET /coordination-contacts. -->
         <!-- Proposal section 2 (Kim, 19 Dec 2026): the owner's "Grouped" design (8 Dec), as contact_list_parts.dart
              draws it at 7d3d868: the 911 bar, the search, one card per group, one footnote. -->
-        <app-phone-frame title="Emergency contacts" [refresh]="true">
+        <app-phone-frame title="Emergency contacts" [refresh]="true" [fit]="true">
           <div class="sos">
             <div><b>Life in danger?</b><span>National emergency line</span></div>
             <span class="sosbtn"><app-icon name="phone" [size]="14" />Call 911</span>
@@ -208,8 +240,14 @@ const CONTACT = '/sakuna/hotlines/verify/';
     BOARD_STYLES +
     SAKUNA_BOARD_STYLES +
     `
-    .hsplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: var(--s-4); align-items: start; }
-    @media (max-width: 1100px) { .hsplit { grid-template-columns: minmax(0, 1fr); } }
+    .hsplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: var(--s-4); align-items: stretch; }
+    .hsplit > .preview { align-self: start; }
+    .howto { flex: 1; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-xl); border: 1px dashed var(--line); background: var(--paper); }
+    .howto h3 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+    .howto ol { flex: 1; display: flex; flex-wrap: wrap; gap: var(--s-3); margin: 0; padding: 0; list-style-position: inside; }
+    .howto li { flex: 1 1 12rem; padding: var(--s-3); border-radius: var(--r-md); background: var(--white); }
+    .howto li span { display: block; font-size: var(--fs-sm); color: var(--muted); }
+    .howto .btn { align-self: flex-start; }
     .list { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .list h2.bnote { font-weight: 400; font-size: var(--fs-sm); }
     .hcard { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-xl); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
@@ -260,10 +298,18 @@ const CONTACT = '/sakuna/hotlines/verify/';
     .pnote app-icon { flex: none; margin-top: 1px; }
     .pmuted { color: var(--muted); }
     .preview { display: flex; flex-direction: column; gap: var(--s-2); position: sticky; top: var(--s-4); }
+    /* On a tablet the phone stays beside the list, so neither side of it is blank; a contact's buttons go under its number. */
+    @media (max-width: 1100px) {
+      .hsplit { grid-template-columns: minmax(0, 1fr) minmax(240px, 280px); }
+      .hcard { grid-template-columns: auto auto minmax(0, 1fr); }
+      .acts { grid-column: 1 / -1; justify-content: flex-start; }
+    }
+    @media (max-width: 700px) {
+      .hsplit { grid-template-columns: minmax(0, 1fr); }
+    }
     @media (max-width: 640px) {
       .hcard { grid-template-columns: auto minmax(0, 1fr); }
       .hcard .ico { display: none; }
-      .acts { grid-column: 1 / -1; justify-content: flex-start; }
     }
   `,
 })
@@ -302,7 +348,8 @@ export class SakunaHotlinesBoard {
   protected readonly noScope = computed(() => noDirectoryScope(this.context()));
 
   protected readonly chips = computed(() =>
-    groupChips('hotlines', this.access.current(), { '/sakuna/hotlines': this.publicList().length }),
+    // Sakuna review (23 Dec 2026): the count matches the numbered list, the fixed 911 line included.
+    groupChips('hotlines', this.access.current(), { '/sakuna/hotlines': this.publicList().length + (this.national() ? 1 : 0) }),
   );
   private can(action: string) {
     return this.context()?.actions.includes(action) ?? false;
@@ -311,8 +358,34 @@ export class SakunaHotlinesBoard {
   protected readonly canOpenContact = computed(() => canOpenSub(this.access.current(), 'sakuna', 'coordination-directory'));
   protected readonly canEdit = computed(() => this.can('Edit coordination contacts'));
   protected readonly canAdd = computed(() => this.canEdit() && this.canOpenContact() && !this.noScope());
-  /** Reordering renumbers the whole public list, so it needs all of it on this page (no further page of contacts). */
-  protected readonly canMove = computed(() => this.canEdit() && !this.more());
+  /**
+   * Reordering renumbers the whole public list, so it needs all of it on this page (no further page of contacts) and no
+   * disaster chosen.
+   */
+  protected readonly canMove = computed(() => this.canEdit() && !this.more() && !this.disaster());
+  /**
+   * Test matrix E6.1 (FI-55): the disaster the list is narrowed to, '' for every contact. The same list as "Also for a
+   * disaster" on the contact page and the Coordination directory's Disaster box; a link with `?event=` opens it narrowed.
+   * Only the staff list carries the disasters (the public list residents read does not), so the read-only view has no box.
+   */
+  protected readonly disaster = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('event') ?? '');
+  protected readonly taggedCounts = computed(() => disasterCounts(this.items()));
+  protected readonly disasterOptions = computed(() =>
+    disasterChoices(this.context(), this.context()?.choices?.events ?? [], [
+      ...this.taggedCounts().keys(),
+      ...(this.disaster() ? [this.disaster()] : []),
+    ]),
+  );
+  protected readonly label = choiceLabel;
+  protected readonly shown = computed(() => {
+    const e = this.disaster();
+    return e ? this.items().filter((c) => (c.state.data.event_ids ?? []).includes(e)) : this.items();
+  });
+  /** A disaster no listed contact is marked for: how to mark one (the same words as in the Coordination directory). */
+  protected readonly notMarked = computed(() => {
+    const id = this.disaster();
+    return notMarkedForDisaster(this.label(this.disasterOptions().find((o) => o.id === id) ?? { id, name: '' }));
+  });
   protected readonly canPublish = computed(() => this.can('Publish coordination contacts'));
   protected contactLink(id: string) {
     return CONTACT + encodeURIComponent(id);
@@ -522,11 +595,14 @@ export class SakunaHotlinesBoard {
 
   /** On publishes a verified contact; off asks why first (withdrawing needs a reason). */
   protected flip(c: CoordinationContact, box: HTMLInputElement) {
-    if (box.checked) {
+    const on = box.checked;
+    // The switch shows what is saved, so it turns only once that is done. After a refused "Show in app" it stayed on, and
+    // the next press asked why to hide a contact that was never shown (26 Dec 2026).
+    box.checked = !on;
+    if (on) {
       void this.show(c);
       return;
     }
-    box.checked = true; // stays on until the reason is given and the withdrawal is saved
     this.reason.set('');
     this.askingWhy.set(c.id);
   }

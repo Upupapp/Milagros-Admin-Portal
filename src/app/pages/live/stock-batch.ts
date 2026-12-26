@@ -1,20 +1,23 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { ApiError, describeError } from '../../core/api-client';
+import { ApiError, describeError, noSuchRecord } from '../../core/api-client';
 import { fmtDate } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { barangayName, barangayShort } from '../../core/barangays';
 import { ReliefApi, type ReliefItem, type ReliefWarehouse } from '../../core/relief-api';
 import { batchName } from '../../core/relief-batch-name';
 import { qtyUnit } from '../../core/relief-qty';
 import { ReliefStockApi, type InventoryContext, type LedgerEntry, type StockLot } from '../../core/relief-stock-api';
-import { STOCK_STATUS, stockStatus } from '../../core/relief-stock-status';
+import { STOCK_STATUS, stockStatus, useFirst } from '../../core/relief-stock-status';
 import { categoryText, expiryText, unitText } from '../../core/relief-stock-table';
+import { readLedgerFrom } from '../../core/relief-stock-tally';
 import { warehouseInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
 import { NotHere } from '../not-here';
 import { Pager, pageOf } from '../pager';
+import { BatchExpiry } from './batch-expiry';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { StockHistory } from './stock-history';
 import { STOCK_BASE } from './stock-list';
@@ -27,16 +30,20 @@ import { STOCK_BASE } from './stock-list';
  */
 @Component({
   selector: 'app-stock-batch',
-  imports: [RouterLink, Icon, BackLink, NotHere, Pager, ReliefTabs, StockHistory],
+  imports: [RouterLink, Icon, BackLink, BatchExpiry, NotHere, Pager, ReliefTabs, StockHistory],
   template: `
     @if (canView()) {
-      <app-relief-tabs active="stock" />
+      <app-relief-tabs scope="none" active="stock" />
     }
     <header class="rhead">
       <a class="rlink" [appBackLink]="[base, 'inventory']" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Inventory') }}</a>
       @if (lot(); as l) {
         <h2>{{ l.item.name }} · {{ batchName(l.lot_code) }}</h2>
         <span class="pill plain {{ status()!.tone }}" [attr.title]="status()!.title">{{ status()!.label }}</span>
+        @if (soon()) {
+          <!-- DR-54: expires within 3 months, so it goes out before newer stock. -->
+          <span class="pill plain tone-gold" title="Expires within 3 months: give it before newer stock.">Use first</span>
+        }
         <span class="lead">{{ l.warehouse.name }}{{ barangay() ? ' · ' + barangay() : '' }}</span>
         <span class="sp"></span>
         <button type="button" class="ibtn" aria-label="Refresh this batch" title="Refresh this batch" [disabled]="busy()" (click)="load()">
@@ -62,6 +69,9 @@ import { STOCK_BASE } from './stock-list';
       <p class="rhint" role="status" aria-live="polite">Reading the batch…</p>
     }
     @if (lot(); as l) {
+      @if (l.expiry_kind === 'unknown' && l.record_expiry) {
+        <app-batch-expiry [lot]="l" (changed)="load()" />
+      }
       <div class="bgrid">
         <section class="rcard" aria-labelledby="now-h">
           <h2 id="now-h">Stock now</h2>
@@ -156,11 +166,14 @@ import { STOCK_BASE } from './stock-list';
                   <small>{{ day(r.occurred_at) }}</small>
                 </li>
               } @empty {
-                <li class="rhint">{{ readingLedger() ? 'Reading…' : 'None yet.' }}</li>
+                <li class="rhint">{{ readingLedger() ? 'Reading…' : ledgerError() ? 'They could not be read.' : 'None yet.' }}</li>
               }
             </ul>
             @if (receipts().length > 3) {
               <p class="rhint">{{ receipts().length - 3 }} more in the history below.</p>
+            }
+            @if (newer()) {
+              <p class="rhint">Newer deliveries may not be here yet: see the history below.</p>
             }
           }
           <div class="racts rfoot">
@@ -176,15 +189,24 @@ import { STOCK_BASE } from './stock-list';
         </div>
         @if (!ledgerShown()) {
           <p class="rhint">Your access does not include the stock record.</p>
-        } @else if (ledgerError()) {
-          <p class="rnote bad" role="alert">{{ ledgerError() }}</p>
-        } @else if (entries().length) {
-          <app-stock-history [entries]="pageEntries()" />
         } @else {
-          <p class="rhint">{{ readingLedger() ? 'Reading the history…' : 'No movements for this batch yet.' }}</p>
-        }
-        @if (olderCursor()) {
-          <div class="racts"><button type="button" class="btn small" [disabled]="readingLedger()" (click)="older()">Show older changes</button></div>
+          @if (ledgerError()) {
+            <p class="rnote bad" role="alert">{{ ledgerError() }}</p>
+          }
+          @if (newer()) {
+            <div class="rnote warn racts">
+              <span>This batch has more than {{ entries().length.toLocaleString('en-PH') }} changes. The newest aren’t here yet.</span
+              ><span class="sp"></span
+              ><button type="button" class="btn small" [disabled]="readingLedger()" (click)="readOn()">
+                {{ readingLedger() ? 'Reading…' : 'Show newer changes' }}
+              </button>
+            </div>
+          }
+          @if (entries().length) {
+            <app-stock-history [entries]="pageEntries()" />
+          } @else if (!ledgerError()) {
+            <p class="rhint">{{ readingLedger() ? 'Reading the history…' : 'No movements for this batch yet.' }}</p>
+          }
         }
       </section>
     }
@@ -212,9 +234,17 @@ import { STOCK_BASE } from './stock-list';
 })
 export class StockBatchPage {
   private readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private readonly stock = inject(ReliefStockApi);
   private readonly relief = inject(ReliefApi);
   private readonly route = inject(ActivatedRoute);
+  private readonly expiry = viewChild(BatchExpiry);
+  /** Leaving asks first when the expiry was filled in and not saved (`leaveTyped`). */
+  readonly typed = {
+    dirty: () => this.expiry()?.typed.dirty() ?? false,
+    leave: () => this.expiry()?.typed.leave() ?? true,
+    keep: () => this.expiry()?.typed.keep(),
+  };
   protected readonly base = STOCK_BASE;
   protected readonly batchName = batchName;
   protected readonly expires = expiryText;
@@ -224,8 +254,10 @@ export class StockBatchPage {
   readonly warehouse = signal<ReliefWarehouse | null>(null);
   readonly item = signal<ReliefItem | null>(null);
   readonly barangayRaw = signal('');
+  /** The batch's history, newest first. */
   readonly entries = signal<LedgerEntry[]>([]);
-  readonly olderCursor = signal<string | null>(null);
+  /** Where reading stopped, when the history is longer than one reading takes; null once its newest entry is here. */
+  readonly newer = signal<string | null>(null);
   readonly histPage = signal(0);
   readonly busy = signal(false);
   readonly readingLedger = signal(false);
@@ -237,7 +269,9 @@ export class StockBatchPage {
       canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') &&
       can(this.access.current(), 'sakuna', 'Relief & logistics', 'View'),
   );
-  readonly status = computed(() => (this.lot() ? STOCK_STATUS[stockStatus(this.lot()!)] : null));
+  readonly status = computed(() => (this.lot() ? STOCK_STATUS[stockStatus(this.lot()!, this.serverClock.near())] : null));
+  /** DR-54: "Use first" when it expires within 3 months and can still be given. */
+  readonly soon = computed(() => !!this.lot() && useFirst(this.lot()!, this.serverClock.near()));
   readonly barangay = computed(() => (this.barangayRaw() ? barangayShort(this.barangayRaw()) : ''));
   readonly barangayLong = computed(() => (this.barangayRaw() ? barangayName(this.barangayRaw()) : ''));
   readonly category = computed(() => categoryText(this.item()?.category));
@@ -264,6 +298,8 @@ export class StockBatchPage {
   readonly pageEntries = computed(() => pageOf(this.entries(), this.histPage()).rows);
   private epoch = 0;
   private controller: AbortController | null = null;
+  /** The reading of the history under way or last done: a newer one stops it. */
+  private history: AbortController | null = null;
 
   constructor() {
     effect(() => {
@@ -280,13 +316,15 @@ export class StockBatchPage {
     this.epoch++;
     this.controller?.abort();
     this.controller = new AbortController();
+    this.history?.abort();
+    this.history = null;
     this.context.set(null);
     this.lot.set(null);
     this.warehouse.set(null);
     this.item.set(null);
     this.barangayRaw.set('');
     this.entries.set([]);
-    this.olderCursor.set(null);
+    this.newer.set(null);
     this.histPage.set(0);
     this.busy.set(false);
     this.readingLedger.set(false);
@@ -321,12 +359,13 @@ export class StockBatchPage {
       if (lot.lot_id !== this.lotId) throw new ApiError(409, 'TARGET_MISMATCH', 'The batch read does not match the one asked for');
       this.context.set(ctx);
       this.lot.set(lot);
+      // A long history takes many reads; nothing else on the page waits for it.
+      if (ctx?.capabilities.view_ledger) void this.readHistory(false);
       // The item's and warehouse's own records, and the barangay's name, add facts; the page stands without them.
       const [w, i, names] = await Promise.allSettled([
         this.relief.warehouse(lot.warehouse.id, signal),
         this.relief.item(lot.item.id, signal),
         this.relief.barangays(signal),
-        ctx?.capabilities.view_ledger ? this.readLedger(false) : Promise.resolve(),
       ]);
       if (epoch !== this.epoch) return;
       this.warehouse.set(w.status === 'fulfilled' && w.value.id === lot.warehouse.id ? w.value : null);
@@ -334,40 +373,48 @@ export class StockBatchPage {
       if (names.status === 'fulfilled') this.barangayRaw.set(names.value.find((b) => b.id === lot.warehouse.barangay_id)?.name ?? '');
     } catch (e) {
       if (epoch !== this.epoch) return;
-      if (e instanceof ApiError && [403, 404].includes(e.status)) this.notHere.set(true);
+      // Matrix G N22.b: a link whose batch id the server can't read (/inventory/bogus, /stock-ledger?lot=X) is a batch
+      // that is not here, with the way back, not "Id: enter a valid ID" and a Try again that can't help.
+      if ((e instanceof ApiError && e.status === 403) || noSuchRecord(e, 'lot_id')) this.notHere.set(true);
       else this.error.set(describeError(e));
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
   }
-  /** Reads the history: up to ten server pages at a time, shown ten entries to a page. */
-  private async readLedger(more: boolean) {
+  /**
+   * Reads the history to its end and turns it round, newest first, ten entries to a page. The server lists it oldest first, and
+   * shown that way History began with the first count and Deliveries received named the three oldest (25 Dec 2026). `more`
+   * reads on from where the last reading stopped.
+   */
+  private async readHistory(more: boolean) {
     const lot = this.lot(),
-      epoch = this.epoch;
+      from = more ? (this.newer() ?? undefined) : undefined;
     if (!lot) return;
+    this.history?.abort();
+    const mine = (this.history = new AbortController());
     this.readingLedger.set(true);
     try {
-      const out = more ? [...this.entries()] : [];
-      let cursor = more ? (this.olderCursor() ?? undefined) : undefined;
-      for (let page = 0; page < 10; page++) {
-        const r = await this.stock.ledger(lot.item.id, lot.warehouse.id, lot.lot_id, cursor, this.controller?.signal);
-        if (epoch !== this.epoch) return;
-        out.push(...r.items);
-        cursor = r.next_cursor ?? undefined;
-        if (!cursor) break;
-      }
-      this.entries.set(out);
-      this.olderCursor.set(cursor ?? null);
-      if (!more) this.histPage.set(0);
+      const r = await readLedgerFrom(this.stock, lot.item.id, lot.warehouse.id, lot.lot_id, from, mine.signal);
+      if (mine !== this.history) return;
+      this.entries.set([...r.entries.reverse(), ...(more ? this.entries() : [])]);
+      this.newer.set(r.next);
+      this.histPage.set(0);
       this.ledgerError.set('');
     } catch (e) {
-      if (epoch === this.epoch) this.ledgerError.set('The history could not be read. ' + describeError(e));
+      if (mine !== this.history) return;
+      // What was read before stays when only reading on failed.
+      if (!more) {
+        this.entries.set([]);
+        this.newer.set(null);
+      }
+      this.ledgerError.set((more ? 'Newer changes could not be read. ' : 'The history could not be read. ') + describeError(e));
     } finally {
-      if (epoch === this.epoch) this.readingLedger.set(false);
+      if (mine === this.history) this.readingLedger.set(false);
     }
   }
-  async older() {
-    if (this.readingLedger() || !this.olderCursor()) return;
-    await this.readLedger(true);
+  /** Show newer changes, on a batch with more entries than one reading takes. */
+  async readOn() {
+    if (this.readingLedger() || !this.newer()) return;
+    await this.readHistory(true);
   }
 }

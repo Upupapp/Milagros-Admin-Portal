@@ -1,4 +1,17 @@
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  HostListener,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { describeError } from '../../core/api-client';
@@ -80,7 +93,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
     @switch (step()) {
       @case (1) {
         <section class="card stack" aria-labelledby="iw-1">
-          <h2 id="iw-1">Choose the file</h2>
+          <h2 id="iw-1" tabindex="-1">Choose the file</h2>
           @if (kinds().length > 1) {
             <fieldset class="field kinds"><legend>What are you importing?</legend>
               @for (k of kindConfigs(); track k.kind) {
@@ -91,7 +104,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
           @if (cfg(); as c) {
             <p class="wrap" style="gap: var(--s-2); align-items: center">
               <button type="button" class="btn small" [disabled]="busy()" (click)="downloadTemplate()">Download the template</button>
-              <span class="muted">Excel file with the columns, two example rows and instructions. Your own file works too: you match its columns next.</span>
+              <span class="muted">{{ c.kind === 'evacuees' ? 'The LGU’s Pre-Disaster Profile form, empty, as an Excel file.' : 'Excel file with the columns, two example rows and instructions.' }} Your own file works too: you match its columns next.</span>
             </p>
             @if (c.needsDisaster) {
               <p class="muted" id="iw-where">The list is added to the disaster you choose, and shows on that disaster’s Evacuee lists tab. Importing it does not start a disaster record.</p>
@@ -103,11 +116,12 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
               }
               <label class="field">Which disaster is this list for?<span class="req-mark" aria-hidden="true">*</span>
                 <select id="iw-disaster" aria-required="true" (change)="disaster.set($any($event.target).value)">
-                  <option value="" [selected]="!disaster()">Choose the disaster</option>
+                  <option value="" [selected]="!chosen()">Choose the disaster</option>
                   @for (d of disasters(); track d.id) { <option [value]="d.id" [selected]="disaster() === d.id">{{ d.name }} · started {{ date(d.started_on) }}</option> }
                 </select>
               </label>
-              @if (disasterError()) { <p class="note bad" role="alert">{{ disasterError() }}</p> }
+              @if (disasterError()) { <div class="note bad" role="alert">The disasters couldn’t be read. {{ disasterError() }} <button type="button" class="btn small" (click)="loadDisasters()">Try again</button></div> }
+              @if (unknownDisaster()) { <p class="note warn" role="status">The link names a disaster that isn’t in your list. Choose the disaster.</p> }
             }
             @for (n of [fileKey()]; track n) {
               <label class="field">Excel or CSV file (5 MB and 5,000 rows at most)<span class="req-mark" aria-hidden="true">*</span>
@@ -116,13 +130,13 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
             }
           }
           @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
-          <div class="foot"><button type="button" class="btn primary" [disabled]="busy() || !file() || !cfg() || (cfg()!.needsDisaster && !disaster())" (click)="read()">{{ busy() ? 'Reading the file…' : 'Read the file' }}</button></div>
+          <div class="foot">@if (readWhy()) { <span class="muted" id="iw-why">{{ readWhy() }}</span> }<button type="button" class="btn primary" [disabled]="busy() || !file() || !cfg() || (cfg()!.needsDisaster && !chosen())" [attr.aria-describedby]="readWhy() ? 'iw-why' : null" (click)="read()">{{ busy() ? 'Reading the file…' : 'Read the file' }}</button></div>
         </section>
       }
       @case (2) {
         @if (parsed(); as p) {
           <section class="card stack" aria-labelledby="iw-2">
-            <h2 id="iw-2">Match the columns</h2>
+            <h2 id="iw-2" tabindex="-1">Match the columns</h2>
             <p class="muted">{{ file()?.name }}: the column names are in row {{ p.header_row }}, and {{ p.rows.length }} {{ p.rows.length === 1 ? 'row is' : 'rows are' }} under it. Choose the column of the file for each item. Items marked Required need one.</p>
             <div class="scroll-x"><table class="preview" aria-label="First rows of the file">
               <thead><tr>@for (c of p.columns; track $index) { <th>{{ c }}</th> }</tr></thead>
@@ -165,7 +179,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
       }
       @case (3) {
         <section class="card stack" aria-labelledby="iw-3">
-          <h2 id="iw-3">Check the rows</h2>
+          <h2 id="iw-3" tabindex="-1">Check the rows</h2>
           <p class="muted">Nothing is saved yet. Rows already in the system are skipped when you import, and rows that need fixing are listed afterwards so you can correct them and import them again.</p>
           @if (blankLines()) { <p class="muted" role="status">{{ blankLines() }} blank {{ blankLines() === 1 ? 'line' : 'lines' }} skipped.</p> }
           @if (kind() === 'residents') {
@@ -224,9 +238,11 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
       }
       @case (4) {
         <section class="card stack" aria-labelledby="iw-4" aria-live="polite">
-          <h2 id="iw-4">Import</h2>
+          <h2 id="iw-4" tabindex="-1">Import</h2>
           <p role="status">{{ progressText() }}</p>
-          <progress [max]="total()" [value]="sent()" aria-label="Rows saved"></progress>
+          <!-- 25 Dec 2026: a list sent in one go (up to 500 rows) has nothing to count on the way, so its bar moves by itself. -->
+          @if (oneGo()) { <progress aria-label="Saving the rows"></progress> }
+          @else { <progress [max]="total()" [value]="sent()" aria-label="Rows saved"></progress> }
           @if (error()) {
             <p class="note bad" role="alert">{{ error() }} {{ unsentText() }} Rows already saved are not saved twice when you try again.</p>
             <div class="foot"><button type="button" class="btn primary" (click)="runImport()">Try again</button></div>
@@ -236,7 +252,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
       @case (5) {
         @if (thenEvacuees() && kind() === 'disasters' && imp()?.status !== 'undone') {
           <section class="card stack" aria-labelledby="iw-then">
-            <h2 id="iw-then">Now the evacuee list</h2>
+            <h2 id="iw-then" tabindex="-1">Now the evacuee list</h2>
             <p class="muted">The past disasters are in the system. Choose one of them for the evacuee list.</p>
             <div class="foot"><button type="button" class="btn primary" (click)="backToEvacuees()">Continue with the evacuee list</button></div>
           </section>
@@ -254,7 +270,8 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
     .steps li { display: inline-flex; align-items: center; gap: var(--s-1); }
     .steps .n { display: inline-flex; align-items: center; justify-content: center; width: var(--s-6); height: var(--s-6); border-radius: 50%; background: var(--slate-50); font-size: var(--fs-xs); }
     .steps li.on { color: var(--ink); font-weight: 500; } .steps li.on .n { background: var(--brand); color: var(--white); } .steps li.done .n { background: var(--brand-50); color: var(--brand-700); }
-    .kinds { border: 0; margin: 0; padding: 0; gap: var(--s-2); }
+    /* The kinds of file share the card's width, not a list down its left edge (25 Dec 2026). */
+    .kinds { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--s-2) var(--s-4); }
     .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .map { display: flex; flex-direction: column; gap: var(--s-2); }
@@ -294,6 +311,30 @@ export class ImportWizard {
   );
   protected readonly date = fmtDate;
   protected readonly step = signal(1);
+  /** Test matrix F6.1 (24 Dec 2026): why Read the file is greyed, said beside it. */
+  protected readonly readWhy = computed(() => {
+    const c = this.cfg();
+    if (this.busy()) return '';
+    if (!c) return 'Choose what you are importing first.';
+    const noDisaster = c.needsDisaster && !this.chosen();
+    if (!this.file()) return noDisaster ? 'Choose the disaster and the file first.' : 'Choose the file first.';
+    return noDisaster ? 'Choose the disaster first.' : '';
+  });
+  /**
+   * Test matrix F6.13 (24 Dec 2026): once the file is read (steps 2 and 3) leaving asks first, since the file and the
+   * matched columns would be lost; nothing is imported before step 4. The page's route guard and the browser ask this.
+   */
+  leave(): boolean {
+    const s = this.step();
+    return (
+      (s !== 2 && s !== 3) ||
+      confirm('Leave this import? The file you read and the columns you matched will be lost. Nothing was imported yet.')
+    );
+  }
+  @HostListener('window:beforeunload', ['$event'])
+  protected unload(e: BeforeUnloadEvent) {
+    if (this.step() === 2 || this.step() === 3) e.preventDefault();
+  }
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   private readonly picked = signal<ImportKind | null>(null);
@@ -307,6 +348,10 @@ export class ImportWizard {
 
   protected readonly disasters = signal<{ id: string; name: string; started_on: string }[]>([]);
   protected readonly disaster = signal('');
+  private readonly disastersRead = signal(false);
+  /** N9 (25 Dec 2026): the disaster chosen. One from the address counts only once the list has it. */
+  protected readonly chosen = computed(() => (this.disasters().some((d) => d.id === this.disaster()) ? this.disaster() : ''));
+  protected readonly unknownDisaster = computed(() => this.disastersRead() && !!this.disaster() && !this.chosen());
   protected readonly disasterError = signal('');
   protected readonly file = signal<File | null>(null);
   protected readonly parsed = signal<ParsedFile | null>(null);
@@ -322,6 +367,9 @@ export class ImportWizard {
   protected readonly imp = signal<Import | null>(null);
   protected readonly sent = signal(0);
   protected readonly total = signal(0);
+  /** In how many parts the rows are sent. */
+  private readonly parts = signal(0);
+  protected readonly oneGo = computed(() => this.parts() === 1 && !this.error());
   private uuid = '';
   private batchesDone = 0;
 
@@ -332,6 +380,9 @@ export class ImportWizard {
     const p = this.access.current();
     return canManageDisasters(p) && canReadDisasters(p);
   });
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private shownStep = 1;
   /** The person went to Import past disasters from the evacuee list; the summary offers the way back. */
   protected readonly thenEvacuees = signal(false);
 
@@ -343,6 +394,13 @@ export class ImportWizard {
     effect(() => {
       const e = this.event();
       if (e) untracked(() => this.disaster.set(e));
+    });
+    // S7 (25 Dec 2026): a new step takes the focus to its heading, so a screen reader reads it and Tab goes on from there.
+    effect(() => {
+      const s = this.step();
+      if (s === this.shownStep) return;
+      this.shownStep = s;
+      afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('h2[tabindex]')?.focus(), { injector: this.injector });
     });
   }
 
@@ -369,11 +427,12 @@ export class ImportWizard {
     this.picked.set(k);
     this.error.set('');
   }
-  private async loadDisasters() {
+  protected async loadDisasters() {
     this.disastersAsked = true;
     this.disasterError.set('');
     try {
       this.disasters.set((await this.disastersApi.list()).items.map((i) => i.disaster));
+      this.disastersRead.set(true);
     } catch (e) {
       this.disastersAsked = false;
       this.disasterError.set(describeError(e));
@@ -487,7 +546,7 @@ export class ImportWizard {
   /** Residents: Esperanza's choice for people already in the registry (Kim, 24 Nov 2026). Leave as they are by default. */
   protected readonly onMatch = signal<'skip' | 'fill'>('skip');
   private context(): ImportContext | undefined {
-    if (this.cfg()?.needsDisaster) return { event_id: this.disaster() };
+    if (this.cfg()?.needsDisaster) return { event_id: this.chosen() };
     return this.kind() === 'residents' && this.onMatch() === 'fill' ? { on_match: 'fill' } : undefined;
   }
   private rowsIn(): RowIn[] {
@@ -581,6 +640,7 @@ export class ImportWizard {
     if (!k || !p || !f) return;
     const batches = this.batches();
     this.total.set(p.rows.length);
+    this.parts.set(batches.length);
     this.error.set('');
     this.step.set(4);
     try {
@@ -622,11 +682,12 @@ export class ImportWizard {
     const n = this.total() - this.sent();
     return n > 0 ? num(n) + ' of ' + num(this.total()) + (n === 1 ? ' row was' : ' rows were') + ' not sent yet.' : '';
   });
-  protected readonly progressText = computed(() =>
-    this.sent() >= this.total() && !this.error()
-      ? 'All rows sent. Finishing the import…'
-      : 'Saving rows: ' + num(this.sent()) + ' of ' + num(this.total()) + '.',
-  );
+  protected readonly progressText = computed(() => {
+    if (this.sent() >= this.total() && !this.error()) return 'All rows sent. Finishing the import…';
+    // The same number as on the Import button; "0 of 120" stood still until the end.
+    if (this.oneGo()) return 'Saving ' + num(this.importable()) + (this.importable() === 1 ? ' row…' : ' rows…');
+    return 'Saving rows: ' + num(this.sent()) + ' of ' + num(this.total()) + '.';
+  });
 
   /** "Import a corrected file": back to step 1 with the same kind (and disaster). */
   restart() {

@@ -61,11 +61,23 @@ describe('signing in', () => {
     // FE-22: the two MDRRMO sample people with the MDRRMO role (approved by the owner, 19 Nov 2026).
     expect(accounts[6]).toContain('MDRRMO Head');
     expect(accounts[7]).toContain('MDRRMO Staff 1');
-    expect(accounts[1]).toContain('4 of 14 tabs');
+    expect(accounts[1]).toContain('3 of 14 tabs');
     click(q('.acct')[1]);
     await settle();
     expect(access.signedIn()!.id).toBe('mswdo2');
     expect(router.url).toBe('/dashboard/my-work-queue');
+  });
+
+  it('N31 (25 Dec 2026): opens the page they asked for before signing in, and their first page when they can’t open it', async () => {
+    const sa = await start(null, '/dokyu/request-queue');
+    expect(sa.router.url).toBe('/sign-in');
+    sa.click(sa.q('.acct')[0]);
+    await until(() => sa.router.url === '/dokyu/request-queue');
+    TestBed.resetTestingModule();
+    const staff = await start(null, '/access/permissions');
+    staff.click(staff.q('.acct')[1]);
+    await until(() => staff.router.url === '/dashboard/my-work-queue');
+    expect(staff.access.signedIn()!.id).toBe('mswdo2');
   });
 
   it('signs out back to the sign-in screen', async () => {
@@ -98,7 +110,8 @@ describe('global search', () => {
     expect(hits.some((h) => text(h).includes('Death Certificate copy') && text(h).includes('Dokyu › Request queue'))).toBe(true);
     expect(hits.find((h) => text(h).includes('Request queue'))!.getAttribute('href')).toBe('/dokyu/request-queue?open=DOK-2026-1188');
     await go('/search?q=fees');
-    expect(q('main .hit').some((h) => h.getAttribute('href') === '/dokyu/fees')).toBe(true);
+    expect(q('main .hit').some((h) => h.getAttribute('href') === '/dokyu/fees')).toBe(false); // Services shows the fees (Kim, 25 Dec 2026)
+    expect(q('main .hit').some((h) => h.getAttribute('href') === '/dokyu/services-catalogue')).toBe(true);
   });
 
   it('never shows what the person cannot open', async () => {

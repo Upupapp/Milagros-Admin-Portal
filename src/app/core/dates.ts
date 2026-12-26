@@ -56,6 +56,13 @@ export function instant(v: When): number | null {
   return Number.isFinite(t) ? t : null;
 }
 
+/**
+ * A real calendar day as an address or a date box gives it ("2026-02-28"), or false: 2026-02-31, 2026-13-40 and text are
+ * not days. Edge cases N8, N11 (25 Dec 2026): the one check for a typed or linked day; the older copies threw on an
+ * impossible month or day instead of answering false, which broke the page while it was drawn.
+ */
+export const realDate = (v: unknown): v is string => typeof v === 'string' && BARE.test(v) && instant(v) !== null;
+
 /** Manila calendar and clock parts of an instant. */
 function parts(t: number) {
   const x = new Date(t + MANILA);
@@ -135,6 +142,15 @@ export function dayTime(v: When, now: When = Date.now()): string {
 }
 
 /**
+ * After an error, when what was read before is still on the screen: from when that is. '' when nothing was read yet.
+ * P3-7 (26 Dec 2026): a refresh that fails leaves the last rows and figures, and never lets them pass for new ones.
+ */
+export const shownFrom = (at: When): string => (at ? ' What you see is from ' + dayTime(at) + '.' : '');
+
+/** The earliest of these ISO times ('' when there is none): from when a page is whose parts were read one by one. */
+export const oldest = (times: string[]): string => times.filter(Boolean).sort()[0] ?? '';
+
+/**
  * "15 Oct 2026, 12:05:05 AM": the exact instant, with seconds, for audit and legal records (incident command, relief,
  * damage, centre and access records). "Not recorded" when there is none.
  */
@@ -172,6 +188,15 @@ export function fromManilaInput(s: string): string | null {
   const t = Date.UTC(y, mo - 1, d, h, mi, sec, ms) - MANILA,
     p = parts(t);
   return p.y === y && p.mo === mo - 1 && p.d === d && p.h === h && p.mi === mi && p.s === sec ? new Date(t).toISOString() : null;
+}
+/**
+ * A date and time typed in a field, as the API takes it with Manila's offset: "2026-12-24T03:15" becomes
+ * "2026-12-24T03:15:00+08:00" (test matrix D2.5, D7.2). Null when it is not a real date and time.
+ */
+export function manilaOffset(s: string): string | null {
+  if (!fromManilaInput(s)) return null;
+  const [day, time] = s.split('T');
+  return day + 'T' + (time.length === 5 ? time + ':00' : time.slice(0, 8)) + '+08:00';
 }
 /** An instant as the Manila value of a date-and-time field: "2026-10-17T12:00", with seconds and milliseconds when set. */
 export function manilaInput(v: When): string {

@@ -157,6 +157,49 @@ export function scopeWords(s: CoordinationScope, barangays: ReadonlyMap<string, 
 }
 export const NO_DIRECTORY_SCOPE =
   'You have no contacts area yet, so no contact is listed here and you cannot add one. A Super Admin sets it on your page in Access control › Admin users.';
+/** An office or disaster without a known name reads as a short ID, never a blank option. */
+export const choiceLabel = (o: CoordinationChoice) => o.name || 'ID ' + o.id.slice(0, 8);
+/** How many of the contacts are marked for each disaster ("Also for a disaster" on the contact page). */
+export function disasterCounts(contacts: readonly { state: { data: { event_ids?: string[] } } }[]) {
+  const counts = new Map<string, number>();
+  for (const c of contacts) for (const id of new Set(c.state.data.event_ids ?? [])) counts.set(id, (counts.get(id) ?? 0) + 1);
+  return counts;
+}
+/**
+ * The disasters a contact list can be narrowed to (test matrix E6.1, FI-55): the list "Also for a disaster" offers on the
+ * contact page (the person's assigned disasters, else every one the context names), plus `extra` (those a listed contact is
+ * marked for, and the one chosen), so none of them is missing. Sorted by name.
+ */
+export function disasterChoices(
+  context: CoordinationContext | null,
+  events: readonly CoordinationChoice[],
+  extra: readonly string[],
+  names: ReadonlyMap<string, string> = new Map(events.map((e) => [e.id, e.name])),
+): CoordinationChoice[] {
+  const assigned = context?.scope?.event_ids ?? [];
+  const list = assigned.length && !context?.super_admin ? assigned.map((id) => ({ id, name: names.get(id) ?? '' })) : [...events];
+  const more = [...new Set(extra)].filter((id) => !list.some((o) => o.id === id)).map((id) => ({ id, name: names.get(id) ?? '' }));
+  return [...list, ...more].sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id));
+}
+/** A list narrowed to a disaster no listed contact is marked for: how to mark one, and what that does (WA1, 25 Dec 2026). */
+export const notMarkedForDisaster = (name: string) =>
+  `No contact here is marked for ${name}. To mark one, choose All disasters, open the contact and tick ${name} under “Also for a disaster”. ` +
+  'Saving that takes the contact out of the residents’ app until it is verified and put in again.';
+/**
+ * WA1 (25 Dec 2026): a checked contact meant for residents that is not in their app, so whoever can put contacts in the app
+ * is asked to. Saving a change or checking a number again takes it out, and nobody was told: a hotline stayed out of the app
+ * for the rest of the typhoon. Not one that was taken out on purpose: then the last thing done to it is not its check (or a
+ * test call after it), and no list asks for it again. Nor one whose line was reported not working.
+ */
+export function waitsForApp(c: CoordinationContact, at = Date.now()): boolean {
+  const { verification: v, availability: line, data, revoked_at } = c.state;
+  if (!v || !c.verification_current || c.publication_current || revoked_at || data.visibility !== 'public') return false;
+  if (line?.value === 'reported_unavailable' && Date.parse(line.expires_at ?? '') > at) return false;
+  const last = Date.parse(c.updated_at),
+    near = (when: string | null | undefined, ms: number) => Math.abs(last - Date.parse(when ?? '')) <= ms;
+  // The server stamps the check and the record in one go; a test call is dated a minute back by the page that sends it.
+  return near(v.recorded_at, 10_000) || near(line?.checked_at, 5 * 60_000);
+}
 export interface CoordinationQuery {
   limit?: number;
   cursor?: string;
@@ -225,7 +268,8 @@ export interface PublicCoordinationPage extends CoordinationPage<PublicCoordinat
 export const emptyCoordinationData = (): CoordinationData => ({
   name: '',
   organization: '',
-  group: 'MDRRMO',
+  // No service yet: the person chooses it. Filled in as MDRRMO, any new contact became a number the app's Call MDRRMO button rings.
+  group: '' as CoordinationGroup,
   office_id: '',
   barangay_ids: [],
   event_ids: [],

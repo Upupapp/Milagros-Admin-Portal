@@ -1,8 +1,11 @@
-import { STOCK_STATUS, stockStatus } from './relief-stock-status';
+import { STOCK_STATUS, stockStatus, useFirst } from './relief-stock-status';
 
 const now = Date.parse('2026-12-21T10:00:00+08:00');
 const declared = { state: 'declared' } as never;
-const lot = (balance: Partial<Record<'on_hand' | 'reserved' | 'quarantined' | 'available', string | null>>, over = {}) => ({
+const lot = (
+  balance: Partial<Record<'on_hand' | 'reserved' | 'quarantined' | 'available', string | null> & { low_stock: boolean | null }>,
+  over = {},
+) => ({
   opening: declared,
   expiry_kind: 'known' as const,
   expires_on: '2027-06-30',
@@ -50,5 +53,22 @@ describe('one word for a batch’s stock (redesign brief, 21 Dec 2026)', () => {
       expect(s.tone).toMatch(/^tone-/);
       expect(s.title).toMatch(/\.$/);
     }
+  });
+});
+
+// DR-54 (Sakuna data review, 24 Dec 2026): goods that expire within 3 months are given first. Sample data only.
+describe('DR-54: Use first', () => {
+  it('marks a batch that expires within 3 months and can still be given', () => {
+    expect(useFirst(lot({}, { expires_on: '2027-03-21' }), now)).toBe(true);
+    expect(useFirst(lot({}, { expires_on: '2026-12-21' }), now)).toBe(true);
+    expect(useFirst(lot({ low_stock: true }, { expires_on: '2027-01-15' }), now)).toBe(true);
+    expect(useFirst(lot({}, { expires_on: '2027-03-22' }), now)).toBe(false);
+  });
+
+  it('never marks a batch that is expired, empty, not counted, or has no date', () => {
+    expect(useFirst(lot({}, { expires_on: '2026-12-20' }), now)).toBe(false);
+    expect(useFirst(lot({ available: '0' }, { expires_on: '2027-01-15' }), now)).toBe(false);
+    expect(useFirst(lot({ on_hand: null, available: null }, { expires_on: '2027-01-15' }), now)).toBe(false);
+    expect(useFirst(lot({}, { expiry_kind: 'not_applicable', expires_on: null }), now)).toBe(false);
   });
 });

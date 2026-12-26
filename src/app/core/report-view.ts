@@ -7,13 +7,19 @@ import { plainKey } from './plain-words';
  * frozen figures. A figure nobody recorded reads "–" or "Not recorded", never 0; a barangay with no report is one of the
  * empty squares. The full list of figures stays in the report's Details.
  */
-export const REPORT_KINDS: { id: ExecutiveKind; label: string; icon: string }[] = [
-  { id: 'executive', label: 'Executive', icon: 'dash' },
-  { id: 'situation', label: 'Situation', icon: 'alert' },
-  { id: 'damage', label: 'Damage & needs', icon: 'home' },
-  { id: 'evacuation', label: 'Evacuation & relief', icon: 'building' },
-  { id: 'vulnerability', label: 'Vulnerability & preparedness', icon: 'shield' },
-  { id: 'afteraction', label: 'After-action', icon: 'rotate' },
+/**
+ * DR-72 (Sakuna data review, 24 Dec 2026): each kind is named for what it holds and says what the LGU files it for.
+ * "Executive" held damage only and "Situation" held incidents only, so they read "Damage summary" and "Incidents"; the
+ * SitRep itself is made on the disaster's page. Merging the kinds into SitRep, DROMIC, RDANA, the evacuee masterlist, the
+ * final report and personnel needs new report kinds on the server.
+ */
+export const REPORT_KINDS: { id: ExecutiveKind; label: string; icon: string; files: string }[] = [
+  { id: 'executive', label: 'Damage summary', icon: 'dash', files: 'Damage at a glance, for the Mayor' },
+  { id: 'situation', label: 'Incidents', icon: 'alert', files: 'The incidents part of the SitRep (NDRRMC)' },
+  { id: 'damage', label: 'Damage & needs', icon: 'home', files: 'For the RDANA (OCD)' },
+  { id: 'evacuation', label: 'Evacuation & relief', icon: 'building', files: 'For the DROMIC report (DSWD)' },
+  { id: 'vulnerability', label: 'Vulnerability & preparedness', icon: 'shield', files: 'Who is at risk, for preparedness planning' },
+  { id: 'afteraction', label: 'After-action', icon: 'rotate', files: 'Lessons learned, for the final report' },
 ];
 
 /** The five steps of an incident, in order. */
@@ -76,13 +82,39 @@ export interface ItemCard {
   reserved: string;
   split: Segment[];
 }
+/** One need in a Damage & needs report: what is needed, how much, and where. */
+export interface NeedRow {
+  label: string;
+  /** "1,200 litres"; "Not recorded" when a report named the need without an amount. */
+  value: string;
+  /** "3 barangays" and, when no report naming it is validated yet, "not validated yet". */
+  where: string;
+}
 export interface ReportView {
   numbers: HeroNumber[];
   waiting: string;
   damage: DamageCards | null;
   steps: Step[] | null;
-  relief: { items: ItemCard[]; people: string; places: string; left: string; share: number | null } | null;
+  /**
+   * `centres`: test matrix F4.4 (24 Dec 2026), which centers the places count when the report leaves some out (test centers,
+   * centers whose readiness is not approved), so its figure reads beside the Evacuation centers page's; '' when none is left out.
+   */
+  relief: {
+    items: ItemCard[];
+    people: string;
+    places: string;
+    left: string;
+    share: number | null;
+    centres: string;
+    /** Matrix S S2.84 (25 Dec 2026): who checked in during the report's period, whoever has left since; '' when not sent. */
+    came: string;
+  } | null;
   ready: { cells: Cell[]; old: number } | null;
+  /**
+   * Matrix S S7-DATA-2 (25 Dec 2026): Damage & needs (for the RDANA) only. `items` are the needs the report holds; with
+   * none, `say` tells why (the server does not add needs to saved reports yet) and where they are.
+   */
+  needs: { items: NeedRow[]; say: string } | null;
   /** The main figures of this kind of report were not there when it was made. */
   empty: boolean;
   /** The card in the library: the main figure, its words, and its bar. */
@@ -202,6 +234,7 @@ const blank = (): ReportView => ({
   steps: null,
   relief: null,
   ready: null,
+  needs: null,
   empty: false,
   tile: { value: DASH, words: '', bar: [] },
 });
@@ -275,6 +308,14 @@ function vulnerability(f: Figures, chosen: number): ReportView {
   };
 }
 
+/** "40 people in 12 families checked in during this time, counting those who have left since"; '' when not counted. */
+export function cameWords(people: string | null, families: string | null): string {
+  if (people === null) return '';
+  const p = Number(people),
+    fam = families === null ? '' : ' in ' + amount(families) + (Number(families) === 1 ? ' family' : ' families');
+  return amount(people) + (p === 1 ? ' person' : ' people') + fam + ' checked in during this time, counting those who have left since.';
+}
+
 function evacuation(f: Figures): ReportView {
   const key = (x: ExecutiveMetric) => JSON.stringify([x.dimensions?.warehouse_id, x.dimensions?.item_id, x.dimensions?.unit_code]);
   const stock = f.metrics.filter((x) => x.domain === 'relief' && x.dimensions),
@@ -315,6 +356,14 @@ function evacuation(f: Figures): ReportView {
       places: shown(capacity),
       left: shown(f.find('evacuation', 'capacity_residual_people')),
       share: present !== null && count(capacity) > 0 ? Math.min(1, count(people) / count(capacity)) : null,
+      centres: centresWords(
+        valueOf(f.find('evacuation', 'comparable_current_approved_centres')),
+        valueOf(f.find('evacuation', 'evaluated_centres')),
+      ),
+      came: cameWords(
+        valueOf(f.find('evacuation', 'people_checked_in_in_period')),
+        valueOf(f.find('evacuation', 'families_checked_in_in_period')),
+      ),
     },
     numbers: [
       { icon: 'box', value: String(items.length), label: items.length === 1 ? 'relief item' : 'relief items', up: '' },
@@ -328,6 +377,63 @@ function evacuation(f: Figures): ReportView {
   };
 }
 
+/**
+ * F4.4: "From 2 of 3 centers: …" when the places leave centers out, so a smaller figure than on Evacuation centers is
+ * explained where it is read; '' when every center counted or the report has no such figures.
+ */
+export function centresWords(counted: string | null, checked: string | null): string {
+  const c = Number(counted),
+    all = Number(checked);
+  if (counted === null || checked === null || !Number.isFinite(c) || !Number.isFinite(all) || c >= all) return '';
+  return `From ${c} of ${all} centers. Test centers and centers whose readiness is not approved are left out, so this can be lower than on Evacuation centers.`;
+}
+
+/** A need's unit in words, from the units a damage report records a need in. */
+const NEED_UNITS: Record<string, [string, string]> = {
+  families: ['family', 'families'],
+  households: ['household', 'households'],
+  persons: ['person', 'people'],
+  kg: ['kg', 'kg'],
+  litres: ['liter', 'liters'],
+  units: ['unit', 'units'],
+  packs: ['pack', 'packs'],
+};
+/** A report's need rows: domain damage, metric "need:<words>" (the server adds them from 25 Dec 2026; none before). */
+export const isNeed = (x: ExecutiveMetric) => x.domain === 'damage' && /^needs?($|[:._])/.test(x.metric);
+/** A report made before reports carried the needs (its note still says the needs are unavailable). */
+export const NO_NEEDS_SAY =
+  'This report holds no needs: it was made before reports carried them. Each damage report in Damage & needs lists what its barangay needs.';
+/** A report that carries needs, from damage reports that named none. */
+export const NONE_NAMED_SAY = 'No need is written on the damage reports in this report.';
+/**
+ * Matrix S S7-DATA-2 (25 Dec 2026): the Damage & needs report made for the RDANA held no needs (drinking water was
+ * missing), and its other figures are the Damage summary's. The server now adds one figure per need and unit ("Need:
+ * drinking water", in litres); they are listed validated first. An older report says it was made before they were added.
+ */
+function needsOf(f: Figures, dependencies: { domain: string; reason: string }[]): { items: NeedRow[]; say: string } {
+  const rows = f.metrics.filter(isNeed).map((x) => {
+    const n = Number(x.value),
+      words = NEED_UNITS[x.unit] ?? [plainKey(x.unit), plainKey(x.unit)],
+      what = x.label.replace(/^needs?:\s*/i, '').trim() || plainKey(x.metric.replace(/^needs?[:._]/, '')),
+      where = x.coverage.length === 1 ? '1 barangay' : num(x.coverage.length) + ' barangays',
+      // A report that named the need without an amount is counted apart, so the total is not read as the whole.
+      unknown = x.value !== null && x.unknown > 0 ? ' · ' + num(x.unknown) + ' without an amount' : '';
+    return {
+      validated: x.validation === 'Validated',
+      label: what.charAt(0).toUpperCase() + what.slice(1),
+      value: x.value === null ? 'Not recorded' : amount(x.value) + ' ' + (n === 1 ? words[0] : words[1]),
+      where: where + unknown + (x.validation === 'Validated' ? '' : ' · not validated yet'),
+    };
+  });
+  // Validated first, then by the name shown: the server labels a need "Need: drinking water", which would sort under N.
+  const items: NeedRow[] = rows
+    .sort((a, b) => Number(b.validated) - Number(a.validated) || a.label.localeCompare(b.label))
+    .map(({ label, value, where }) => ({ label, value, where }));
+  // The server's note on a report made before the needs were added says "needs-unit totals ... are unavailable".
+  const older = dependencies.some((d) => d.domain === 'damage' && /needs-unit totals/i.test(d.reason));
+  return { items, say: items.length ? '' : older ? NO_NEEDS_SAY : NONE_NAMED_SAY };
+}
+
 /** Damage & needs, Executive and After-action: validated reports count, the rest are said apart. */
 function damage(
   f: Figures,
@@ -335,8 +441,9 @@ function damage(
   barangays: string[],
   nameOf: (id: string) => string,
   improvements: { open: number; done: number } | null,
+  dependencies: { domain: string; reason: string }[] = [],
 ): ReportView {
-  const all = f.metrics.filter((x) => x.domain === 'damage' && x.unit !== 'unavailable'),
+  const all = f.metrics.filter((x) => x.domain === 'damage' && x.unit !== 'unavailable' && !isNeed(x)),
     good = (metric: string) => f.find('damage', metric, 'Validated'),
     closed = !all.length || all.every((x) => /access unavailable/.test(x.qualification));
   // With no validated report a total is 0; a validated report that left the figure blank has no total to show.
@@ -403,6 +510,7 @@ function damage(
   return {
     ...blank(),
     damage: cards,
+    needs: kind === 'damage' ? needsOf(f, dependencies) : null,
     empty: closed,
     numbers: [
       { icon: 'users', value: text('families'), label: families === '1' ? 'family' : 'families', up: f.up(good('families')) },
@@ -425,5 +533,5 @@ export function reportView(
   if (kind === 'situation') return situation(f);
   if (kind === 'vulnerability') return vulnerability(f, barangays.length);
   if (kind === 'evacuation') return evacuation(f);
-  return damage(f, kind, barangays, nameOf, improvements);
+  return damage(f, kind, barangays, nameOf, improvements, r.manifest.dependencies ?? []);
 }

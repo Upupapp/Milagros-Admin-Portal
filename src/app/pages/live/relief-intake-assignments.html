@@ -1,38 +1,50 @@
-<!-- Owner, 19 Dec 2026: the same as a person's other pages (Offices, What they can do, Emergency contacts): their name in
-     the description and a back link to their page, not a banner button. -->
-<app-page-frame [tab]="tab" active="admin-users" title="Relief reviews" [desc]="'Which relief requests ' + (model.control()?.target?.label ?? 'this staff member') + ' reviews.'" [live]="true" [backTo]="{ label: model.control()?.target?.label ?? 'Back to their page', link: '/access/admin-users', query: { person: target() } }" />
+<!-- One tab of a staff member's page (owner's polish of Administration, 26 Dec 2026): their name in the green top, the four tabs of
+     that person, one card with a tick on each row, and the bar "Not saved" at the bottom of the window. -->
+<app-page-frame [tab]="tab" active="admin-users" [title]="name()" [desc]="under()" [live]="true" [backTo]="{ label: 'Admin users', link: '/access/admin-users', query: { person: target() } }">
+  @if (under()) {<span inBanner class="who">{{ under() }}</span>}
+  <app-person-tabs besideTabs [person]="target()" active="reviews" [unsaved]="dots()" />
+  <app-as-of besideTabs [at]="control()?.server_time ?? null" [busy]="reading() || saving()" label="Read their relief reviews again" (again)="again()" />
+</app-page-frame>
 @if (!canView()) {
- <section class="card"><h2>Assignment controls unavailable</h2><p>Sign in with your own staff account. Giving review assignments needs access to Admin users and to Permissions (Grant or Revoke); ask the Super Admin.</p></section>
+  <section class="card"><p>{{ asOther() ? "You're seeing the portal as somebody else. Go back to your own view to open this page." : "You can't open this page. Ask the Super Admin if you need it." }}</p></section>
+} @else if (gone()) {
+  <section class="card lone"><p>This staff account isn't there any more. It may have been deleted.</p><a class="btn" routerLink="/access/admin-users">See all staff accounts</a></section>
 } @else {
- @if (model.error()) {<p class="notice bad" role="alert">{{model.error()}}</p>}
- @if (model.storageError()) {<p class="notice bad">This browser could not read or save the backup of your unfinished work, so changes are paused. Make sure this browser allows site storage. If this message stays, keep this tab open and contact support.</p>}
- @if (model.pending(); as pending) {
-  <section class="card stack" aria-live="polite"><h2>Confirm the earlier change</h2><p>We could not confirm your last change. Check it before you make another. Checking does not repeat the change.</p>
-  @if (pendingElsewhere()) {<a [routerLink]="['/access/admin-users',pending.target_person_id,'relief-intake-assignments']">Open the account with the pending change</a>}
-  @else {<button class="btn" type="button" [disabled]="model.busy()" (click)="model.recover()">Check original outcome</button>}
-  </section>
- }
- @if (model.conflict() && !model.pending()) {
-  <section class="card stack"><h2>Review current assignments</h2><p>The previous selection is no longer ready to change. Load and review the current record first.</p><button class="btn" type="button" [disabled]="model.busy()" (click)="model.compare()">Load current records</button>
-  @if (model.comparison(); as current) {<p>Current account: {{current.target.label}}, {{current.target.active?'active':'turned off'}}.</p>@for(record of current.assignments;track record.id){<p>{{scopeLabel(record.scope)}}: {{record.active?'active':'revoked'}}</p>}<button class="btn" type="button" [disabled]="model.busy()" (click)="model.adopt()">Use these records and choose again</button>}
-  </section>
- }
- @if (model.control(); as control) {
-  <section class="card stack"><div class="summary"><div><h2>{{control.target.label}}</h2><p>{{control.target.active?'Active account':'Account turned off'}}</p></div><p class="muted">Current as of {{control.server_time | manila}}</p></div>
-   <p class="notice">This lets them review relief requests. They still need Relief &amp; logistics in What they can do and the barangays. It doesn’t approve any request or change stock.</p>
-   <h3>Recorded assignments</h3>
-   @for (record of control.assignments;track record.id) {<article class="entry"><h3>{{scopeLabel(record.scope)}}</h3><p>{{record.active?'Active':'Revoked'}}</p><p class="muted">Recorded {{record.recorded_at | manila:'exact'}}</p></article>} @empty {<p>No relief review assignments recorded.</p>}
-   <label class="field">What they review<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" [ngModel]="model.selected()" (ngModelChange)="model.select($event)" [disabled]="model.locked()"><option value="">Choose what they review</option><option value="overall">Every relief request, new ones included</option>@for (program of reliefPrograms();track program.key) {<option [value]="'program:'+program.key">Only {{program.label}}</option>}</select></label>
-   @if (programsWhy() && !reliefPrograms().length) {<p class="muted" role="status">{{programsWhy()}}</p>}
-   @if (model.record(); as record) {<p>Selected assignment is {{record.active?'active':'revoked'}}.</p>}
-   @if (!control.target.active) {<p class="notice warning">This account is turned off. An existing assignment can be revoked; activation is unavailable.</p>}
-   @for(r of control.capabilities.grant.reasons;track $index){<p class="muted">Activation: {{reason(r.code)}}</p>}
-   @for(r of control.capabilities.revoke.reasons;track $index){<p class="muted">Revocation: {{reason(r.code)}}</p>}
-   <label class="choice"><input type="checkbox" [checked]="reviewed()" (change)="reviewed.set(checked($event))" [disabled]="model.locked()||!model.selectedScope()"><span>I checked the staff account and what they’ll review. Their other assignments and relief permissions don’t change.</span></label>
-   <div class="filters"><button class="btn primary" type="button" [disabled]="!reviewed()||!may('Grant')||!model.canActivate()" (click)="change(true)">Activate assignment</button><button class="btn danger" type="button" [disabled]="!reviewed()||!may('Revoke')||!model.canRevoke()" (click)="change(false)">Revoke assignment</button></div>
-  </section>
- }
- @if (model.original(); as original) {<section class="card"><h2>Recorded change</h2><p>{{original.kind==='assign'?'Assignment activated':'Assignment revoked'}}: {{scopeLabel(original.assignment.scope)}}</p><p>{{original.recorded_at | manila:'exact'}}</p><p class="muted">This is the result of the original action. Current assignments above may include later changes.</p></section>}
- @if (model.busy()) {<p role="status">Loading verified records…</p>}
- @if (!model.control()&&!model.pending()&&!model.conflict()&&!model.busy()) {<button type="button" class="btn" (click)="refresh()">Try again</button>}
+  @if (error() || !control()) { <app-list-state [loading]="!control()" [error]="error()" [count]="rows().length" what="their relief reviews" (retry)="again()" /> }
+  @if (control()) {
+    <section class="card reviews" aria-labelledby="rr-title">
+      <div class="top">
+        <h2 id="rr-title">What they review</h2>
+        @if (opens() !== null) {
+          <ul class="needs" aria-label="What they need for it">
+            @if (opens()) { <li><app-icon name="check" [size]="16" />Can open Relief &amp; logistics</li> }
+            @else { <li class="miss"><app-icon name="alert" [size]="16" />Can't open Relief &amp; logistics yet @if (mayGive()) {<a class="word" routerLink="/access/permissions" [queryParams]="{ person: target() }" aria-label="Change what they can open">Change</a>}</li> }
+            @if (place(); as where) { <li><app-icon name="check" [size]="16" />Barangays: {{ where }}</li> }
+            @else { <li class="miss"><app-icon name="alert" [size]="16" />Barangays: none yet @if (mayGive()) {<a class="word" routerLink="/access/admin-users" [queryParams]="{ person: target(), change: 'barangays' }" aria-label="Change their barangays">Change</a>}</li> }
+          </ul>
+        } @else { <p class="s">They also need Relief &amp; logistics, and their barangays.</p> }
+      </div>
+      @if (why(); as reason) { <p class="line why">{{ reason }}</p> }
+      @if (problem() && !waits()) { <p class="line bad" role="alert">{{ problem() }}</p> }
+      <p class="line ok" role="status">{{ done() }}</p>
+      @if (none() && !done()) { <p class="line">They review no relief requests yet.</p> }
+      <table>
+        <caption class="sr-only">Relief requests they review</caption>
+        <thead><tr><th scope="col">Relief requests</th><th scope="col">Barangays</th><th scope="col">Since</th></tr></thead>
+        <tbody>
+          @for (r of rows(); track r.key) {
+            <tr>
+              <td><label><input type="checkbox" [checked]="r.on || r.covered" [disabled]="r.covered || r.fixed || saving() || unsure()" (change)="tick(r, $event)" /><span><b>{{ r.label }}</b>@if (r.note) {<span class="s">{{ r.note }}</span>}</span></label></td>
+              <td class="where">@if (r.on || r.covered) {<ng-container>{{ place() === '' ? 'None yet' : place() }}</ng-container>}</td>
+              <td class="since">@if (!r.covered && r.on !== r.given) {<span class="pill plain tone-gold">{{ r.on ? 'Not saved yet' : 'Taken away when you save' }}</span>} @else {<ng-container>{{ since(r) }}</ng-container>}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      @if (programsWhy(); as reason) { <p class="line foot" role="status">{{ reason }}</p> }
+    </section>
+  }
+  <app-save-bar [waits]="waits()" [list]="parts()" [busy]="saving()" [off]="off()" [problem]="problem()" [stays]="unsure()" (save)="save()" (discard)="discard()">
+    @if (unsure()) { <button type="button" class="btn" [disabled]="saving()" (click)="checkNow()">Check now</button> }
+  </app-save-bar>
 }

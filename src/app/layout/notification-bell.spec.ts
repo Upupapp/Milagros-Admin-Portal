@@ -76,9 +76,10 @@ const NOTICES = [
 function server(items: StaffWorkItem[], notices: StaffNotice[] | 'missing' = []) {
   let rows = notices === 'missing' ? [] : notices.map((n) => ({ ...n }));
   const get = vi.fn((path: string, opts?: { query?: Record<string, unknown> }) => {
-    if (path === '/staff/work-queue') return Promise.resolve(queue(items));
-    if (notices === 'missing') return Promise.reject(new ApiError(404, 'NOT_FOUND', 'Route GET /staff/notices not found'));
     const q = opts?.query ?? {};
+    // As the server does: the oldest first (as the spec lists them), cut off at the limit asked for, with the full count.
+    if (path === '/staff/work-queue') return Promise.resolve({ ...queue(items.slice(0, Number(q['limit'] ?? 100))), total: items.length });
+    if (notices === 'missing') return Promise.reject(new ApiError(404, 'NOT_FOUND', 'Route GET /staff/notices not found'));
     const counts = Object.fromEntries(NOTICE_CATEGORIES.map((c) => [c, rows.filter((n) => n.category === c && !n.read_at).length]));
     const list = rows.filter((n) => (!q['category'] || n.category === q['category']) && (!q['unread'] || !n.read_at));
     return Promise.resolve({
@@ -101,14 +102,20 @@ function server(items: StaffWorkItem[], notices: StaffNotice[] | 'missing' = [])
     }
     return Promise.reject(new ApiError(404, 'NOT_FOUND', ''));
   });
-  return { get, post };
+  /** One more notice, sent while the portal is open. */
+  const arrive = (n: StaffNotice) => (rows = [{ ...n }, ...rows]);
+  return { get, post, arrive };
 }
 
-async function render(api: { get: ReturnType<typeof vi.fn>; post?: ReturnType<typeof vi.fn> }, who: Person = person) {
+async function render(
+  api: { get: ReturnType<typeof vi.fn>; post?: ReturnType<typeof vi.fn> },
+  who: Person = person,
+  refresh = vi.fn(() => Promise.resolve(true)),
+) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
-      { provide: AccessService, useValue: { mode: 'api', current: signal(who), signedIn: signal(who) } },
+      { provide: AccessService, useValue: { mode: 'api', current: signal(who), signedIn: signal(who), refresh } },
       { provide: ApiClient, useValue: { post: vi.fn(), ...api } },
       { provide: PageData, useValue: { workQueue: () => [] } },
     ],
@@ -161,7 +168,7 @@ describe('the notification bell', () => {
       }),
     ]);
     const { f, el } = await render(api);
-    expect(api.get).toHaveBeenCalledWith('/staff/work-queue', { query: { limit: 50 } });
+    expect(api.get).toHaveBeenCalledWith('/staff/work-queue', { query: { limit: 500, sort: 'newest' } });
     expect(el.querySelector('.count')!.textContent).toBe('2');
     openPanel(f, el);
     const lines = el.querySelectorAll('#bell-panel li');
@@ -176,7 +183,42 @@ describe('the notification bell', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     f.detectChanges();
     expect(el.querySelector('.count')).toBeNull();
-    expect(JSON.parse(localStorage.getItem('milagros.bell.seen.staff-bell')!)).toEqual(['command_incident:c-1', 'verification:v-1']);
+    expect(JSON.parse(localStorage.getItem('milagros.bell.seen.staff-bell')!)).toEqual([
+      'command_incident:c-1@2026-11-25T03:00:00Z',
+      'verification:v-1@2026-11-25T01:00:00Z',
+    ]);
+  });
+
+  it('counts a record again when it comes back, and leaves out what waits for the resident (dash-06, dash-16, 25 Dec 2026)', async () => {
+    const key = 'milagros.bell.seen.staff-bell';
+    // Seen when it first came in; the resident answered later, so its time moved.
+    localStorage.setItem(key, JSON.stringify(['verification:v-1@2026-11-25T01:00:00Z']));
+    const back = work({ since: '2026-11-26T01:00:00Z' });
+    const asked = work({ id: 'v-2', who: 'Waiting Resident', waiting_for: 'resident' });
+    const { f, el } = await render(server([back, asked]));
+    expect(el.querySelector('.count')!.textContent).toBe('1');
+    openPanel(f, el);
+    expect(text(el.querySelector('#bell-panel'))).not.toContain('Waiting Resident');
+  });
+
+  it('lists a new SOS first, however many older records wait (desk check O1)', async () => {
+    const old = Array.from({ length: 130 }, (_, i) => work({ id: 'v-' + i, ref: 'MM-RES-' + (1000 + i) }));
+    const sos = work({ kind: 'command_incident', id: 'c-9', ref: 'IR-2026-0031', title: 'SOS', since: '2026-11-26T03:00:00Z' });
+    const { f, el } = await render(server([...old, sos]));
+    openPanel(f, el);
+    expect(rows(el)[0]).toContain('IR-2026-0031');
+    // The panel draws the newest hundred; the others are one press away.
+    expect(rows(el)).toHaveLength(100);
+    expect(text(el.querySelector('#bell-panel .list'))).toContain('31 older ones are in My work queue.');
+    expect(text(el.querySelector('#bell-panel'))).not.toContain('too many to list here');
+  });
+
+  it('says the newest may be missing when more records wait than the server lists', async () => {
+    const { f, el } = await render(server(Array.from({ length: 503 }, (_, i) => work({ id: 'v-' + i }))));
+    openPanel(f, el);
+    expect(text(el.querySelector('#bell-panel'))).toContain('503 records are waiting, too many to list here');
+    pickView(f, el, 'System');
+    expect(text(el.querySelector('#bell-panel'))).not.toContain('too many to list here');
   });
 
   it('opens a record from the panel and closes on Escape', async () => {
@@ -191,6 +233,25 @@ describe('the notification bell', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     f.detectChanges();
     expect(el.querySelector('#bell-panel')).toBeNull();
+  });
+
+  it('Escape with a list open in the panel closes only the list; the next one closes the panel and is back on the bell', async () => {
+    const { f, el } = await render(server([work({})]));
+    openPanel(f, el);
+    const press = (at: Element) => {
+      at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      f.detectChanges();
+    };
+    const kinds = el.querySelector<HTMLSelectElement>('#bell-panel select')!;
+    kinds.focus();
+    // The portal draws the list itself, so the key comes from the line the person is on.
+    press(kinds.options[1]);
+    expect(el.querySelector('#bell-panel')).not.toBeNull();
+    expect(el.querySelector('.count')!.textContent).toBe('1');
+    press(kinds);
+    expect(el.querySelector('#bell-panel')).toBeNull();
+    expect(el.querySelector('.count')).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('button.bell'));
   });
 
   it('adds unread system notices to the red count, and lists them with the work under Today and Earlier', async () => {
@@ -369,6 +430,56 @@ describe('the notification bell', () => {
     expect(row('Your access changed')).not.toContain('See the permissions');
     expect(text(el.querySelector('#bell-panel'))).not.toContain('Nothing is waiting for you');
     expect(askedQueue()).toBe(false);
+  });
+
+  it('a new notice about my access reads my access again at once, so its page is in the menu when I read it (26 Dec 2026)', async () => {
+    const access = NOTICES.find((n) => n.category === 'access')!;
+    const api = server([], [access]);
+    const refresh = vi.fn(() => Promise.resolve(true));
+    const { f, el } = await render(api, person, refresh);
+    // One that was waiting already is no change.
+    openPanel(f, el);
+    await until(
+      () => rows(el).length === 1,
+      () => f.detectChanges(),
+    );
+    expect(refresh).not.toHaveBeenCalled();
+    openPanel(f, el);
+    api.arrive({ ...access, id: 'n-9' });
+    openPanel(f, el);
+    await until(
+      () => rows(el).length === 2,
+      () => f.detectChanges(),
+    );
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('an empty list sends whoever acts on Sakuna records to their own list, and says "nothing" to nobody else (25 Dec 2026)', async () => {
+    const sakuna = (actions: string[]): Person => ({
+      ...person,
+      tabs: { ...person.tabs, sakuna: { subs: ['advisories-and-alerts'], items: { 'Advisories & alerts': actions } } },
+    });
+    const empty = async (who: Person) => {
+      const { f, el } = await render(server([]), who);
+      openPanel(f, el);
+      const note = el.querySelector('#bell-panel p.note.muted')!;
+      return { f, el, note, words: text(note), link: note.querySelector('a')?.getAttribute('href') ?? null };
+    };
+    // My work queue holds no advisories: one waits for this person all the same.
+    const head = await empty(sakuna(['View', 'Approve advisory']));
+    expect(head.words).toBe(
+      'Nothing in My work queue is waiting for you. Advisories to approve and other Sakuna work have their own list. See Waiting for me in Sakuna',
+    );
+    expect(head.link).toBe('/sakuna/overview?part=mine');
+    // A filter that matches nothing says only that.
+    pickView(head.f, head.el, 'System');
+    expect(text(head.el.querySelector('#bell-panel p.note.muted'))).toBe('No system notices.');
+    for (const who of [person, sakuna(['View'])]) {
+      TestBed.resetTestingModule();
+      const other = await empty(who);
+      expect(other.words).toBe('Nothing is waiting for you.');
+      expect(other.link).toBeNull();
+    }
   });
 
   it('keeps working on an older server with no notices feed', async () => {

@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
-import { Person, can, canOpenSub } from './access';
+import { Person, can, canOpenSub, visibleBarangays } from './access';
 import { ApiClient } from './api-client';
+import { tabByKey } from './nav';
 import type { RequestDetail } from './services-api';
 
 /**
@@ -210,20 +211,32 @@ export class ImportsApi {
   }
 }
 
+/**
+ * D4 (25 Dec 2026): a past upload covers every barangay, so an import is only for someone who covers the whole municipality:
+ * the newer server's own rule (its imports `assertWholeTown`), reading a past upload included. The buttons and the pages use
+ * the same three checks below.
+ */
+const coversWholeTown = (p: Person, tab: string) => visibleBarangays(p, tabByKey(tab)) === null;
 /** Residents › Resident registry: Import residents. */
 export const canImportResidents = (p: Person) =>
-  p.superAdmin || (canOpenSub(p, 'residents', 'resident-registry') && can(p, 'residents', 'Resident registry', 'Import residents'));
+  p.superAdmin ||
+  (coversWholeTown(p, 'residents') &&
+    canOpenSub(p, 'residents', 'resident-registry') &&
+    can(p, 'residents', 'Resident registry', 'Import residents'));
 /** Tulong › Applications: Import past records on any programme (the server checks each row's programme). */
 export const canImportTulong = (p: Person) =>
   p.superAdmin ||
-  (canOpenSub(p, 'tulong', 'applications') && Object.values(p.tabs['tulong']?.items ?? {}).some((a) => a.includes('Import past records')));
+  (coversWholeTown(p, 'tulong') &&
+    canOpenSub(p, 'tulong', 'applications') &&
+    Object.values(p.tabs['tulong']?.items ?? {}).some((a) => a.includes('Import past records')));
 /**
  * Sakuna: Import records on Reports & executive, with View there and the sub function open: the server's rule
  * (Milagros-Backend `src/modules/imports/sakuna-access.ts`), so the button never shows to someone it would refuse.
  */
 export const canImportSakuna = (p: Person) =>
   p.superAdmin ||
-  (canOpenSub(p, 'sakuna', 'reports-and-executive') &&
+  (coversWholeTown(p, 'sakuna') &&
+    canOpenSub(p, 'sakuna', 'reports-and-executive') &&
     can(p, 'sakuna', 'Reports & executive', 'View') &&
     can(p, 'sakuna', 'Reports & executive', 'Import records'));
 /** Link an imported past Tulong record to a resident: Import past records on its programme. */

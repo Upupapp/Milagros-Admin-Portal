@@ -1,6 +1,16 @@
 import { TestBed } from '@angular/core/testing';
 import { ApiClient } from './api-client';
-import { CentreReadinessApi, RAssign, RDecide, RSave, RSubmit, isReadinessPhysicalExecution } from './centre-readiness-api';
+import {
+  CentreReadinessApi,
+  RAssign,
+  RDecide,
+  RSave,
+  RSubmit,
+  RView,
+  approvalEndsNote,
+  isReadinessPhysicalExecution,
+  sentByThisPerson,
+} from './centre-readiness-api';
 
 function setup() {
   const client = { get: vi.fn().mockResolvedValue({}), post: vi.fn().mockResolvedValue({}) };
@@ -109,5 +119,51 @@ describe('normal S05 readiness wire contract', () => {
     expect(client.post).toHaveBeenCalledTimes(1);
     expect(client.get).not.toHaveBeenCalled();
     expect(client.post.mock.calls[0][1]).toBe(submit);
+  });
+});
+
+describe('sentByThisPerson (final check D1, 25 Dec 2026)', () => {
+  const sent = (person: string | undefined, user: string | undefined) =>
+    ({
+      actor: { user_id: 'my-account', person_id: 'me', viewing_as: false },
+      declaration: { state: 'submitted', submission: { preparer_person_id: person, preparer_user_id: user } },
+    }) as unknown as RView;
+  it('knows one’s own submission by the staff person or by the account, as the newer server does', () => {
+    expect(sentByThisPerson(sent('me', 'my-account'))).toBe(true);
+    expect(sentByThisPerson(sent('me', 'other-account'))).toBe(true);
+    expect(sentByThisPerson(sent('someone-else', 'my-account'))).toBe(true);
+    expect(sentByThisPerson(sent('someone-else', 'other-account'))).toBe(false);
+  });
+  it('is nobody’s own when nothing was sent, or when the record does not say who looks at it', () => {
+    expect(sentByThisPerson(null)).toBe(false);
+    expect(sentByThisPerson({ ...sent('me', 'my-account'), declaration: null })).toBe(false);
+    expect(sentByThisPerson({ declaration: sent('me', 'my-account').declaration })).toBe(false);
+    const unnamed = sent(undefined, undefined);
+    expect(sentByThisPerson({ ...unnamed, actor: { ...unnamed.actor, user_id: '', person_id: '' } })).toBe(false);
+  });
+});
+
+describe('approvalEndsNote (test matrix D2.11, D4.2)', () => {
+  const view = (state: string, reasons: string[] = [], present = 0) =>
+    ({
+      declaration: { state, decision: { kind: state === 'approved' ? 'approved' : 'changes_requested' } },
+      applicability: { available: !reasons.length, reasons },
+      basis: { counts: { present, present_families: 0, reserved: 0, reserved_families: 0, rooms: [] } },
+      counter: null,
+    }) as unknown as RView;
+  it('warns before a save ends an approval in force, with the people inside', () => {
+    expect(approvalEndsNote(view('approved'))).toBe(
+      'Saving this change ends its readiness approval: check-in stops until it is approved again.',
+    );
+    expect(approvalEndsNote(view('approved', ['ARRIVAL_CAPACITY'], 3))).toBe(
+      'Saving this change ends its readiness approval: check-in stops until it is approved again. 3 people are inside now.',
+    );
+    expect(approvalEndsNote(view('approved', [], 1))).toContain(' 1 person is inside now.');
+  });
+  it('says nothing when there is no approval to end', () => {
+    expect(approvalEndsNote(null)).toBe('');
+    expect(approvalEndsNote(view('submitted'))).toBe('');
+    expect(approvalEndsNote(view('changes_requested'))).toBe('');
+    expect(approvalEndsNote(view('approved', ['APPROVED_MATERIAL_CHANGED'], 3))).toBe('');
   });
 });

@@ -1,60 +1,76 @@
 <section class="card stack" aria-labelledby="admission-title">
-  <header><h2 id="admission-title">Passengers and center admission</h2><p class="note">Only needed if the team took people to an evacuation center. Check that the center recorded them before closing.</p></header>
+  <header class="ahead"><div><h2 id="admission-title">Passengers and center admission</h2><p class="note">Only needed if the team took people to an evacuation center. Check that the center recorded them before closing.</p></div><button class="btn" type="button" [disabled]="busy()||locked()" (click)="check()">Check admission</button></header>
   @if(busy()){<p class="note" role="status" aria-busy="true">Checking…</p>}
-  @if(error()){<p class="note bad" role="alert">{{error()}}</p>}
-  <button class="btn" type="button" [disabled]="busy()||locked()" (click)="load()">Check admission</button>
+  @if(error()){<p class="note bad" role="alert" data-reveal>{{error()}}</p>}
   @if(context();as c){
     <p class="note" role="status"><strong>{{statusLabel()}}</strong> · checked {{time(c.checked_at)}}</p>
-    @if(c.incident_event;as event){<p>Current incident event: {{event.label}}.</p>}
-    @if(c.reason){<p class="note warn">{{w(c.reason)}}</p>}
-    @if(stale()){<p class="note warn">This evidence view uses a newer saved copy of the incident. Reload the incident before another command.</p>}
-    @if(c.canonical_trip;as trip){<p>This report refers to trip {{trip.reference}}. It must not create another passenger count.</p>@if(trip.incident_id){<a class="btn" [routerLink]="['/sakuna/command-and-response/response',trip.incident_id]">Open the trip</a>}}
+    @if(c.state!=='confirmed'){@if(c.incident_event;as event){<p>This incident is linked to {{event.label}}.</p>}}
+    @if(stateWhy();as why){<p class="note warn">{{why}}</p>}
+    @if(stale()){<p class="note warn">The incident changed after this was read. Reload the incident first.</p>}
+    @if(c.canonical_trip;as trip){<p>This report is about trip {{trip.reference}}. Its passengers are counted there, not again here.</p>@if(trip.incident_id){<a class="btn" [routerLink]="['/sakuna/command-and-response/response',trip.incident_id]">Open the trip</a>}}
     @if(c.link;as link){
-      <article class="member stack"><h3>Saved admission confirmation</h3>
-        <p>{{link.family_reference}} · {{link.selected_count}} selected people. Original {{link.source.kind==='arrive'?'arrival':'destination receipt'}} at {{link.source.centre_label}} / {{link.source.room_label}}.</p>
-        <ul>@for(member of link.members;track member.member_id){<li>{{member.display_name}}</li>}</ul>
-        <dl class="facts"><div><dt>Admission recorded in person</dt><dd>{{time(link.source.recorded_at)}}</dd></div><div><dt>Original recorder</dt><dd>{{link.source.recorder_label}}</dd></div><div><dt>Link confirmed</dt><dd>{{time(link.confirmed_at)}} · {{link.confirmed_by_label}}</dd></div><div><dt>Confirmed incident/event association</dt><dd>@if(link.event;as event){ {{event.label}} }@else{ Not linked to a disaster } · {{link.event_association_source}}</dd></div></dl>
+      <!-- Live run H1.6 (25 Dec 2026): once confirmed it folds to one line on Response and Closure, which it had made three screens long; it is open for the reviewer, and whenever it no longer matches. -->
+      <details class="member adone" [open]="reviewing()||c.state!=='confirmed'||waiting()||correcting()"><summary><h3>Saved admission confirmation</h3><span>{{link.family_reference}} · {{people(link.selected_count)}} · {{link.source.centre_label}} / {{link.source.room_label}} · confirmed {{when(link.confirmed_at)}}</span></summary><div class="stack">
+        <ul class="apeople">@for(member of link.members;track member.member_id){<li><b>{{member.display_name}}</b>@if(movementOf(member.member_id);as now){<span>{{movementLabel[now.state]}}@if(now.centre_label){ · {{now.centre_label}}@if(now.room_label){ / {{now.room_label}}}}</span>}</li>}</ul>
+        <p class="note">@if(link.current.availability==='available'){Where they are now is checked separately, as of {{link.current.as_of?time(link.current.as_of):'time unavailable'}}.}@else{Where they are now can’t be read.}</p>
+        <dl class="facts"><div><dt>Admission recorded in person</dt><dd>{{time(link.source.recorded_at)}}</dd></div><div><dt>Recorded by</dt><dd>{{link.source.recorder_label}}</dd></div><div><dt>Confirmed</dt><dd>{{time(link.confirmed_at)}} · {{link.confirmed_by_label}}</dd></div><div><dt>Disaster</dt><dd>@if(link.event;as event){ {{event.label}} }@else{ Not linked to a disaster } · {{link.event_association_source}}</dd></div></dl>
         @if(link.supersedes_revision){<p>Replaces an earlier confirmation. Reason: {{link.correction_reason}}</p>}
         @if(c.state==='review_needed'||c.state==='partial'){<p class="note warn">This saved confirmation no longer matches, so it can’t be used to close the incident. Correct the people or the incident link and confirm again.</p>}
-        <h4>Current movement, checked separately</h4>
-        @if(link.current.availability==='available'){
-          <p>As of {{link.current.as_of?time(link.current.as_of):'time unavailable'}}.</p>
-          <ul>@for(member of link.current.members;track member.member_id){<li>{{memberName(member.member_id)}} · {{movementLabel[member.state]}}@if(member.centre_label){ · {{member.centre_label}}@if(member.room_label){ / {{member.room_label}}}}</li>}</ul>
-        }@else{<p>Current movement is unavailable.</p>}
-        @if(link.mdrrmo_review;as review){<p>{{reviewRecorded()?'Current':'Retained historical'}} MDRRMO closure review recorded {{time(review.recorded_at)}} by {{review.by_label}}.</p>}@else{<p>Another MDRRMO reviewer must finish the closure review. Your confirmation alone doesn’t close this incident.</p>}
-        @if(c.authority.can_confirm){<button class="btn" type="button" [disabled]="locked()||busy()" (click)="beginCorrection()">Prepare a correction and reconfirm</button>}
-      </article>
+        @if(link.mdrrmo_review;as review){<p>{{reviewRecorded()?'Closure':'An earlier closure was'}} reviewed {{time(review.recorded_at)}} by {{review.by_label}}.</p>}
+        <!-- 25 Dec 2026: confirmed on another computer while this one was still filling the form. -->
+        @if(waiting()){<p class="note" role="status">This admission was confirmed while you were still filling in the form. What you typed is kept. Use it only if the saved confirmation is wrong.</p>}
+        @if(correcting()){<p class="note" role="status" tabindex="-1" data-correcting>The form for the correction is open below.</p>}@else if(c.authority.can_confirm){<button class="btn" type="button" [disabled]="locked()||busy()" (click)="beginCorrection()">Correct it and confirm again</button>}
+      </div></details>
     }
-    @if(c.anchors.length&&(!c.link||correcting())){
+    @if(formOpen()){
       <fieldset class="member stack" [disabled]="locked()||busy()||stale()||!c.authority.can_confirm">
-        <legend>1. Recorded transport occurrence</legend>
-        @for(a of c.anchors;track a.history_id){<label class="check"><input type="radio" name="admission-transport-anchor" [checked]="anchorId()===a.history_id" (change)="chooseAnchor(a.history_id)" />{{a.people}} transported people · occurred {{time(a.occurred_at)}} · recorded {{time(a.recorded_at)}}</label>}
-        <p>Transport entry event: @if(anchor()?.event;as event){ {{event.label}} }@else{ No associated event recorded }.</p><p>The original transport entry is kept and can't be changed. A later narrative update is separate from this occurrence.</p>
+        <legend>1. The trip</legend>
+        @for(a of c.anchors;track a.history_id){<label class="check"><input type="radio" name="admission-transport-anchor" [checked]="anchorId()===a.history_id" (change)="chooseAnchor(a.history_id)" />{{people(a.people)}} taken on {{time(a.occurred_at)}} · posted {{time(a.recorded_at)}}</label>}
+        <p>Disaster on the trip’s update: @if(anchor()?.event;as event){ {{event.label}} }@else{ none }.</p><p>The update that posted the trip stays as it is. Later updates don’t change it.</p>
         <h3>2. The admission you recorded</h3>
-        <p>Use the admission reference shown on the arrival or transfer you recorded. Only the person who recorded it can confirm this link.</p>
-        <div class="wrap"><a class="btn" routerLink="/sakuna/evacuee-monitoring">Open evacuation family records</a><a class="btn" routerLink="/sakuna/evacuee-monitoring/receiving">Open receiving workflow</a></div>
-        <label class="field">Completed admission reference<span class="req-mark" aria-hidden="true">*</span><input class="reference" aria-required="true" maxlength="80" autocomplete="off" [ngModel]="reference()" (ngModelChange)="setReference($event)" placeholder="Paste the reference from your completed receipt" /></label>
-        <button class="btn" type="button" (click)="load(true)">Preview my recorded admission</button>
+        <p>Only the person who checked them in at the center, or recorded their arrival from a transfer, can link it here.</p>
+        <!-- Sakuna live test S3.18 (25 Dec 2026): the server lists what you recorded since the trip; pick one instead of copying a reference. This browser's own list (live test E2.26) is used only when the server's can't be read. -->
+        @if(sourcesLoading()){<p class="note" role="status">Looking up the check-ins and arrivals you recorded…</p>}
+        @else if(sources();as s){
+          @if(s.items.length){<p id="admission-recent-label">Check-ins and transfer arrivals you recorded since the trip. Choose the one for this trip:</p><div class="stack" role="radiogroup" aria-labelledby="admission-recent-label">
+            @for(r of s.items;track r.reference){<label class="check" [class.muted]="!r.usable"><input type="radio" name="admission-recent" [disabled]="!r.usable" [checked]="reference().trim()===r.reference" (change)="pick(r.reference)" />{{r.kind==='arrive'?'Check-in':'Arrival from a transfer'}} · {{r.family_reference}} · {{r.centre_label}} / {{r.room_label}} · {{people(r.selected_count)}} · {{when(r.recorded_at)}}@if(r.linked_here){ · linked to this report}@if(!r.usable){ · {{sourceWhy(r)}}}</label>}
+          </div>@if(!s.complete){<p class="muted">Only the newest 50 are listed. For an older one, paste its reference below.</p>}}
+          @else{<p class="note">You haven’t recorded a check-in or a transfer arrival since this trip. Check the family in at the center first, then come back here.</p>}
+          @if(checkIn()||receives()){<div class="wrap">@if(checkIn();as to){<a class="btn" [routerLink]="to">Check in a family</a>}@if(receives()){<a class="btn" routerLink="/sakuna/evacuee-monitoring/receiving">Receiving inbox</a>}</div>}
+          <details class="pasteref"><summary>Paste a reference instead</summary><div class="stack">
+            <label class="field">Admission reference<input class="reference" maxlength="80" autocomplete="off" [ngModel]="reference()" (ngModelChange)="setReference($event)" placeholder="Paste ARRIVAL:… or TRANSFER:…" /></label>
+            <button class="btn" type="button" (click)="load(true)">Show the check-in</button>
+          </div></details>
+        }@else{
+        @if(choices().length){<p id="admission-recent-label">Recorded by you on this computer. Choose the one for this trip:</p><div class="stack" role="radiogroup" aria-labelledby="admission-recent-label">
+          @for(r of choices();track r.reference){<label class="check"><input type="radio" name="admission-recent" [checked]="reference().trim()===r.reference" (change)="pick(r.reference)" />{{r.kind==='arrival'?'Check-in':'Arrival from a transfer'}} · {{r.centre_label}} / {{r.room_label}} · {{people(r.people)}} · {{when(r.recorded_at)}}</label>}
+        </div>}
+        <p>The admission reference starts with ARRIVAL: or TRANSFER:. It shows, with a Copy button, on the “checked in” card right after Check-in, and on the family’s Transfer page right after you record their arrival at the destination.</p>
+        @if(checkIn()||receives()){<div class="wrap">@if(checkIn();as to){<a class="btn" [routerLink]="to">Check in a family</a>}@if(receives()){<a class="btn" routerLink="/sakuna/evacuee-monitoring/receiving">Receiving inbox</a>}</div>}
+        <label class="field">Admission reference<span class="req-mark" aria-hidden="true">*</span><input class="reference" aria-required="true" maxlength="80" autocomplete="off" [ngModel]="reference()" (ngModelChange)="setReference($event)" placeholder="Paste ARRIVAL:… or TRANSFER:…" /></label>
+        <button class="btn" type="button" (click)="load(true)">Show the check-in</button>
+        }
         @if(preview();as p){
-          <article class="member stack"><h3>Verified source preview · not yet linked</h3><p>{{p.family_reference}} · {{p.source.kind==='arrive'?'Physical arrival':'Destination receipt'}} · {{p.source.centre_label}} / {{p.source.room_label}}</p><p>Recorded {{time(p.source.recorded_at)}} by {{p.source.recorder_label}}. This record is kept as it was; the current status is checked separately.</p>
-            <h4>3. People on this passenger list</h4><p>Select only the transported people covered by this original. Other family members are not added.</p>
+          <article class="member stack"><h3>The check-in you chose · not linked yet</h3><p>{{p.family_reference}} · {{p.source.kind==='arrive'?'Check-in':'Arrival from a transfer'}} · {{p.source.centre_label}} / {{p.source.room_label}}</p><p>Recorded {{time(p.source.recorded_at)}} by {{p.source.recorder_label}}. This record stays as it is.</p>
+            <h4>3. People on this passenger list</h4><p>Tick only the people the team took. Other family members are not added.</p>
             @for(member of p.members;track member.member_id){<label class="check"><input type="checkbox" [checked]="selected().includes(member.member_id)" (change)="chooseMember(member.member_id,$any($event.target).checked)" />{{member.display_name}}</label>}
-            <p>{{selected().length}} selected · {{anchor()?.people??'unknown'}} required by the recorded transport.</p>
-            @if(!countMatches()){<p class="note warn">The selected unique count must match the transport entry. Missing people, another family's record or split receipts cannot be marked confirmed.</p>}
-            @if(anchor()&&!timeMatches()){<p class="note warn">This admission was recorded before the trip happened. Choose the right completed admission, or correct the trip details. Times can’t be backdated here.</p>}
-            <dl class="facts"><div><dt>Transport occurred</dt><dd>{{anchor()?time(anchor()!.occurred_at):'Select an occurrence'}}</dd></div><div><dt>Transport recorded</dt><dd>{{anchor()?time(anchor()!.recorded_at):'Select an occurrence'}}</dd></div><div><dt>Admission recorded in person</dt><dd>{{time(p.source.recorded_at)}}</dd></div><div><dt>Confirmation recorded</dt><dd>Set by the server when accepted</dd></div></dl>
+            <p>{{selected().length}} ticked · the trip took {{anchor()?.people??'an unknown number'}}.</p>
+            @if(!countMatches()){<p class="note warn">The number ticked must match the trip. If someone is missing, or was checked in on another family’s record, it can’t be confirmed here.</p>}
+            @if(anchor()&&!timeMatches()){<p class="note warn">This admission was recorded before the trip happened. Choose the right check-in, or correct the trip’s details. Times can’t be changed here.</p>}
+            <dl class="facts"><div><dt>Trip happened</dt><dd>{{anchor()?time(anchor()!.occurred_at):'Choose the trip'}}</dd></div><div><dt>Trip posted</dt><dd>{{anchor()?time(anchor()!.recorded_at):'Choose the trip'}}</dd></div><div><dt>Admission recorded in person</dt><dd>{{time(p.source.recorded_at)}}</dd></div><div><dt>Confirmation recorded</dt><dd>When you save</dd></div></dl>
             <h4>4. Incident and disaster link</h4>
-            @if(c.incident_event;as event){<p>Current incident event: {{event.label}}.</p>}@else{<p>This incident isn’t linked to a disaster. Confirm that it has no disaster.</p>}
-            <label class="field">Source for this incident/event association<span class="req-mark" aria-hidden="true">*</span><textarea maxlength="1000" aria-required="true" [ngModel]="association()" (ngModelChange)="setAssociation($event)"></textarea></label>
+            @if(c.incident_event;as event){<p>This incident is linked to {{event.label}}.</p>}@else{<p>This incident isn’t linked to a disaster. Confirm that it has no disaster.</p>}
+            <label class="field">How you know they belong to this incident<span class="req-mark" aria-hidden="true">*</span><textarea maxlength="1000" aria-required="true" [ngModel]="association()" (ngModelChange)="setAssociation($event)"></textarea></label>
             @if(c.link_revision){<label class="field">Reason for correcting the previous confirmation<span class="req-mark" aria-hidden="true">*</span><textarea maxlength="1000" aria-required="true" [ngModel]="correction()" (ngModelChange)="setCorrection($event)"></textarea></label><p>A correction is saved as a new version. It doesn’t change the original record or move passengers from another trip.</p>}
             <label class="check"><input type="checkbox" [ngModel]="attested()" (ngModelChange)="attested.set($event)" />I recorded this admission and checked the people, the transport and the incident shown above.</label>
+            @if(missing().length){<p class="muted">Still needed: {{missing().join(', ')}}.</p>}
             <button class="btn primary" type="button" [disabled]="!canConfirm()" (click)="confirm()">Confirm this passenger list matches my admission</button>
             <p>This is checked again when you save. Nobody is checked in again.</p>
           </article>
         }
       </fieldset>
     }
-    @if(!c.authority.can_confirm&&c.authority.confirm_reason){<p class="note">Confirmation unavailable: {{w(c.authority.confirm_reason)}}</p>}
-    @if(bundle().incident.evacuees_transported){<aside class="note"><strong>MDRRMO closure review</strong><p>Use the existing independent closure review after a current, complete admission confirmation. Pending, partial, unavailable or review-needed evidence cannot close a transported incident.</p>@if(reviewRecorded()){<p>An MDRRMO reviewer has completed the closure review for this incident.</p>}@else{<p>Closure must be approved by a different person with an MDRRMO assignment and the Close permission.</p>@if(c.authority.review_reason){<p>{{w(c.authority.review_reason)}}</p>}}</aside>}
+    @if(confirmWhy();as why){<p class="note">{{why}}</p>}
+    @if(bundle().incident.evacuees_transported&&!(reviewing()&&!reviewRecorded())){<aside class="note"><strong>MDRRMO closure review</strong>@if(reviewRecorded()){<p>An MDRRMO reviewer has completed the closure review for this incident.</p>}@else{<p>The closure is approved by a different person, an MDRRMO officer who can close incidents, once every admission is confirmed.</p>@if(reviewWhy();as rw){<p>{{rw}}</p>}}</aside>}
   }
 </section>

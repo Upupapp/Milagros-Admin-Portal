@@ -9,6 +9,7 @@ import { ApiError, describeError } from '../../core/api-client';
 import { dateTime, placeholderDate } from '../../core/dates';
 import { FilesApi } from '../../core/files-api';
 import { Payment, RequestDetail, ServiceDetail, ServicesApi } from '../../core/services-api';
+import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 import { DokyuQueueBoard } from '../board/dokyu-queue-board';
 import { RequestRequirements, ReqRow, TICK_NOTE, requirementKind } from '../request-requirements';
@@ -53,6 +54,7 @@ const pay = (id: string, over: Partial<Payment> = {}) =>
     item: 'Live Birth copy',
     handled_by: 'lgu',
     refunds: [],
+    or_number: null,
     version: 1,
     ...over,
   }) as Payment;
@@ -122,7 +124,7 @@ describe('FE-18 (QA-02 HIGH) Transactions never takes a payment for a closed req
     const t = transactions(treasurer, [voided, owed, pay('3', { status: 'expired' })]);
     await until(() => !!t.row('PAY-2026-0003'), t.tick);
     expect(t.row('PAY-2026-0001').querySelector('.pill')?.textContent?.trim()).toBe('Expired');
-    expect(t.row('PAY-2026-0001').textContent).toContain('Not collected: the request was cancelled.');
+    expect(t.row('PAY-2026-0001').textContent).toContain('Not collected: the request closed before it was paid.');
     expect(t.row('PAY-2026-0003').querySelector('.pill')?.textContent?.trim()).toBe('Expired');
     expect(t.row('PAY-2026-0003').textContent).not.toContain('Not collected');
     const cells = t.row('PAY-2026-0002').lastElementChild!;
@@ -135,8 +137,31 @@ describe('FE-18 (QA-02 HIGH) Transactions never takes a payment for a closed req
     );
   });
 
+  it('says how long the refund reason must be while Refund stays off (E2E 24 Dec 2026, bug 10)', async () => {
+    const owed = pay('2', { status: 'paid', paid_at: '2026-11-17T02:00:00Z', request_status: 'Rejected', refund_due: true });
+    const t = transactions(treasurer, [owed]);
+    await until(() => !!t.row('PAY-2026-0002'), t.tick);
+    t.button(t.row('PAY-2026-0002').lastElementChild!, 'Refund')!.click();
+    t.tick();
+    const dialog = document.querySelector('[role=alertdialog]')!;
+    const box = dialog.querySelector('textarea')!;
+    const hint = () => dialog.querySelector('#refund-reason-h')!.textContent!.trim();
+    expect(box.getAttribute('aria-describedby')).toBe('refund-reason-h');
+    expect(hint()).toBe('Required, at least 5 characters (now 0).');
+    box.value = 'Typo';
+    box.dispatchEvent(new Event('input'));
+    t.tick();
+    expect(hint()).toBe('Required, at least 5 characters (now 4).');
+    expect(t.button(dialog, 'Refund')!.disabled).toBe(true);
+    box.value = 'Typed on the wrong request.';
+    box.dispatchEvent(new Event('input'));
+    t.tick();
+    expect(hint()).toBe('Required, at least 5 characters.');
+    expect(t.button(dialog, 'Refund')!.disabled).toBe(false);
+  });
+
   it('asks before Mark paid, and only the confirmation sends it', async () => {
-    const markPaid = vi.fn().mockResolvedValue(pay('3', { status: 'paid', paid_at: '2026-11-17T03:00:00Z' }));
+    const markPaid = vi.fn().mockResolvedValue(pay('3', { status: 'paid', paid_at: '2026-11-17T03:00:00Z', or_number: '0012345' }));
     const t = transactions(treasurer, [pay('3', { request_status: 'Approved' })], { markPaid });
     await until(() => !!t.row('PAY-2026-0003'), t.tick);
     t.button(t.row('PAY-2026-0003'), 'Mark paid')!.click();
@@ -145,9 +170,19 @@ describe('FE-18 (QA-02 HIGH) Transactions never takes a payment for a closed req
     const dialog = document.querySelector('[role=alertdialog]')!;
     expect(dialog.textContent).toContain('Mark PAY-2026-0003 paid?');
     expect(dialog.textContent).toContain('₱155.00 in cash for DOK-2026-0003, Certificate of Live Birth (Certified Copy)');
+    // Kim, 25 Dec 2026: off until the paper receipt's number is in, and it says why.
+    expect(t.button(dialog, 'Mark paid')!.disabled).toBe(true);
+    expect(dialog.textContent).toContain('Official Receipt no.');
+    expect(dialog.textContent).toContain('Required, 3 to 40 characters (now 0).');
+    const or = document.querySelector<HTMLInputElement>('[role=alertdialog] input')!;
+    or.value = ' 0012345 ';
+    or.dispatchEvent(new Event('input'));
+    t.tick();
     t.button(dialog, 'Mark paid')!.dispatchEvent(new Event('click'));
     await until(() => markPaid.mock.calls.length === 1 && t.text().includes('PAY-2026-0003 marked paid.'), t.tick);
     expect(document.querySelector('[role=alertdialog]')).toBeNull();
+    expect(markPaid.mock.calls[0][1]).toBe('0012345');
+    expect(t.text()).toContain('OR no. 0012345');
   });
 
   it('a 409 REQUEST_CLOSED (the request closed meanwhile) is worded by its code and the list is read again', async () => {
@@ -156,6 +191,10 @@ describe('FE-18 (QA-02 HIGH) Transactions never takes a payment for a closed req
     await until(() => !!t.row('PAY-2026-0003'), t.tick);
     t.button(t.row('PAY-2026-0003'), 'Mark paid')!.click();
     t.tick();
+    const or = document.querySelector<HTMLInputElement>('[role=alertdialog] input')!;
+    or.value = ' 0012345 ';
+    or.dispatchEvent(new Event('input'));
+    t.tick();
     t.button(document.querySelector('[role=alertdialog]')!, 'Mark paid')!.dispatchEvent(new Event('click'));
     await until(() => t.text().includes(describeError(new ApiError(409, 'REQUEST_CLOSED', 'x'))), t.tick);
     expect(t.text()).toContain(
@@ -163,6 +202,93 @@ describe('FE-18 (QA-02 HIGH) Transactions never takes a payment for a closed req
     );
     expect(t.text()).not.toContain('The request is Cancelled');
     await until(() => (t.services.payments as ReturnType<typeof vi.fn>).mock.calls.length >= 2, t.tick);
+  });
+});
+
+describe('Transactions on a slow line (review, 25 Dec 2026)', () => {
+  const dialog = () => document.querySelector<HTMLElement>('[role=alertdialog]');
+
+  it('keeps the receipt number typed for a payment that did not go through, and empties the box only for another one', async () => {
+    const markPaid = vi.fn().mockRejectedValue(new ApiError(0, 'NETWORK', 'Network error'));
+    const list = [pay('3', { request_status: 'Approved' }), pay('4', { request_status: 'Approved' })];
+    const t = transactions(treasurer, list, { markPaid });
+    await until(() => !!t.row('PAY-2026-0004'), t.tick);
+    const ask = (ref: string) => {
+      t.button(t.row(ref), 'Mark paid')!.click();
+      t.tick();
+      return dialog()!.querySelector('input')!;
+    };
+    const or = ask('PAY-2026-0003');
+    or.value = '0012345';
+    or.dispatchEvent(new Event('input'));
+    t.tick();
+    t.button(dialog()!, 'Mark paid')!.dispatchEvent(new Event('click'));
+    const why = "The server can't be reached. Check your connection and try again.";
+    await until(() => t.text().includes(why) && !t.button(t.row('PAY-2026-0003'), 'Mark paid')!.disabled, t.tick);
+    expect(dialog()).toBeNull();
+    // The line above the table can be out of sight, so the reason comes as a toast too.
+    const toasts = TestBed.inject(Toasts);
+    expect(toasts.list().map((x) => [x.tone, x.text])).toEqual([['error', why]]);
+    toasts.clear();
+    expect(ask('PAY-2026-0003').value).toBe('0012345');
+    t.button(dialog()!, 'Cancel')!.click();
+    t.tick();
+    expect(ask('PAY-2026-0004').value).toBe('');
+  });
+
+  it('reads the list again after a refund, so a fee that waits at the counter again is on it', async () => {
+    const paid = pay('2', { status: 'paid', paid_at: '2026-11-17T02:00:00Z', request_status: 'Under Verification' });
+    const refunded = { ...paid, status: 'refunded', refunded_centavos: 15500, version: 2 } as Payment;
+    const again = pay('5', { request_status: 'Under Verification' });
+    const payments = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [paid], next_cursor: null })
+      .mockResolvedValue({ items: [again, refunded], next_cursor: null });
+    const t = transactions(treasurer, [], { payments, refund: vi.fn().mockResolvedValue(refunded) });
+    await until(() => !!t.row('PAY-2026-0002'), t.tick);
+    t.button(t.row('PAY-2026-0002'), 'Refund')!.click();
+    t.tick();
+    const reason = dialog()!.querySelector('textarea')!;
+    reason.value = 'Recorded on the wrong request.';
+    reason.dispatchEvent(new Event('input'));
+    t.tick();
+    t.button(dialog()!, 'Refund')!.dispatchEvent(new Event('click'));
+    await until(() => !!t.row('PAY-2026-0005'), t.tick);
+    expect(t.button(t.row('PAY-2026-0005'), 'Mark paid')).toBeTruthy();
+    expect(t.row('PAY-2026-0002').textContent).toContain('Refunded');
+    expect(t.text()).toContain('PAY-2026-0002 refunded.');
+  });
+
+  it('shows the list of the filter pressed last, in whatever order the answers arrive', async () => {
+    const answer: Record<string, (v: unknown) => void> = {};
+    const payments = vi.fn((q: { status?: string }) =>
+      q.status ? new Promise((done) => (answer[q.status!] = done)) : Promise.resolve({ items: [], next_cursor: null }),
+    );
+    const t = transactions(treasurer, [], { payments });
+    await until(() => t.text().includes('No payments yet.'), t.tick);
+    const load = vi.spyOn(t.fixture.componentInstance, 'load');
+    for (const filter of ['Paid', 'Refunded', 'Pending']) {
+      t.button(t.el, filter)!.click();
+      t.tick();
+    }
+    expect(Object.keys(answer)).toEqual(['paid', 'refunded', 'pending']);
+    // An older answer first: not shown, and the page still waits for the newest one.
+    answer['paid']({ items: [pay('1', { status: 'paid' })], total: 90, next_cursor: 'more' });
+    await load.mock.results[0].value;
+    t.tick();
+    expect(t.row('PAY-2026-0001')).toBeUndefined();
+    const list = t.el.querySelector('[aria-labelledby="tx-h"]')!;
+    expect(list.getAttribute('aria-busy')).toBe('true');
+    answer['pending']({ items: [pay('4', { request_status: 'Approved' })], total: 1, next_cursor: null });
+    await until(() => !!t.row('PAY-2026-0004'), t.tick);
+    // An older answer last: the pending payments, their count and their pages stay.
+    answer['refunded']({ items: [pay('2', { status: 'refunded' })], total: 80, next_cursor: 'more' });
+    await load.mock.results[1].value;
+    t.tick();
+    expect(t.row('PAY-2026-0004')).toBeTruthy();
+    expect(t.row('PAY-2026-0002')).toBeUndefined();
+    expect(list.querySelector('.muted')!.textContent!.trim()).toBe('1 payment');
+    expect(t.button(t.el, 'Show more payments')).toBeUndefined();
   });
 });
 
@@ -225,6 +351,8 @@ describe('FE-18 (QA-02 LOW) a requirement written in Purpose is not a missing fi
     expect(requirementKind('Details of the record being requested (names of husband and wife, date of marriage)')).toBe('details');
     expect(requirementKind('Brief interview / social case study with the MSWDO')).toBe('office');
     expect(requirementKind('One (1) valid government-issued ID')).toBe('file');
+    // The server's own mark, whatever the wording.
+    expect(requirementKind('Home visit', 'office')).toBe('office');
   });
 
   it('asks staff to check the details in Purpose, shows them, and has no Missing chip', () => {
@@ -241,10 +369,59 @@ describe('FE-18 (QA-02 LOW) a requirement written in Purpose is not a missing fi
     expect(t.el.textContent).toContain('Open each file, or read the details in Purpose, before you tick it.');
   });
 
+  it("the office's own work has no Flag, and nothing without a file reads Replaced (25 Dec 2026)", () => {
+    const office: ReqRow = { ...rows[0], label: 'Brief interview / social case study', state: 'replaced' };
+    const t = list([{ ...rows[0], state: 'replaced' }, office, rows[1]], 'Sample details');
+    t.fixture.componentRef.setInput('canFlag', true);
+    t.fixture.detectChanges();
+    const flags = [0, 1, 2].map((i) => !!t.row(i).querySelector('[aria-label^="Flag "]'));
+    expect(flags).toEqual([true, false, true]);
+    expect([0, 1].map((i) => t.row(i).querySelector('.pill')?.textContent?.trim())).toEqual(['Missing', 'To check']);
+  });
+
   it('a ticked details requirement reads Checked; with no Purpose it says none were written', () => {
     const t = list([{ ...rows[1], received: true, state: 'received' }], '');
     expect(t.row(0).querySelector('.pill')?.textContent?.trim()).toBe('Checked');
     expect(t.row(0).textContent).toContain('none were written');
+  });
+});
+
+describe('E2E 24 Dec 2026: a file requirement is ticked only after its file was opened in Preview', () => {
+  const id: ReqRow = {
+    label: 'One (1) valid government-issued ID',
+    optional: false,
+    received: false,
+    state: 'missing',
+    reason: '',
+    fileIds: [],
+  };
+  function list(r: ReqRow[]) {
+    TestBed.configureTestingModule({ providers: [{ provide: FilesApi, useValue: { sample: true, meta: vi.fn(), bytes: vi.fn() } }] });
+    const fixture = TestBed.createComponent(RequestRequirements);
+    fixture.componentRef.setInput('rows', r);
+    fixture.componentRef.setInput('canTick', true);
+    fixture.componentRef.setInput('note', TICK_NOTE);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const box = () => el.querySelector('li.req input[type=checkbox]') as HTMLInputElement;
+    return { fixture, el, box };
+  }
+
+  it('the tick box stays off, saying why, until Preview has shown the file', () => {
+    const t = list([id]);
+    expect(t.box().disabled).toBe(true);
+    expect(t.box().title).toBe('Open the file in Preview first');
+    (t.el.querySelector('li.req .acts button') as HTMLButtonElement).click();
+    t.fixture.detectChanges();
+    t.fixture.componentInstance.preview.set(null);
+    t.fixture.detectChanges();
+    expect(t.box().disabled).toBe(false);
+    expect(t.box().title).toBe('');
+  });
+
+  it('a requirement already ticked can be unticked without opening it again', () => {
+    const t = list([{ ...id, received: true, state: 'received' }]);
+    expect(t.box().disabled).toBe(false);
   });
 });
 
@@ -369,7 +546,7 @@ describe("FE-18 (QA-02 LOW) the Payment tab words the resident's method", () => 
     await until(() => !!t.tab('Payment'), t.tick);
     t.tab('Payment')!.click();
     t.tick();
-    expect(t.el.querySelector('a[href^="/payments/transactions"]')?.getAttribute('href')).toBe('/payments/transactions?status=paid');
+    expect(t.el.querySelector('a[href^="/payments/transactions"]')?.getAttribute('href')).toBe('/payments/transactions?status=refund_due');
   });
   it('Onsite keeps the counter wording', async () => {
     const t = requestPage(
@@ -475,15 +652,16 @@ function servicePage(d: ServiceDetail) {
   });
   const fixture = TestBed.createComponent(LiveServicePage);
   const el = fixture.nativeElement as HTMLElement;
-  return { tick: () => fixture.detectChanges(), text: () => el.textContent!.replace(/\s+/g, ' '), el };
+  return { tick: () => fixture.detectChanges(), text: () => el.textContent!.replace(/\s+/g, ' '), el, page: fixture.componentInstance };
 }
 
 describe('FE-18 (QA-02 LOW) a service page has no 1970 date and marks a sample fee as the app does', () => {
-  it('the seeded version reads Seeded; a real publish keeps its date', async () => {
+  it('the first version reads In the starting list; a real publish keeps its date', async () => {
     const t = servicePage(service());
     await until(() => t.text().includes('Publishing history'), t.tick);
     expect(t.text()).not.toContain('1970');
-    expect(t.text()).toContain('Seeded');
+    expect(t.text()).toContain('In the starting list');
+    expect(t.text()).not.toContain('Seeded');
     expect(t.text()).toContain('Published 16 Nov 2026 by Super Admin');
   });
   it('a service switched back on shows its fee and time as samples until it is published again', async () => {
@@ -491,6 +669,16 @@ describe('FE-18 (QA-02 LOW) a service page has no 1970 date and marks a sample f
     await until(() => t.text().includes('Publishing history'), t.tick);
     expect(t.text()).toContain('₱50.00 · Sample: confirm with the office');
     expect(t.text()).toContain('1-2 working days · Sample: confirm with the office');
+  });
+  it.each([
+    ['dokyu', false],
+    ['tulong', true],
+  ] as const)('the Pause question names relief packs for a program, never for a document (%s, 26 Dec 2026)', async (kind, packs) => {
+    const t = servicePage(service({ kind }));
+    await until(() => t.text().includes('Publishing history'), t.tick);
+    const body = (t.page as unknown as { moveCopy(m: 'pause'): { body: string } }).moveCopy('pause').body;
+    expect(body).toContain('Requests already filed carry on as usual.');
+    expect(body.includes('relief packs')).toBe(packs);
   });
   it('without the flag the fee is shown as it is', async () => {
     const t = servicePage(service());

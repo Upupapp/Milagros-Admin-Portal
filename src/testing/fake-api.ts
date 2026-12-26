@@ -10,11 +10,26 @@ export interface Call {
   search: string;
 }
 
-type Reply = { status: number; body?: unknown; headers?: Record<string, string> };
+/** `after`: the answer is held back until this resolves, to look at the page while it waits. */
+type Reply = { status: number; body?: unknown; headers?: Record<string, string>; after?: Promise<unknown> };
 type Handler = (call: Call) => Reply | undefined;
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
+/** A staff account as the list and its own address give it: the same row in both, with every field the server always sends. */
+const account = (m: (typeof STAFF_ME)[keyof typeof STAFF_ME]) => ({
+  id: m.person.id,
+  person_id: m.person.id,
+  name: m.person.name,
+  email: m.person.id + '@milagros-admin.test',
+  role: m.person.role,
+  role_key: m.person.roleKey ?? null,
+  super_admin: m.person.superAdmin,
+  scope: m.person.scope,
+  tab_count: Object.keys(m.person.tabs).length,
+  disabled_at: null,
+  version: 1,
+});
 export const envelope = (status: number, code: string, message = code, extra: Record<string, unknown> = {}): Reply => ({
   status,
   body: { error: { code, message, ...extra } },
@@ -161,16 +176,7 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
       return {
         status: 200,
         body: {
-          items: Object.values(STAFF_ME).map((m) => ({
-            person_id: m.person.id,
-            name: m.person.name,
-            role: m.person.role,
-            role_key: m.person.roleKey ?? null,
-            super_admin: m.person.superAdmin,
-            scope: m.person.scope,
-            disabled_at: null,
-            ...(access ? { person: m.person } : {}),
-          })),
+          items: Object.values(STAFF_ME).map((m) => ({ ...account(m), ...(access ? { person: m.person } : {}) })),
           next_cursor: null,
         },
       };
@@ -178,7 +184,7 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
     if (c.method === 'GET' && c.path.startsWith('/staff/users/')) {
       const id = decodeURIComponent(c.path.split('/').pop()!);
       const other = STAFF_ME[id as keyof typeof STAFF_ME];
-      return other ? { status: 200, body: { person_id: id, person: other.person } } : envelope(404, 'NOT_FOUND');
+      return other ? { status: 200, body: { ...account(other), person: other.person } } : envelope(404, 'NOT_FOUND');
     }
     return envelope(404, 'NOT_FOUND', `Route ${c.method} ${c.path} not found`);
   };
@@ -199,6 +205,7 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
     };
     calls.push(call);
     const r = route(call)!;
+    if (r.after) await r.after;
     return json(r.status, r.body, r.headers);
   }) as typeof fetch;
 

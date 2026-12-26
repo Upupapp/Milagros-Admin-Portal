@@ -4,6 +4,8 @@
  * missing and who can fix it. Codes come from the backend's relief-rules, relief-coverage, relief-intake,
  * relief-physical and relief-qr modules (capability reasons, coverage gaps and error codes).
  */
+import { dateTime } from './dates';
+
 const ASK_ADMIN = 'Ask the Super Admin.';
 const SYSTEM = 'Contact the system administrator.';
 const RELOAD = 'Reload the page and check again.';
@@ -79,13 +81,19 @@ const TEXT: Record<string, string> = {
   // Matching the request to a program
   ASSESSMENT_STAGE_REQUIRED: 'Start the review of this request first.',
   MAPPING_OR_PUBLICATION_CHANGED: 'Choose a published program, relief operation and item for this request first.',
+  // 26 Dec 2026: named by a newer server, where the general line above left staff looking for what changed.
+  RELIEF_PROGRAM_ARCHIVED:
+    'This program was archived, so nothing can be approved from it. Turn the request down with a reason, or choose another program on the What to give step.',
+  RELIEF_PROGRAM_PAUSED:
+    'This program is paused, so nothing can be approved from it until it is resumed. Ask whoever paused it, in Tulong, Programs.',
   MAPPING_QUANTITY_RULE: "The quantity does not follow this program's allowance. Check the allowed amount.",
   MAPPING_REFERENCE_REQUIRED: "Choose the relief operation and item from this program's list.",
   MAPPING_HISTORY_INCONSISTENT: `This request's program history cannot be confirmed. ${SYSTEM}`,
   MAPPING_COMMAND_UNRESOLVED: UNCONFIRMED,
   IDENTITY_VERIFICATION_REQUIRED: "The resident's identity is not verified yet. Verify their account before going on.",
   SHARED_COVERAGE_UNAVAILABLE: 'First check whether this family already received relief in this relief operation.',
-  RELIEF_SOURCE_NOT_CURRENT: `The relief records changed. ${RELOAD}`,
+  RELIEF_SOURCE_NOT_CURRENT:
+    'The item or the relief operation is past its “Check again by” day, so nothing was saved. Ask whoever manages the relief catalogue to check it again, then reload the page.',
   IDEMPOTENCY_CONFLICT: 'This action was already sent once. Reload the page and start again.',
   VERSION_CONFLICT: `This record changed since you opened it. ${RELOAD}`,
 
@@ -146,7 +154,11 @@ const TEXT: Record<string, string> = {
 
   // Stock and hand-out
   APPROVED_SOURCE_CHANGED:
-    "The program's allowance was stopped, or its item or the family changed, after approval. The approval must be checked again.",
+    'The program was paused or archived, its allowance was stopped, its item or the family changed after approval, or the item is past its “Check again by” day. The approval must be checked again.',
+  APPROVED_PROGRAM_ARCHIVED:
+    'This program was archived, so nothing can be handed out from it. Cancel the approved relief with a reason the family can read, or have the program restored first, in Tulong, Programs.',
+  APPROVED_PROGRAM_PAUSED:
+    'This program is paused, so nothing can be handed out from it until it is resumed. The approval stays. Ask whoever paused it, in Tulong, Programs.',
   PHYSICAL_RESERVE_UNAVAILABLE: 'Hold stock only for a current approval, from a batch you choose.',
   PHYSICAL_CANCEL_UNAVAILABLE: 'Relief can be cancelled only before it is released.',
   PHYSICAL_EXPIRE_UNAVAILABLE: 'Only a hold that has passed its end time can be freed.',
@@ -210,6 +222,83 @@ export const REASON_FALLBACK = `This step is not available yet. Reload the page.
  * One plain sentence for a reason code. `permission` names the portal permission a step needs (for example
  * "Release relief"), so a missing-permission reason can say which one.
  */
+/**
+ * Live test G2.8 (24 Dec 2026): an appeal (or a decline) of a relief operation that has ended. The server still takes a
+ * decline, or Keep the decline; approving needs a new request in an operation that is open.
+ */
+export const ENDED_OPERATION_LINE =
+  'This relief operation has ended: you can keep the decline; approving needs a new request in an open operation.';
+/**
+ * The family's next pack date comes only once the chosen relief operation has closed (26 Dec 2026): an appeal can't be approved
+ * "from that day" then, because its operation has ended and approving needs a new request.
+ */
+export function closesBeforeNextPack(
+  decision:
+    { mapping?: { cycle?: { closes_at?: string } } | null; allowance?: { next_pack_date?: string | null } | null } | null | undefined,
+): boolean {
+  const next = Date.parse((decision?.allowance?.next_pack_date ?? '') + 'T00:00:00+08:00'),
+    closes = Date.parse(decision?.mapping?.cycle?.closes_at ?? '');
+  return Number.isFinite(next) && Number.isFinite(closes) && next >= closes;
+}
+/**
+ * Whether the request's relief operation has ended, from the server: the decision read's `operation.ended`, else the
+ * request's `appeal.operation_ended`; null when the server says neither (an older server).
+ */
+export function reliefOperationEnded(
+  decision: { operation?: { ended?: boolean } } | null | undefined,
+  intake?: { appeal?: { operation_ended?: boolean } | null } | null,
+): boolean | null {
+  const said = decision?.operation?.ended ?? intake?.appeal?.operation_ended;
+  return typeof said === 'boolean' ? said : null;
+}
+/**
+ * 26 Dec 2026: the request's relief program was archived or paused meanwhile, as a newer server says ('' when it doesn't):
+ * among the reasons of the eligibility check, or of an approval that waits for its hand-out.
+ */
+export function programStopped(reasons: readonly { code: string }[] | null | undefined): '' | 'archived' | 'paused' {
+  const has = (end: string) => (reasons ?? []).some((r) => r.code === 'RELIEF_PROGRAM_' + end || r.code === 'APPROVED_PROGRAM_' + end);
+  return has('ARCHIVED') ? 'archived' : has('PAUSED') ? 'paused' : '';
+}
+/**
+ * 26 Dec 2026: why What to give (step 2) has to be chosen again before an open request can be approved, from the decision
+ * read: its relief operation ended, its program was archived, or the family's record, the program or its item changed since
+ * ('' while the choice stands). A paused program is none of these: it may come back. `early`: nothing changed, but the
+ * chosen operation opens on a later day, and nothing can be decided for it before. `stuck`: it was chosen minutes ago, for
+ * the family's record as it still is, and doesn't hold: asking for it once more would go round in circles (a paused program
+ * on a server that doesn't say so).
+ */
+export function giveLapsed(
+  decision:
+    | {
+        mapping?: { cycle?: { opens_at?: string }; recorded_at?: string; identity_fingerprint?: string } | null;
+        identity?: { fingerprint?: string | null };
+        operation?: { ended?: boolean };
+        evaluation?: { reasons: readonly { code: string }[] } | null;
+        server_time?: string;
+      }
+    | null
+    | undefined,
+): '' | 'ended' | 'archived' | 'changed' | 'early' | 'stuck' {
+  const reasons = decision?.evaluation?.reasons;
+  if (!decision?.mapping || !reasons) return '';
+  if (reliefOperationEnded(decision) === true) return 'ended';
+  const stopped = programStopped(reasons);
+  if (stopped) return stopped === 'archived' ? stopped : '';
+  if (!reasons.some((r) => r.code === 'MAPPING_OR_PUBLICATION_CHANGED')) return '';
+  const now = Date.parse(decision.server_time ?? '');
+  if (Date.parse(decision.mapping.cycle?.opens_at ?? '') > now) return 'early';
+  const family = decision.identity?.fingerprint,
+    minutesAgo = now - Date.parse(decision.mapping.recorded_at ?? '') < 10 * 60_000;
+  return minutesAgo && !!family && family === decision.mapping.identity_fingerprint ? 'stuck' : 'changed';
+}
+/**
+ * 26 Dec 2026: What to give was saved after its relief operation had ended, which is done only to decline a leftover request
+ * (one closed by hand before its last day isn't told apart).
+ */
+export const savedToDecline = (mapping?: { recorded_at?: string; cycle?: { closes_at?: string } } | null) =>
+  Date.parse(mapping?.recorded_at ?? '') >= Date.parse(mapping?.cycle?.closes_at ?? '');
+/** When a relief operation opens: its day, with the hour unless that is midnight ("26 Dec 2026, 6:00 PM"). */
+export const openingTime = (at: string) => dateTime(at).replace(/, 12:00 AM$/, '');
 export function reasonText(code: string, permission?: string): string {
   if (code === 'MISSING_ACTION' && permission) return `You need the ${permission} permission for this step. ${ASK_ADMIN}`;
   return Object.hasOwn(TEXT, code) ? TEXT[code] : REASON_FALLBACK;

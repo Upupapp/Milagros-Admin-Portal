@@ -20,6 +20,11 @@ export const reliefStages = [
   'make_up_pending',
   'appeal_under_review',
 ] as const;
+/**
+ * Matrix G G2.9 (24 Dec 2026): past relief can be checked while a request is under review, and again while the family's
+ * appeal waits (an appeal whose earlier check went stale is approved only after it is checked again).
+ */
+export const coverageOpenStage = (stage: string) => stage === 'under_review' || stage === 'appeal_under_review';
 const text = (v: unknown): v is string => typeof v === 'string' && !!v.trim();
 const actor = (v: CoverageContextR3['actor']) => !!v && operationUUID(v.user_id) && text(v.person_id);
 const cap = (v: { allowed: boolean; reasons: { code: string; detail: string }[] }) =>
@@ -71,6 +76,21 @@ function verifyCoverageSource(s: T.CoverageSource) {
       (s.provenance_label === null || typeof s.provenance_label === 'string'),
   );
 }
+/** When a center gave the help ("S06 assistance recorded at …" in its own record), or empty for any other list. */
+export function centerHelpAt(s: T.CoverageSource): string {
+  const at = /^S06 assistance recorded at ([^;]+);/.exec(s.provenance_label ?? '')?.[1] ?? '';
+  return Number.isFinite(Date.parse(at)) ? at : '';
+}
+/**
+ * R1 (25 Dec 2026): what a center gave may be none of this item (clothes, medicine); its record is then matched with 0. The
+ * server that takes a 0 says so in what is still to do. Until that version runs, 0 is neither offered nor sent.
+ */
+export function noneOfItem(c: Pick<CoverageContextR3, 'gaps'>, sources: readonly T.CoverageSource[], record: string): boolean {
+  return (
+    c.gaps.some((g) => g.code === 'ASSISTANCE_RECONCILIATION_REQUIRED' && g.detail.includes('0 when it was none of this item')) &&
+    sources.some((s) => !!record && s.reference === record && !!centerHelpAt(s))
+  );
+}
 function verifyCoverageEntry(e: T.CoverageEntry) {
   requireOperation(
     !!e &&
@@ -82,7 +102,8 @@ function verifyCoverageEntry(e: T.CoverageEntry) {
       text(e.external_record_key) &&
       coverageUnit(e.unit) &&
       ['current', 'superseded', 'void'].includes(e.state) &&
-      exactDecimalValid(e.quantity, e.unit.precision, e.state === 'void') &&
+      // 0 is a center's record that was none of this item, or a record removed as a mistake.
+      exactDecimalValid(e.quantity, e.unit.precision, true) &&
       ['issued', 'received'].includes(e.stage) &&
       operationDate(e.occurred_at) &&
       operationDate(e.recorded_at) &&
@@ -158,7 +179,7 @@ export function verifyCoverageContext(c: CoverageContextR3, personId: string, id
       (c.sources.next_cursor !== null || c.sources.items.length === c.source_count) &&
       (c.entries.next_cursor !== null || c.entries.items.length === c.entry_count),
   );
-  if (c.intake_stage !== 'under_review')
+  if (!coverageOpenStage(c.intake_stage))
     requireOperation(!c.capabilities.add_entry.allowed && !c.capabilities.correct_entry.allowed && !c.capabilities.review.allowed);
   if (c.review)
     requireOperation(

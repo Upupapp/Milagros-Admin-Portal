@@ -4,7 +4,8 @@ import { AccessService, canOpenSub } from '../../core/access';
 import { optionLabel } from '../../core/display-text';
 import { ApiError, describeError, type FieldLabels } from '../../core/api-client';
 import { BARANGAYS, barangayName, barangayShort, bareBarangay } from '../../core/barangays';
-import { fmtDate, manilaDay } from '../../core/dates';
+import { Clock } from '../../core/clock';
+import { fmtDate } from '../../core/dates';
 import { personName, personNameFull } from '../../core/names';
 import { tabByKey } from '../../core/nav';
 import { RegistryApi, canAddResident, type RegistryPerson } from '../../core/registry-api';
@@ -86,6 +87,12 @@ type Form = {
     </app-page-frame>
     @if (!allowed()) {
       <p class="card" role="status">Your access does not include adding residents. Ask the person who manages Access control for Edit on the Resident registry.</p>
+    } @else if (added(); as r) {
+      <section class="card stack" aria-labelledby="ar-added">
+        <h2 id="ar-added">{{ displayName() }} is in the registry</h2>
+        <p role="status">The record is saved{{ r.resident_no ? ' as ' + r.resident_no : '' }}, but its page didn’t open. Open it to go on. Don’t add this resident again.</p>
+        <div class="wrap"><a class="btn primary" [routerLink]="['/residents/resident', r.id]">Open the record</a></div>
+      </section>
     } @else {
       <ol class="stepper" aria-label="Steps">
         @for (s of steps; track s; let i = $index) {
@@ -118,7 +125,7 @@ type Form = {
                 <datalist id="ar-suffixes">@for (s of suffixes; track s) { <option [value]="s"></option> }</datalist>
               </div>
               <div class="g g3">
-                <label class="field">Date of birth<span class="req-mark" aria-hidden="true">*</span><input required aria-required="true" type="date" [max]="today" [attr.aria-invalid]="bad('birthdate')" [value]="f().birthdate" (input)="set('birthdate', $any($event.target).value)" /></label>
+                <label class="field">Date of birth<span class="req-mark" aria-hidden="true">*</span><input required aria-required="true" type="date" [max]="today()" [attr.aria-invalid]="bad('birthdate')" [value]="f().birthdate" (input)="set('birthdate', $any($event.target).value)" /></label>
                 <label class="field">Sex<select (change)="set('sex', $any($event.target).value)"><option value="">Not recorded</option>@for (s of sexes; track s) { <option [value]="s" [selected]="f().sex === s">{{ s }}</option> }</select></label>
                 <label class="field">Civil status<select (change)="set('civilStatus', $any($event.target).value)"><option value="">Not recorded</option>@for (s of civil; track s) { <option [value]="s" [selected]="f().civilStatus === s">{{ s }}</option> }</select></label>
               </div>
@@ -372,7 +379,7 @@ export class AddResident {
   protected readonly senior = SENIOR;
   protected readonly farmer = FARMER;
   protected readonly fisherfolk = FISHERFOLK;
-  protected readonly today = manilaDay();
+  protected readonly today = inject(Clock).today;
   protected readonly barangays = (() => {
     const scope = this.access.current().scope;
     const all = BARANGAYS.map((b) => b.name).sort((a, b) => a.localeCompare(b));
@@ -412,6 +419,8 @@ export class AddResident {
   protected readonly checking = signal(false);
   protected readonly busy = signal(false);
   private saved = false;
+  /** Added, but the record's page didn't open (weak line, new version): said in place of the form, which could add it again. */
+  protected readonly added = signal<{ id: string; resident_no: string } | null>(null);
   /** The last registry search, for the details it was made with. */
   private readonly checked = signal<{ key: string; match: RegistryPerson | null } | null>(null);
 
@@ -554,7 +563,7 @@ export class AddResident {
       return [
         !v.firstName.trim() ? 'firstName' : '',
         !v.lastName.trim() ? 'lastName' : '',
-        !v.birthdate || v.birthdate > this.today ? 'birthdate' : '',
+        !v.birthdate || v.birthdate > this.today() ? 'birthdate' : '',
       ].filter(Boolean);
     }
     if (i === 1) return [!v.barangay ? 'barangay' : '', v.mobile.trim() && !mobileOk(v.mobile) ? 'mobile' : ''].filter(Boolean);
@@ -679,7 +688,8 @@ export class AddResident {
       this.saved = true;
       // The toast stays across the move to the new record's page.
       this.toasts.success('Resident added' + (r.resident_no ? ' as ' + r.resident_no : '') + '.');
-      await this.router.navigate(['/residents/resident', r.id]);
+      // Its own step: the record is saved by now, so a page that doesn't open is not a failed save.
+      if (!(await this.router.navigate(['/residents/resident', r.id]).catch(() => false))) this.added.set(r);
     } catch (e) {
       // The same name and date of birth in the barangay: the registry's search finds the record to link to.
       this.busy.set(false);

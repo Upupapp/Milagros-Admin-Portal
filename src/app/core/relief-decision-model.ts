@@ -1,4 +1,5 @@
 import { NEEDS_PROGRAM, needsProgram } from './relief-needs-program';
+import { isRefused } from './refused-read';
 import { computed, signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
 import { assessmentBodyHash, canonicalAssessmentJSON } from './relief-intake-assessment';
@@ -34,8 +35,13 @@ export type ApproveFields = Omit<Extract<T.Decide, { decision: 'approve' }>, Key
 export type DeclineFields = Omit<Extract<T.Decide, { decision: 'decline' }>, Keys>;
 type Fields = ApproveFields | DeclineFields;
 type Transport = Pick<ReliefCoverageApi, 'decision' | 'decide' | 'decisionOriginal'>;
-const validText = (v: unknown): v is string => typeof v === 'string' && !!v.trim() && v.length <= 2000;
-const optionalText = (v: unknown) => v === null || validText(v);
+const validText = (v: unknown, max = 2000): v is string => typeof v === 'string' && !!v.trim() && v.length <= max;
+const optionalText = (v: unknown, max = 2000) => v === null || validText(v, max);
+/** The staff note on a relief decision: the server takes up to 4,000 characters (relief-coverage `Decide`, 24 Dec 2026). */
+export const RELIEF_NOTE_MAX = 4000;
+/** A result as the reviewer reads it, the ordinary one or the one for a make-up pack. */
+const asRead = (e: DecisionDetailR2['make_up_evaluation']) =>
+  e ? { ...e, binding: !!e.binding, evaluated_at: null, valid_until: null } : null;
 /**
  * The parts of a decision basis the reviewer reads, named as the page names them. Left out: the evaluation binding (only
  * whether there is one), its validity window and the read times. The server renews those about once a minute, and a
@@ -48,10 +54,7 @@ const BASIS: [string, (c: DecisionDetailR2) => unknown][] = [
   ['the recipient identity check', (c) => ({ ...c.identity, checked_at: null })],
   ['the shared coverage', (c) => c.coverage],
   ['the assessment mapping or published allowance', (c) => c.mapping],
-  [
-    'the eligibility result',
-    (c) => c.evaluation && { ...c.evaluation, binding: !!c.evaluation.binding, evaluated_at: null, valid_until: null },
-  ],
+  ['the eligibility result', (c) => [asRead(c.evaluation), asRead(c.make_up_evaluation)]],
   ['a recorded decision', (c) => c.manual_decision],
   ['what you may decide', (c) => c.capabilities],
 ];
@@ -76,6 +79,8 @@ export class ReliefDecisionModel {
   readonly error = signal('');
   /** The request has no program yet, so this step cannot open: the page points back to step 2. */
   readonly needsProgram = signal(false);
+  /** The code of a read the server refused because of the person's access; '' otherwise. Trying again can't help then. */
+  readonly refused = signal('');
   readonly locked = computed(
     () =>
       this.busy() || this.conflict() || this.storageError() || !!this.pending() || !!this.blockingCoverage() || !!this.blockingMapping(),
@@ -95,11 +100,13 @@ export class ReliefDecisionModel {
   }
   private fail(error: unknown) {
     this.needsProgram.set(needsProgram(error));
+    this.refused.set(error instanceof ApiError && isRefused(error) ? error.code : '');
     this.error.set(
       error instanceof ApiError && error.code === 'DECISION_COMMAND_UNRESOLVED'
         ? 'The original decision result is not yet confirmed. Keep its reference; another decision remains blocked.'
         : error instanceof ApiError && error.code === 'DECISION_BINDING_CHANGED'
-          ? 'The eligibility check renewed again while this was being sent, so nothing was recorded. Press Compare current decision evidence, then record the decision again.'
+          ? // Edge matrix I32 (24 Dec 2026): name the card's real button.
+            'This request changed while your decision was being sent, so nothing was recorded. Press Load the latest details, check them, then record the decision again.'
           : needsProgram(error)
             ? NEEDS_PROGRAM
             : error instanceof ApiError && error.status === 503
@@ -198,18 +205,13 @@ export class ReliefDecisionModel {
   async decide(kind: DecisionPending['kind'], fields: Fields) {
     this.checkOther();
     const c = this.context(),
-      m = c?.mapping;
-    if (
-      this.locked() ||
-      !this.actor ||
-      !c ||
-      !m ||
-      !c.applicable_assignment ||
-      !decisionOpen(c) ||
-      !c.capabilities[kind].allowed ||
-      fields.decision !== kind
-    )
-      return false;
+      m = c?.mapping,
+      // Relief plan 4.6: a make-up pack goes by its own result. The ordinary one says no, or there was nothing to make up.
+      makeUp = fields.decision === 'approve' && !!fields.make_up,
+      result = (d: DecisionDetailR2) => (makeUp ? d.make_up_evaluation : d.evaluation) ?? null;
+    if (this.locked() || !this.actor) return false;
+    if (!c || !m || !c.applicable_assignment || !decisionOpen(c) || !(makeUp || c.capabilities[kind].allowed) || fields.decision !== kind)
+      return this.notSent();
     const expected =
       fields.expected_intake_version === c.intake.version &&
       fields.expected_operation_version === c.operation.version &&
@@ -225,10 +227,11 @@ export class ReliefDecisionModel {
       this.error.set('The displayed decision no longer matches these sources. Refresh and review.');
       return false;
     }
-    if (!optionalText(fields.note) || !optionalText(fields.supporting_reference) || !optionalText(fields.citizen_reason)) return false;
+    if (!optionalText(fields.note, RELIEF_NOTE_MAX) || !optionalText(fields.supporting_reference) || !optionalText(fields.citizen_reason))
+      return this.notSent();
     if (fields.decision === 'approve') {
       const line = fields.lines?.[0],
-        e = c.evaluation;
+        e = result(c);
       if (
         fields.lines.length !== 1 ||
         !line ||
@@ -244,13 +247,13 @@ export class ReliefDecisionModel {
         !exactDecimalValid(line.quantity, line.unit.precision) ||
         !exactDecimalEquivalent(line.quantity, m.line.quantity, line.unit.precision)
       )
-        return false;
+        return this.notSent();
     } else if (
       fields.lines.length !== 0 ||
       !validText(fields.citizen_reason) ||
       (fields.evaluation_binding !== null && fields.evaluation_binding !== c.evaluation?.binding)
     )
-      return false;
+      return this.notSent();
     // F-3: the server renews the evaluation binding about once a minute, so a human-paced review always outlives the one
     // it was shown. Read the basis again just before sending. If only the binding renewed, send with the current binding;
     // if anything the reviewer saw changed, send nothing and hand the current basis back (the editor keeps the entries and
@@ -278,7 +281,7 @@ export class ReliefDecisionModel {
         if (decisionBasisChanges(c, fresh).length || this.storageError() || this.blockingCoverage() || this.blockingMapping()) return false;
         const binding =
           fields.decision === 'approve'
-            ? fresh.evaluation!.binding!
+            ? result(fresh)!.binding!
             : fields.evaluation_binding === null
               ? null
               : (fresh.evaluation?.binding ?? null);
@@ -291,6 +294,11 @@ export class ReliefDecisionModel {
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+  }
+  /** Never a button that does nothing: until 26 Dec 2026 "Send for second approval" sent nothing and said nothing. */
+  private notSent() {
+    this.error.set('Nothing was sent, because something here has changed or is missing. Refresh the page and look again.');
+    return false;
   }
   /** One dispatch. `'renew'` means the server proved it recorded nothing because the binding renewed while this was in flight. */
   private async send(kind: DecisionPending['kind'], fields: Fields, epoch: number, mayRenew: boolean): Promise<boolean | 'renew'> {

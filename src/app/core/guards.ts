@@ -1,22 +1,43 @@
 import { Injector, inject } from '@angular/core';
-import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
+import { ActivatedRouteSnapshot, CanActivateFn, CanMatchFn, RedirectCommand, Router, RouterStateSnapshot } from '@angular/router';
 import { API_SAKUNA_SUBS, AccessService, apiHidden, apiHiddenPage, can, canManageChats, canOpenChats, canOpenSub } from './access';
 import { tabByKey } from './nav';
 import { canOpenOverview, isOverviewTab } from './overview';
+import { Refusal, refusalState } from './refusal';
 import { SAKUNA_GROUPS, canOpenSakunaFaq, landingTabs } from './sakuna-groups';
+import { TypedKeep } from './typed-work';
+
+/**
+ * N31 (25 Dec 2026): the page asked for before signing in, opened after it. Only an address inside this portal: never
+ * another site, nor sign-in or a refusal page. It travels with the navigation, never in the link itself. '' for none.
+ */
+export function pageAsked(url: unknown): string {
+  if (typeof url !== 'string' || !/^\/[^/\\]/.test(url) || url.includes('\\')) return '';
+  return /^\/(sign-in|no-access|not-found)(?![\w-])/.test(url) ? '' : url;
+}
 
 /** The portal needs a signed-in person. In API mode a saved session is checked with the server first. */
-export const authGuard: CanActivateFn = async () => {
+export const authGuard: CanActivateFn = async (_route, state) => {
   const access = inject(AccessService);
   const router = inject(Router);
   await access.ready();
-  return access.signedIn() ? true : router.createUrlTree(['/sign-in']);
+  if (access.signedIn()) return true;
+  const next = pageAsked(state.url);
+  return new RedirectCommand(router.createUrlTree(['/sign-in']), next ? { state: { next } } : undefined);
 };
 
 /** Someone already signed in skips the sign-in screen. */
 export const guestGuard: CanActivateFn = async () => {
   const access = inject(AccessService);
   const router = inject(Router);
+  const typed = inject(TypedKeep);
+  // Sign out (shell.ts) comes here still signed in, so a page with typed work has asked first and the person may stay.
+  const leaving = (router.currentNavigation()?.extras.info as { signOut?: boolean } | undefined)?.signOut;
+  // Signing out also ends a first check that still waits for the server's answer.
+  if (leaving) {
+    access.signOut();
+    typed.drop();
+  }
   await access.ready();
   return access.signedIn() ? router.createUrlTree(['/']) : true;
 };
@@ -38,6 +59,22 @@ export const dokyuAdminGuard: CanActivateFn = () => {
   return access.current().superAdmin ? true : inject(Router).createUrlTree(['/no-access']);
 };
 
+/**
+ * To No access, which names the page that was refused and opens it once it is given (B14, 26 Dec 2026). 'reload': a second
+ * closed page, opened from there (a notice, say), is told too, though the address stays the same.
+ */
+function refuse(router: Router, state: RouterStateSnapshot, refused: Omit<Refusal, 'url'>): RedirectCommand {
+  return new RedirectCommand(router.createUrlTree(['/no-access']), {
+    state: refusalState({ ...refused, url: state.url ?? '' }),
+    onSameUrlNavigation: 'reload',
+  });
+}
+/** A page's own name, from its title: "New advisory · Milagros Admin". */
+const titleOf = (route: ActivatedRouteSnapshot) => {
+  const title = route.routeConfig?.title;
+  return typeof title === 'string' ? title.split(' · ')[0] : undefined;
+};
+
 /** Sends a person to the first sub function they were given. */
 export const homeRedirect: CanActivateFn = () => {
   const access = inject(AccessService);
@@ -52,20 +89,23 @@ export const homeRedirect: CanActivateFn = () => {
 
 /**
  * QA (10 Dec 2026): a section's own address (`/residents`) opens its first page the person may see, instead of Not
- * found while the sidebar marks the section.
+ * found while the sidebar marks the section. A section that exists but isn't theirs is no mistyped address: No access says
+ * which one it is (B15, 26 Dec 2026).
  */
-export const tabLanding: CanActivateFn = (route) => {
+export const tabLanding: CanActivateFn = (route, state) => {
   const access = inject(AccessService);
   const router = inject(Router);
-  const key = route.paramMap.get('tab');
+  const key = route.paramMap.get('tab') ?? '';
   const tab = access.tabs().find((t) => t.key === key);
   if (tab && isOverviewTab(tab.key) && canOpenOverview(access.current(), tab.key)) return router.createUrlTree(['/', tab.key, 'overview']);
   const sub = tab?.subs.find((s) => canOpenSub(access.current(), tab.key, s.slug));
-  return tab && sub ? router.createUrlTree(['/', tab.key, sub.slug]) : router.createUrlTree(['/not-found']);
+  if (tab && sub) return router.createUrlTree(['/', tab.key, sub.slug]);
+  const exists = tabByKey(key)?.subs.some((s) => access.mode !== 'api' || !apiHidden(key, s.slug));
+  return exists ? refuse(router, state, { tab: key }) : router.createUrlTree(['/not-found']);
 };
 
 /** Hides a tab or sub function the person was not given, even by typed address. The server refuses its calls too. */
-export const subGuard: CanActivateFn = (route) => {
+export const subGuard: CanActivateFn = (route, state) => {
   const access = inject(AccessService);
   const router = inject(Router);
   const tab = route.paramMap.get('tab') ?? (route.data['tab'] as string);
@@ -77,11 +117,15 @@ export const subGuard: CanActivateFn = (route) => {
   const ownPage = route.paramMap.has('sub') && !route.paramMap.has('id');
   if (!known || (access.mode === 'api' && (apiHidden(tab, sub) || (ownPage && apiHiddenPage(tab, sub)))))
     return router.createUrlTree(['/not-found']);
-  if (!canOpenSub(access.current(), tab, sub)) return router.createUrlTree(['/no-access']);
+  // Kim, 25 Dec 2026: Services shows each fee, so an old Fees link opens it there (with the service it names).
+  if (feesInServices(access.current(), tab, sub))
+    return router.createUrlTree(['/dokyu/services-catalogue'], { queryParams: route.queryParams });
+  if (!canOpenSub(access.current(), tab, sub)) return refuse(router, state, { tab, sub });
   // QA-04 L7: a page that only does one action (data.action on data.item, API builds) needs it, even by typed address.
   const action = route.data['action'] as string | undefined,
     item = route.data['item'] as string | undefined;
-  if (action && item && access.mode === 'api' && !can(access.current(), tab, item, action)) return router.createUrlTree(['/no-access']);
+  if (action && item && access.mode === 'api' && !can(access.current(), tab, item, action))
+    return refuse(router, state, { tab, sub, name: titleOf(route), action });
   return true;
 };
 
@@ -90,12 +134,14 @@ export const subGuard: CanActivateFn = (route) => {
  * (`data.subs`; `data.sub` stays the page's own, for the crumb). The server still filters each source by its own
  * permission, so nobody sees more than before.
  */
-export const anySubGuard: CanActivateFn = (route) => {
+export const anySubGuard: CanActivateFn = (route, state) => {
   const access = inject(AccessService);
   const router = inject(Router);
   const tab = route.data['tab'] as string;
   const subs = (route.data['subs'] as string[] | undefined) ?? [route.data['sub'] as string];
-  return subs.some((s) => canOpenSub(access.current(), tab, s)) ? true : router.createUrlTree(['/no-access']);
+  return subs.some((s) => canOpenSub(access.current(), tab, s))
+    ? true
+    : refuse(router, state, { tab, sub: route.data['sub'] as string, name: titleOf(route) });
 };
 
 /**
@@ -163,6 +209,15 @@ export const personPageGuard: CanActivateFn = (route) => {
 /** Whether a person page opens from Admin users for this person (so it shows no staff list of its own). */
 export function opensFromPerson(access: AccessService, person: string | null | undefined): boolean {
   return access.mode === 'api' && !!person && canOpenSub(access.current(), 'access', 'admin-users');
+}
+
+/**
+ * Dokyu › Fees is gone for anyone who can open Services, which shows every fee (Kim, 25 Dec 2026): no menu item, no search
+ * entry, and its address opens Services. The `fees` sub function stays in the access model, shared with the server. Someone
+ * given Fees without Services (the Municipal Treasurer's role) keeps the page: it is the only fee list they can open.
+ */
+export function feesInServices(me: Parameters<typeof canOpenSub>[0], tab: string, slug: string): boolean {
+  return tab === 'dokyu' && slug === 'fees' && canOpenSub(me, 'dokyu', 'services-catalogue');
 }
 
 /**

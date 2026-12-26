@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { checkoutDeparture, checkoutRequestHash, validCheckoutCounters, NormalCheckoutModel, NCStorage } from './normal-checkout-model';
 import { NCCounters, NormalCheckoutApi } from './normal-checkout-api';
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -163,7 +163,7 @@ describe('checkout uncertain command recovery', () => {
     expect(posts).toBe(0);
     expect(raw).toBe(JSON.stringify(pending));
     expect(model.pending()?.uuid).toBe(uuid(10));
-    expect(model.error()).toContain('unknown');
+    expect(model.error()).toBe('We still can’t tell if it was saved. Check again in a moment, and don’t record it again.');
     expect(Object.keys(JSON.parse(raw!)).sort()).toEqual([
       'actor',
       'aggregate_id',
@@ -429,7 +429,7 @@ function checkoutFixture() {
       return clone(last);
     },
   } as unknown as NormalCheckoutApi;
-  const model = () => new NormalCheckoutModel(api, storage, 'generated-checkout-flow');
+  const model = (serverNow?: () => number) => new NormalCheckoutModel(api, storage, 'generated-checkout-flow', serverNow);
   return {
     actor,
     aggregateId,
@@ -456,8 +456,8 @@ function checkoutFixture() {
     editCurrent: (edit: (c: NCCurrent) => void) => edit(current),
   };
 }
-async function ready(f: ReturnType<typeof checkoutFixture>, selected = f.members.slice(0, 1)) {
-  const m = f.model();
+async function ready(f: ReturnType<typeof checkoutFixture>, selected = f.members.slice(0, 1), serverNow?: () => number) {
+  const m = f.model(serverNow);
   await m.initialize(f.actor, f.aggregateId);
   for (const id of selected) m.toggleMember(id, true);
   m.setNote('reported_destination', 'recorded', 'GENERATED stated destination');
@@ -475,7 +475,7 @@ describe('checkout of a walk-in family', () => {
       c.aggregate.owner_user_id = null;
     });
     const m = await ready(f);
-    expect(m.error()).not.toContain('could not be verified');
+    expect(m.error()).toBe('');
     expect(m.current()?.aggregate.owner_user_id).toBeNull();
     await m.save();
     await m.attest('GENERATED manual physical departure verification');
@@ -493,6 +493,87 @@ describe('checkout of a walk-in family', () => {
     await m.initialize(f.actor, f.aggregateId);
     expect(m.current()).toBeNull();
     expect(m.error()).not.toBe('');
+    m.destroy();
+  });
+});
+
+/** FA-1 (25 Dec 2026): someone checked out and then taken off the family closed the family to every desk. */
+describe('checkout of a family whose member left and was then taken off it', () => {
+  const naming = (state: 'departed' | 'present') => {
+    const f = checkoutFixture(),
+      here = { centre_id: uuid(1), room_id: uuid(3) };
+    f.editCurrent((c) => {
+      c.aggregate.state.stays.push({ member_id: uuid(23), family_id: uuid(91), state, placement: state === 'present' ? here : null });
+      c.aggregate.state.transfers.push({
+        id: uuid(70),
+        family_id: uuid(91),
+        member_ids: [uuid(23)],
+        source: { centre_id: uuid(5), room_id: uuid(6) },
+        destination: here,
+        state: 'received',
+        receiver_user_id: null,
+      });
+    });
+    return f;
+  };
+  it('checks out the people who are still in it', async () => {
+    const m = await ready(naming('departed'));
+    expect(m.error()).toBe('');
+    await m.save();
+    await m.attest('GENERATED manual physical departure verification');
+    await m.checkout();
+    expect(m.error()).toBe('');
+    expect(m.receipt()?.kind).toBe('checkout');
+    m.destroy();
+  });
+  it('still refuses someone inside who is not in the family', async () => {
+    const f = naming('present'),
+      m = f.model();
+    await m.initialize(f.actor, f.aggregateId);
+    expect(m.current()).toBeNull();
+    expect(m.error()).not.toBe('');
+    m.destroy();
+  });
+});
+
+describe('Edge case N14 (25 Dec 2026): a checkout link that leads to no family', () => {
+  it('an id that can’t be a family is missing, with no error line', async () => {
+    const f = checkoutFixture(),
+      m = f.model();
+    await m.initialize(f.actor, 'abc');
+    expect(m.missing()).toBe(true);
+    expect(m.error()).toBe('');
+    await m.initialize(f.actor, f.aggregateId);
+    expect(m.missing()).toBe(false);
+    expect(m.current()).not.toBeNull();
+    m.destroy();
+  });
+  it('a family that is gone is missing; a lost connection is not', async () => {
+    const f = checkoutFixture(),
+      m = f.model();
+    vi.spyOn(f.api, 'current').mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'x'));
+    await m.initialize(f.actor, f.aggregateId);
+    expect(m.missing()).toBe(true);
+    expect(m.error()).toBe('');
+    vi.spyOn(f.api, 'current').mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    await m.initialize(f.actor, f.aggregateId);
+    expect(m.missing()).toBe(false);
+    expect(m.error()).not.toBe('');
+    m.destroy();
+  });
+});
+
+describe('Edge case N25 (25 Dec 2026): a refused read', () => {
+  it('lets the page hold who was ticked before it clears the records', async () => {
+    const f = checkoutFixture(),
+      m = await ready(f);
+    let held: string[] = [];
+    m.beforeClear = () => (held = m.selected());
+    vi.spyOn(f.api, 'options').mockRejectedValueOnce(new ApiError(403, 'NO_ACCESS', 'x'));
+    await m.reviewOptions();
+    expect(held).toEqual(f.members.slice(0, 1));
+    expect(m.selected()).toEqual([]);
+    expect(m.current()).toBeNull();
     m.destroy();
   });
 });
@@ -521,6 +602,22 @@ describe('checkout exact staff journey', () => {
     expect(m.canSave()).toBe(false);
     expect(m.canCheckout()).toBe(false);
     m.destroy();
+  });
+  it('counts the two minutes by the server’s clock: a computer five minutes fast can still check out (25 Dec 2026)', async () => {
+    const f = checkoutFixture(),
+      fast = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(f.current().server_time) + 300_000);
+    try {
+      const m = await ready(f, undefined, () => Date.now() - 300_000);
+      await m.save();
+      await m.attest('GENERATED physical check');
+      expect(Date.parse(m.confirmation()!.expires_at)).toBeLessThan(Date.now());
+      expect(m.canCheckout()).toBe(true);
+      await m.checkout();
+      expect(f.calls.checkout).toHaveLength(1);
+      m.destroy();
+    } finally {
+      fast.mockRestore();
+    }
   });
   it('invalidates exact physical confirmation when notes or members change', async () => {
     const f = checkoutFixture(),
@@ -604,6 +701,7 @@ describe('checkout first-dispatch rejection proof', () => {
       });
     });
     await m.save();
+    expect(m.error()).toBe('The departure was not recorded.');
     expect(m.pending()).toBeNull();
     expect(f.store.size).toBe(0);
     expect(m.conflict()).toBe(true);
@@ -910,6 +1008,104 @@ describe('checkout validated recovery and fresh selection error lifecycle', () =
 function uuidForErrorTest() {
   return '00000000-0000-4000-8000-000000009999';
 }
+
+describe('C1 (25 Dec 2026): what staff read when something did not finish', () => {
+  it('a lost save, a check that can’t tell yet and a failed read each say what happened and what to do next', async () => {
+    const f = checkoutFixture(),
+      m = await ready(f);
+    f.loseResponse();
+    await m.save();
+    expect(m.error()).toBe('No clear answer came back.');
+    vi.spyOn(f.api, 'receipt').mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    await m.recover();
+    expect(m.pending()).not.toBeNull();
+    expect(m.error()).toBe('We still can’t tell if it was saved. Check again in a moment, and don’t record it again.');
+    await m.recover();
+    expect(m.pending()).toBeNull();
+    expect(m.error()).toBe('');
+    // Nothing was being saved: only the newest records could not be read.
+    vi.spyOn(f.api, 'current').mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    await m.reviewOptions();
+    expect(m.error()).toBe('The newest records couldn’t be read. Check your connection, then try again.');
+    m.destroy();
+  });
+  it('a check that is refused says who to ask, not to check again (25 Dec 2026)', async () => {
+    const f = checkoutFixture(),
+      m = await ready(f);
+    f.loseResponse();
+    await m.save();
+    vi.spyOn(f.api, 'receipt').mockRejectedValueOnce(new ApiError(403, 'NO_ACCESS', 'server words'));
+    await m.recover();
+    expect(m.pending()).not.toBeNull();
+    expect(m.error()).toBe(
+      'We still can’t tell if it was saved. You don’t have access to this family’s record now. Ask the Super Admin if you should.',
+    );
+    m.destroy();
+  });
+  it('a family that never opened says so, and someone without access reads who to ask', async () => {
+    const f = checkoutFixture(),
+      m = f.model();
+    vi.spyOn(f.api, 'current').mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    await m.initialize(f.actor, f.aggregateId);
+    expect(m.error()).toBe('This family’s records couldn’t be read. Check your connection, then reload this page.');
+    vi.spyOn(f.api, 'current').mockRejectedValueOnce(new ApiError(403, 'NO_ACCESS', 'server words'));
+    await m.initialize(f.actor, f.aggregateId);
+    expect(m.error()).toBe('You don’t have access to this family’s record now. Ask the Super Admin if you should.');
+    m.destroy();
+  });
+});
+
+describe('CI-1 (25 Dec 2026): a save the server never got', () => {
+  const unresolved = () => new ApiError(404, 'CHECKOUT_COMMAND_UNRESOLVED', 'server words');
+  /** The request is lost on its way: the server has nothing of it. */
+  async function lostOnTheWay() {
+    const f = checkoutFixture(),
+      m = await ready(f);
+    f.setFault(async () => {
+      throw new ApiError(0, 'NETWORK', 'lost');
+    });
+    await m.save();
+    expect(m.pending()?.kind).toBe('draft');
+    f.setFault(null);
+    vi.spyOn(f.api, 'receipt').mockRejectedValue(unresolved());
+    return { f, m };
+  }
+  it('is let go once the family was read again: who was chosen and the notes stay, and it can be done again', async () => {
+    const { f, m } = await lostOnTheWay();
+    // The family can't be read yet: nothing changes, and the page says why.
+    vi.spyOn(f.api, 'current').mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    await m.recover();
+    expect(m.pending()).not.toBeNull();
+    expect(f.store.size).toBe(1);
+    expect(m.error()).toBe('The newest records couldn’t be read. Check your connection, then try again.');
+    await m.recover();
+    expect(m.pending()).toBeNull();
+    expect(f.store.size).toBe(0);
+    expect(m.error()).toBe('');
+    expect(m.locked()).toBe(false);
+    expect(m.selected()).toEqual(f.members.slice(0, 1));
+    expect(m.departure().reported_destination.detail).toBe('GENERATED stated destination');
+    expect(f.calls.save).toHaveLength(1);
+    await m.save();
+    expect(f.calls.save).toHaveLength(2);
+    expect(m.receipt()?.kind).toBe('draft');
+    m.destroy();
+  });
+  it('is let go on a page that could not read the family before', async () => {
+    const { f, m } = await lostOnTheWay();
+    m.destroy();
+    const next = f.model();
+    vi.spyOn(f.api, 'context').mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    await next.initialize(f.actor, f.aggregateId);
+    expect(next.current()).toBeNull();
+    await next.recover();
+    expect(next.pending()).toBeNull();
+    expect(next.current()?.aggregate.id).toBe(f.aggregateId);
+    expect(next.context()).not.toBeNull();
+    expect(f.store.size).toBe(0);
+    next.destroy();
+  });
+});
 
 describe('the newest records after a refused departure (Kim, 17 Dec 2026)', () => {
   it('drops people who already left, keeps the others chosen, and unlocks', async () => {

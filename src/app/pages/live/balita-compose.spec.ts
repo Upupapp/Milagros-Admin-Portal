@@ -270,6 +270,32 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     expect(calls('/staff/posts/p1', 'PATCH')[0].body).toMatchObject({ title: 'Coastal cleanup this Sunday', expected_version: 1 });
   });
 
+  it('keeps what was typed to copy when someone else saved first (content-28)', async () => {
+    const o = await open('sa', '/balita/balita-posts/p1');
+    await o.settle(() => (o.body.querySelector<HTMLInputElement>('#bl-title')?.value ?? '') === 'Coastal cleanup this Saturday');
+    o.type('#bl-title', 'Coastal cleanup this Sunday');
+    fc.touch('posts', 'p1', { body: 'Someone else changed it.' });
+    o.click('Save changes');
+    o.click('Save changes', 'app-confirm-dialog button');
+    await o.settle(() => o.text().includes('What you typed'));
+    expect(o.q<HTMLInputElement>('input[readonly]').map((x) => x.value)).toContain('Coastal cleanup this Sunday');
+    expect(o.body.querySelector<HTMLInputElement>('#bl-title')!.value).toBe('Coastal cleanup this Saturday');
+    o.click('Close');
+    expect(o.text()).not.toContain('What you typed');
+  });
+
+  it('an archived post is copied to a new draft, without its photos (content-27)', async () => {
+    fc.touch('posts', 'p1', { status: 'Archived' });
+    let o = await open('sa', '/balita/balita-posts/p1');
+    await o.settle(() => o.text().includes("Archived posts can't be edited."));
+    expect(o.btn('Copy to a new draft', 'a')!.getAttribute('href')).toBe('/balita/balita-posts/new?copy=p1');
+    TestBed.resetTestingModule();
+    o = await open('sa', '/balita/balita-posts/new?copy=p1');
+    await o.settle(() => (o.body.querySelector<HTMLInputElement>('#bl-title')?.value ?? '') === 'Coastal cleanup this Saturday');
+    expect(o.text()).toContain('Copied from "Coastal cleanup this Saturday". Nothing is saved yet.');
+    expect(calls('/staff/posts', 'POST').length).toBe(0);
+  });
+
   it('a view-only person opens a post read-only: no action bar, the preview stays', async () => {
     const o = await open('viewer', '/balita/balita-posts/p1');
     await o.settle(() => o.text().includes('Coastal cleanup this Saturday'));

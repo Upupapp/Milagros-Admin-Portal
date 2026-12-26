@@ -7,6 +7,7 @@ import { ApiError } from '../../core/api-client';
 import { fmtDate, monthYear } from '../../core/dates';
 import { tabByKey } from '../../core/nav';
 import { plainKey } from '../../core/plain-words';
+import { PrintSection, printSheet } from '../../core/print';
 import { PreparednessApi, PreparednessBundle, preparednessError } from '../../core/preparedness-api';
 import { PREPAREDNESS_STEPS, checksComplete, evidenceCount, stepValues } from '../../core/preparedness-steps';
 import { CHECKS, GROUP_WORDS, RiskGroup, RiskProfiles, RiskProfileApi, RiskRow, readinessWord, small } from '../../core/risk-profile-api';
@@ -33,8 +34,9 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
       @if (row(); as r) {
         <span class="acts">
           <a class="btn small" [routerLink]="[base, 'profile', r.barangay_id]"><app-icon name="doc" [size]="16" />Open assessment</a>
-          @if (canAdvise()) { <a class="btn small" routerLink="/sakuna/advisories-and-alerts/compose"><app-icon name="bell" [size]="16" />Draft advisory</a> }
-          <button type="button" class="btn small" (click)="print()">Export PDF</button>
+          <!-- Sakuna review (23 Dec 2026): the advisory starts with this barangay's audience and hazard filled in. -->
+          @if (canAdvise()) { <a class="btn small" routerLink="/sakuna/advisories-and-alerts/compose" [queryParams]="{ barangay: r.barangay_id, hazard: hazards()[0] || null }"><app-icon name="bell" [size]="16" />Draft advisory</a> }
+          <button type="button" class="btn small" (click)="print()"><app-icon name="print" [size]="16" />Print</button>
         </span>
       }
     </div>
@@ -82,7 +84,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
               <div class="rtext">
                 @if (r.readiness.counted) {
                   <h3>{{ word(r) }}</h3>
-                  <p>{{ r.readiness.open }} check{{ r.readiness.open === 1 ? ' is' : 's are' }} still open and {{ r.readiness.unknown }} not reviewed yet.</p>
+                  <!-- Test matrix F3.5 (24 Dec 2026): every check done reads so, never "0 checks are still open and 0 not reviewed yet". -->
+                  <p>{{ checksWords(r.readiness) }}</p>
                 } @else {
                   <h3 class="muted">{{ r.group === 'stale' ? 'Review expired' : 'Not official yet' }}</h3>
                   <p>{{ r.group === 'stale' ? 'The review ended ' + (r.expires_on ? day(r.expires_on) : '') + '. Renew it to count readiness again.' : 'Readiness is counted once the assessment is validated.' }}</p>
@@ -143,7 +146,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
           } @else {
             <p class="bempty grow">You don’t have access to this.</p>
           }
-          @if (canIncidents()) { <a class="lnk" routerLink="/sakuna/incident-reports">Open Incident reports</a> }
+          @if (canIncidents()) { <a class="lnk" routerLink="/sakuna/incident-reports" [queryParams]="{ barangay: r.barangay }">Open Incident reports</a> }
         </section>
 
         <!-- 6 · Resources -->
@@ -239,7 +242,14 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
     .ptiles small { font-size: var(--fs-xs); color: var(--muted); }
     @media (max-width: 900px) { .ptiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .span2 { grid-column: span 2; }
-    @media (max-width: 1100px) { .rgrid { grid-template-columns: minmax(0, 1fr); } .span2 { grid-column: auto; } }
+    @media (max-width: 1100px) {
+      .rgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      /* Across the page: the ring beside its checks; the last card takes the whole row. */
+      .rgrid > :first-child, .rgrid > :last-child { grid-column: 1 / -1; }
+      .rgrid > :first-child { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; }
+      .rgrid > :first-child > * { grid-column: 1 / -1; } .rgrid > :first-child > .ring { grid-column: 1; } .rgrid > :first-child > .checks { grid-column: 2; }
+    }
+    @media (max-width: 700px) { .rgrid { grid-template-columns: minmax(0, 1fr); } .rgrid > * { grid-column: 1 !important; } .rgrid > :first-child { display: flex; align-items: stretch; } }
     .lnk { margin-top: auto; align-self: flex-start; font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); text-decoration: underline; text-underline-offset: 3px; }
     .grow { flex: 1 1 auto; }
     .muted { color: var(--muted); }
@@ -502,6 +512,13 @@ export class RiskProfilePage {
   protected word(r: RiskRow) {
     return readinessWord(r.readiness.complete);
   }
+  /** F3.5: the planning checks in a sentence: all done, or what is still open and not reviewed (a zero part is left out). */
+  protected checksWords(x: { complete: number; open: number; unknown: number }) {
+    if (!x.open && !x.unknown) return x.complete === 5 ? 'All five checks are done.' : 'All checks are done.';
+    const open = x.open ? x.open + (x.open === 1 ? ' check is still open' : ' checks are still open') : '',
+      unknown = x.unknown ? x.unknown + ' not reviewed yet' : '';
+    return [open, unknown].filter(Boolean).join(' and ') + '.';
+  }
   protected wordTone(r: RiskRow) {
     const w = this.word(r);
     return w === 'Ready' ? 'tone-green' : w === 'Partly ready' ? 'tone-gold' : 'tone-rose';
@@ -519,7 +536,103 @@ export class RiskProfilePage {
     if (r.group === 'validated') return r.expires_on ? 'Validated until ' + fmtDate(r.expires_on) : 'Validated';
     return GROUP_WORDS[r.group];
   }
+  /** P9 (25 Dec 2026): every card of the page as a clean A4 sheet, as the other Sakuna pages print; never the page itself. */
   protected print() {
-    window.print();
+    const r = this.row();
+    if (!r) return;
+    const no = 'Not in your access.',
+      d = this.detail(),
+      p = r.people,
+      trend = this.data()?.trend;
+    const count = (n: number | null) => (n === null ? 'Not recorded' : n.toLocaleString('en-PH'));
+    const named = (kind: string, list: { name: string; status: string }[] | null | undefined) =>
+      list?.length ? list.map((x) => [x.name, this.w(x.status)]) : [[kind, list ? 'None' : no]];
+    const sections: PrintSection[] = [
+      {
+        title: 'Preparedness readiness',
+        lines: [
+          r.group === 'unassessed'
+            ? 'Not assessed yet.'
+            : r.readiness.counted
+              ? `${this.word(r)}: ${r.readiness.complete} of 5 complete. ${this.checksWords(r.readiness)}`
+              : this.groupWord(r.group) + '. Readiness is counted once the assessment is validated and current.',
+        ],
+        heads: ['Planning check', 'Office', 'Status'],
+        rows: this.checks().map((c) => [c.label, c.office, c.status === 'unknown' ? 'Not reviewed' : this.w(c.status)]),
+        empty: 'No planning checks.',
+      },
+      {
+        title: 'Vulnerable sectors',
+        lines: p ? ['Of ' + count(p.people) + ' registered residents. One person can be in several groups.'] : [],
+        heads: ['Group', 'Number', 'Share of residents'],
+        rows: p
+          ? [
+              ...this.sectors().map((s) => [s.label, this.few(s.n), s.share]),
+              ['Households with a senior', this.few(p.households_with.senior), ''],
+              ['Households with a PWD', this.few(p.households_with.pwd), ''],
+              ['4Ps households', this.few(p.households_with.four_ps), ''],
+              ['Solo-parent households', this.few(p.households_with.solo_parent), ''],
+            ]
+          : [],
+        empty: no,
+      },
+      {
+        title: 'Recorded risk',
+        heads: ['What', 'Recorded'],
+        rows: [
+          ['Risk', r.risk === 'unassessed' ? 'Not assessed' : this.w(r.risk)],
+          ['Hazards', this.hazards().join(', ') || 'Not recorded'],
+          ['Assessed', r.assessed_on ? fmtDate(r.assessed_on) : 'Not recorded'],
+          ['Review by', r.expires_on ? fmtDate(r.expires_on) : 'Not recorded'],
+          ['Gaps', r.gaps || 'None recorded'],
+        ],
+        empty: '',
+      },
+      {
+        title: 'Resources',
+        lines: ['Capacity is what each center reports. It has not been checked on site.'],
+        heads: ['Resource', 'Reported'],
+        rows: [
+          ['Reported capacity', count(r.capacity)],
+          ['Exposed households', count(r.exposed_households)],
+          ...named('Evacuation centers', d?.centres),
+          ...named('Response teams', d?.teams),
+          ['Coordination contacts', typeof d?.contacts === 'number' ? d.contacts + ' listed' : no],
+        ],
+        empty: '',
+      },
+      {
+        title: 'Past disasters',
+        heads: ['Disaster', 'Started', 'Families affected', 'Evacuated'],
+        rows: (d?.disasters ?? []).map((x) => [
+          x.name,
+          x.started_on ? monthYear(x.started_on) : 'Not recorded',
+          x.families_affected === null ? 'Not recorded' : this.few(x.families_affected),
+          x.evacuated === null ? 'Not recorded' : this.few(x.evacuated),
+        ]),
+        empty: d?.disasters ? 'None recorded.' : no,
+      },
+      {
+        title: 'Incidents by month, last 12',
+        heads: ['Month', 'Incidents'],
+        rows: (trend?.points ?? []).map((x) => [monthYear(x.start), x.count]),
+        empty: trend ? 'No incidents.' : no,
+      },
+    ];
+    printSheet({
+      title: 'Barangay ' + r.barangay + ': risk profile',
+      lines: [
+        this.subtitle(),
+        this.groupLine(r),
+        this.figures()
+          .map((x) => x.label + ': ' + x.value)
+          .join(' · '),
+      ],
+      heads: [],
+      rows: [],
+      empty: '',
+      by: this.access.current().role,
+      sections,
+    });
   }
 }

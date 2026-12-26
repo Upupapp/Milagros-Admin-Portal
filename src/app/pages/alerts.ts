@@ -17,6 +17,7 @@ import {
   communitiesFor,
 } from '../core/alert-review';
 import { Toasts } from '../core/toast';
+import { textHas } from '../core/text-match';
 @Component({
   selector: 'app-alerts',
   imports: [FormsModule, RouterLink],
@@ -60,7 +61,7 @@ export class AlertsPage {
           (this.status() === 'All' ||
             a.state === this.status() ||
             (this.status() === 'Expired' && alertCurrent(a, this.now()) === 'Expired')) &&
-          `${a.title} ${a.authority} ${this.audience(a)}`.toLowerCase().includes(this.query().toLowerCase()),
+          textHas(`${a.title} ${a.authority} ${this.audience(a)}`, this.query()),
       ),
   );
   readonly time = alertTime;

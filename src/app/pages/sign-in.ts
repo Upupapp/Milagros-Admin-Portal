@@ -1,9 +1,12 @@
-import { Component, DestroyRef, ElementRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { resetAll } from '../core/persist';
 import { AccessService } from '../core/access';
+import { pageAsked } from '../core/guards';
+import { lastPerson } from '../core/session';
 import { ApiClient, ApiError, describeError } from '../core/api-client';
 import { TABS } from '../core/nav';
+import { ASKING_PORTAL, FIRST_PAGE_FAILED, isStaleBuildError } from '../core/stale-build';
 import { initials } from '../core/ui';
 import { SignInWelcome } from './sign-in-welcome';
 
@@ -44,12 +47,30 @@ export class SignIn implements OnInit {
   private readonly access = inject(AccessService);
   private readonly router = inject(Router);
   private readonly client = inject(ApiClient);
+  /** N31: the page asked for before signing in (`authGuard`, or where the session ended); '' after Sign out. */
+  private next = pageAsked(this.router.currentNavigation()?.extras.state?.['next']);
+  /** Whose session ended here: the page asked for is theirs. '' when nobody was signed in, so a link opens for anyone. */
+  private readonly before = this.access.mode === 'api' ? lastPerson() : '';
   protected readonly api = this.access.mode === 'api';
-  protected readonly busy = signal(false);
+  private readonly checking = signal(false);
+  private readonly asking = inject(ASKING_PORTAL);
+  /** The password is being checked, or the first page didn't come and the portal is asked whether it answers. */
+  protected readonly busy = computed(() => this.checking() || this.asking());
+  /** What gets the first page that didn't come after a sign-in (stale-build.ts). */
+  private readonly firstPage = inject(FIRST_PAGE_FAILED);
+  /**
+   * Signed in, but still on this card because the first page didn't come (25 Dec 2026). It looked signed out, so on a shared
+   * computer the next person at the same address was in the portal as the last one: the card says it, with Sign out.
+   */
+  protected readonly unopened = computed(() => !!this.firstPage() && !!this.access.signedIn());
+  /** Something was typed since the last sign-in: perhaps by somebody else. */
+  private typed = false;
   /** Shows the password as text while on. */
   protected readonly showPw = signal(false);
   protected readonly error = signal('');
-  /** Why the last session ended (expired, server unreachable), shown once above the form. */
+  /** W11: they changed their password and this sign-in ended with it (change-password.ts). */
+  private readonly passwordChanged = this.router.currentNavigation()?.extras.state?.['passwordChanged'] === true;
+  /** Why the last session ended (expired, server unreachable, password changed), shown once above the form. */
   protected readonly notice = signal(this.endedNotice());
   /** Mock-auth staff emails, listed only when the server offers its dev account list. */
   protected readonly demo = signal<string[]>([]);
@@ -104,6 +125,7 @@ export class SignIn implements OnInit {
   }
 
   private endedNotice() {
+    if (this.passwordChanged) return 'Your password is changed. Sign in again with the new one.';
     const code = this.access.endedReason();
     return code ? describeError(new ApiError(code === 'NETWORK' ? 0 : 401, code, '')) : '';
   }
@@ -115,17 +137,41 @@ export class SignIn implements OnInit {
       this.error.set('Enter your email or mobile number and your password.');
       return;
     }
-    this.busy.set(true);
+    const again = this.firstPage();
+    this.firstPage.set(null);
     this.error.set('');
     this.notice.set('');
+    // Signed in here already, and nothing typed since: only the page is missing, so no second sign-in.
+    const signedIn = !!this.access.signedIn(),
+      pageOnly = signedIn && !this.typed;
+    if (pageOnly && again) return again();
+    this.checking.set(true);
     try {
-      await this.access.signInWithPassword(identifier, password);
-      await this.router.navigateByUrl('/');
+      if (!pageOnly) {
+        if (signedIn) this.access.signOut();
+        this.typed = false;
+        await this.access.signInWithPassword(identifier, password);
+      }
+      await this.openPortal();
     } catch (e) {
-      this.error.set(describeError(e));
+      // Signed in, but the first page didn't come: `unopened` says so once the portal doesn't answer either.
+      if (!isStaleBuildError(e)) this.error.set(describeError(e));
     } finally {
-      this.busy.set(false);
+      this.checking.set(false);
     }
+  }
+  protected edited() {
+    this.typed = true;
+    this.error.set('');
+  }
+  /** Nothing of this person stays for the next one: not the sign-in, the password, or the page they asked for. */
+  protected signOut(password: HTMLInputElement) {
+    this.access.signOut();
+    this.firstPage.set(null);
+    this.error.set('');
+    this.next = '';
+    password.value = '';
+    this.showPw.set(false);
   }
   protected readonly people = () =>
     this.access.all().map((p) => ({
@@ -151,6 +197,14 @@ export class SignIn implements OnInit {
 
   protected enter(id: string) {
     this.access.signIn(id);
-    void this.router.navigateByUrl('/');
+    void this.openPortal();
+  }
+
+  /** The page they asked for, or their first page when there is none or they can't open it. */
+  private async openPortal() {
+    if (!this.next || (this.before && this.before !== this.access.signedIn()?.id)) return this.router.navigateByUrl('/');
+    const moved = await this.router.navigateByUrl(this.next);
+    if (moved && !/^\/(no-access|not-found)(?![\w-])/.test(this.router.url)) return true;
+    return this.router.navigateByUrl('/', { replaceUrl: true });
   }
 }

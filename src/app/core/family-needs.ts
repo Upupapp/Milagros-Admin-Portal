@@ -71,7 +71,7 @@ const RESIDENT: [keyof Words, string][] = [
   ['pickup', 'Pickup point'],
   ['transport', 'Transport'],
   ['support', 'Support'],
-  ['centre', 'Preferred centre'],
+  ['centre', 'Preferred center'],
 ];
 const PLANNED: [keyof Words, string][] = [
   ['pickup', 'Pickup point'],

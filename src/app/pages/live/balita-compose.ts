@@ -96,7 +96,17 @@ interface Form {
         @if (notice()) { <p class="did-note" role="status" tabindex="-1" #noticeEl>{{ notice() }}</p> }
         @if (problem()) { <p class="note bad" role="alert">{{ problem() }}</p> }
         @if (conflict()) { <p class="note warn" role="alert">{{ conflict() }}</p> }
-        @if (status() === 'Archived') { <p class="note" role="note">Archived posts can't be edited.</p> }
+        @if (mine(); as m) {
+          <!-- content-28: what the person typed stays here to copy after someone else saved first. -->
+          <section class="card" aria-labelledby="c-my">
+            <div class="hrow"><h2 id="c-my">What you typed</h2><button type="button" class="btn small" (click)="mine.set(null)">Close</button></div>
+            <p class="muted">This was not saved. Copy what you still need into the post below.</p>
+            <label class="field">Your title<input type="text" readonly [value]="m.title" /></label>
+            <label class="field" for="bl-mine">Your text</label>
+            <textarea id="bl-mine" rows="6" readonly [value]="m.body"></textarea>
+          </section>
+        }
+        @if (status() === 'Archived') { <div class="note" role="note"><p>Archived posts can't be edited.@if (canWrite()) { You can copy the words to a new draft. }</p>@if (canWrite()) { <a class="btn small" routerLink="/balita/balita-posts/new" [queryParams]="{ copy: post()!.id }">Copy to a new draft</a> }</div> }
         @else if (readOnly()) { <p class="note" role="note">{{ readOnlyWhy() }}</p> }
 
         <section class="card" aria-labelledby="c-to">
@@ -186,13 +196,13 @@ interface Form {
         }
 
         @if (post(); as x) {
-          @if (status() === 'Published') { <section class="card" aria-label="Comments"><app-post-comments [postId]="x.id" [canModerate]="canPublish()" /></section> }
+          @if (status() === 'Published') { <section class="card" aria-label="Comments"><app-post-comments [postId]="x.id" [canModerate]="canPublish()" [source]="sourceOf(x)" /></section> }
           @if (history().length) {
             <section class="card" aria-labelledby="c-hi"><h2 id="c-hi">History</h2>
               <ul class="hist">@for (h of history(); track $index) { <li>{{ h }}</li> }</ul></section>
           }
           @if (status() === 'Published' && canPublish()) {
-            <section class="card" aria-labelledby="c-ar"><h2 id="c-ar">Archive this post</h2><p class="muted">Residents stop seeing it in the app. It stays on record here.</p>
+            <section class="card" aria-labelledby="c-ar"><h2 id="c-ar">Archive this post</h2><p class="muted">Residents stop seeing it in the app. It stays on record here. This cannot be undone, but you can copy it to a new draft.</p>
               <button type="button" class="btn small" [disabled]="busy()" (click)="ask.set('archive')">Archive</button></section>
           }
           @if (status() === 'Draft' && canWrite()) {
@@ -236,7 +246,7 @@ interface Form {
       @case ('publish') { <app-confirm-dialog title="Publish now?" confirmLabel="Publish now" [busy]="busy()" (confirm)="publish()" (cancel)="ask.set(null)"><p>{{ publishLine() }}</p></app-confirm-dialog> }
       @case ('schedule') { <app-confirm-dialog title="Schedule this post?" confirmLabel="Schedule" [busy]="busy()" (confirm)="schedule()" (cancel)="ask.set(null)"><p>It goes live on {{ when(at()) }}. Until then it stays a draft.</p></app-confirm-dialog> }
       @case ('live') { <app-confirm-dialog title="Update the live post?" confirmLabel="Save changes" [busy]="busy()" (confirm)="saveLive()" (cancel)="ask.set(null)"><p>Residents see the change at once. No new notification is sent.</p></app-confirm-dialog> }
-      @case ('archive') { <app-confirm-dialog title="Archive this post?" confirmLabel="Archive" [busy]="busy()" (confirm)="archive()" (cancel)="ask.set(null)"><p>Residents stop seeing it in the app. It stays on record here.</p></app-confirm-dialog> }
+      @case ('archive') { <app-confirm-dialog title="Archive this post?" confirmLabel="Archive" [busy]="busy()" (confirm)="archive()" (cancel)="ask.set(null)"><p>Residents stop seeing it in the app. It stays on record here. This cannot be undone, but you can copy it to a new draft.</p></app-confirm-dialog> }
       @case ('delete') { <app-confirm-dialog title="Delete this draft?" confirmLabel="Delete draft" [danger]="true" [busy]="busy()" (confirm)="remove()" (cancel)="ask.set(null)"><p>This cannot be undone.</p></app-confirm-dialog> }
       @case ('leave') { <app-confirm-dialog title="Leave without saving?" confirmLabel="Leave" cancelLabel="Stay" [danger]="true" (confirm)="answerLeave(true)" (cancel)="answerLeave(false)"><p>Your changes to this post will be lost.</p></app-confirm-dialog> }
     }
@@ -248,7 +258,9 @@ interface Form {
     .head h1 { font-size: var(--fs-2xl); font-weight: 600; color: var(--ink); }
     .st { padding: var(--s-0) var(--s-3); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 500; } .st.slate { background: var(--slate-50); color: var(--slate); } .st.green { background: var(--green-50); color: var(--green); }
     .grid { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr); align-items: start; }
-    @media (min-width: 1100px) { .grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } .prev { position: sticky; top: var(--s-3); } }
+    @media (min-width: 780px) { .grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } .prev { position: sticky; top: var(--s-3); } }
+    /* Just wide enough for the menu beside the page: the phone keeps its own width, the form takes the rest. */
+    @media (min-width: 1001px) and (max-width: 1099px) { .grid { grid-template-columns: minmax(0, 1fr) 21rem; } }
     .formcol { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .card { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4) calc(var(--s-4) + var(--s-0)); min-width: 0; }
     .card h2 { font-size: var(--fs-lg); font-weight: 600; }
@@ -275,7 +287,7 @@ interface Form {
     .kc { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--ink); font-size: var(--fs-sm); cursor: pointer; min-width: 0; }
     .kc span { font-size: var(--fs-xs); color: var(--muted); } .kc.on { background: var(--brand-50); border-color: var(--brand); color: var(--brand-700); } .kc.on span { color: var(--brand-700); }
     .kc:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
-    .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+    .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); } .two input { min-width: 0; width: 100%; }
     .swrow { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
     .swtext { display: flex; flex-direction: column; gap: var(--s-0); font-size: var(--fs-sm); } .swtext b { font-weight: 600; color: var(--ink); }
     .swmini { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink); }
@@ -283,6 +295,7 @@ interface Form {
     .sw span { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--white); box-shadow: var(--shadow-sm); transition: left .15s ease; }
     .sw.on { background: var(--brand); border-color: var(--brand); } .sw.on span { left: 20px; }
     .sw:disabled { cursor: not-allowed; opacity: .6; }
+    .note p { margin: 0; } .note .btn { margin-top: var(--s-2); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); background: var(--slate-50); color: var(--slate); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .say { font-size: var(--fs-sm); color: var(--text); }
     .hist { margin: 0; padding-left: var(--s-4); font-size: var(--fs-sm); color: var(--slate); display: flex; flex-direction: column; gap: var(--s-1); }
@@ -350,6 +363,8 @@ export class BalitaCompose {
   protected readonly notice = signal('');
   protected readonly problem = signal('');
   protected readonly conflict = signal('');
+  /** The title and text typed when someone else saved first, kept to copy from; null when there are none. */
+  protected readonly mine = signal<{ title: string; body: string } | null>(null);
   protected readonly ask = signal<Ask>(null);
   protected readonly tried = signal(false);
   protected readonly uploading = signal(false);
@@ -415,9 +430,18 @@ export class BalitaCompose {
     };
   }
 
+  /** content-27: a new post filled in from an archived one (`?copy=<id>`). Its photos belong to the old post, so they are added again. */
+  private readonly copyOf = this.id ? null : (this.route.snapshot.queryParamMap?.get('copy') ?? null);
+  private copyFrom(x: ContentItem) {
+    this.f.set({ ...this.formOf(x), photos: [] });
+    this.notice.set(
+      'Copied from "' + String(x['title'] ?? '') + '". Nothing is saved yet.' + (photoIds(x).length ? ' Add the photos again.' : ''),
+    );
+  }
+
   private async load() {
     const [p, c, l] = await Promise.allSettled([
-      this.id ? this.api.one('/staff/posts', this.id) : Promise.resolve(null),
+      this.id || this.copyOf ? this.api.one('/staff/posts', (this.id ?? this.copyOf)!) : Promise.resolve(null),
       this.api.list('/staff/categories'),
       this.api.list('/staff/posts', { status: 'Published' }),
     ]);
@@ -439,6 +463,9 @@ export class BalitaCompose {
         this.problem.set(describeError(p.reason));
       else this.missing.set(true);
       this.loading.set(false);
+    } else if (this.copyOf) {
+      if (p.status === 'fulfilled' && p.value) this.copyFrom(p.value);
+      else this.problem.set('That post could not be copied. Write a new one here, or go back and try again.');
     }
   }
   private async readAudience(barangay: string, may: boolean) {
@@ -680,6 +707,10 @@ export class BalitaCompose {
       (a.notify_on === 1 ? '1 resident gets a notification.' : num(a.notify_on) + ' residents get a notification.')
     );
   });
+  /** The published post's name as its replies carry it (the server's rule), for the reply box under its comments. */
+  protected sourceOf(x: ContentItem) {
+    return String(x['official'] ?? '').trim() || LGU_SOURCE;
+  }
   protected readonly history = computed(() => {
     const h = this.post()?.['history'];
     return Array.isArray(h)
@@ -836,6 +867,7 @@ export class BalitaCompose {
     try {
       const { x: saved, say: done } = await job();
       this.ask.set(null);
+      this.mine.set(null);
       this.adopt(saved);
       this.notice.set(done);
       this.toasts.success(done);
@@ -860,10 +892,14 @@ export class BalitaCompose {
           void this.router.navigate(['/balita/balita-posts', e.saved.id], { replaceUrl: true });
         }
       } else if (e instanceof StaleError) {
-        if (e.fresh) this.adopt(e.fresh);
-        else this.missing.set(true);
+        const typed = { title: this.f().title, body: this.f().body };
+        if (e.fresh) {
+          this.adopt(e.fresh);
+          const now = this.f();
+          if (typed.title.trim() !== now.title.trim() || typed.body.trim() !== now.body.trim()) this.mine.set(typed);
+        } else this.missing.set(true);
         this.conflict.set(
-          'Someone else changed this post while you had it open. It has been reloaded with their changes; check it and make your change again.',
+          'Someone else changed this post while you had it open. It has been reloaded with their changes. Check it and make your change again.',
         );
       } else
         this.problem.set(

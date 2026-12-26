@@ -1,7 +1,8 @@
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
-import { ManilaPipe, fmtDate } from '../core/dates';
+import { ManilaPipe, fmtDate, manilaInput } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { coverageHasKnownRecords } from '../core/relief-coverage-records';
+import { centerHelpAt, coverageOpenStage, noneOfItem } from '../core/relief-coverage-checks';
 import { exactDecimalValid } from '../core/relief-stock-api';
 import type * as T from '../core/relief-coverage-types';
 import type { AddCoverageEntryR2, CorrectCoverageEntryR2 } from '../core/relief-coverage-extension';
@@ -9,7 +10,9 @@ import type { CoverageContextR3 } from '../core/relief-coverage-read-types';
 import type { SystemRelief } from '../core/relief-operation-projections';
 import { distributionPhaseLabel, type DistributionPhase } from '../core/relief-distribution-view';
 import { reasonText } from '../core/relief-reason-text';
+import { typedPart } from '../core/typed-work';
 import { Icon } from '../core/ui';
+import { revealRefusals } from './reveal-alert';
 import { reliefStageTone } from './relief-steps';
 type CommandKeys = 'contract' | 'client_uuid' | 'attempt_id';
 export type CoverageEditorIntent =
@@ -145,7 +148,7 @@ export class ReliefCoverageEditor {
       !!this.uncertain() ||
       this.changed() ||
       !this.context().applicable_assignment ||
-      this.context().intake_stage !== 'under_review',
+      !coverageOpenStage(this.context().intake_stage),
   );
   readonly source = computed(() => this.sources().find((x) => x.source_id === this.form().source) ?? null);
   readonly target = computed(() => this.entries().find((x) => x.id === this.targetId()) ?? null);
@@ -200,7 +203,7 @@ export class ReliefCoverageEditor {
       f.reference.length <= 2000 &&
       ['issued', 'received'].includes(f.stage) &&
       !!coverageLocalTime(f.occurredAt) &&
-      exactDecimalValid(f.quantity, this.context().scope.item.unit.precision) &&
+      exactDecimalValid(f.quantity, this.context().scope.item.unit.precision, this.noneAllowed()) &&
       (f.link === 'new' || (f.link === 'existing' && this.existingKeys().some((x) => x.assistance_key === f.assistanceKey)))
     );
   });
@@ -279,7 +282,24 @@ export class ReliefCoverageEditor {
       c.capabilities,
     ]);
   }
+  /** What the person entered here, for the page's question before it is left; the note filled in for them isn't theirs. */
+  private entered(): unknown[] | null {
+    const note = this.reviewReference() === this.lastAutoNote ? '' : this.reviewReference(),
+      all = [
+        ...Object.values(this.form()),
+        this.correctionKind(),
+        this.correctionReason(),
+        this.voidSource(),
+        this.voidReference(),
+        this.voidEffectiveAt(),
+        this.reviewResult(),
+        note,
+      ];
+    return all.some(Boolean) ? all : null;
+  }
   constructor() {
+    revealRefusals(() => this.error());
+    typedPart(() => this.entered());
     // Owner (17 Dec 2026, "fill in what can be"): the note says what the chosen result means, ready to save; staff can change it.
     effect(() => {
       const note = this.autoNote();
@@ -369,6 +389,44 @@ export class ReliefCoverageEditor {
     this.clearForm();
     this.mode.set('add');
     this.formOpen.set(true);
+  }
+  /** When a center recorded help for this family (R1, 25 Dec 2026), or '' for relief the portal already counts. */
+  centerHelp(s: T.CoverageSource) {
+    return centerHelpAt(s);
+  }
+  /** The record being typed is a center's own, and the server takes 0 for it: help that was none of this item. */
+  readonly noneAllowed = computed(() => noneOfItem(this.context(), this.sources(), this.form().externalKey.trim()));
+  /** 0 can be the answer for this center record, so its line says so before the form is opened. */
+  noneFor(s: T.CoverageSource) {
+    return noneOfItem(this.context(), this.sources(), s.reference ?? '');
+  }
+  /** What a list record says the family got; a center's help that was none of this item reads so, never "0 pack". */
+  entryAmount(entry: T.CoverageEntry) {
+    return entry.state === 'current' && /^0(\.0+)?$/.test(entry.quantity)
+      ? 'None of it was ' + this.context().scope.item.label
+      : entry.quantity + ' ' + entry.unit.unit_code;
+  }
+  /** That help is on a relief list: a current list record carries its reference. */
+  matched(s: T.CoverageSource) {
+    return this.entries().some((e) => e.state === 'current' && e.external_record_key === s.reference);
+  }
+  /** Center help still waits to be matched, so the lists open by themselves. */
+  readonly toMatch = computed(() => this.portalRelief().some((s) => !!this.centerHelp(s) && !this.matched(s)));
+  /** The add form with everything the center's record already says; the amount, the stage and the proof stay for the person. */
+  startMatch(s: T.CoverageSource) {
+    if (this.locked() || !s.reference || !this.centerHelp(s)) return;
+    this.startAdd();
+    const lists = this.sources().filter((x) => x.kind === 'reviewed_centre_register' && x.status !== 'unavailable'),
+      // The server compares the time to the whole second.
+      given = manilaInput(Math.floor(Date.parse(this.centerHelp(s)) / 1000) * 1000);
+    this.form.update((f) => ({
+      ...f,
+      source: lists.length === 1 ? lists[0].source_id : '',
+      externalKey: s.reference!,
+      link: 'new',
+      occurredAt: given,
+      effectiveAt: given,
+    }));
   }
   /** Closes the add or correct form without saving: what was typed in it is cleared, the check result below is kept. */
   closeForm() {

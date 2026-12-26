@@ -1,19 +1,35 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ManilaPipe } from '../../core/dates';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
+import { keepInAddress } from '../../core/address-filters';
 import { API_CONFIG } from '../../core/api-config';
-import { describeError } from '../../core/api-client';
+import { ApiError, describeError } from '../../core/api-client';
+import { RECEIVING_NEEDS } from '../../core/check-in-access';
 import { NormalTransferApi } from '../../core/normal-transfer-api';
 import { NORMAL_TRANSFER_CONTRACT as C } from '../../core/normal-transfer-types';
 import type { Context, Inbox } from '../../core/normal-transfer-types';
-import { transferStateText } from '../../core/normal-transfer-presentation';
-import { officeAccessGate } from '../../core/office-access-api';
+import { missingAccessText, transferReasonText, transferStateText } from '../../core/normal-transfer-presentation';
+import { plural } from '../../core/overview';
+import { isRefused } from '../../core/refused-read';
+import { SuperAdminReceiving, type Receiving } from '../../core/super-admin-receiving';
 import { Icon } from '../../core/ui';
-import { OFFICE_ACCESS_PATH } from './office-access';
 import { PageFrame } from '../page-frame';
 import { tabByKey } from '../../core/nav';
+
+/** The transfers waiting at one center. `more`: the server has more than it listed. */
+interface Waiting {
+  n: number;
+  more: boolean;
+}
+/** Those listed, and those of other offices, which the server only counts. */
+function waitingAt(p: Inbox): Waiting {
+  const hidden = p.restricted_incoming?.transfers;
+  return { n: p.items.length + (hidden && Number.isSafeInteger(hidden) && hidden > 0 ? hidden : 0), more: !!p.next_cursor };
+}
+/** This many centers are asked at a time when looking for families on their way. */
+const AT_ONCE = 5;
 
 @Component({
   selector: 'app-normal-transfer-inbox',
@@ -41,14 +57,56 @@ export class NormalTransferInbox {
   readonly state = signal<'' | 'reserved' | 'in_transit'>('');
   readonly busy = signal(false);
   readonly error = signal('');
+  /**
+   * Live run H2.DRRM.2 (25 Dec 2026): the server answers "not found" when the receiving center set for someone is no longer
+   * on record. Nothing the person opened was deleted: they have no receiving center, and the page says so.
+   */
+  readonly centreGone = signal(false);
+  readonly noCentre = computed(() => this.centreGone() || this.context()?.receiving_centres.length === 0);
+  /**
+   * 26 Dec 2026: the Super Admin went from here to their own offices, which nobody can change, and back. They receive at every
+   * center now (core/super-admin-receiving.ts); this says what became of it. `skipped` for everyone else, who asks them.
+   */
+  private readonly superAdmin = inject(SuperAdminReceiving);
+  readonly receiving = signal<Receiving>('skipped');
+  /** The centers to choose from, by name: the server lists them in no order a person can follow. */
+  readonly choices = computed(() => [...(this.context()?.receiving_centres ?? [])].sort((a, b) => a.label.localeCompare(b.label)));
+  /** The transfers waiting at each center looked at so far, by its id; null where they couldn't be read. */
+  private readonly found = signal<ReadonlyMap<string, Waiting | null>>(new Map());
+  readonly looking = signal(false);
+  /** Every center was looked at, and no family is on its way to any of them. */
+  readonly nobody = computed(() => {
+    const all = [...this.found().values()];
+    return !this.looking() && !this.centre() && all.length > 1 && all.length === this.choices().length && all.every((w) => w?.n === 0);
+  });
+  /** The centers that couldn't be looked at: a family may be on its way there. */
+  readonly unread = computed(() => (this.looking() ? 0 : [...this.found().values()].filter((w) => w === null).length));
   readonly stateText = transferStateText;
-  /** Office assignments opens only for someone who may give them. */
-  readonly mayAssign = computed(() => officeAccessGate(this.access.current()) === 'ok');
-  readonly assignPath = OFFICE_ACCESS_PATH;
+  readonly reasonText = transferReasonText;
   private epoch = 0;
   private controller = new AbortController();
 
+  /** Edge matrix O10 (25 Dec 2026): the center named in the address, until the person's own centers are read. */
+  private readonly asked = signal('');
+  private readAddress(q: ParamMap | undefined) {
+    const stage = q?.get('stage');
+    this.asked.set(q?.get('center') ?? '');
+    this.state.set(stage === 'reserved' || stage === 'in_transit' ? stage : '');
+  }
+
   constructor() {
+    this.readAddress(inject(ActivatedRoute).snapshot?.queryParamMap);
+    keepInAddress(
+      () => ({
+        // Someone with one center has nothing to choose, so the address stays plain.
+        center: this.context()?.receiving_centre_ids.length === 1 ? null : this.centre() || this.asked() || null,
+        stage: this.state() || null,
+      }),
+      (q) => {
+        this.readAddress(q);
+        void this.start();
+      },
+    );
     effect(() => {
       const allowed = this.canView();
       this.access.scopeFilter();
@@ -70,10 +128,18 @@ export class NormalTransferInbox {
     this.page.set(null);
     this.centre.set('');
     this.error.set('');
+    this.centreGone.set(false);
+    this.receiving.set('skipped');
+    this.found.set(new Map());
+    this.looking.set(false);
     this.busy.set(false);
     if (!allowed || !this.enabled) return;
     this.busy.set(true);
+    let look = false;
     try {
+      const receiving = await this.superAdmin.ensure();
+      if (epoch !== this.epoch) return;
+      this.receiving.set(receiving);
       const context = await this.api.context(this.controller.signal);
       if (epoch !== this.epoch) return;
       const ids = context.receiving_centre_ids;
@@ -90,15 +156,64 @@ export class NormalTransferInbox {
       )
         throw Error('Unverified receiving assignments');
       this.context.set(context);
-      if (ids.length === 1) {
-        this.centre.set(ids[0]);
+      const first = ids.length === 1 ? ids[0] : ids.includes(this.asked()) ? this.asked() : '';
+      this.asked.set('');
+      if (first) {
+        this.centre.set(first);
         await this.loadPage(null, epoch);
-      }
+      } else look = ids.length > 1;
     } catch (error) {
-      if (epoch === this.epoch) this.error.set(this.message(error));
+      if (epoch !== this.epoch) return;
+      if (!this.context() && error instanceof ApiError && error.status === 404) this.centreGone.set(true);
+      else this.error.set(this.message(error));
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+    if (look && epoch === this.epoch) await this.lookAround();
+  }
+  /**
+   * 26 Dec 2026: with several centers and none chosen, finds the ones with families on their way, says how many beside each
+   * name, and opens the first. They had to be opened one by one, and the Super Admin has them all. Another center can be chosen
+   * meanwhile.
+   */
+  private async lookAround(ids = this.choices().map((c) => c.id)) {
+    const { signal: stop } = this.controller;
+    this.looking.set(true);
+    for (let i = 0; i < ids.length; i += AT_ONCE) {
+      const part = await Promise.all(ids.slice(i, i + AT_ONCE).map((id) => this.lookAt(id, stop)));
+      if (stop.aborted) return;
+      const refused = part.find((p) => isRefused(p.error));
+      if (refused) {
+        // The person's own access is missing something: every other center would answer the same.
+        this.looking.set(false);
+        this.found.set(new Map());
+        this.error.set(this.message(refused.error));
+        return;
+      }
+      this.found.update((all) => new Map([...all, ...part.map((p): [string, Waiting | null] => [p.id, p.waiting])]));
+      const first = part.find((p) => p.waiting?.n);
+      if (first && !this.centre() && !this.busy()) void this.selectCentre(first.id);
+    }
+    this.looking.set(false);
+  }
+  /** Only the centers that couldn't be read. A center that is open stays open. */
+  lookAgain() {
+    return this.lookAround([...this.found()].filter(([, w]) => w === null).map(([id]) => id));
+  }
+  private async lookAt(id: string, stop: AbortSignal): Promise<{ id: string; waiting: Waiting | null; error?: unknown }> {
+    try {
+      const p = await this.api.inbox({ contract: C, centre_id: id, limit: 20 }, stop);
+      return { id, waiting: p.centre_id === id && Array.isArray(p.items) ? waitingAt(p) : null };
+    } catch (error) {
+      return { id, waiting: null, error };
+    }
+  }
+  /** " · 2 transfers" beside a center's name in the list, once it was looked at. */
+  waitingText(id: string): string {
+    const w = this.found().get(id);
+    if (w === null) return ' · couldn’t be read';
+    if (!w?.n) return '';
+    return ' · ' + (w.more ? w.n + '+ transfers' : plural(w.n, 'transfer', 'transfers'));
   }
   async selectCentre(value: string) {
     this.centre.set(value);
@@ -164,8 +279,12 @@ export class NormalTransferInbox {
     )
       throw Error('Unverified receiving inbox');
     this.page.set(page);
+    if (!state && !cursor) this.found.update((all) => new Map(all).set(centre, waitingAt(page)));
   }
   private message(error: unknown) {
+    // Live test D5.9 (24 Dec 2026): "Your access does not include this action." never said which one.
+    const missing = missingAccessText(error, RECEIVING_NEEDS, (a) => can(this.access.current(), 'sakuna', 'Evacuee monitoring', a));
+    if (missing) return missing;
     return error instanceof Error && 'status' in error
       ? describeError(error)
       : 'Receiving records could not be verified. Refresh current records before proceeding.';

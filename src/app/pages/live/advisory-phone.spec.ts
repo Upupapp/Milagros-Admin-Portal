@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { AdvisoryPhone, AdvisoryPhoneView } from './advisory-phone';
+import { AdvisoryPhone, AdvisoryPhoneView, smsTexts, smsWideMarks } from './advisory-phone';
 
 /**
  * Section 4 of "Phone previews in the portal vs the app" (Kim approved, 19 Dec 2026). The words are copied from the app
@@ -37,6 +37,9 @@ function render(v: AdvisoryPhoneView) {
 const PROTECTIVE = 'Protective actions from this message are not presented as current. Check the latest verified guidance.';
 
 describe('advisory phone: the app advisory page and notification (section 4, 19 Dec 2026)', () => {
+  it('S9 (25 Dec 2026): is no live region, so a screen reader does not read the message again while it is typed', () => {
+    expect(render(view()).el.querySelector('[aria-live], [role=status], [role=alert]')).toBeNull();
+  });
   it('words a withdrawn advisory as the app does and shows only its title and the note', () => {
     const { el, phone } = render(view({ phase: 'ended', ended: 'withdrawn' }));
     expect(el.querySelector('.pstate')!.textContent).toBe('Withdrawn · do not act on this message');
@@ -59,9 +62,9 @@ describe('advisory phone: the app advisory page and notification (section 4, 19 
   });
   it('words a superseded advisory as the app does, with no title either', () => {
     const { el, phone } = render(view({ phase: 'ended', ended: 'superseded' }));
-    expect(el.querySelector('.pstate')!.textContent).toBe('Superseded · check current guidance');
+    expect(el.querySelector('.pstate')!.textContent).toBe('Replaced · see the newest advisory');
     expect(el.querySelector('.pst')).toBeNull();
-    expect(phone()).not.toContain('Replaced');
+    expect(phone()).not.toContain('Superseded');
     expect(phone()).not.toContain('Sample message.');
     expect(phone()).toContain(PROTECTIVE);
   });
@@ -92,5 +95,21 @@ describe('advisory phone: the app advisory page and notification (section 4, 19 
     expect(paused.el.querySelector('.pnone')!.textContent).toBe(
       'Phone notifications for advisories are paused, so residents get no lock-screen notice. They see it only in Alerts.',
     );
+  });
+});
+
+describe('edge matrix J17 (24 Dec 2026): how many texts an SMS takes', () => {
+  it('counts plain text in 160 and 153, and any emoji or curly quote as Unicode in 70 and 67', () => {
+    expect(smsTexts('a'.repeat(160))).toBe(1);
+    expect(smsTexts('a'.repeat(161))).toBe(2);
+    expect(smsTexts('Sto. Niño, Purok 2: ' + 'a'.repeat(140))).toBe(1);
+    expect(smsTexts('[' + 'a'.repeat(159))).toBe(2);
+    expect(smsTexts('⚠️ ' + 'a'.repeat(60))).toBe(1);
+    expect(smsTexts('⚠️ ' + 'a'.repeat(97))).toBe(2);
+    expect(smsTexts('’'.repeat(135))).toBe(3);
+  });
+  it('names the characters that make it longer, once each, and none that can’t be seen (25 Dec 2026)', () => {
+    expect(smsWideMarks('Don’t cross — it’s “deep” ⚠️ at\u00a0Purok 2')).toEqual(['’', '—', '“', '”', '⚠']);
+    expect(smsWideMarks('Sto. Niño, Purok 2 [school] ~ 5 m')).toEqual([]);
   });
 });

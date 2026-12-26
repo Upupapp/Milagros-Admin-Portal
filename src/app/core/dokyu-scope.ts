@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import type { Person } from './access';
+import { can, canOpenChatKind, canOpenSub, canRecordPayment, type Person } from './access';
 import { ServicesApi } from './services-api';
 
 /**
@@ -11,6 +11,12 @@ import { ServicesApi } from './services-api';
  * The item names below are used by the local sample build only.
  */
 export const DOKYU_ACTIVE_ITEMS: readonly string[] = ['Live Birth copy', 'Death Certificate copy'];
+
+/** The empty text for someone whose account has no document service at all. */
+export const NO_DOKYU_SERVICES = 'Your account has no document services.';
+/** The same, for someone who has document services, but none that is offered now (the Treasurer, MSWDO). */
+export const LIMITED_DOKYU_SERVICES = "This page lists only the document services in your account's access.";
+const FEES_TO_COLLECT = ' Fees to collect are in Payments, under Transactions.';
 
 /** A switched-off Dokyu service is one the server has taken out of the app (stored as Archived). */
 export function switchedOff(s: { status?: string | null; switched_off?: boolean | null } | null | undefined): boolean {
@@ -35,6 +41,7 @@ export function dokyuAdmin(me: Person | null | undefined): boolean {
 export class DokyuServiceState {
   private readonly api = inject(ServicesApi);
   private readonly inApp = signal<Set<string> | null>(null);
+  private readonly items = signal<string[]>([]);
   private loading: Promise<void> | null = null;
 
   /** Reads the public catalogue once (again after a failure). */
@@ -45,7 +52,9 @@ export class DokyuServiceState {
       .then(() => this.api.catalogue())
       .then(
         (c) => {
-          this.inApp.set(new Set((c.dokyu ?? []).filter((x) => !switchedOff(x)).map((x) => x.key)));
+          const on = (c.dokyu ?? []).filter((x) => !switchedOff(x));
+          this.items.set(on.map((x) => x.item));
+          this.inApp.set(new Set(on.map((x) => x.key)));
         },
         () => {
           this.inApp.set(null);
@@ -55,6 +64,17 @@ export class DokyuServiceState {
         this.loading = null;
       });
     return this.loading;
+  }
+
+  /**
+   * PAY-24, D20: this person can open none of the documents Dokyu offers (the Treasurer, MSWDO), so an empty list is not
+   * "no requests". Says so, and points a cashier to the fees; '' for anyone else, and until the catalogue has been read.
+   */
+  noneText(p: Person): string {
+    const items = this.items();
+    if (!items.length || items.some((x) => can(p, 'dokyu', x, 'View'))) return '';
+    const cashier = canRecordPayment(p, { handledBy: 'barangay' }) && canOpenSub(p, 'payments', 'transactions');
+    return (canOpenChatKind(p, 'dokyu') ? LIMITED_DOKYU_SERVICES : NO_DOKYU_SERVICES) + (cashier ? FEES_TO_COLLECT : '');
   }
 
   /**

@@ -22,6 +22,15 @@ export function save(name: string, value: unknown) {
   }
 }
 
+/** Takes one saved thing away. */
+export function drop(name: string) {
+  try {
+    localStorage.removeItem(PREFIX + name);
+  } catch {
+    // Without storage, nothing was saved.
+  }
+}
+
 /** Removes every saved change, so the portal shows its sample data again. */
 export function resetAll() {
   try {

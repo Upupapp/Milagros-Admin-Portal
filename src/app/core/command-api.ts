@@ -1,6 +1,7 @@
 import type { OverviewSource, OverviewCentres, OverviewStock, OverviewAdvisories } from './command-overview';
 import { Injectable, inject } from '@angular/core';
 import { ApiClient } from './api-client';
+import type { EventStatus } from './disaster-states';
 export type CommandPhase = 'received' | 'validated' | 'dispatched' | 'responding' | 'closure_review' | 'closed' | 'legacy_closed';
 export type CommandSeverity = 'critical' | 'high' | 'moderate' | 'low' | 'unknown';
 export interface CommandLocation {
@@ -91,7 +92,13 @@ export interface CommandCase extends CommandRow {
   receiving_status: 'not_requested' | 'pending' | 'acknowledged' | 'review_needed';
   closure: CommandClosure | null;
   retained_evidence_ids: string[];
-  public_updates: { phase: CommandPhase; message: string; occurred_at: string; recorded_at: string }[];
+  /** The resident's tracking, oldest first. `kind`: which team update a line is ("en_route", "arrived"); absent on other lines. */
+  public_updates: { phase: CommandPhase; message: string; occurred_at: string; recorded_at: string; kind?: string }[];
+  /**
+   * When staff first opened the report while it was Submitted, as the resident's app shows it; null when nobody has. Left
+   * out for a report no resident has in the app, and by an older server.
+   */
+  seen_at?: string | null;
 }
 export interface CommandEvidence {
   id: string;
@@ -145,6 +152,8 @@ export interface CommandAssignment extends CommandRow {
   incident_id: string;
   office_id: string;
   resources: { resource_id: string; quantity: number; snapshot: CommandResource }[];
+  /** Teams sent outside their usual barangays, with why (S2.39; absent on an older server). */
+  outside_area?: { resource_id: string; reason: string }[];
   person_ids: string[];
   lead_person_id: string;
   instructions: string;
@@ -169,6 +178,13 @@ export interface CommandHandoff extends CommandRow {
   state: 'pending' | 'acknowledged';
   acknowledged_at: string | null;
   acknowledged_by_user_id: string | null;
+  /**
+   * Live test E2.38 (24 Dec 2026): who sent the handoff, the incident's office then, and the office it is for, by name.
+   * Absent on an older server; null when the server can't tell (an older handoff).
+   */
+  sender_name?: string | null;
+  sender_office_name?: string | null;
+  destination_office_name?: string | null;
 }
 export interface CommandHistory extends CommandRow {
   incident_id: string;
@@ -179,6 +195,13 @@ export interface CommandHistory extends CommandRow {
   action: string;
   source: string;
   snapshot: CommandCase;
+}
+/** A disaster in the incident pickers (`GET /staff/command-events`). */
+export interface CommandEvent extends EventStatus {
+  id: string;
+  version: number;
+  name: string;
+  started_on: string;
 }
 export interface CommandPage<T> {
   items: T[];
@@ -271,16 +294,17 @@ export type CommandResultLookup =
 export class CommandApi {
   private api = inject(ApiClient);
   private incident(id: string) {
-    return '/staff/command-incidents/' + id;
+    return '/staff/command-incidents/' + encodeURIComponent(id);
   }
   private resource(id: string) {
-    return '/staff/command-resources/' + id;
+    return '/staff/command-resources/' + encodeURIComponent(id);
   }
   context(signal?: AbortSignal) {
     return this.api.get<CommandContext>('/staff/command-context', { signal });
   }
+  /** Live test F4.1, FI-39 (24 Dec 2026): each disaster adds `state`, `open` and `ended_on` (absent on an older server). */
   events(cursor?: string, signal?: AbortSignal) {
-    return this.api.get<CommandPage<{ id: string; version: number; name: string; started_on: string }>>('/staff/command-events', {
+    return this.api.get<CommandPage<CommandEvent>>('/staff/command-events', {
       query: { limit: 50, cursor },
       signal,
     });
@@ -298,8 +322,12 @@ export class CommandApi {
       signal,
     });
   }
-  list(query: { phase?: CommandPhase; event_id?: string; cursor?: string }, signal?: AbortSignal) {
-    return this.api.get<CommandPage<CommandCase>>('/staff/command-incidents', { query: { ...query, limit: 25 }, signal });
+  /**
+   * The incident queue, oldest first. `open_only` (25 Dec 2026) leaves out the closed reports; an older server ignores it
+   * and sends them too.
+   */
+  list(query: { phase?: CommandPhase; open_only?: 'true'; event_id?: string; cursor?: string; limit?: number }, signal?: AbortSignal) {
+    return this.api.get<CommandPage<CommandCase>>('/staff/command-incidents', { query: { ...query, limit: query.limit ?? 25 }, signal });
   }
   get(id: string, signal?: AbortSignal) {
     return this.api.get<CommandBundle>(this.incident(id), { signal });
@@ -328,7 +356,8 @@ export class CommandApi {
   dispatch(
     id: string,
     body: CommandKey & {
-      resources: { resource_id: string; expected_version: number; quantity: number }[];
+      /** `outside_area_reason`: why a team that doesn't serve the incident's barangay is sent there (S2.39). */
+      resources: { resource_id: string; expected_version: number; quantity: number; outside_area_reason?: string }[];
       lead_person_id: string;
       instructions: string;
       suitability_attested: true;
@@ -378,7 +407,7 @@ export class CommandApi {
     return this.api.post<CommandBundle>(this.incident(id) + '/review', body, { retryUnauthorized: false });
   }
   history(id: string, cursor?: string, signal?: AbortSignal) {
-    return this.api.get<CommandPage<CommandHistory>>(this.incident(id) + '/history', { query: { limit: 25, cursor }, signal });
+    return this.api.get<CommandPage<CommandHistory>>(this.incident(id) + '/history', { query: { limit: 50, cursor }, signal });
   }
   assignments(id: string, cursor?: string, signal?: AbortSignal) {
     return this.api.get<CommandPage<CommandAssignment>>(this.incident(id) + '/assignments', { query: { limit: 25, cursor }, signal });
@@ -390,9 +419,14 @@ export class CommandApi {
       verification: 'not_established';
     }>(this.incident(id) + '/relation', { signal });
   }
-  resources(barangay_id: string, cursor?: string, signal?: AbortSignal) {
+  /**
+   * The resources serving a barangay. `area: 'other'` (Sakuna live test S2.39, 25 Dec 2026): those in the person's offices
+   * that do not serve it, for a dispatch outside their barangays. An older server ignores `area` and lists the serving
+   * ones, so a caller tells the two apart by the rows' barangays.
+   */
+  resources(barangay_id: string, cursor?: string, signal?: AbortSignal, area?: 'other') {
     return this.api.get<CommandPage<CommandResourceBundle>>('/staff/command-resources', {
-      query: { barangay_id, cursor, limit: 25 },
+      query: { barangay_id, cursor, limit: 25, ...(area ? { area } : {}) },
       signal,
     });
   }

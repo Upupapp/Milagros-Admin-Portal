@@ -1,4 +1,17 @@
-import { Component, DestroyRef, ElementRef, ViewChild, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  ViewChild,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { load, save } from '../../core/persist';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -13,9 +26,13 @@ import { ReliefPhysicalPage } from './relief-physical';
 import { handOutPrograms, readProgramRules } from '../../core/relief-program-summary';
 import { qtyUnit } from '../../core/relief-qty';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
+import { seesAllRelief } from '../../core/relief-catalogue-access';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { ReliefHandoutWaiting } from './relief-handout-waiting';
+import { countHandout, handoutsToday } from '../../core/handout-desk';
+import { timeOfDay } from '../../core/dates';
+import { familyTitle } from '../../core/relief-family';
 
 /** At most this many pages of each list are read for the pickers; a value past them still comes in from a request link. */
 const LIST_PAGES = 5;
@@ -25,7 +42,7 @@ const LIST_PAGES = 5;
   imports: [FormsModule, RouterLink, ReliefQrCapture, ReliefQrResult, ReliefPhysicalPage, Icon, ReliefTabs, ReliefHandoutWaiting],
   template: `
     @if (canOpen()) {
-      <app-relief-tabs active="handoff" sub="lookup" />
+      <app-relief-tabs scope="none" active="handoff" sub="lookup" />
     }
     @if (!allowed() || !enabled) {
       <p class="rnote" role="status">Sign in with your own relief staff account to look up relief QRs.</p>
@@ -38,10 +55,27 @@ const LIST_PAGES = 5;
           <div class="rtitle">
             <app-icon name="search" [size]="18" class="ttl" />
             <h2 id="qr-check-title">Look up a relief QR</h2>
+            <span class="sp"></span>
+            <!-- FI-13: a running count for the day, for the person at this desk. -->
+            <span class="today">Today at this desk: {{ today() }} {{ today() === 1 ? 'family' : 'families' }}</span>
           </div>
+          <!-- FI-13: the family just served, confirmed in one line while the desk waits for the next. -->
+          @if (last(); as l) {
+            @if (!model.result()) {
+              <p class="did-note" role="status">
+                Handed out to {{ l.family }} · {{ l.give }} · {{ l.at }}{{ l.follow ? ' · damaged or missing items to follow up' : '' }}.
+                <a [routerLink]="['/sakuna/relief-and-logistics/needs', l.id]">Open the request</a>
+              </p>
+            }
+          }
           <!-- Relief plan 5.5 (19 Dec 2026): no operation is chosen before a scan. With one relief program it is chosen
                for staff; only with several do they pick the one they are handing out. -->
           @if (programs()) {
+            @if (unknownProgram()) {
+              <p class="rnote warn" role="status">
+                The link names a relief program that isn’t in your list. Check the program you are handing out before you scan.
+              </p>
+            }
             @if (programOptions().length > 1) {
               <label class="rfield"
                 >Program you are handing out<span class="req-mark" aria-hidden="true">*</span><select
@@ -65,7 +99,7 @@ const LIST_PAGES = 5;
             } @else if (waiting() === 'listed') {
               <!-- Someone with no relief program assigned sees only that (the list below says it), not this. -->
               <div class="rnote warn racts" role="status">
-                <span>No program is giving relief now. Open an operation first.</span><span class="sp"></span>
+                <span>{{ ownOnly() ? 'No program you can see is giving relief now. Another office’s may be: check Operations.' : 'No program is giving relief now. Open an operation first.' }}</span><span class="sp"></span>
                 <a class="btn small" routerLink="/sakuna/relief-and-logistics/operations">Operations</a>
               </div>
             }
@@ -82,6 +116,7 @@ const LIST_PAGES = 5;
           }
           <label class="rfield"
             >Relief QR code<span class="req-mark" aria-hidden="true">*</span><input
+              #codeInput
               type="text"
               aria-required="true"
               maxlength="2048"
@@ -133,6 +168,7 @@ const LIST_PAGES = 5;
               [distributionReference]="binding"
               [lookupRecipient]="result.recipient"
               [embedded]="true"
+              (changed)="handedOut()"
             />
             <div class="nextfam">
               <span>Done with this family?</span>
@@ -154,15 +190,23 @@ const LIST_PAGES = 5;
     .handout{display:flex;flex-direction:column;gap:var(--s-1);padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);border:1px solid var(--brand-200)}
     .hlab{font-size:var(--fs-xs);color:var(--muted)}
     .hname{font-weight:500;color:var(--ink)}
+    .today{font-size:var(--fs-sm);color:var(--muted);white-space:nowrap}
     .nextfam{display:flex;align-items:center;justify-content:flex-end;gap:var(--s-3);margin-top:var(--s-3);padding-top:var(--s-3);border-top:1px solid var(--line);color:var(--muted);font-size:var(--fs-sm)}`,
   ],
 })
 export class ReliefQrLookupPage {
   @ViewChild(ReliefQrCapture) private capture?: ReliefQrCapture;
   @ViewChild('lookupCard', { read: ElementRef }) private card?: ElementRef<HTMLElement>;
+  @ViewChild('codeInput') private codeInput?: ElementRef<HTMLInputElement>;
+  private readonly injector = inject(Injector);
+  /** FI-13: families this person handed out to today at this desk (this device), and the last one, in one line. */
+  readonly today = signal(0);
+  readonly last = signal<{ id: string; family: string; give: string; at: string; follow: boolean } | null>(null);
   /** The hand-out steps under the result, once a family is found: their records name the family and what to hand over. */
   private readonly physical = viewChild(ReliefPhysicalPage);
   private readonly access = inject(AccessService);
+  /** D2 (25 Dec 2026): only the Super Admin is sent every relief program. */
+  protected readonly ownOnly = computed(() => !seesAllRelief(this.access));
   private readonly config = inject(API_CONFIG);
   private readonly query = toSignal(inject(ActivatedRoute).queryParamMap);
   readonly enabled = this.config.mode === 'api' && !!this.config.baseUrl;
@@ -179,8 +223,14 @@ export class ReliefQrLookupPage {
   readonly programOptions = computed(() => {
     const list = this.programs() ?? [],
       v = this.model.program();
-    return v && !list.some((o) => o.key === v) ? [...list, { key: v, label: 'The program of the request you opened' }] : list;
+    return v && !list.some((o) => o.key === v)
+      ? [...list, { key: v, label: this.linkedLabel() || 'The program of the request you opened' }]
+      : list;
   });
+  /** The name of a request link's program that can't be handed out now, from the list it was read in. */
+  private readonly linkedLabel = signal('');
+  /** N23 (25 Dec 2026): the link named a program that isn't in the list at all; it was dropped, and the page says so. */
+  readonly unknownProgram = signal(false);
   readonly programLabel = computed(() => {
     const v = this.model.program();
     return this.programOptions().find((o) => o.key === v)?.label ?? '';
@@ -222,6 +272,8 @@ export class ReliefQrLookupPage {
       const query = this.query();
       untracked(() => {
         this.model.clear();
+        this.last.set(null);
+        this.today.set(handoutsToday(this.access.signedIn()?.id ?? ''));
         void this.readLists();
         if (this.allowed()) this.model.update('program', (query?.get('program') ?? '').slice(0, 200));
       });
@@ -236,22 +288,36 @@ export class ReliefQrLookupPage {
     this.lists?.abort();
     this.programs.set(null);
     this.listsRead.set(false);
+    this.linkedLabel.set('');
+    this.unknownProgram.set(false);
     if (!this.allowed() || !this.enabled) return;
     const controller = (this.lists = new AbortController()),
       signal = controller.signal;
     try {
-      const out: { key: string; label: string }[] = [];
-      let cursor: string | undefined;
+      const out: { key: string; label: string }[] = [],
+        names = new Map<string, string>();
+      let cursor: string | undefined,
+        whole = false;
       for (let i = 0; i < LIST_PAGES; i++) {
         const page = await this.operations.programs(cursor, signal);
         // A program the server lists but won't open (its office is not in the office directory) can't hand anything out.
-        for (const row of page.items) if (row.can_open.allowed) out.push({ key: row.program.key, label: row.program.label });
+        for (const row of page.items) {
+          names.set(row.program.key, row.program.label);
+          if (row.can_open.allowed) out.push({ key: row.program.key, label: row.program.label });
+        }
+        whole = !page.next_cursor;
         if (!page.next_cursor) break;
         cursor = page.next_cursor;
       }
       // Only programs with a published relief rule give relief, so only they are offered here (owner, 17 Dec 2026).
       const rules = handOutPrograms(await readProgramRules(this.operations, out, signal));
       if (signal.aborted || controller !== this.lists) return;
+      const linked = this.model.program();
+      this.linkedLabel.set(names.get(linked) ?? '');
+      if (linked && whole && !names.has(linked)) {
+        this.model.update('program', '');
+        this.unknownProgram.set(true);
+      }
       this.programs.set(rules.map(({ key, label }) => ({ key, label })));
     } catch {
       if (signal.aborted || controller !== this.lists) return;
@@ -292,6 +358,7 @@ export class ReliefQrLookupPage {
     save(HANDOUT_KEY, { ...all, [id]: { program: this.model.program().trim() } });
   }
   setProgram(value: string) {
+    this.unknownProgram.set(false);
     this.model.update('program', value);
     this.remember();
     this.auto();
@@ -322,7 +389,10 @@ export class ReliefQrLookupPage {
     }
     this.model.open();
   }
-  /** The next family: the code and the result go, the program stays, and a camera scan starts the camera again. */
+  /**
+   * The next family: the code and the result go, the program stays, and a camera scan starts the camera again. FI-13:
+   * otherwise the code box takes the cursor, so a hand scanner or typing goes straight in.
+   */
   next(fromBottom = false) {
     const camera = this.capture?.lastSource() === 'camera' && !!this.model.reference();
     this.capture?.stop();
@@ -330,6 +400,25 @@ export class ReliefQrLookupPage {
     this.model.next();
     if (fromBottom) this.card?.nativeElement.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
     if (camera && this.model.programSet()) void this.capture?.start();
+    else afterNextRender(() => this.codeInput?.nativeElement.focus({ preventScroll: true }), { injector: this.injector });
+  }
+  /**
+   * FI-13: a hand-out step was saved. Once the family's receipt is recorded the desk is ready for the next family at
+   * once: the family is confirmed in one line, today's count goes up, and the code box (or the camera) is ready.
+   */
+  handedOut() {
+    const c = this.physical()?.model.context(),
+      r = this.model.result();
+    if (!c?.receipt || !r || c.intake.id !== r.intake.id) return;
+    this.today.set(countHandout(this.access.signedIn()?.id ?? '', c.intake.id));
+    this.last.set({
+      id: c.intake.id,
+      family: familyTitle(c.intake.family_label),
+      give: c.approved.item_label + ': ' + qtyUnit(c.receipt.usable_received_quantity, c.approved.unit.unit_code),
+      at: timeOfDay(c.receipt.occurred_at),
+      follow: c.variance?.state === 'follow_up_pending',
+    });
+    this.next(true);
   }
 }
 

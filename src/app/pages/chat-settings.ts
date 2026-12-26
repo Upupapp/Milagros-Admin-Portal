@@ -56,7 +56,7 @@ const rowsOf = (days: OpenDay[]): DayRow[] =>
         <h1>Chat settings</h1>
         <p>Quick replies and the after-hours reply.</p>
       </div>
-      <span class="pill plain on-brand">{{ live ? 'Live data' : 'Sample data' }}</span>
+      @if (!live) { <span class="pill plain on-brand">Sample data</span> }
     </section>
 
     @if (officesError()) {

@@ -1,12 +1,14 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../../core/ui';
 import { tabByKey } from '../../core/nav';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
+import { Clock } from '../../core/clock';
 import { CurrentRound } from '../../core/relief-current-round';
 import { pendingRuleProgram } from '../../core/relief-rule-model';
+import { ScopeMode, ScopeNote } from '../scope-note';
 
 const BASE = '/sakuna/relief-and-logistics';
 
@@ -49,10 +51,11 @@ const DESC: Record<ReliefTabKey, string> = {
  */
 @Component({
   selector: 'app-relief-tabs',
-  imports: [RouterLink, Icon, PageFrame],
+  imports: [RouterLink, Icon, PageFrame, ScopeNote],
   template: `
     <app-page-frame [tab]="sakuna" active="relief-and-logistics" title="Relief & logistics" [board]="true" [live]="true" icon="box" [figures]="figures()" [desc]="bannerDesc()" [steady]="true">
-      <ng-container ngProjectAs="[inBanner]"><ng-content select="[inBanner]" /></ng-container>
+      <!-- Matrix G M11: beside the title, what this page does with the barangay chosen at the top. -->
+      <ng-container ngProjectAs="[inBanner]">@if (noteMode(); as m) { <app-scope-note [mode]="m" [partial]="scopePartial()" /> }<ng-content select="[inBanner]" /></ng-container>
     </app-page-frame>
     <div class="rtrow">
       <nav class="rtabs segbar" aria-label="Relief views">
@@ -108,6 +111,17 @@ export class ReliefTabs {
   readonly nowGiving = input(true);
   /** A count beside a tab, such as the requests waiting. */
   readonly counts = input<Partial<Record<ReliefTabKey, string | number | null>>>({});
+  /**
+   * Matrix G M11: whether the page follows the barangay chosen at the top (`applied`) or shows the whole town (`whole`);
+   * `none` on one record's own page (a request, a batch), where the filter has nothing to choose.
+   */
+  readonly scope = input<ScopeMode | 'none'>('whole');
+  /** When only part of the page follows the chosen barangay: what does, after the barangay's name. */
+  readonly scopePartial = input('');
+  protected readonly noteMode = computed<ScopeMode | null>(() => {
+    const s = this.scope();
+    return s === 'none' ? null : s;
+  });
   protected readonly sakuna = tabByKey('sakuna')!;
   /** The tab to mark: Inventory and Ledger pages are the Stock tab. */
   readonly tab = computed<ReliefTabKey>(() => {
@@ -130,8 +144,15 @@ export class ReliefTabs {
   private readonly config = inject(API_CONFIG);
   private readonly access = inject(AccessService);
   private readonly current = inject(CurrentRound);
+  private readonly clock = inject(Clock);
   constructor() {
     if (this.config.mode === 'api' && this.access.signedIn()) void this.current.load();
+    // D3 (25 Dec 2026): the hand-out desk stays on this one page all day, so its "Now giving" line follows an operation
+    // closed or started on another computer. `load` reads again only once its answer is five minutes old.
+    effect(() => {
+      this.clock.now();
+      if (this.tab() === 'handoff' && this.access.signedIn()) untracked(() => void this.current.load());
+    });
   }
   /**
    * Each relief program that gives relief now: its operation and its allowance in words (plan 5.1). Not on Inventory's

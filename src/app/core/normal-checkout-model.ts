@@ -1,5 +1,6 @@
 import { computed, signal } from '@angular/core';
-import { ApiError } from './api-client';
+import { ApiError, noSuchRecord } from './api-client';
+import { neverArrived } from './lost-answer';
 import {
   NORMAL_CHECKOUT_CONTRACT as C,
   NormalCheckoutApi,
@@ -238,6 +239,8 @@ export class NormalCheckoutModel {
   readonly pending = signal<NCPending | null>(null);
   readonly outcomes = signal<NCOutcome[]>([]);
   readonly error = signal('');
+  /** N14: the address leads to no family (an id that can't be one, or nothing there): the page shows `app-not-here`. */
+  readonly missing = signal(false);
   readonly busy = signal(false);
   readonly conflict = signal(false);
   readonly storageError = signal(false);
@@ -269,8 +272,10 @@ export class NormalCheckoutModel {
       !!this.context()?.operations.checkout &&
       !!this.confirmation() &&
       this.confirmation()!.token_id === this.draft()?.confirmation?.token_id &&
-      Date.parse(this.confirmation()!.expires_at) > Date.now(),
+      Date.parse(this.confirmation()!.expires_at) > this.serverNow(),
   );
+  /** The page's chance to hold what was ticked and typed before a refused read clears it (edge case N25). */
+  beforeClear: () => void = () => {};
   private actor: NCActor | null = null;
   private aggregate = '';
   private epoch = 0;
@@ -279,6 +284,8 @@ export class NormalCheckoutModel {
     private api: NormalCheckoutApi,
     private storage: NCStorage,
     readonly environment: string,
+    /** Now by the server's clock: the in-person check lasts two minutes, and a computer's clock can be further off. */
+    private readonly serverNow: () => number = () => Date.now(),
   ) {}
   private key() {
     return (
@@ -307,6 +314,7 @@ export class NormalCheckoutModel {
     this.busy.set(false);
     this.conflict.set(false);
     this.storageError.set(false);
+    this.missing.set(false);
     this.error.set('');
   }
   async initialize(actor: NCActor, aggregateId: string) {
@@ -314,8 +322,12 @@ export class NormalCheckoutModel {
     this.controller = new AbortController();
     this.actor = structuredClone(actor);
     this.aggregate = aggregateId;
-    if (!keys(actor, 'user_id,person_id') || !id(actor.user_id) || !text(actor.person_id) || !id(aggregateId)) {
-      this.error.set('Actual checkout identity is unavailable.');
+    if (!keys(actor, 'user_id,person_id') || !id(actor.user_id) || !text(actor.person_id)) {
+      this.error.set('Your staff account couldn’t be checked, so nothing can be recorded. Sign out, sign in again, then open this page.');
+      return;
+    }
+    if (!id(aggregateId)) {
+      this.missing.set(true);
       return;
     }
     try {
@@ -337,21 +349,38 @@ export class NormalCheckoutModel {
       }
     } catch {
       this.storageError.set(true);
-      this.error.set('Saved command status cannot be read safely. New writes are paused.');
+      this.error.set('The note of your last save couldn’t be read.');
     }
     await this.refresh();
   }
-  private fail(e: unknown) {
-    const detail = e instanceof ApiError ? (e.details as { reason?: { reasons?: unknown }; reasons?: unknown } | undefined) : undefined;
-    const actionable = detail?.reason?.reasons ?? detail?.reasons;
-    this.error.set(
-      e instanceof ApiError && e.status === 404
-        ? 'Original status remains unknown. Keep this command reference and check again; do not resend.'
-        : 'Checkout could not be verified. Review access, source and current records before proceeding.',
+  /**
+   * What staff read when something didn't finish (C1, 25 Dec 2026): records that couldn't be read, a save with no clear
+   * answer (its card on the page says what to do), or a check that can't tell yet.
+   */
+  private unfinished(doing: 'read' | 'save' | 'check', refused: boolean): string {
+    const why = refused ? 'You don’t have access to this family’s record now. Ask the Super Admin if you should.' : '';
+    // Checking again never helps someone whose access was taken away (25 Dec 2026).
+    if (doing === 'check') return 'We still can’t tell if it was saved. ' + (why || 'Check again in a moment, and don’t record it again.');
+    if (doing === 'save' && this.pending()) return 'No clear answer came back.';
+    if (doing === 'save') return why ? 'The departure was not recorded. ' + why : 'The departure was not recorded.';
+    return (
+      why ||
+      (this.current()
+        ? 'The newest records couldn’t be read. Check your connection, then try again.'
+        : 'This family’s records couldn’t be read. Check your connection, then reload this page.')
     );
+  }
+  private fail(e: unknown, doing: 'read' | 'save' | 'check' = 'read') {
+    const detail = e instanceof ApiError ? (e.details as { reason?: { reasons?: unknown }; reasons?: unknown } | undefined) : undefined;
+    const actionable = detail?.reason?.reasons ?? detail?.reasons,
+      refused = e instanceof ApiError && [401, 403].includes(e.status);
+    this.error.set(this.unfinished(doing, refused));
     if (reasons(actionable) && Array.isArray(actionable) && actionable.length)
       this.error.update((v) => v + ' ' + actionable.map((r) => r.detail).join(' '));
-    if (e instanceof ApiError && [401, 403].includes(e.status)) this.clear();
+    if (refused) {
+      this.beforeClear();
+      this.clear();
+    }
   }
   private async checkCurrent(c: NCCurrent) {
     const a = c?.aggregate;
@@ -382,10 +411,12 @@ export class NormalCheckoutModel {
         (m) => keys(m, 'member_id,name,is_head') && id(m.member_id) && text(m.name) && typeof m.is_head === 'boolean',
       ) ||
       new Set(a.state.stays.map((s) => s.member_id)).size !== a.state.stays.length ||
+      // Someone who left may be taken off the family since (FA-1, 25 Dec 2026): the family still opens. Anyone inside or on
+      // the way has to be in it.
       !a.state.stays.every(
         (s) =>
           keys(s, 'member_id,family_id,placement,state') &&
-          c.display.members.some((m) => m.member_id === s.member_id) &&
+          (s.state === 'departed' || c.display.members.some((m) => m.member_id === s.member_id)) &&
           s.family_id === a.family_id &&
           ['present', 'in_transit', 'departed'].includes(s.state) &&
           (s.state === 'present' ? id(s.placement?.centre_id) && id(s.placement?.room_id) : s.placement === null),
@@ -396,7 +427,7 @@ export class NormalCheckoutModel {
           id(t.id) &&
           t.family_id === a.family_id &&
           Array.isArray(t.member_ids) &&
-          t.member_ids.every((m) => c.display.members.some((v) => v.member_id === m)) &&
+          (['received', 'cancelled'].includes(t.state) || t.member_ids.every((m) => c.display.members.some((v) => v.member_id === m))) &&
           ['reserved', 'in_transit', 'received', 'cancelled'].includes(t.state),
       ) ||
       !Array.isArray(c.drafts) ||
@@ -502,6 +533,7 @@ export class NormalCheckoutModel {
   async refresh() {
     if (this.busy()) return;
     const epoch = this.epoch;
+    let opening = false;
     this.busy.set(true);
     try {
       const ctx = await this.api.context(this.controller.signal);
@@ -519,10 +551,13 @@ export class NormalCheckoutModel {
         !(ctx.office_ids === null || (Array.isArray(ctx.office_ids) && ctx.office_ids.every(id)))
       )
         throw bad();
+      opening = true;
       const c = await this.api.current(this.aggregate, this.controller.signal);
+      opening = false;
       if (epoch !== this.epoch) return;
       await this.checkCurrent(c);
       if (epoch !== this.epoch) return;
+      this.missing.set(false);
       if (!this.pending()) this.error.set('');
       this.context.set(ctx);
       this.current.set(c);
@@ -533,7 +568,9 @@ export class NormalCheckoutModel {
       this.departure.set(blank());
       this.conflict.set(false);
     } catch (e) {
-      if (epoch === this.epoch) this.fail(e);
+      if (epoch !== this.epoch) return;
+      if (opening && noSuchRecord(e)) this.missing.set(true);
+      else this.fail(e);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
@@ -741,7 +778,7 @@ export class NormalCheckoutModel {
     } catch (e) {
       if (epoch === this.epoch) {
         if (!dispatched) this.storageError.set(true);
-        this.fail(e);
+        this.fail(e, 'save');
       }
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
@@ -859,18 +896,38 @@ export class NormalCheckoutModel {
     if (p.kind === 'checkout' || !body) this.options.set(null);
     this.conflict.set(false);
   }
+  /**
+   * An earlier save whose answer never came: asks the server what it saved; nothing is sent again. CI-1 (25 Dec 2026): a save
+   * that never arrived kept its mark for good, and no other family could be checked out. When the server has nothing under its
+   * number the family is read again, and only once that worked the mark goes; any other answer keeps it.
+   */
   async recover() {
     const p = this.pending();
     if (!p || p.aggregate_id !== this.aggregate || this.busy()) return;
     const epoch = this.epoch;
+    let lost = false;
     this.busy.set(true);
     try {
       const o = await this.api.receipt(p.uuid, this.controller.signal);
       if (epoch === this.epoch) await this.accept(o, p);
     } catch (e) {
-      if (epoch === this.epoch) this.fail(e);
+      if (epoch !== this.epoch) return;
+      lost = neverArrived(e, 'CHECKOUT_COMMAND_UNRESOLVED');
+      if (!lost) this.fail(e, 'check');
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+    if (lost) await this.letGo(p);
+  }
+  private async letGo(p: NCPending) {
+    const epoch = this.epoch,
+      was = this.current();
+    // Who was chosen and the notes stay; without a first read of the page there is nothing to keep.
+    await (this.context() ? this.readNewest(true) : this.refresh());
+    if (epoch !== this.epoch || !this.current() || this.current() === was) return;
+    if (this.storage.getItem(this.key()) !== JSON.stringify(p)) return;
+    this.storage.removeItem(this.key());
+    this.pending.set(null);
+    this.error.set('');
   }
 }

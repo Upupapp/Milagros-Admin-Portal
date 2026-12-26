@@ -68,12 +68,15 @@ export class ReliefOperationModel {
   private fail(error: unknown) {
     this.error.set(
       error instanceof ApiError && error.code === 'MAPPING_COMMAND_UNRESOLVED'
-        ? 'The original mapping result is not yet confirmed. Keep its reference; another write remains blocked.'
+        ? 'It is not known yet whether your last choice was saved. Check it before you save another one.'
         : error instanceof ApiError && error.status === 503
-          ? 'Required assessment sources are unavailable. Refresh when they can be verified.'
-          : error instanceof ApiError
-            ? describeError(error)
-            : operationFailure().message,
+          ? 'The family’s record or the program can’t be read right now. Try again in a few minutes.'
+          : // Today's server also refuses an allowance made before its item was edited, after every reload (26 Dec 2026).
+            error instanceof ApiError && error.code === 'RULE_VERSION_CONFLICT'
+            ? 'The program, its allowance or this request changed since you opened it. Reload the page and save again. If it is refused again, ask the staff assigned to the program’s allowance to publish it again.'
+            : error instanceof ApiError
+              ? describeError(error)
+              : operationFailure().message,
     );
     if (
       error instanceof ApiError &&
@@ -225,7 +228,9 @@ export class ReliefOperationModel {
         if (epoch !== this.epoch) return false;
         if (this.proof(error, p, hash)) {
           this.remove(p);
-          this.conflict.set(true);
+          // Matrix G J28.3 (24 Dec 2026): a refused value (400, 422: the quantity breaks the allowance) is not a changed
+          // request. Nothing was recorded, so the boxes stay open to correct it; only a real change locks them.
+          if (!(error instanceof ApiError && (error.status === 400 || error.status === 422))) this.conflict.set(true);
         }
         throw error;
       }

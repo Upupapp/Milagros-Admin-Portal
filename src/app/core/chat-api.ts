@@ -86,17 +86,23 @@ export class RequestChats {
    * outside the person's access, or an incident chat for someone who does not read Command & response) is left out,
    * with its unread messages, so no row is a dead link and no count includes it.
    */
-  async list(filter: 'all' | 'unread' = 'all', opts: { kind?: string; office?: string } = {}): Promise<StaffChatList> {
+  async list(filter: 'all' | 'unread' = 'all', opts: { kind?: string; office?: string; countOnly?: boolean } = {}): Promise<StaffChatList> {
     if (!this.live) return this.sample.list(filter);
-    const [r, items] = await Promise.all([
-      this.api.get<StaffChatList>('/staff/request-chats', { query: { filter, kind: opts.kind, office: opts.office } }),
-      this.itemsByName(),
-    ]);
+    const query = { filter, kind: opts.kind, office: opts.office, count_only: opts.countOnly ? 1 : undefined };
+    const [r, items] = await Promise.all([this.api.get<StaffChatList>('/staff/request-chats', { query }), this.itemsByName()]);
     const all = r.items ?? [];
     const kept = all.filter((x) => this.opens(x, items));
     if (kept.length === all.length) return r;
     const dropped = all.filter((x) => !kept.includes(x)).reduce((n, x) => n + (x.unread_count || 0), 0);
     return { items: kept, unread_total: Math.max(0, (r.unread_total ?? 0) - dropped) };
+  }
+
+  /**
+   * How many messages wait unread, for the clock in the top bar (26 Dec 2026). The server answers with the number alone: that
+   * is no look at anybody's data, so it writes no line in the audit log. An older one doesn't know the word and sends the list.
+   */
+  async unread(): Promise<number> {
+    return (await this.list('unread', { countOnly: true })).unread_total ?? 0;
   }
 
   /**

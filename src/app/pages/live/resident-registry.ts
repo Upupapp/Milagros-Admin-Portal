@@ -1,6 +1,8 @@
 import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub, canOpenTab } from '../../core/access';
+import { readOverviewQuery } from '../../core/list-filters';
+import { keepSearch } from '../../core/list-search';
 import { describeError } from '../../core/api-client';
 import { canImportResidents } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
@@ -18,7 +20,7 @@ import {
   type ResidentRequests,
 } from '../../core/registry-api';
 import { Icon, initials } from '../../core/ui';
-import { BarangayPick } from '../barangay-pick';
+import { BarangayPick, noBarangayYet } from '../barangay-pick';
 import { PageFrame } from '../page-frame';
 import { FilterPanel } from '../filter-panel';
 import { exportError, fileNameOf, saveBlob } from './export-buttons';
@@ -27,7 +29,7 @@ import { Toasts } from '../../core/toast';
 import { peso } from '../../core/money';
 import { fmtDate } from '../../core/dates';
 import { barangayName } from '../../core/barangays';
-import { toneOf } from '../../core/status';
+import { statusText, toneOf } from '../../core/status';
 import { exportFileName } from '../../core/file-names';
 
 /** A registry query without its record kind or page: the filters the kind counts belong to. */
@@ -174,7 +176,7 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
                           <li>
                             <a class="link" [routerLink]="['/requests', q.kind, q.id]">{{ q.reference_no }}</a>
                             <span class="svc">{{ q.kind === 'dokyu' ? 'Dokyu' : 'Tulong' }} · {{ q.service }}@if (q.source === 'Imported') { · imported }</span>
-                            <span [class]="'pill tone-' + tone(q.status)">{{ q.status }}</span>
+                            <span [class]="'pill tone-' + tone(q.status)">{{ statusText(q.status) }}</span>
                             <span class="muted when">{{ day(q.submitted_at) }}</span>
                           </li>
                         }
@@ -244,6 +246,7 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
   ],
 })
 export class LiveResidentRegistry {
+  protected readonly statusText = statusText;
   private readonly access = inject(AccessService);
   private readonly toasts = inject(Toasts);
   private readonly api = inject(RegistryApi);
@@ -355,6 +358,9 @@ export class LiveResidentRegistry {
   private actor: ReturnType<AccessService['signedIn']> | null = null;
 
   constructor() {
+    // A link from Barangays opens the list on that barangay, for this page only.
+    if (this.route) readOverviewQuery(this.route, this.access, 'residents');
+    keepSearch('residents', this.query, (words) => this.find(words));
     effect(() => {
       this.query();
       this.kind();
@@ -369,11 +375,10 @@ export class LiveResidentRegistry {
         actor = this.access.signedIn();
       untracked(() => {
         if (this.owner !== person || this.actor !== actor) {
+          // The page's first person keeps the search they came back to.
+          if (this.owner) this.find('');
           this.owner = person;
           this.actor = actor;
-          clearTimeout(this.timer);
-          this.typed.set('');
-          this.query.set('');
           this.list.items.set([]);
           this.list.total.set(null);
           this.list.error.set('');
@@ -397,6 +402,11 @@ export class LiveResidentRegistry {
     this.typed.set(v);
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.query.set(v.trim()), 300);
+  }
+  private find(words: string) {
+    clearTimeout(this.timer);
+    this.typed.set(words);
+    this.query.set(words);
   }
 
   /** The record kinds with the server's counts for these filters; a count not read for them yet is left out. */
@@ -538,18 +548,20 @@ export class LiveResidentRegistry {
       );
     return parts.join(' · ') + (f === 'ALL' ? '' : ' in ' + barangayName(f));
   });
-  protected readonly emptyText = computed(() =>
-    this.query() ||
-    this.kind() ||
-    this.status() ||
-    this.sector() ||
-    this.sex() ||
-    this.age() ||
-    this.life() !== 'living' ||
-    this.imported() ||
-    this.access.scopeFilter() !== 'ALL'
-      ? 'No one matches these filters.'
-      : 'No one is in the registry for your barangays yet.',
+  protected readonly emptyText = computed(
+    () =>
+      noBarangayYet(this.access.current()) ||
+      (this.query() ||
+      this.kind() ||
+      this.status() ||
+      this.sector() ||
+      this.sex() ||
+      this.age() ||
+      this.life() !== 'living' ||
+      this.imported() ||
+      this.access.scopeFilter() !== 'ALL'
+        ? 'No one matches these filters.'
+        : 'No one is in the registry for your barangays yet.'),
   );
   protected initialsOf = initials;
   protected peso = peso;

@@ -9,7 +9,7 @@ import { NOTICE_CATEGORIES, NoticeCategory, StaffNotice, StaffNoticesApi, notice
 import { AnnounceNotice } from './announce-notice';
 import { SystemNotices } from './system-notices';
 
-// My notifications › System notices against the server's feed (contract "Staff notices", 27 Nov 2026). Synthetic data.
+// My work queue › System notices against the server's feed (contract "Staff notices", 27 Nov 2026). Synthetic data.
 const person: Person = {
   id: 'staff-n',
   name: 'Synthetic staff',
@@ -238,6 +238,8 @@ describe('which notice links are shown', () => {
     expect(open('/residents/resident-registry')).toBe(true);
     expect(open('/residents/resident-registry?imported=true')).toBe(true);
     expect(open('/access/permissions')).toBe(false);
+    // content-20: the notice about new comments opens the post.
+    expect(open('/balita/balita-posts/post-1', 'api', { ...person, superAdmin: true })).toBe(true);
     expect(open(null)).toBe(false);
     expect(open('https://example.test/x')).toBe(false);
     expect(open('//evil.test/residents/resident-registry')).toBe(false);

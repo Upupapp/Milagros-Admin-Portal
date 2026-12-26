@@ -2,10 +2,11 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked, vie
 import { NgTemplateOutlet } from '@angular/common';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
+import { shownFrom } from '../../core/dates';
 import { tabByKey } from '../../core/nav';
 import { load, save } from '../../core/persist';
 import { StaffNoticesApi } from '../../core/staff-notices-api';
-import { StaffWorkItem, StaffWorkQueue, WorkCard, cardFromServer, workKey } from '../../core/work-items';
+import { StaffWorkItem, StaffWorkQueue, WORK_LIMIT, WorkCard, cardFromServer, staffTotal, workKey } from '../../core/work-items';
 import { NoticeTabs, tabFromAddress } from '../notice-tabs';
 import { PageFrame } from '../page-frame';
 import { SystemNotices } from '../system-notices';
@@ -21,11 +22,11 @@ export type { StaffWorkItem, StaffWorkQueue } from '../../core/work-items';
   selector: 'app-live-work-queue',
   imports: [PageFrame, LiveUpdates, NoticeTabs, WorkBoard, SystemNotices, Icon, NgTemplateOutlet],
   template: `
-    <app-page-frame [tab]="tab" active="my-work-queue" title="My notifications" [live]="true"
+    <app-page-frame [tab]="tab" active="my-work-queue" title="My work queue" [live]="true"
       desc="Records waiting for an action from you." />
-    <app-notice-tabs [(tab)]="view" [waiting]="result()?.total ?? null" [unread]="notices.summary()?.unread ?? 0">
+    <app-notice-tabs [(tab)]="view" [waiting]="waiting()" [unread]="notices.summary()?.unread ?? 0">
       @if (view() === 'work') {
-        @if (allowed() && !denied() && result()) { <app-live-updates [fresh]="freshText()" [checkedAt]="checkedAt()" [failing]="stale()" (seen)="markSeen()" /> }
+        @if (allowed() && !denied() && result()) { <app-live-updates [fresh]="freshText()" [checkedAt]="checkedAt()" [failing]="stale() && !error()" (seen)="markSeen()" /> }
         <!-- One row (owner, 17 Dec 2026): the tabs, then the board's search and filters, then Refresh. -->
         @if (board(); as b) { <ng-container [ngTemplateOutlet]="b.bar()" /> }
         <button type="button" class="rf" (click)="refresh()" [disabled]="loading() || !allowed()" title="Refresh queue"><app-icon name="rotate" [size]="14" /><span class="lbl">Refresh</span></button>
@@ -35,19 +36,23 @@ export type { StaffWorkItem, StaffWorkQueue } from '../../core/work-items';
       <section id="np-work" role="tabpanel" aria-labelledby="nt-work" class="stack panel" [attr.aria-busy]="loading()">
         <h2 id="work-heading" class="sr-only">Waiting for action</h2>
         <!-- The count is on the tab; said once more for screen readers. -->
-        @if (allowed() && !denied() && result(); as queue) { <p class="sr-only" role="status">{{ queue.total }} waiting</p> }
+        @if (allowed() && !denied() && result(); as queue) { <p class="sr-only" role="status">{{ waiting() }} waiting</p> }
         @if (!allowed() || denied()) {
           <p class="note warn" role="status">Your current access does not include this queue. No records are displayed.</p>
-        } @else if (loading()) {
+        } @else if (loading() && !result()) {
           <p role="status">Loading current work…</p>
         } @else if (error()) {
           <p class="note bad" role="alert">{{ error() }}</p>
-          <p>No saved queue is shown. Use Refresh queue to try again.</p>
-        } @else if (result(); as queue) {
+          @if (!result()) { <p>No saved queue is shown. Use Refresh queue to try again.</p> }
+        }
+        @if (result(); as queue) {
+          @if (access.scopeFilter() !== 'ALL') {
+            <p class="note warn">Header barangay selection: {{ access.scopeFilter() }}. This selection does not filter the records shown here.</p>
+          }
           <!-- Owner (18 Dec 2026): the lanes, search and filters stay when nothing is waiting; each empty lane says so. -->
           @if (!queue.items.length) { <p class="sr-only">Nothing is waiting on an action available to you.</p> }
+          @if (queue.total > queue.items.length) { <p class="note warn" role="status">Showing the oldest {{ queue.items.length }} of {{ queue.total }} records. The newest are not listed here: look for them on their own pages.</p> }
           <app-work-board [cards]="cards()" [isNew]="isNewCard" [lastVisit]="lastVisit()" [barOutside]="true" />
-          @if (queue.total > queue.items.length) { <p>Showing the oldest {{ queue.items.length }} records. Complete or review these first, then refresh for the remaining work.</p> }
         }
       </section>
     } @else {
@@ -65,13 +70,18 @@ export class LiveWorkQueue {
   /** The board below, whose filter bar sits on the tabs row. */
   protected readonly board = viewChild(WorkBoard);
   private readonly api = inject(ApiClient);
-  private readonly access = inject(AccessService);
+  protected readonly access = inject(AccessService);
   readonly tab = tabByKey('dashboard')!;
   readonly allowed = computed(() => !!this.access.signedIn() && canOpenSub(this.access.current(), 'dashboard', 'my-work-queue'));
   readonly loading = signal(false);
   readonly error = signal('');
   readonly denied = signal(false);
   readonly result = signal<StaffWorkQueue | null>(null);
+  /** The records waiting for staff; one that waits for the resident is listed but not counted (dash-16). */
+  readonly waiting = computed(() => {
+    const q = this.result();
+    return q ? staffTotal(q) : null;
+  });
   readonly notices = inject(StaffNoticesApi);
   /** Which tab shows (`?tab=system` opens System notices). */
   readonly view = tabFromAddress();
@@ -87,8 +97,8 @@ export class LiveWorkQueue {
   readonly isNew = (item: StaffWorkItem) => !this.seen().keys.has(workKey(item));
   readonly isNewCard = (c: WorkCard) => !this.seen().keys.has(c.key);
   /**
-   * New since the person looked: the shown items that were not there then. The list holds the oldest 100, so new work
-   * can be past the end; then the rise in the total counts too.
+   * New since the person looked: the shown items that were not there then. The list holds the oldest 500 (WORK_LIMIT),
+   * so new work can be past the end; then the rise in the total counts too.
    */
   readonly freshCount = computed(() => {
     const q = this.result();
@@ -151,27 +161,33 @@ export class LiveWorkQueue {
     this.stale.set(false);
     this.checkedAt.set(null);
   }
+  /** P3-7 (26 Dec 2026): what was read before stays while it is read again and when that fails, with its time in the reason. */
   async refresh() {
-    this.clear();
-    if (!this.allowed()) return;
-    const epoch = this.epoch;
+    if (!this.allowed()) return this.clear();
+    const epoch = ++this.epoch;
+    this.abort?.abort();
+    this.error.set('');
+    this.denied.set(false);
     const owner = this.access.current();
     const actor = this.access.signedIn();
     const abort = (this.abort = new AbortController());
     this.loading.set(true);
     const current = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && this.allowed();
     try {
-      const queue = await this.api.get<StaffWorkQueue>('/staff/work-queue', { query: { limit: 100 }, signal: abort.signal });
+      const queue = await this.api.get<StaffWorkQueue>('/staff/work-queue', { query: { limit: WORK_LIMIT }, signal: abort.signal });
       if (current()) {
         this.result.set(queue);
         this.markSeen();
+        this.stale.set(false);
         this.checkedAt.set(new Date().toISOString());
         this.recordVisit(queue);
       }
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
-      if (e instanceof ApiError && [401, 403].includes(e.status)) this.denied.set(true);
-      else this.error.set(describeError(e));
+      if (e instanceof ApiError && [401, 403].includes(e.status)) {
+        this.clear();
+        this.denied.set(true);
+      } else this.error.set(describeError(e) + shownFrom(this.checkedAt()));
     } finally {
       if (epoch === this.epoch) this.loading.set(false);
     }
@@ -189,10 +205,11 @@ export class LiveWorkQueue {
     const abort = (this.abort = new AbortController());
     const current = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && this.allowed();
     try {
-      const queue = await this.api.get<StaffWorkQueue>('/staff/work-queue', { query: { limit: 100 }, signal: abort.signal });
+      const queue = await this.api.get<StaffWorkQueue>('/staff/work-queue', { query: { limit: WORK_LIMIT }, signal: abort.signal });
       if (!current()) return true;
       this.result.set(queue);
       this.stale.set(false);
+      this.error.set('');
       this.checkedAt.set(new Date().toISOString());
       return true;
     } catch (e) {

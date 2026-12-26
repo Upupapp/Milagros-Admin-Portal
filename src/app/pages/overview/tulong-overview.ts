@@ -13,12 +13,13 @@ import { AgeCard, AgeCards } from '../age-cards';
 import { Legend, LegendItem, LineChart, LineSeries, Pictogram, Waffle, dayShort } from './charts';
 import { BudgetMonths, readableData, seriesOf, sparkPoints, weekAgoChange, withSpark } from '../../core/board-series';
 import { pickupBand } from './bands';
+import { FOR_RELEASE } from '../../core/list-filters';
 import { SectionCard } from './section-cards';
 import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
 import { OverviewFrame, SectionFilter } from './overview-frame';
 import { StageDone, StageStrip } from './stage-strip';
-import { toneOf } from '../../core/status';
+import { statusText, toneOf } from '../../core/status';
 import { fmtDate, MONTHS, MONTHS_LONG } from '../../core/dates';
 import { pesoCompact, peso } from '../../core/money';
 
@@ -97,15 +98,15 @@ function ageShape(d: ServiceAnalytics): Shape {
       } @else if (rows().applications[1].note) { <p class="muted rowfold">{{ rows().applications[1].note }}</p> }
 
       @if (rows().applications[2].show) {
-      <!-- GF-08 (T-5), Kim-approved substitute 6: references, "Amount: not recorded" and the decided day pills (Q-68). -->
+      <!-- GF-08 (T-5), Kim-approved substitute 6: references and the decided day pills (Q-68). The amount the approver entered shows when the server sends it; the payout itself is recorded at release. -->
       <app-overview-block heading="Approved, waiting for release" subject="Applications waiting for release" [state]="waitState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
-        caption="Approved or Mark to Release, oldest approval first · reference numbers only" emptyText="Nothing approved is waiting for release." [link]="payoutsLink()">
-        @if (q()?.awaiting_release; as a) { <p class="big"><b>{{ formatCount(a.total) }}</b> {{ a.total === 1 ? 'application' : 'applications' }} · amounts are fixed when the payout is recorded</p> }
+        caption="Approved or Ready for pickup, oldest approval first · reference numbers only" emptyText="Nothing approved is waiting for release." [link]="payoutsLink()">
+        @if (q()?.awaiting_release; as a) { <p class="big"><b>{{ formatCount(a.total) }}</b> {{ a.total === 1 ? 'application' : 'applications' }} · the payout is recorded at release</p> }
         <ul class="wl">@for (w of waitRows(); track w.id) {
-          <li><span class="who"><span class="ref">{{ w.reference_no }}</span><span class="muted">{{ w.type_name }} · {{ w.barangay }} · {{ w.status }}</span></span>
-            <span class="amt"><span class="muted">Amount: not recorded</span><span [class]="'pill ' + band(w.days_waiting).pill" [attr.title]="band(w.days_waiting).word">{{ d(w.days_waiting) }}</span></span></li>
+          <li><span class="who"><span class="ref">{{ w.reference_no }}</span><span class="muted">{{ w.type_name }} · {{ w.barangay }} · {{ statusText(w.status) }}</span></span>
+            <span class="amt">@if (w.amount_approved_centavos !== undefined) { <span class="muted">{{ w.amount_approved_centavos === null ? 'Amount: not recorded' : 'Amount approved: ' + peso(w.amount_approved_centavos) }}</span> }<span [class]="'pill ' + band(w.days_waiting).pill" [attr.title]="band(w.days_waiting).word">{{ d(w.days_waiting, w.hours_waiting) }}</span></span></li>
         }</ul>
-        @if (waitMore()) { <p class="muted">{{ waitMore() }} more on Payouts.</p> }
+        @if (waitMore()) { <p class="muted">{{ waitMore() }} more {{ waitMore() === 1 ? 'is' : 'are' }} waiting.</p> }
       </app-overview-block>
       } @else if (rows().applications[2].note) { <p class="muted rowfold">{{ rows().applications[2].note }}</p> }
       } @else if (part() === 'money') {
@@ -184,6 +185,7 @@ function ageShape(d: ServiceAnalytics): Shape {
   `,
 })
 export class TulongOverview {
+  protected readonly statusText = statusText;
   private readonly api = inject(ServiceAnalyticsApi);
   private readonly access = inject(AccessService);
   private readonly known = signal<{ value: string; label: string }[]>([]);
@@ -213,7 +215,7 @@ export class TulongOverview {
     }),
   );
   protected readonly phone = phoneWidth();
-  protected d = (n: number) => waitDays(n);
+  protected d = waitDays;
 
   constructor() {
     effect(() => {
@@ -287,7 +289,13 @@ export class TulongOverview {
       payouts: canOpenSub(me, 'tulong', 'payouts')
         ? { path: '/tulong/payouts' }
         : canOpenSub(me, 'tulong', 'applications')
-          ? { path: '/tulong/applications', query: base }
+          ? { path: '/tulong/applications', query: { ...base, status: FOR_RELEASE } }
+          : null,
+      // Cash already given: the released applications, not those still waiting for release.
+      paid: canOpenSub(me, 'tulong', 'payouts')
+        ? { path: '/tulong/payouts' }
+        : canOpenSub(me, 'tulong', 'applications')
+          ? { path: '/tulong/applications', query: { ...base, status: 'Released' } }
           : null,
     };
   });
@@ -357,7 +365,7 @@ export class TulongOverview {
       // UI review FE-09 (3 Dec 2026): a short line that fits two lines of the card; the whole sentence is its tooltip.
       sub: () => 'Cash payouts released in this range',
       change: c ? changeInWords(c.cash_released_centavos, previous(a, 'cash', 'cash_released_centavos'), { kind: 'peso', words: w }) : null,
-      link: l.payouts,
+      link: l.paid,
     });
     if (c && (cash.state === 'ok' || cash.state === 'partial')) {
       cash.subFull =
@@ -372,7 +380,7 @@ export class TulongOverview {
     const waiting = kpi('waiting', 'Waiting for release', this.queue(), {
       error: e,
       value: (d) => (d.by_status['Approved'] ?? 0) + (d.by_status['Mark to Release'] ?? 0),
-      sub: () => 'Approved or Mark to Release',
+      sub: () => 'Approved or Ready for pickup',
       link: l.payouts,
     });
     const s = seriesOf(a),
@@ -489,6 +497,14 @@ export class TulongOverview {
   /** Q-56: the server's export permission on this reply, when it sends one. */
   readonly canExportFlag = computed(() => (this.r.data() as { can_export?: boolean } | null | undefined)?.can_export);
 
+  /** Applications approved, out of every 100: those ready for pickup, released or completed were approved too (T11). */
+  private readonly approvedPer100 = computed(() => {
+    const f = this.q()?.filed_by_status,
+      s = f ?? this.q()?.by_status ?? {},
+      total = f ? Object.values(f).reduce((n, v) => n + v, 0) : (this.q()?.total ?? 0),
+      n = ['Approved', 'Mark to Release', 'Released', 'Completed'].reduce((sum, k) => sum + (s[k] ?? 0), 0);
+    return total ? formatCount(Math.round((n / total) * 100)) : '0';
+  });
   protected readonly outcome = computed(() => {
     const f = this.q()?.filed_by_status;
     const s = f ?? this.q()?.by_status ?? {},
@@ -718,6 +734,7 @@ export class TulongOverview {
       text: 'of ' + formatCount(n) + ' approved',
     }));
   });
+  protected readonly peso = peso;
   protected readonly waitRows = computed(() => (this.q()?.awaiting_release?.items ?? []).slice(0, this.phone() ? 5 : 10));
   protected readonly tone = toneOf;
   /** T-5 (Q-68): the days-waiting pill bands. */
@@ -732,7 +749,7 @@ export class TulongOverview {
       denied = this.openState() === 'denied' ? 'Not in your access' : '';
     if (canOpenSub(me, 'tulong', 'applications')) {
       const pts = (q?.filed_trend.points ?? []).slice(-7),
-        per100 = this.outcome().find((p) => p.label === 'Approved')?.per100;
+        per100 = this.approvedPer100();
       out.push({
         key: 'apps',
         title: 'Applications',
@@ -740,7 +757,7 @@ export class TulongOverview {
         path: '/tulong/applications',
         value: q ? formatCount(q.open) : '',
         say: q ? '' : denied,
-        sub: q ? 'Open' + (per100 ? ' · ' + per100 + ' of every 100 approved' : '') : '',
+        sub: q ? 'Open · ' + per100 + ' of every 100 approved' : '',
         mini: q ? { kind: 'columns', values: pts.map((p) => p.count), highlight: 'last' } : null,
       });
     }
@@ -773,7 +790,7 @@ export class TulongOverview {
         query: releases.query,
         value: q ? formatCount(q.awaiting_release?.total ?? (q.by_status['Approved'] ?? 0) + (q.by_status['Mark to Release'] ?? 0)) : '',
         say: q ? '' : denied,
-        sub: q ? 'Approved or Mark to Release, not yet released' : '',
+        sub: q ? 'Approved or Ready for pickup, not yet released' : '',
       });
     }
     return out;

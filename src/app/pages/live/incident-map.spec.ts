@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AccessService } from '../../core/access';
+import { ServerClock } from '../../core/server-clock';
 import { fitPoints, projectPoint, unprojectPoint } from '../../core/centre-map';
 import { IncidentMap, MapPin } from './incident-map';
 
@@ -47,6 +48,16 @@ function render() {
 
 describe('Incident map', () => {
   beforeEach(() => localStorage.clear());
+
+  it('says how old a report is by the server’s clock, on a computer two days fast too (26 Dec 2026)', () => {
+    const { f, el } = render(),
+      server = Date.now() - 2 * 86_400_000;
+    TestBed.inject(ServerClock).learn({ server_time: new Date(server).toISOString() }, Date.now());
+    f.componentInstance.pins.set([pin('a', 'received', 0.01, 0.02, { updated_at: new Date(server - 3 * 3_600_000).toISOString() })]);
+    f.componentInstance.picked.set('a');
+    f.detectChanges();
+    expect(el.querySelector('.card')!.textContent).toMatch(/Received · (3 h|2 h) ago/);
+  });
 
   it('pins only the incidents with a place, each a labeled button in reading order, with a legend of the colors shown', () => {
     const { el, pins } = render();
@@ -146,6 +157,39 @@ describe('Incident map', () => {
   });
 });
 
+describe('Incident map, tall (live run H1.13)', () => {
+  const was = globalThis.ResizeObserver;
+  afterEach(() => (globalThis.ResizeObserver = was));
+
+  it('has no fixed shape and is redrawn to the room its card gives it', async () => {
+    let measure: ResizeObserverCallback = () => undefined;
+    globalThis.ResizeObserver = class {
+      constructor(cb: ResizeObserverCallback) {
+        measure = cb;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: AccessService, useValue: { current: signal({ id: 'p1' }) } }],
+    });
+    const f = TestBed.createComponent(IncidentMap);
+    f.componentRef.setInput('shape', 'tall');
+    f.componentRef.setInput('pins', [pin('a', 'received', 0.01, 0.02)]);
+    f.detectChanges();
+    await f.whenStable();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.classList.contains('tall')).toBe(true);
+    expect(el.querySelector<HTMLElement>('.map')!.style.aspectRatio).toBe('');
+    expect(el.querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 768 600');
+    // 384 wide and 500 tall on the screen: the drawing takes the same shape, so nothing is stretched.
+    measure([{ contentRect: { width: 384, height: 500 } } as ResizeObserverEntry], {} as ResizeObserver);
+    f.detectChanges();
+    expect(el.querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 768 1000');
+  });
+});
+
 describe('Incident map framing (core/centre-map.ts)', () => {
   it('unprojects what it projects', () => {
     const p = projectPoint(12.3, 123.5, 12),
@@ -169,5 +213,33 @@ describe('Incident map framing (core/centre-map.ts)', () => {
     expect(fitPoints([{ lat: 89, lng: 0 }], { w: 768, h: 320 }, 28)).toBeNull();
     // One point: the closest zoom allowed.
     expect(fitPoints([pts[0]], { w: 768, h: 320 }, 28)!.zoom).toBe(16);
+  });
+  it('J5 (edge check, 25 Dec 2026): one report from another place does not shrink the map; it is counted and opens on request', () => {
+    const { f, el, pins, button } = render();
+    const refs = () => pins().map((p) => p.getAttribute('aria-label')!.split(',')[0]);
+    f.componentInstance.pins.set([
+      pin('a', 'received', 12.2, 123.49),
+      pin('b', 'responding', 12.21, 123.5),
+      pin('c', 'received', 14.5995, 120.9842),
+    ]);
+    f.detectChanges();
+    expect(refs()).toEqual(['IR-2026-0010', 'IR-2026-0011']);
+    const line = () => el.querySelector('.far')?.textContent?.replace(/\s+/g, ' ').trim();
+    expect(line()).toBe('1 report is outside Milagros, so not on this map. Show it');
+    button('Show it').click();
+    f.detectChanges();
+    expect(refs()).toEqual(['IR-2026-0010', 'IR-2026-0011', 'IR-2026-0012']);
+    expect(line()).toBe('1 report is outside Milagros. Show Milagros only');
+    button('Show Milagros only').click();
+    f.detectChanges();
+    expect(refs()).toHaveLength(2);
+    // Chosen in the page's list: the map opens on it.
+    f.componentInstance.picked.set('c');
+    f.detectChanges();
+    expect(refs()).toHaveLength(3);
+    // Every pin in Milagros: nothing is said.
+    f.componentInstance.pins.set([pin('a', 'received', 12.2, 123.49)]);
+    f.detectChanges();
+    expect(line()).toBeUndefined();
   });
 });

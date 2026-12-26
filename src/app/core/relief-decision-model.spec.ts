@@ -110,9 +110,10 @@ function fields(c = context()): ApproveFields {
 function outcome(c: DecisionDetailR2, b: Decide): DecisionOutcomeR2 {
   const current = clone(c);
   current.intake.version = 5;
-  current.intake.stage = b.decision === 'approve' ? 'approved' : 'declined';
+  current.intake.stage = b.decision === 'approve' ? (b.make_up ? 'make_up_pending' : 'approved') : 'declined';
   current.operation.version = 2;
   current.evaluation = null;
+  current.make_up_evaluation = null;
   current.capabilities.approve.allowed = false;
   current.capabilities.decline.allowed = false;
   current.manual_decision = {
@@ -148,6 +149,7 @@ function outcome(c: DecisionDetailR2, b: Decide): DecisionOutcomeR2 {
     note: b.note,
     supporting_reference: b.supporting_reference,
     recorded_at: time,
+    ...(b.decision === 'approve' && b.make_up ? { make_up: { ...b.make_up, approval: null } } : {}),
   };
   return {
     original: {
@@ -335,6 +337,62 @@ describe('Final-QA F-3: a human-paced relief approval', () => {
     expect(m.pending()).toBeNull();
     expect(m.context()?.manual_decision?.kind).toBe('approve');
   });
+  /** A family that got its pack today, as the server tells it: an ordinary pack isn't open, a make-up pack is. */
+  const gotOne = () => {
+    const c = context();
+    c.make_up_evaluation = { ...clone(c.evaluation!), binding: 'SYNTHETIC make-up binding' };
+    c.evaluation = { ...clone(c.evaluation!), status: 'ineligible', binding: null };
+    c.capabilities.approve.allowed = false;
+    return c;
+  };
+  const makeUp = (c: DecisionDetailR2): ApproveFields => ({
+    ...fields(c),
+    evaluation_binding: 'SYNTHETIC make-up binding',
+    make_up: { reason_code: 'other', note: 'SYNTHETIC: the pack got wet' },
+  });
+  it('sends a make-up pack for a family that got its pack, and it waits for the second person (practice run, 26 Dec 2026)', async () => {
+    const c = gotOne(),
+      { m, api } = fixture(c);
+    api.decide.mockImplementation(async (_, b) => outcome(c, b));
+    await m.initialize(actor.person_id, c.intake.id);
+    // The server renews this result as well, about once a minute: the newest one goes along.
+    const later = clone(c);
+    later.make_up_evaluation = {
+      ...later.make_up_evaluation!,
+      binding: 'SYNTHETIC make-up binding 2',
+      evaluated_at: '2026-10-18T10:02:00Z',
+    };
+    api.decision.mockResolvedValue(later);
+    expect(await m.decide('approve', makeUp(c))).toBe(true);
+    const sent = api.decide.mock.calls[0][1];
+    expect(sent.decision === 'approve' && [sent.evaluation_binding, sent.make_up]).toEqual([
+      'SYNTHETIC make-up binding 2',
+      { reason_code: 'other', note: 'SYNTHETIC: the pack got wet' },
+    ]);
+    expect(m.context()?.intake.stage).toBe('make_up_pending');
+    expect(m.context()?.manual_decision?.make_up?.approval).toBeNull();
+    expect(m.error()).toBe('');
+    expect(m.pending()).toBeNull();
+  });
+  it('an ordinary pack for that family is not sent, and the page says so instead of doing nothing', async () => {
+    const c = gotOne(),
+      { m, api } = fixture(c);
+    await m.initialize(actor.person_id, c.intake.id);
+    expect(await m.decide('approve', { ...makeUp(c), make_up: null })).toBe(false);
+    expect(api.decide).not.toHaveBeenCalled();
+    expect(m.error()).toContain('Nothing was sent');
+  });
+  it('sends no make-up pack that closed meanwhile, and names what changed', async () => {
+    const c = gotOne(),
+      { m, api } = fixture(c);
+    await m.initialize(actor.person_id, c.intake.id);
+    const closed = clone(c);
+    closed.make_up_evaluation = { ...closed.make_up_evaluation!, status: 'ineligible', binding: null };
+    api.decision.mockResolvedValue(closed);
+    expect(await m.decide('approve', makeUp(c))).toBe(false);
+    expect(api.decide).not.toHaveBeenCalled();
+    expect(decisionBasisChanges(c, closed)).toEqual(['the eligibility result']);
+  });
   it('retries once, with a new command, when the binding renews while the approval is in flight', async () => {
     const c = context(),
       { m, api, rows } = fixture(c);
@@ -368,6 +426,9 @@ describe('Final-QA F-3: a human-paced relief approval', () => {
     expect(m.conflict()).toBe(true);
     expect(m.pending()).toBeNull();
     expect(m.error()).toContain('nothing was recorded');
+    // Edge matrix I32 (24 Dec 2026): the line names the card's real button, and no button that is not there.
+    expect(m.error()).toContain('Press Load the latest details');
+    expect(m.error()).not.toContain('Compare current decision evidence');
   });
   it('sends nothing when what the reviewer saw changed, and names it', async () => {
     const c = context(),

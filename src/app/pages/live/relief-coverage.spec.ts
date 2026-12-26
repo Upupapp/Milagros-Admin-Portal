@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
@@ -129,6 +129,23 @@ describe('ReliefCoveragePage', () => {
     ).not.toBeNull();
   });
 
+  it('26 Dec 2026: with another request’s check waiting, more pages, a new reading and the decision still open', async () => {
+    const x = await setup(),
+      sources = vi.spyOn(x.page.model, 'nextSources').mockResolvedValue(undefined as never),
+      entries = vi.spyOn(x.page.model, 'nextEntries').mockResolvedValue(undefined as never),
+      navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    x.page.model.pending.set({ intake_id: 'intake-9', uuid: '00000000-0000-4000-8000-000000000001' } as never);
+    await x.page.dispatch({ kind: 'sources' } as CoverageEditorIntent);
+    await x.page.dispatch({ kind: 'entries' } as CoverageEditorIntent);
+    await x.page.dispatch({ kind: 'decision' } as CoverageEditorIntent);
+    expect(sources).toHaveBeenCalledOnce();
+    expect(entries).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith(['/sakuna/relief-and-logistics/needs', 'intake-1', 'decision']);
+    x.init.mockClear();
+    await x.page.dispatch({ kind: 'compare' } as CoverageEditorIntent);
+    expect(x.init).toHaveBeenCalledWith('staff-person', 'intake-1');
+  });
+
   it('shows a read failure with a refresh, and an unconfirmed decision elsewhere as a blocking link', async () => {
     const x = await setup();
     x.page.model.error.set('Synthetic read failure');
@@ -140,6 +157,19 @@ describe('ReliefCoveragePage', () => {
     expect(
       (x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-2/decision"]'),
     ).not.toBeNull();
+  });
+
+  it('a read refused for access says which office, with no Try again (live run H1.3, 25 Dec 2026)', async () => {
+    const { page, harness } = await setup();
+    page.model.busy.set(false);
+    page.model.context.set(null);
+    page.model.error.set("You don't have access to the evacuation office of this record.");
+    page.model.refused.set('COVERAGE_EVAC_OFFICE_SCOPE');
+    harness.fixture.detectChanges();
+    const text = (harness.routeNativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
+    expect(text).toContain('kept by an office you aren’t assigned to');
+    expect(text).toContain('Ask the Super Admin to set it for you for Evacuees, in Admin users under Offices.');
+    expect(text).not.toContain('Try again');
   });
 
   it('reads step 2’s record of the request once, for relief given through this system, and says nothing extra when refused', async () => {

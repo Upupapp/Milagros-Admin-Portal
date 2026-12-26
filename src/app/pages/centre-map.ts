@@ -7,6 +7,7 @@ import { CentreReviewStore, canReadCentre, centrePermission } from '../core/cent
 import { CentreIntakeStore, blankIntake } from '../core/centre-intake';
 import { MAP_WIDTH, MAP_HEIGHT, completePoint, destinationUrl, mapPoint, relativePoint, viewportTiles } from '../core/centre-map';
 import { exactDateTime } from '../core/dates';
+import { textHas } from '../core/text-match';
 
 @Component({
   selector: 'app-centre-map',
@@ -48,7 +49,7 @@ export class CentreMap {
           .filter((c) => canReadCentre(this.access.current(), c))
           .filter(
             (c) =>
-              `${c.name} ${c.barangay} ${c.address}`.toLowerCase().includes(this.query().toLowerCase()) &&
+              textHas(`${c.name} ${c.barangay} ${c.address}`, this.query()) &&
               (this.reviewFilter() === 'All' || (this.intake.locationCurrent(c) ? 'Reviewed' : 'Unreviewed') === this.reviewFilter()),
           )
       : [],

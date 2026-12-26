@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import type { RoleOffices } from './roles-api';
 import { ApiClient, ApiError, type FieldLabels } from './api-client';
-import { AdminPermissionsApi, PermissionUserDetail } from './admin-permissions-api';
+import { AdminPermissionsApi, PermissionUser, PermissionUserDetail, PermissionUserPage } from './admin-permissions-api';
 import { canOpenSub, type Person, type Scope } from './access';
 
 /** apply-role's barangays by their visible name, so a 400 VALIDATION_FAILED on `/barangays` names the Barangays field. */
@@ -57,16 +57,13 @@ export interface CreateStaffBody {
   role_title: string;
   scope: Scope;
 }
-export interface StaffLookup {
-  account: PermissionUserDetail | null;
-  pages: number;
-  complete: boolean;
-}
 export interface StaffRoleOption {
   key: string;
   title: string;
   office?: string;
   level?: string;
+  /** What the role is for, in a sentence, when whoever set it wrote one. */
+  note?: string | null;
   scope: 'lgu' | 'barangay';
   grant?: Record<string, { subs: string[]; items: Record<string, string[]> }>;
   /** Which emergency contacts the role gives (null: not set on the role). */
@@ -74,6 +71,31 @@ export interface StaffRoleOption {
   /** Owner, 19 Dec 2026 (option A): whose records the role's people see, per Sakuna section (null: not set). */
   offices?: RoleOffices | null;
 }
+
+/** The server's own rule for an email (zod `z.email()`), so a wrong one is said at its field before anything is sent. */
+const EMAIL = /^(?:[A-Za-z0-9_'+-]+\.)*[A-Za-z0-9_'+-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
+
+/** What is wrong with an email, in words; '' when the server takes it, or nothing is typed yet. */
+export function emailProblem(email: string): string {
+  if (!email || EMAIL.test(email)) return '';
+  if (/\s/.test(email)) return "An email can't have a space.";
+  const odd = /[^\x21-\x7e]/.exec(email)?.[0];
+  if (odd) return `An email can't have “${odd}”.`;
+  if (email.includes('..')) return "An email can't have two dots together.";
+  return 'It needs a name, @ and a domain, like name@milagros.gov.ph.';
+}
+
+/** A name as it is saved: no space before or after it, and one space between its words. */
+export const plainName = (name: string) => name.trim().replace(/\s+/g, ' ');
+/** The same name for the server too: it tells no capitals apart (access/admin.ts `assertNameFree`). */
+export const sameName = (a: string, b: string) => plainName(a).toLowerCase() === plainName(b).toLowerCase();
+export const sameEmail = (a: string | null | undefined, b: string) =>
+  !!a && !!b.trim() && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Staff read at once, and how often: ten thousand accounts, far more than one town has. */
+const PAGE = 500,
+  MAX_PAGES = 20;
+
 @Injectable({ providedIn: 'root' })
 export class StaffCreateApi {
   private readonly client = inject(ApiClient);
@@ -99,36 +121,32 @@ export class StaffCreateApi {
   setScope(id: string, scope: PermissionUserDetail['scope'], tabs: PermissionUserDetail['person']['tabs'], version: number) {
     return this.permissions.save(id, { scope, tabs, expected_version: version });
   }
-  /** Current existence only. No command receipt, absence proof or automatic POST retry. */
-  async lookup(body: CreateStaffBody, signal?: AbortSignal): Promise<StaffLookup> {
+  /**
+   * Everyone with a staff account, without what they can do: enough to say who already has a name or an email, and
+   * whether an account whose answer never came is there. The whole list or an error, never a part of it.
+   */
+  async everyone(signal?: AbortSignal): Promise<PermissionUser[]> {
+    const out: PermissionUser[] = [];
     let cursor: string | undefined;
-    const seen = new Set<string>();
-    for (let pages = 1; pages <= 10; pages++) {
-      if (cursor) {
-        if (seen.has(cursor)) throw new ApiError(503, 'STAFF_LOOKUP_INCOMPLETE', 'Staff lookup cursor repeated');
-        seen.add(cursor);
-      }
-      const page = await this.permissions.users(cursor, signal);
-      const matches = page.items.filter(
-        (u) =>
-          u.email?.trim().toLowerCase() === body.email.trim().toLowerCase() &&
-          u.name.trim().toLowerCase() === body.name.trim().toLowerCase(),
-      );
-      if (matches.length > 1) throw new ApiError(503, 'STAFF_LOOKUP_AMBIGUOUS', 'Staff identity could not be resolved');
-      if (matches.length) {
-        const account = await this.current(matches[0]!.person_id, signal);
-        if (
-          account.id !== matches[0]!.id ||
-          account.person_id !== matches[0]!.person_id ||
-          account.email?.trim().toLowerCase() !== body.email.trim().toLowerCase() ||
-          account.name.trim().toLowerCase() !== body.name.trim().toLowerCase()
-        )
-          throw new ApiError(409, 'TARGET_MISMATCH', 'Current identity changed during lookup');
-        return { account, pages, complete: true };
-      }
-      if (!page.next_cursor) return { account: null, pages, complete: true };
+    for (let i = 0; i < MAX_PAGES; i++) {
+      const page = await this.client.get<PermissionUserPage>('/staff/users', { query: { limit: PAGE, cursor }, signal });
+      out.push(...page.items);
+      if (!page.next_cursor) return out;
       cursor = page.next_cursor;
     }
-    return { account: null, pages: 10, complete: false };
+    throw new ApiError(409, 'STAFF_LIST_LIMIT', 'Too many staff accounts to look through');
+  }
+  /**
+   * Whether this server makes sign-ins for new staff (`GET /auth/methods`). A newer server says so itself
+   * (`staff_accounts`). Today's is told by who signs people in: with Firebase, or with no sign-in set up, it refuses
+   * every new account (501 NOT_SUPPORTED). Null: it didn't say, so its answer to Create decides.
+   */
+  async makesSignIns(signal?: AbortSignal): Promise<boolean | null> {
+    const m = await this.client
+      .get<{ provider?: string; staff_accounts?: boolean } | undefined>('/auth/methods', { anonymous: true, signal })
+      .catch(() => undefined);
+    if (typeof m?.staff_accounts === 'boolean') return m.staff_accounts;
+    if (m?.provider === 'mock') return true;
+    return m?.provider === 'firebase' || m?.provider === 'none' ? false : null;
   }
 }

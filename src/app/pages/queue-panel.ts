@@ -6,7 +6,7 @@ import { PageConfig } from '../core/page-config';
 import { RECORD_SPECS } from '../core/records';
 import { CHECKS, ResidentStore } from '../core/resident-store';
 import { Icon } from '../core/ui';
-import { phaseTone, toneOf } from '../core/status';
+import { phaseTone, statusText, toneOf } from '../core/status';
 import { REQUEST_STAGES, nextSteps, stageOf } from '../core/workflow';
 
 /**
@@ -26,10 +26,10 @@ import { REQUEST_STAGES, nextSteps, stageOf } from '../core/workflow';
           <h2 id="d-h" style="font-size: var(--fs-lg)">{{ d.title }}</h2>
           <span style="font-size: var(--fs-sm); color: var(--slate)">{{ d.meta }}</span>
         </div>
-        <span class="pill" [class]="'pill tone-' + tone(d.status)" style="align-self: flex-start">{{ d.status }}</span>
+        <span class="pill" [class]="'pill tone-' + tone(d.status)" style="align-self: flex-start">{{ statusText(d.status) }}</span>
         @if (d.stage >= 0) {
           <ol class="steps">
-            @for (st of stages; track st; let i = $index) { <li [class.done]="i <= d.stage" [class.now]="i === d.stage"><span class="dot"></span>{{ st }}</li> }
+            @for (st of stages; track st; let i = $index) { <li [class.done]="i <= d.stage" [class.now]="i === d.stage"><span class="dot"></span>{{ statusText(st) }}</li> }
           </ol>
         }
         @if (d.checks.length) {
@@ -63,6 +63,7 @@ import { REQUEST_STAGES, nextSteps, stageOf } from '../core/workflow';
   `,
 })
 export class QueuePanel {
+  protected readonly statusText = statusText;
   private readonly access = inject(AccessService);
   private readonly residents = inject(ResidentStore);
   readonly tab = input.required<Tab>();

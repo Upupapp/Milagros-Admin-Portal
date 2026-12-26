@@ -15,3 +15,13 @@ export function reliefCatalogueShown(access: AccessService, config: ApiConfig) {
     can(access.current(), 'sakuna', 'Relief & logistics', 'Manage relief catalogue')
   );
 }
+
+/**
+ * D2 (25 Dec 2026): the server sends each person only what they were given: the operations of their own relief office,
+ * the programs they are assigned to, and the stock and hand-outs of their own warehouses. The rest is left out of an
+ * ordinary answer, so an empty list or a zero may only be theirs. Only the Super Admin is sent everything, so a page
+ * tells only them that there is none; anyone else reads whose it is.
+ */
+export function seesAllRelief(access: Pick<AccessService, 'current'>): boolean {
+  return access.current().superAdmin;
+}

@@ -3,11 +3,12 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { until } from '../../../testing/until';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
-import { CentreReadinessApi, RBasis, RDecision, RMaterial, ROutcome, RView } from '../../core/centre-readiness-api';
+import { Toasts } from '../../core/toast';
+import { CentreReadinessApi, RBasis, RCounter, RDecision, RMaterial, ROutcome, RView } from '../../core/centre-readiness-api';
 import {
   LiveCentreReadiness,
   localReadinessDate,
@@ -16,6 +17,9 @@ import {
   readinessPresent,
   readinessDecisionLine,
   readinessDoneCopy,
+  openingPlanFor,
+  openingPlanProblem,
+  readinessSubmitBlockers,
 } from './centre-readiness';
 
 const id = '11111111-1111-4111-8111-111111111111',
@@ -138,6 +142,24 @@ function saved(m = material()): RView {
   };
   return d;
 }
+/** Sent for approval by this account and staff person, looked at by someone the server lets approve. */
+function submitted(user: string, sender: string): RView {
+  const d = saved();
+  d.capabilities.approve = true;
+  d.declaration!.state = 'submitted';
+  d.declaration!.submission = {
+    id: 'submission',
+    material_version: 1,
+    material_hash: 'material-hash',
+    basis_hash: 'basis-one',
+    preparer_user_id: user,
+    preparer_person_id: sender,
+    assignment_id: 'assignment',
+    assignment_version: 1,
+    recorded_at: stamp,
+  };
+  return d;
+}
 function outcome(uuid: string, kind: 'material' | 'submit' | 'decision', current: RView): ROutcome {
   return {
     original: {
@@ -159,6 +181,24 @@ function outcome(uuid: string, kind: 'material' | 'submit' | 'decision', current
     },
     current,
   };
+}
+/** A view whose center already has an opening count on record, matching the people placed there unless told otherwise. */
+function opened(d: RView, matches = true): RView {
+  const counter: RCounter = {
+    id: 'counter',
+    version: 1,
+    created_at: stamp,
+    updated_at: stamp,
+    centre_id: id,
+    generation: 1,
+    population_hash: matches ? 'population' : 'population-before',
+    counts: structuredClone(d.basis!.counts),
+  };
+  if (!matches) counter.counts.present = 3;
+  d.counter = counter;
+  d.basis!.opening_generation = 1;
+  if (d.declaration?.material_basis) d.declaration.material_basis.opening_generation = 1;
+  return d;
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -237,6 +277,33 @@ describe('normal center readiness boundaries', () => {
     fixture?.destroy();
     sessionStorage.clear();
   });
+  it('N24, N25: typed material asks before it is lost, and a refused list keeps it for when the center opens again', async () => {
+    await mount();
+    await vi.waitFor(() => expect(page.detail()).not.toBeNull());
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    expect(page.typed.leave()).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    const box = document.createElement('input');
+    (fixture.nativeElement as HTMLElement).append(box);
+    box.addEventListener('input', () => page.update('source', 'Typed source'));
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('What you entered for this center’s readiness isn’t saved. Leave this page and discard it?');
+    api.centres.mockRejectedValueOnce(new ApiError(403, 'NO_ACCESS', 'x'));
+    await page.load();
+    expect(page.detail()).toBeNull();
+    expect(page.draft().source).toBe('');
+    await page.open(id);
+    expect(page.draft().source).toBe('Typed source');
+    expect(page.notice()).toBe('What you typed before is back. Check it before you save or send it.');
+    expect(page.typed.dirty()).toBe(true);
+    // The newest details replace it only when the person asks for them, and then it still counts as typed.
+    page.latest.set(view());
+    page.adopt();
+    expect(page.draft().source).toBe('Typed source');
+    expect(page.typed.dirty()).toBe(true);
+    ask.mockRestore();
+  });
 
   it('accepts arrival-only current support without turning approval into admission or another operation', async () => {
     const d = view();
@@ -296,6 +363,44 @@ describe('normal center readiness boundaries', () => {
     expect(localReadinessDate('2026-10-17T12:00')).toBe('2026-10-17T04:00:00.000Z');
     for (const value of ['', 'not a date', '2026-02-30T12:00', '2026-10-17T25:00']) expect(() => localReadinessDate(value)).toThrow();
   });
+  it('J10 (edge check, 25 Dec 2026): names the box whose count can’t be right, opens its tab, and stops a slip', async () => {
+    await mount();
+    complete();
+    page.update('centre_limit', '2.5');
+    page.review();
+    expect(page.error()).toBe('Center person limit: enter a whole number, 0 or more, or leave it blank if it isn’t known.');
+    expect(page.step()).toBe('declaration');
+    page.update('centre_limit', '40');
+    page.room(room, 'limit', '007');
+    page.review();
+    expect(page.error()).toBe(
+      page.roomName(room) + ' · person limit: enter a whole number, 0 or more, or leave it blank if it isn’t known.',
+    );
+    page.room(room, 'limit', '5000000');
+    page.review();
+    expect(page.error()).toBe(page.roomName(room) + ' · person limit: enter 100,000 or less.');
+    page.room(room, 'limit', '40');
+    page.update('remaining_present', '-1');
+    page.review();
+    expect(page.error()).toContain('Remaining present people: enter a whole number');
+    expect(page.step()).toBe('opening');
+    page.update('remaining_present', '');
+    page.review();
+    expect(page.error()).toBe('');
+    expect(page.step()).toBe('review');
+  });
+  it('J10: a limit saved before the cap can stay as it is', async () => {
+    api.get.mockResolvedValue(saved({ ...material(), centre_limit: 250000 }));
+    await mount();
+    complete();
+    page.update('centre_limit', '250000');
+    page.review();
+    expect(page.error()).toBe('');
+    page.step.set('declaration');
+    page.update('centre_limit', '250001');
+    page.review();
+    expect(page.error()).toBe('Center person limit: enter 100,000 or less.');
+  });
   it('separates local review, material save, fresh saved review and submission', async () => {
     await mount();
     complete();
@@ -333,8 +438,8 @@ describe('normal center readiness boundaries', () => {
       material_version: 1,
       material_hash: 'material-hash',
       basis_hash: 'basis-one',
-      preparer_user_id: 'auth-user',
-      preparer_person_id: 'manager-person',
+      preparer_user_id: 'sender-user',
+      preparer_person_id: 'sender-person',
       assignment_id: 'assignment',
       assignment_version: 1,
       recorded_at: stamp,
@@ -359,6 +464,150 @@ describe('normal center readiness boundaries', () => {
     await page.decide('approved');
     expect(api.decide).toHaveBeenCalledTimes(1);
   });
+  const marks = () => Object.keys(sessionStorage).filter((k) => k.startsWith('milagros.readiness.pending.v1:'));
+  /** The center is on the page, its review ticked and a reason written: ready for Approve or Request changes. */
+  async function mountReviewed(d: RView) {
+    api.get.mockResolvedValue(d);
+    await mount();
+    await until(
+      () => !!page.detail() && page.loaded() && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    page.reason.set('Generated approval explanation');
+    page.decisionReviewed.set(true);
+  }
+  // Final check D1 (25 Dec 2026): the server that is live now accepts it, so the page is what keeps the owner's rule.
+  it('D1: whoever sent the center for approval can’t decide it, matched by the staff person or by the account', async () => {
+    const own = [submitted('auth-user', 'manager-person'), submitted('other-user', 'manager-person'), submitted('auth-user', 'other')];
+    for (const d of own) {
+      await mountReviewed(d);
+      expect(page.ownSubmission()).toBe(true);
+      expect(page.canDecide()).toBe(false);
+      await page.decide('approved');
+      await page.decide('changes_requested');
+      fixture.destroy();
+    }
+    expect(api.decide).not.toHaveBeenCalled();
+    await mountReviewed(submitted('sender-user', 'sender-person'));
+    expect(page.ownSubmission()).toBe(false);
+    expect(page.canDecide()).toBe(true);
+  });
+  it('D1: what either server refuses leaves no lock behind, so the page works on without closing the tab', async () => {
+    const refusals: [number, string][] = [
+      [401, 'SESSION_REVOKED'],
+      [403, 'READINESS_SELF_DECISION'],
+      [403, 'READINESS_DESIGNATION_CHANGED'],
+      [403, 'READINESS_MEMBER_SCOPE'],
+      [404, 'READINESS_MANAGED_REQUIRED'],
+      [409, 'READINESS_CONFIGURATION_REQUIRED'],
+      [409, 'READINESS_SOURCE_CHANGED'],
+      [409, 'READINESS_IDENTITY_CHANGED'],
+      [409, 'READINESS_ROOM_UNAVAILABLE'],
+      [409, 'READINESS_INDEX_INCONSISTENT'],
+      [429, 'RATE_LIMITED'],
+      [503, 'READINESS_LOCAL_LIMIT'],
+    ];
+    for (const [status, code] of refusals) {
+      await mountReviewed(submitted('sender-user', 'sender-person'));
+      api.decide.mockRejectedValue(new ApiError(status, code, 'Refused'));
+      await page.decide('approved');
+      expect(page.pending(), code).toBeNull();
+      expect(marks(), code).toEqual([]);
+      // Opened again, the center can be worked on.
+      await page.open(id);
+      expect(page.locked(), code).toBe(false);
+      fixture.destroy();
+    }
+    expect(api.decide).toHaveBeenCalledTimes(refusals.length);
+    // A server error can come after the save was made: that one is still checked first.
+    await mountReviewed(submitted('sender-user', 'sender-person'));
+    api.decide.mockRejectedValue(new ApiError(500, 'INTERNAL', 'Internal'));
+    await page.decide('approved');
+    expect(marks()).toHaveLength(1);
+    expect(page.locked()).toBe(true);
+  });
+  it('D1: the newer server’s refusal of one’s own submission keeps the center on the page and says who decides', async () => {
+    api.centres.mockResolvedValue({ items: [{ id, name: 'Generated center', barangay: 'Bara', profile_revision: 1 }], next_cursor: null });
+    await mountReviewed(submitted('sender-user', 'sender-person'));
+    api.decide.mockRejectedValue(new ApiError(403, 'READINESS_SELF_DECISION', 'Server words'));
+    await page.decide('approved');
+    expect(page.error()).toBe('You sent this center for approval, so another approver decides it. You can still save a new revision.');
+    expect(page.detail()).not.toBeNull();
+    expect(page.rows()).toHaveLength(1);
+    expect(page.reason()).toBe('Generated approval explanation');
+    expect(page.locked()).toBe(false);
+  });
+  it('D1: a refusal that ends the session, or that comes once another center is open, takes its lock away too', async () => {
+    const other = '33333333-3333-4333-8333-333333333333',
+      params = new BehaviorSubject(convertToParamMap({ id }));
+    TestBed.overrideProvider(ActivatedRoute, { useValue: { paramMap: params } });
+    api.centres.mockResolvedValue({ items: [{ id, name: 'Generated center', barangay: 'Bara', profile_revision: 1 }], next_cursor: null });
+    await mount();
+    const onPage = (centre: string) =>
+      until(
+        () => page.detail()?.centre.id === centre && page.loaded() && !page.busy(),
+        () => fixture.detectChanges(),
+      );
+    /** Saves the center on the page; `no` is the server's answer, given later. */
+    const saveUnanswered = () => {
+      complete();
+      page.review();
+      let no!: (e: unknown) => void;
+      api.save.mockReturnValueOnce(new Promise<ROutcome>((_, reject) => (no = reject)));
+      return { saving: page.save(), no };
+    };
+    await onPage(id);
+    const first = saveUnanswered();
+    // Another center is opened while the answer is on its way: the page then says how that save ended.
+    api.get.mockResolvedValue({ ...view(), centre: { id: other, name: 'Other center', profile_revision: 1, configuration_id: null } });
+    params.next(convertToParamMap({ id: other }));
+    await onPage(other);
+    expect(page.pending()?.centre).toBe(id);
+    first.no(new ApiError(409, 'READINESS_SOURCE_CHANGED', 'Changed'));
+    await first.saving;
+    expect(page.pending()).toBeNull();
+    expect(marks()).toEqual([]);
+    expect(page.error()).toContain('Nothing was saved for Generated center: your last save was refused.');
+    expect(page.locked()).toBe(false);
+    // The session ends with the answer: by then the page belongs to nobody.
+    const second = saveUnanswered();
+    expect(marks()).toHaveLength(1);
+    signedIn.set(null);
+    await until(
+      () => page.pending() === null,
+      () => fixture.detectChanges(),
+    );
+    second.no(new ApiError(401, 'SESSION_REVOKED', 'Signed out'));
+    await second.saving;
+    expect(marks()).toEqual([]);
+  });
+  it('a refusal that comes after its page was closed is told in a message, and frees the center opened since', async () => {
+    await mount();
+    complete();
+    page.review();
+    let no!: (e: unknown) => void;
+    api.save.mockReturnValueOnce(new Promise<ROutcome>((_, reject) => (no = reject)));
+    const saving = page.save();
+    expect(marks()).toHaveLength(1);
+    // The list and a center are two pages: the center opened next is a new page, which finds the mark of that save.
+    fixture.destroy();
+    await mount();
+    await until(
+      () => !!page.detail() && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    expect(page.locked()).toBe(true);
+    no(new ApiError(409, 'READINESS_BASIS_CHANGED', 'Changed'));
+    await saving;
+    expect(page.pending()).toBeNull();
+    expect(page.locked()).toBe(false);
+    expect(marks()).toEqual([]);
+    const said = TestBed.inject(Toasts)
+      .list()
+      .map((t) => t.text)
+      .join(' ');
+    expect(said).toContain('Nothing was saved for ' + view().centre.name + ': your last save was refused.');
+  });
   it('retains only a minimal marker through unknown delivery, reload, missing and denied recovery without another write', async () => {
     await mount();
     complete();
@@ -367,6 +616,9 @@ describe('normal center readiness boundaries', () => {
     await page.save();
     const p = page.pending();
     expect(p).not.toBeNull();
+    // The card of the unconfirmed save says what to do; no second line of it above (C1, 25 Dec 2026).
+    expect(page.error()).toBe('No clear answer came back.');
+    expect(page.notice()).toBe('');
     expect(Object.keys(p!).sort()).toEqual(['actor', 'centre', 'kind', 'namespace', 'uuid']);
     const key = Object.keys(sessionStorage).find((k) => k.startsWith('milagros.readiness.pending.v1:'))!,
       bytes = sessionStorage.getItem(key);
@@ -375,13 +627,37 @@ describe('normal center readiness boundaries', () => {
     await mount();
     expect(page.pending()?.uuid).toBe(p!.uuid);
     expect(api.save).toHaveBeenCalledTimes(1);
-    for (const error of [new ApiError(404, 'READINESS_COMMAND_NOT_FOUND', 'Missing'), new ApiError(403, 'MISSING_ACTION', 'Denied')]) {
+    for (const error of [new ApiError(0, 'NETWORK', 'Network'), new ApiError(403, 'MISSING_ACTION', 'Denied')]) {
       api.receipt.mockRejectedValue(error);
       await page.recover();
       expect(page.pending()?.uuid).toBe(p!.uuid);
       expect(sessionStorage.getItem(key)).toBe(bytes);
       expect(api.save).toHaveBeenCalledTimes(1);
+      expect(page.error() + ' ' + page.notice()).toContain(
+        'We still can’t tell if it was saved. Check again in a moment, and don’t record it again.',
+      );
     }
+    // Someone whose access ended also reads that, as it is why the page emptied.
+    expect(page.error()).not.toContain('We still can’t tell');
+  });
+  it('review no. 1 (25 Dec 2026): a save that never arrived is said, keeps what was typed and can be pressed again', async () => {
+    await mount();
+    complete();
+    page.review();
+    api.save.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network'));
+    await page.save();
+    const typed = JSON.stringify(page.draft());
+    api.receipt.mockRejectedValue(new ApiError(404, 'READINESS_COMMAND_NOT_FOUND', 'Missing'));
+    // The center can't be read again: nothing is certain, so the lock stays.
+    api.get.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network'));
+    await page.recover();
+    expect(page.pending()).not.toBeNull();
+    await page.recover();
+    expect(page.pending()).toBeNull();
+    expect(Object.keys(sessionStorage).some((k) => k.startsWith('milagros.readiness.pending.v1:'))).toBe(false);
+    expect(page.notice()).toBe('It was not saved. Check the details, then press it again.');
+    expect(JSON.stringify(page.draft())).toBe(typed);
+    expect(api.save).toHaveBeenCalledTimes(1);
   });
   it('clears a newly rejected marker and private input on an initial documented 403', async () => {
     await mount();
@@ -393,7 +669,7 @@ describe('normal center readiness boundaries', () => {
     expect(page.detail()).toBeNull();
     expect(page.draft().source).toBe('');
     expect(page.reviewed()).toBeNull();
-    expect(page.notice()).toContain('rejected before commit');
+    expect(page.notice()).toBe('Nothing was saved.');
     expect(api.save).toHaveBeenCalledTimes(1);
   });
   it('retains the draft after a stale 409 and requires compare/adopt/review before another command', async () => {
@@ -406,6 +682,9 @@ describe('normal center readiness boundaries', () => {
     expect(page.conflict()).toBe(true);
     expect(page.draft().source).toBe('Private generated source');
     expect(page.error()).toContain('The family records changed');
+    expect(page.notice()).toBe(
+      'Nothing was saved. What you entered is kept: compare the latest center details, then press Check what will be sent again.',
+    );
     await page.save();
     expect(api.save).toHaveBeenCalledTimes(1);
     const latest = view();
@@ -492,6 +771,102 @@ describe('normal center readiness boundaries', () => {
       expect(page.draft().expires).toBe('2026-10-18T08:30');
     });
   });
+  // Live test D1.16 (24 Dec 2026): "Enter a source, source revision and opening source…" never named the empty box.
+  it('names each empty box by its label, opens the tab that has one, and the line follows the boxes as they are filled', async () => {
+    await mount();
+    page.step.set('opening');
+    page.review();
+    expect(page.reviewLine()).toBe(
+      'Fill in the boxes in red: Who confirmed this, Version or date of the source, Applies from, Evidence, Source of the opening counts. Nothing was saved.',
+    );
+    expect([...page.reviewBad()]).toEqual(['source', 'source_revision', 'effective', 'evidence', 'opening_source']);
+    expect(page.step()).toBe('declaration');
+    expect(page.reviewed()).toBeNull();
+    page.update('source', 'Private generated source');
+    page.update('source_revision', 'r1');
+    page.update('evidence', ['evidence-one']);
+    page.update('effective', '2026-10-17T12:00');
+    expect(page.reviewLine()).toBe('Fill in the boxes in red: Source of the opening counts. Nothing was saved.');
+    page.review();
+    expect(page.step()).toBe('opening');
+    expect(page.reviewBad().has('source')).toBe(false);
+    page.update('opening_source', 'Private opening source');
+    expect(page.reviewLine()).toBe('');
+    page.review();
+    expect(page.reviewed()).not.toBeNull();
+    expect(page.error()).toBe('');
+    expect(api.save).not.toHaveBeenCalled();
+  });
+  // Live test D3.0 (24 Dec 2026): the first approval's "Set the first opening count" went through Save and Submit, and
+  // only the MDRRMO's Approve was refused (READINESS_OPENING_EXISTS).
+  it('steers to the opening plan that fits an opening count on record, and never lets the first one through again', async () => {
+    const d = saved();
+    d.declaration!.state = 'changes_requested';
+    api.get.mockResolvedValue(opened(d));
+    await mount();
+    expect(page.draft().intent).toBe('preserve');
+    expect(page.planProblem()).toBe('');
+    page.update('intent', 'establish');
+    expect(page.planProblem()).toContain('already on record');
+    page.review();
+    expect(page.reviewed()).toBeNull();
+    expect(page.step()).toBe('opening');
+    expect(page.planProblem()).toContain('“Keep the opening count on record”');
+    expect(api.save).not.toHaveBeenCalled();
+    // The people placed there no longer match it: a new, checked count.
+    const moved = opened(saved(), false);
+    expect(openingPlanFor(moved)).toBe('reconcile');
+    expect(openingPlanProblem('establish', moved)).toContain('“Approve a new, checked opening count”');
+    expect(openingPlanProblem('preserve', view())).toContain('No opening count is on record yet');
+    expect(openingPlanProblem('establish', view())).toBe('');
+  });
+  it('greys Approve, with the reason, for a submission that sets the first opening count again', async () => {
+    const d = opened(saved());
+    d.declaration!.state = 'submitted';
+    d.declaration!.submission = {
+      id: 'submission',
+      material_version: 1,
+      material_hash: 'material-hash',
+      basis_hash: 'basis-one',
+      preparer_user_id: 'auth-user',
+      preparer_person_id: 'manager-person',
+      assignment_id: 'assignment',
+      assignment_version: 1,
+      recorded_at: stamp,
+    };
+    d.capabilities.approve = true;
+    api.get.mockResolvedValue(d);
+    await mount();
+    expect(page.approveBlock(page.detail()!)).toContain('Request changes so the preparer chooses “Keep the opening count on record”');
+    page.reason.set('Generated approval explanation');
+    page.decisionReviewed.set(true);
+    await page.decide('approved');
+    expect(api.decide).not.toHaveBeenCalled();
+  });
+  it('EC-3: compares what was sent with the center as it is now, unless the server says whether it still holds', async () => {
+    const sentThen = (over: Partial<RView>): RView => {
+      const d = submitted('sender-user', 'sender-person');
+      d.declaration!.submission!.basis_hash = 'basis-before';
+      return { ...d, ...over };
+    };
+    api.decide.mockRejectedValue(new ApiError(409, 'READINESS_PREPARER_CHANGED', 'Refused'));
+    await mountReviewed(sentThen({}));
+    expect(page.currentSubmission()).toBe(false);
+    await page.decide('approved');
+    expect(api.decide).not.toHaveBeenCalled();
+    fixture.destroy();
+    await mountReviewed(sentThen({ submission_current: true }));
+    expect(page.currentSubmission()).toBe(true);
+    await page.decide('approved');
+    expect(api.decide).toHaveBeenCalledTimes(1);
+    // The approver has no "Check what will be sent" to go back to.
+    expect(page.notice()).toBe('Nothing was saved. What you entered is kept: compare the latest center details, then decide again.');
+  });
+  it('lists only what stops a submission as its blockers', () => {
+    expect(
+      readinessSubmitBlockers(['EXPLICIT_MDRRMO_APPROVAL_REQUIRED', 'APPROVED_MATERIAL_CHANGED', 'ROOM_FACTS_UNKNOWN_OR_NOT_READY']),
+    ).toEqual(['ROOM_FACTS_UNKNOWN_OR_NOT_READY']);
+  });
 });
 
 /** Owner's pick (Readiness B, 8 Dec 2026): the summary card stays on the left whatever tab is open on the right. */
@@ -536,28 +911,107 @@ describe('center readiness summary and tabs', () => {
     expect(aside.querySelector('h2')!.textContent).toBe('Generated center');
     expect(Array.from(aside.querySelectorAll('.tiles dt')).map((t) => t.textContent)).toEqual([
       'Declaration state',
-      'Who confirmed it',
-      'Opening generation',
+      'In effect now',
+      'Opening count',
     ]);
+    // Live test D1.21 (24 Dec 2026): no developer words on a staff page.
+    for (const word of ['generation', 'Technical diagnostics', 'Lifecycle code', 'Source bindings', 'Proves the original command'])
+      expect(aside.textContent).not.toContain(word);
     expect(aside.querySelector('.warnbox')!.textContent).toBe(readinessExecutionCopy('unavailable', 0));
     expect(aside.textContent).toContain('Why');
     return aside;
   }
   afterEach(() => sessionStorage.clear());
-  it('opens on Readiness & source, gates Review material until reviewed, and keeps the summary on every tab', async () => {
+  it('C1 (25 Dec 2026): a save with no clear answer is said in plain words, with one button to check it', async () => {
+    const { fixture, page, el } = await render(saved());
+    const card = () => el.querySelector('#rd-unsure')?.closest('section') ?? null;
+    page.pending.set({ namespace: 'S05-READINESS-1', uuid: id, centre: id, kind: 'decision', actor: page.actor() });
+    // One still on its way is not in doubt yet.
+    page.writing.set(true);
+    fixture.detectChanges();
+    expect(card()).toBeNull();
+    page.writing.set(false);
+    fixture.detectChanges();
+    expect(card()!.textContent).toContain('We could not confirm your last save');
+    expect(card()!.textContent).toContain('MDRRMO decision · Generated center');
+    expect(card()!.textContent).toContain('It may have been saved. Check before you record it again. Nothing is sent twice.');
+    const check = card()!.querySelector('button')!;
+    expect(check.textContent).toBe('Check if it was saved');
+    check.click();
+    await until(
+      () => !!page.error() && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    expect(el.querySelector('[role="alert"]')!.textContent).toBe(
+      'We still can’t tell if it was saved. Check again in a moment, and don’t record it again.',
+    );
+    expect(card()).not.toBeNull();
+    for (const word of ['Earlier command', 'nonexecution', 'unresolved', 'Check status']) expect(el.textContent).not.toContain(word);
+  });
+  it('C5 (25 Dec 2026): asks in the words of the center’s own page, from the first box to Send for approval', async () => {
+    const none = saved();
+    none.basis!.evidence = [];
+    const { fixture, page, el } = await render(none);
+    const main = () => el.querySelector('.rmain')!.textContent!;
+    for (const words of ['Who confirmed this', 'Applies from', 'Applies until (if known)', 'Add it in Setup on the center’s page first.'])
+      expect(main()).toContain(words);
+    page.step.set('decision');
+    fixture.detectChanges();
+    expect(main()).toContain('no end date');
+    const old = ['Declaration source', 'Applicable', 'sourced', 'proposed material', 'These commands', 'Configuration'];
+    for (const word of old) expect(el.textContent).not.toContain(word);
+  });
+  it('S7 (25 Dec 2026): the arrow keys move between the tabs, and Next and Back take the focus to the step they open', async () => {
+    const { fixture, page, el } = await render(saved());
+    const key = (name: string, init: KeyboardEventInit) => {
+      const from = tab(el, name);
+      from.focus();
+      from.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+      fixture.detectChanges();
+    };
+    key('Readiness & source', { key: 'ArrowRight' });
+    expect(page.step()).toBe('opening');
+    expect(document.activeElement).toBe(tab(el, 'Opening counts'));
+    // Check and send is off until something was reviewed, so the arrows pass it.
+    key('Opening counts', { key: 'ArrowRight' });
+    expect(page.step()).toBe('decision');
+    key('MDRRMO decision', { key: 'Home' });
+    expect(page.step()).toBe('declaration');
+    // Alt and an arrow is the browser's own Back and Forward.
+    key('Readiness & source', { key: 'ArrowRight', altKey: true });
+    expect(page.step()).toBe('declaration');
+    const press = (name: string) =>
+      (Array.from(el.querySelectorAll('.ract button')).find((b) => b.textContent!.includes(name)) as HTMLButtonElement).click();
+    press('Next: Opening counts');
+    await until(
+      () => document.activeElement === el.querySelector('#ro-h'),
+      () => fixture.detectChanges(),
+    );
+    press('Back');
+    await until(
+      () => document.activeElement === el.querySelector('#rd-h'),
+      () => fixture.detectChanges(),
+    );
+  });
+  it('opens on Readiness & source, gates Check and send until reviewed, and keeps the summary on every tab', async () => {
     const { fixture, page, el } = await render(saved());
     expect(tabs(el).map((t) => t.textContent!.trim())).toEqual([
       'Readiness & source',
       'Opening counts',
-      'Review material',
+      'Check and send',
       'MDRRMO decision',
       'Declaration history',
     ]);
     expect(tab(el, 'Readiness & source').getAttribute('aria-selected')).toBe('true');
-    expect(tab(el, 'Review material').disabled).toBe(true);
+    expect(tab(el, 'Check and send').disabled).toBe(true);
     expect(tab(el, 'MDRRMO decision').disabled).toBe(false);
     summary(el);
     expect(el.querySelector('table.facts')).not.toBeNull();
+    // 25 Dec 2026: a blank is said in words, never "confirmed by Unverified" or "to Not recorded".
+    const evidence = el.querySelector('.eline .fine')!.textContent!;
+    expect(evidence).toContain('Assessment · Ready · current · Generated source · r1 · from ');
+    expect(evidence).toMatch(/ · no end date$/);
     for (const name of ['Opening counts', 'MDRRMO decision', 'Declaration history', 'Readiness & source']) {
       tab(el, name).click();
       fixture.detectChanges();
@@ -585,12 +1039,121 @@ describe('center readiness summary and tabs', () => {
     page.room(room, 'assisted', 'yes');
     tab(el, 'Opening counts').click();
     fixture.detectChanges();
-    (Array.from(el.querySelectorAll('.ract button')).find((b) => b.textContent === 'Review sourced material') as HTMLButtonElement).click();
+    (Array.from(el.querySelectorAll('.ract button')).find((b) => b.textContent === 'Check what will be sent') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(page.reviewed()).not.toBeNull();
-    expect(tab(el, 'Review material').disabled).toBe(false);
-    expect(tab(el, 'Review material').getAttribute('aria-selected')).toBe('true');
+    expect(tab(el, 'Check and send').disabled).toBe(false);
+    expect(tab(el, 'Check and send').getAttribute('aria-selected')).toBe('true');
     summary(el);
+  });
+  it('turns the empty boxes red and names them beside Check what will be sent (D1.16)', async () => {
+    const { fixture, el } = await render(view());
+    (Array.from(el.querySelectorAll('.ract button')).find((b) => b.textContent === 'Check what will be sent') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('input[aria-invalid="true"]').length).toBeGreaterThanOrEqual(4);
+    expect(el.querySelector('.ract .note.bad')!.textContent).toBe(
+      'Fill in the boxes in red: Who confirmed this, Version or date of the source, Applies from, Evidence, Source of the opening counts. Nothing was saved.',
+    );
+  });
+  // Live test D1.19 (24 Dec 2026): Submit was offered while Why listed what the server then refused it for.
+  it('greys Send for approval with the reason while Why lists what stops a submission', async () => {
+    const d = saved();
+    d.applicability.reasons = ['EXPLICIT_MDRRMO_APPROVAL_REQUIRED', 'SOURCE_NOT_EFFECTIVE'];
+    const { fixture, page, el } = await render(d);
+    page.review();
+    fixture.detectChanges();
+    const submit = () =>
+      Array.from(el.querySelectorAll('.ract button')).find((b) => b.textContent === 'Send for approval') as HTMLButtonElement;
+    expect(submit().disabled).toBe(true);
+    expect(el.querySelector('.rmain')!.textContent).toContain(
+      'You can send it once these are fixed: The Applies from date is still ahead. Check it before you send it.',
+    );
+    page.detail.update((v) => ({ ...v!, applicability: { ...v!.applicability, reasons: ['EXPLICIT_MDRRMO_APPROVAL_REQUIRED'] } }));
+    fixture.detectChanges();
+    expect(submit().disabled).toBe(false);
+    expect(el.querySelector('.rmain')!.textContent).not.toContain('You can send it once');
+  });
+  // Live test D1.23 (24 Dec 2026): the reviewer's reason was only under Declaration history.
+  it('shows the MDRRMO reviewer’s reason with the request for changes', async () => {
+    const d = saved();
+    d.declaration!.state = 'changes_requested';
+    d.declaration!.decision = {
+      id: 'decision-one',
+      submission_id: 'submission-one',
+      kind: 'changes_requested',
+      reason: 'Please add the date the inspection sheet was revised',
+      actor_user_id: 'approver-user',
+      acting_person_id: 'approver-person',
+      assignment_id: 'assignment',
+      assignment_version: 1,
+      material_version: 1,
+      source_hash: 'source-hash',
+      opening_generation: 0,
+      counter_version: 0,
+      recorded_at: stamp,
+    };
+    d.applicability.reasons = ['EXPLICIT_MDRRMO_APPROVAL_REQUIRED'];
+    const { fixture, el, page } = await render(d);
+    // FI-26 (24 Dec 2026): the reason is at the top of step 1, where the preparer starts the changes; Why says it once.
+    await until(
+      () => !!el.querySelector('.rmain .asked'),
+      () => fixture.detectChanges(),
+    );
+    const asked = el.querySelector('.rmain .asked')!;
+    expect(asked.textContent).toContain('The MDRRMO asked for changes');
+    expect(asked.textContent).toContain('“Please add the date the inspection sheet was revised”');
+    expect(el.querySelector('.whylist')!.textContent).toContain('The MDRRMO asked for changes.');
+    expect(el.querySelector('.whylist')!.textContent).not.toContain('Please add the date');
+    // It stays while the new draft is prepared, and goes once that draft is sent.
+    page.detail.update((v) => ({ ...v!, declaration: { ...v!.declaration!, state: 'draft' } }));
+    fixture.detectChanges();
+    expect(el.querySelector('.rmain .asked')).not.toBeNull();
+    page.detail.update((v) => ({ ...v!, declaration: { ...v!.declaration!, state: 'submitted' } }));
+    expect(page.askedChanges(page.detail()!)).toBeNull();
+    // Words review (25 Dec 2026): the fix can be in Setup, so nothing has to be changed here before it is sent again.
+    page.detail.set(d);
+    page.review();
+    expect(page.submitBlock(d)).toBe('Save the draft again first, then send it.');
+    page.step.set('decision');
+    fixture.detectChanges();
+    expect(el.querySelector('.rmain')!.textContent).toContain(
+      'Fix what the MDRRMO asked for, here or in Setup. Then check it, save it and send it again.',
+    );
+  });
+  it('offers only the opening plans that fit, and says why (D3.0)', async () => {
+    const { fixture, el } = await render(opened(saved()));
+    tab(el, 'Opening counts').click();
+    fixture.detectChanges();
+    const options = Array.from(el.querySelectorAll('select[aria-label="Opening plan"] option')) as HTMLOptionElement[];
+    expect(options.map((o) => [o.textContent, o.disabled])).toEqual([
+      ['Set the first opening count', true],
+      ['Keep the opening count on record', false],
+      ['Approve a new, checked opening count', false],
+    ]);
+    expect(el.querySelector('.rmain')!.textContent).toContain(
+      'An opening count is already on record (0 people present), so the first one can’t be set again.',
+    );
+  });
+  // Final check D1 (25 Dec 2026): both buttons were on for the sender, and nothing said who decides.
+  it('D1: the sender reads who decides and how to go on, with both buttons off; another approver still has them', async () => {
+    const { fixture, page, el } = await render(submitted('auth-user', 'manager-person'));
+    page.decisionReviewed.set(true);
+    page.reason.set('Generated approval explanation');
+    fixture.detectChanges();
+    const main = () => el.querySelector('.rmain')!.textContent!,
+      off = () => (el.querySelector('.actions')!.closest('fieldset') as HTMLFieldSetElement).disabled;
+    expect(off()).toBe(true);
+    expect(main()).toContain('You sent this, so another approver decides it. If you are its only approver, ask the center’s manager');
+    expect(main()).not.toContain('Only the assigned MDRRMO approver can decide.');
+    // The manager who sent it can't approve anyway: no word about being its approver.
+    page.detail.update((v) => ({ ...v!, capabilities: { ...v!.capabilities, approve: false } }));
+    fixture.detectChanges();
+    expect(main()).toContain('You sent this, so another approver decides it.');
+    expect(main()).not.toContain('If you are its only approver');
+    page.detail.set(submitted('sender-user', 'sender-person'));
+    fixture.detectChanges();
+    expect(off()).toBe(false);
+    expect(main()).not.toContain('You sent this');
   });
   it('without a saved declaration the MDRRMO decision tab cannot open', async () => {
     const { el } = await render(view());
@@ -649,21 +1212,21 @@ describe('center readiness summary and tabs', () => {
     const why = el.querySelector('.whylist')!.textContent!;
     expect(why).toContain('Submitted. Waiting for the MDRRMO decision.');
     expect(why).toContain('The earlier approval no longer applies');
-    expect(why).not.toContain('submit a new material revision');
+    expect(why).not.toContain('send them for approval again');
     expect(tab(el, 'MDRRMO decision').getAttribute('aria-selected')).toBe('true');
     const main = el.querySelector('.rmain')!.textContent!;
-    expect(main).toContain('Earlier approval, cancelled when newer material was saved: Approved · Generated approval reason');
+    expect(main).toContain('Earlier approval, cancelled when newer details were saved: Approved · Generated approval reason');
     expect(main).not.toContain('Latest decision');
   });
   it('words the decision on record by the material it was made on, and the notice by the command', () => {
     expect(readinessDecisionLine({ material_version: 1, decision: approval(1) })).toMatch(/^Latest decision: Approved · /);
     expect(readinessDecisionLine({ material_version: 2, decision: approval(1) })).toMatch(/^Earlier approval, cancelled/);
     expect(readinessDecisionLine({ material_version: 2, decision: { ...approval(1), kind: 'changes_requested' } })).toMatch(
-      /^Earlier request for changes, answered by newer material/,
+      /^Earlier request for changes, answered by newer details/,
     );
     expect(readinessDecisionLine({ material_version: 1, decision: null })).toBe('');
     expect(readinessDoneCopy('material', 'draft')).toContain('Draft saved');
-    expect(readinessDoneCopy('submit', 'submitted')).toBe('Submitted to the MDRRMO for review.');
+    expect(readinessDoneCopy('submit', 'submitted')).toBe('Sent for approval to the MDRRMO.');
     expect(readinessDoneCopy('decision', 'approved')).toBe('Readiness approved.');
     expect(readinessDoneCopy('decision', 'changes_requested')).toBe('Changes requested.');
   });
@@ -671,13 +1234,18 @@ describe('center readiness summary and tabs', () => {
 
 /** Owner's pick (Readiness B, round 5, 8 Dec 2026): the list on the left with its empty state; the guide on the right until a center is chosen. */
 describe('center readiness list and guide', () => {
-  async function render(items: { id: string; name: string; barangay: string }[], directory: boolean, routeId: string | null = null) {
+  async function render(
+    items: { id: string; name: string; barangay: string }[],
+    directory: boolean,
+    routeId: string | null = null,
+    error?: ApiError,
+  ) {
     sessionStorage.clear();
     const me = person();
     if (directory) me.tabs['sakuna'].subs.push('centre-profiles');
     const api = {
       centres: vi.fn().mockResolvedValue({ items, next_cursor: null }),
-      get: vi.fn().mockResolvedValue(view()),
+      get: error ? vi.fn().mockRejectedValue(error) : vi.fn().mockResolvedValue(view()),
       history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
       save: vi.fn(),
       submit: vi.fn(),
@@ -697,7 +1265,7 @@ describe('center readiness list and guide', () => {
     const fixture = TestBed.createComponent(LiveCentreReadiness);
     const page = fixture.componentInstance;
     await until(
-      () => page.loaded() && !page.busy() && !page.listBusy() && (!routeId || !!page.detail()),
+      () => page.loaded() && !page.busy() && !page.listBusy() && (!routeId || !!error || !!page.detail()),
       () => fixture.detectChanges(),
     );
     fixture.detectChanges();
@@ -709,14 +1277,29 @@ describe('center readiness list and guide', () => {
     const { el } = await render([], true);
     expect(txt(el.querySelector('.rempty'))).toContain('No centers are assigned to you yet');
     expect(txt(el.querySelector('.rempty'))).toContain('Readiness is declared for centers you manage or approve for MDRRMO.');
+    // Sakuna review (23 Dec 2026): not a dead end; someone who can open the directory gets it as the next step.
+    expect(el.querySelector('.rempty a[href="/sakuna/centre-profiles"]')?.textContent).toContain('Open center directory');
     expect(txt(el.querySelector('.rguide h2'))).toBe('Choose a center to declare its readiness');
     expect([...el.querySelectorAll('.rsteps b')].map(txt)).toEqual([
       'Readiness & source',
       'Opening counts',
-      'Review material',
+      'Check and send',
       'MDRRMO decision',
     ]);
     expect(el.querySelector('.rlist a[href="/sakuna/centre-profiles"]')).not.toBeNull();
+  });
+  it('N14: a link to a center that is not theirs says so beside the list, with the way back', async () => {
+    const { el, page } = await render(
+      [{ id: 'c1', name: 'Sample hall', barangay: 'Bara' }],
+      false,
+      'abc',
+      new ApiError(404, 'NOT_FOUND', 'x'),
+    );
+    expect(page.error()).toBe('');
+    expect(txt(el.querySelector('.rright app-not-here'))).toContain('That center is not here');
+    expect(txt(el.querySelector('.rright app-not-here'))).toContain('It may not be assigned to you, or the link may be wrong.');
+    expect(el.querySelector('.rguide')).toBeNull();
+    expect(txt(el.querySelector('.rcentres'))).toContain('Sample hall');
   });
   it('a search with no match names the search and offers Clear search and the directory', async () => {
     const { fixture, page, api, el } = await render([], true);
@@ -735,6 +1318,30 @@ describe('center readiness list and guide', () => {
     );
     expect(page.query()).toBe('');
     expect(api.centres).toHaveBeenLastCalledWith('', undefined, expect.anything());
+  });
+  it('EC-5 (25 Dec 2026): after a profile change the page leads to its Setup, for someone who can open it', async () => {
+    const { fixture, page, api, el } = await render([], true, id);
+    const d = view();
+    d.basis = null;
+    d.applicability.reasons = ['READINESS_SOURCE_CHANGED'];
+    api.get.mockResolvedValue(d);
+    await page.open(id);
+    fixture.detectChanges();
+    expect(txt(el)).toContain('Link its Setup to the new profile first.');
+    expect(txt(el)).not.toContain('See Why on the left.');
+    expect(el.querySelector('a[href^="/sakuna/centre-configuration"]')).toBeNull();
+    const current = TestBed.inject(AccessService).current as unknown as ReturnType<typeof signal<Person>>,
+      sakuna = current().tabs['sakuna'];
+    current.set({
+      ...current(),
+      tabs: {
+        sakuna: { ...sakuna, subs: [...sakuna.subs, 'centre-configuration'], items: { ...sakuna.items, 'Centre configuration': ['View'] } },
+      },
+    });
+    fixture.detectChanges();
+    const link = el.querySelector('a[href^="/sakuna/centre-configuration"]')!;
+    expect(txt(link)).toBe('Open its Setup');
+    expect(link.getAttribute('href')).toBe('/sakuna/centre-configuration/overview?centre=' + id);
   });
   it('the directory is offered only to someone who can open it', async () => {
     const { fixture, page, el } = await render([], false);

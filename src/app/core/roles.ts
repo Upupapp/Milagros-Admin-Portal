@@ -230,11 +230,12 @@ const DECIDING = [
 ];
 const CIVIL = roleDefaultItems('dokyu')![1].items;
 const BARANGAY_DOCS = roleDefaultItems('dokyu')![0].items;
-/**
- * Owner, 17 Nov 2026 (FE-19): the MSWDO processes the two certified copies Dokyu offers. The Civil Registrar stays the
- * issuing office and keeps them too; the MSWDO head approves, its staff process and release.
+/*
+ * Owner, 17 Nov 2026 (FE-19) gave the MSWDO the two certified copies Dokyu offers. Kim, 25 Dec 2026, reversed it: civil
+ * registry documents are approved by the Municipal Civil Registrar or authorized Civil Registry personnel, not the MSWDO,
+ * MIO or MDRRMO. The MSWDO keeps only the Senior Citizen ID (backend ruling mswdo_no_civil_docs takes the two copies off
+ * people who already hold the MSWDO roles).
  */
-const MSWDO_CIVIL = ['Live Birth copy', 'Death Certificate copy'];
 /**
  * Owner, 18 Nov 2026 (FE-26): "anyone [in MSWDO] can approve for now, but it should be head only later". MSWDO staff keep
  * Approve (Approve and Reject) on the Tulong applications and Dokyu requests they work. To make it head only, set this to
@@ -449,7 +450,7 @@ const OFFICES: OfficeSpec[] = [
     staff: 'MSWDO staff',
     lines: [
       ['tulong', ['Applications', 'Programs', 'Windows & eligibility', 'Payouts'], '*', ['View', 'Process', 'Approve', 'Release']],
-      ['dokyu', ['Request queue', 'Release & pickup'], ['Senior Citizen ID', ...MSWDO_CIVIL], ['View', 'Process', 'Approve', 'Release']],
+      ['dokyu', ['Request queue', 'Release & pickup'], ['Senior Citizen ID'], ['View', 'Process', 'Approve', 'Release']],
       ['residents', ['Resident registry', 'Households'], '*', ['View']],
       ['dashboard', ['My work queue'], '*', ['View']],
     ],
@@ -570,6 +571,8 @@ const OFFICES: OfficeSpec[] = [
       ['directory', ['Offices & heads', 'Elected officials', 'Office hours', 'Barangay halls'], '*', ['View', 'Edit']],
       ['support', ['Problem reports'], '*', ['View', 'Reply', 'Close']],
       ['support', ['Help & FAQ'], '*', ['View', 'Reply']],
+      // E2E 25 Dec 2026 (dash-03): problem reports reach their queue and bell.
+      ['dashboard', ['My work queue'], '*', ['View']],
     ],
     // Owner, 18 Nov 2026 (FE-26): the MIO, head and staff, closes a problem report it handles, with a note the resident sees.
     staffKeeps: ['Close'],
@@ -597,6 +600,7 @@ const OFFICES: OfficeSpec[] = [
       ['support', ['Privacy requests'], '*', ['View', 'Reply', 'Close']],
       ['settings', ['Data retention'], '*', ['View', 'Edit']],
       ['access', ['Audit log'], '*', ['View']],
+      ['dashboard', ['My work queue'], '*', ['View']],
     ],
   },
 

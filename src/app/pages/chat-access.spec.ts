@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRouteSnapshot, convertToParamMap, provideRouter, Router, UrlTree } from '@angular/router';
+import { ActivatedRouteSnapshot, convertToParamMap, provideRouter, RedirectCommand, Router, UrlTree } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { routes } from '../app.routes';
@@ -24,8 +24,8 @@ const MSWDO = 'Municipal Social Welfare and Development Office';
 
 describe('who opens which chats (sample people)', () => {
   it('gives each person only the chat types of the services they open', () => {
-    // MSWDO Staff 2: Dokyu and Tulong items, no Sakuna Command & response: never incident chats.
-    expect(['dokyu', 'tulong', 'incident'].filter((k) => canOpenChatKind(by('mswdo2'), k, true))).toEqual(['dokyu', 'tulong']);
+    // MSWDO Staff 2: Tulong items only since 25 Dec 2026 (the Civil Registrar documents went back), no Command & response.
+    expect(['dokyu', 'tulong', 'incident'].filter((k) => canOpenChatKind(by('mswdo2'), k, true))).toEqual(['tulong']);
     // MDRRMO Staff 1: Command & response, no Dokyu or Tulong: incident chats only, and only where the build has them.
     expect(['dokyu', 'tulong', 'incident'].filter((k) => canOpenChatKind(by('mdrrmo1'), k, true))).toEqual(['incident']);
     expect(canOpenChats(by('mdrrmo1'), false)).toBe(false);
@@ -240,10 +240,10 @@ describe('API builds: each chat type follows the service, the item and the baran
       return TestBed.runInInjectionContext(() => subGuard(snapshot, {} as never));
     };
     expect(run(mdrrmo)).toBe(true);
-    const noAccess = run(mswdo) as UrlTree;
-    expect(TestBed.inject(Router).serializeUrl(noAccess)).toBe('/no-access');
+    const noAccess = run(mswdo) as RedirectCommand;
+    expect(TestBed.inject(Router).serializeUrl(noAccess.redirectTo)).toBe('/no-access');
     // The sub function without View on Command & response is not enough either.
-    const subOnly = run({ ...mdrrmo, tabs: { sakuna: { subs: ['command-and-response'], items: {} } } }) as UrlTree;
-    expect(TestBed.inject(Router).serializeUrl(subOnly)).toBe('/no-access');
+    const subOnly = run({ ...mdrrmo, tabs: { sakuna: { subs: ['command-and-response'], items: {} } } }) as RedirectCommand;
+    expect(TestBed.inject(Router).serializeUrl(subOnly.redirectTo)).toBe('/no-access');
   });
 });

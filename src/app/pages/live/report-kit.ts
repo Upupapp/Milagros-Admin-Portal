@@ -1,9 +1,10 @@
-import { AfterViewInit, Component, DestroyRef, ElementRef, computed, inject, input, output, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, inject, input, output, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { tabByKey } from '../../core/nav';
 import { Cell, Step } from '../../core/report-view';
 import { Icon } from '../../core/ui';
 import { BoardTab, BoardTabs } from '../board/board-kit';
+import { DialogKeys } from '../dialog';
 import { PageFrame } from '../page-frame';
 
 export const REPORTS_BASE = '/sakuna/reports-and-executive';
@@ -29,6 +30,8 @@ export const REPORTS_LIBRARY = REPORTS_BASE + '/library';
     </app-page-frame>
     <div class="viewrow">
       <app-board-tabs label="Report views" [tabs]="tabs" [selected]="selected()" />
+      <!-- The time with its refresh button stands on the tabs' line; everything else projected is a filter. -->
+      <ng-content select="app-as-of" />
       <div class="vfields"><ng-content /></div>
     </div>
   `,
@@ -36,6 +39,9 @@ export const REPORTS_LIBRARY = REPORTS_BASE + '/library';
     :host { display: flex; flex-direction: column; gap: var(--s-4); }
     .add { position: relative; z-index: 1; margin-left: auto; } .add:empty { display: none; }
     .vfields:empty { display: none; }
+    /* One line while it fits; a disaster's name makes it longer than a tablet's width (live run H1.7), so it wraps, never scrolls the page. */
+    .viewrow > .vfields { flex-wrap: wrap; justify-content: flex-end; }
+    @media (max-width: 700px) { .viewrow > .vfields { justify-content: flex-start; } }
   `,
 })
 export class ReportsHead {
@@ -94,7 +100,7 @@ export class Steps {
 @Component({
   selector: 'app-action-menu',
   imports: [Icon],
-  host: { '(document:click)': 'outside($event)', '(keydown.escape)': 'shut(true)' },
+  host: { '(document:click)': 'outside($event)', '(keydown.escape)': 'escape($event)' },
   template: `
     <details #menu>
       <summary><app-icon [name]="icon()" [size]="16" />{{ label() }}<app-icon name="down" [size]="14" /></summary>
@@ -123,6 +129,11 @@ export class ActionMenu {
   protected outside(e: Event) {
     if (!this.host.nativeElement.contains(e.target as Node)) this.shut(false);
   }
+  /** Escape closes the list, and only it when the button is in a box. */
+  protected escape(e: Event) {
+    if (this.menu().nativeElement.open) e.preventDefault();
+    this.shut(true);
+  }
   protected shut(focus: boolean) {
     const d = this.menu().nativeElement;
     if (!d.open) return;
@@ -139,12 +150,11 @@ let nextId = 0;
  */
 @Component({
   selector: 'app-report-pop',
-  imports: [Icon],
-  host: { '(document:keydown)': 'onKey($event)' },
+  imports: [DialogKeys, Icon],
   template: `
     <div class="scrim" (click)="form() ? null : closed.emit()"></div>
-    <div #box class="box" [class.wide]="wide()" role="dialog" aria-modal="true" [attr.aria-labelledby]="uid">
-      <div class="top"><h2 [id]="uid">{{ heading() }}</h2><button #closer type="button" class="round" aria-label="Close" (click)="closed.emit()"><app-icon name="close" [size]="16" /></button></div>
+    <div class="box" [class.wide]="wide()" role="dialog" aria-modal="true" appDialog (dismiss)="closed.emit()" [attr.aria-labelledby]="uid">
+      <div class="top"><h2 [id]="uid">{{ heading() }}</h2><button type="button" class="round" data-dialog-start aria-label="Close" (click)="closed.emit()"><app-icon name="close" [size]="16" /></button></div>
       <div class="body"><ng-content /></div>
     </div>
   `,
@@ -158,41 +168,10 @@ let nextId = 0;
     @media (max-width: 700px) { :host { padding: var(--s-2); } .top, .body { padding-left: var(--s-4); padding-right: var(--s-4); } }
   `,
 })
-export class ReportPop implements AfterViewInit {
+export class ReportPop {
   readonly heading = input.required<string>();
   readonly wide = input(false);
   readonly form = input(false);
   readonly closed = output<void>();
   protected readonly uid = 'report-pop-' + ++nextId;
-  private readonly opener = (typeof document !== 'undefined' ? document.activeElement : null) as HTMLElement | null;
-  private readonly box = viewChild.required<ElementRef<HTMLElement>>('box');
-  private readonly closer = viewChild.required<ElementRef<HTMLButtonElement>>('closer');
-  constructor() {
-    inject(DestroyRef).onDestroy(() => {
-      if (this.opener?.isConnected && this.opener !== document.body) this.opener.focus();
-    });
-  }
-  ngAfterViewInit() {
-    this.closer().nativeElement.focus();
-  }
-  protected onKey(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      this.closed.emit();
-      return;
-    }
-    if (e.key !== 'Tab') return;
-    const box = this.box().nativeElement,
-      items = Array.from(
-        box.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
-        ),
-      ).filter((x) => x.getClientRects().length),
-      active = document.activeElement as HTMLElement | null;
-    if (!items.length) return;
-    const edge = e.shiftKey ? items[0] : items[items.length - 1];
-    if (active && box.contains(active) && active !== edge) return;
-    e.preventDefault();
-    (e.shiftKey ? items[items.length - 1] : items[0]).focus();
-  }
 }

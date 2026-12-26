@@ -1,6 +1,7 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal, untracked } from '@angular/core';
 import { AccessService, Person, can, canOpenSub } from './access';
-import { ApiClient } from './api-client';
+import { ApiClient, ApiError } from './api-client';
+import { LIST_TIMEOUT_MS } from './remote-list';
 
 /**
  * Sakuna step 2 (Kim, 19 Nov 2026; Sakuna restructure Option A): disasters as the place staff work in. The server is
@@ -17,6 +18,10 @@ export interface Disaster {
   name: string;
   started_on: string;
   ended_on: string | null;
+  /** The end date it had before it was opened again (server of 25 Dec 2026; absent on an older one, see `DisasterEnds`). */
+  previous_ended_on?: string | null;
+  /** When it was marked completed; a later correction doesn't move it. Null when not known, absent on an older server. */
+  completed_at?: string | null;
   /** Where the record comes from; optional since 23 Nov 2026 (null when none was given). */
   source: string | null;
   hazard: Hazard;
@@ -51,6 +56,12 @@ export interface DisasterSitrep {
   overdue: boolean;
   reports: { id: string; number: number; created_at: string; kind: 'sitrep' | 'report' }[];
 }
+/**
+ * Edge check R2 (25 Dec 2026): whether a SitRep is overdue at `now`. The server's answer is as old as the page, so once
+ * the due time passes it is overdue without a reload.
+ */
+export const sitrepOverdue = (s: Pick<DisasterSitrep, 'next_due_at' | 'overdue'>, now = Date.now()) =>
+  s.overdue || (!!s.next_due_at && Date.parse(s.next_due_at) < now);
 export interface SitrepSchedule {
   highest_hours: number;
   middle_hours: number;
@@ -144,6 +155,14 @@ export interface DisasterSitrepSnapshot {
     relief: { cycles: number } | null;
     /** Null on SitReps saved before evacuee lists could be imported, or when the person could not read them. */
     evacuees_recorded?: { families: number; people: number } | null;
+    /**
+     * Matrix S S2.51 (25 Dec 2026): the check-ins at the centers (whole municipality; test centers left out): inside at the
+     * cut-off, and each person once from the disaster's first day (null past 5000). Not on older SitReps or servers.
+     */
+    evacuees_checked_in?: {
+      inside_now: { people: number; families: number; centres: number };
+      since_start: { people: number; families: number } | null;
+    } | null;
   };
 }
 /**
@@ -225,6 +244,15 @@ export const LEVEL_LABEL: Record<Level, string> = {
   signal_5: 'Signal no. 5',
 };
 export const LEVEL_TONE = (l: Level) => (l === 'none' ? 'tone-slate' : l === 'signal_1' || l === 'signal_2' ? 'tone-gold' : 'tone-rose');
+/**
+ * FI-41 (24 Dec 2026): PAGASA wind signals are raised for tropical cyclones only, so the signal level is asked for a
+ * typhoon and the storm surge it brings. An earthquake, fire, flood, landslide, drought or other disaster is saved with
+ * no signal (the server takes `none` for any kind).
+ */
+export const SIGNAL_HAZARDS: readonly Hazard[] = ['typhoon', 'storm_surge'];
+export const usesSignal = (h: Hazard) => SIGNAL_HAZARDS.includes(h);
+/** Whether a disaster's signal level is shown: its kind takes one, or one was set before (so it can still be cleared). */
+export const showsLevel = (d: { hazard: Hazard; level: Level }) => usesSignal(d.hazard) || d.level !== 'none';
 
 /** The pages whose holders may see disasters (the server's rule, `canReadDisasters`). */
 export const DISASTER_SUBS = ['reports-and-executive', 'damage-and-needs', 'command-and-response', 'incident-reports'];
@@ -268,6 +296,23 @@ export const canManageDisasters = (p: Person) =>
   (p.scope === 'lgu' &&
     (can(p, 'sakuna', 'Reports & executive', 'Manage disasters') || can(p, 'sakuna', 'Damage & needs', 'Consolidate assessments')));
 
+/** L3 (25 Dec 2026): the end dates of the completed disasters this browser has shown, kept while the portal is open. */
+@Injectable({ providedIn: 'root' })
+export class DisasterEnds {
+  private readonly seen = new Map<string, string>();
+  remember(d: Disaster) {
+    if (d.state === 'completed' && d.ended_on) this.seen.set(d.id, d.ended_on);
+  }
+  /**
+   * The end date an open disaster had before it was opened again, or null. The server keeps it (`previous_ended_on`); an
+   * older one erases it, so the date this browser showed is used.
+   */
+  before(d: Disaster): string | null {
+    if (d.state === 'completed') return null;
+    return d.previous_ended_on !== undefined ? d.previous_ended_on : (this.seen.get(d.id) ?? null);
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class DisastersApi {
   private readonly api = inject(ApiClient);
@@ -280,7 +325,7 @@ export class DisastersApi {
   create(body: NewDisaster) {
     return this.api.post<Disaster>('/staff/disasters', body);
   }
-  update(id: string, body: { expected_version: number; level?: Level; state?: DisasterState; ended_on?: string | null }) {
+  update(id: string, body: { expected_version: number; hazard?: Hazard; level?: Level; state?: DisasterState; ended_on?: string | null }) {
     return this.api.patch<Disaster>('/staff/disasters/' + encodeURIComponent(id), body);
   }
   teams(id: string, signal?: AbortSignal) {
@@ -306,8 +351,12 @@ export class DisastersApi {
   exportAffected(id: string, part: 'sectors' | 'farmers') {
     return this.api.download('/staff/disasters/' + encodeURIComponent(id) + '/affected/export', { query: { part } });
   }
-  createSitrep(id: string, client_uuid: string) {
-    return this.api.post<DisasterSitrepSnapshot>('/staff/disasters/' + encodeURIComponent(id) + '/sitreps', { client_uuid });
+  /**
+   * The same `client_uuid` sent again gives back the SitRep it made. `last_number` is the count the page shows: when another
+   * was filed since, the server refuses (SITREP_ALREADY_MADE). A server before 25 Dec 2026 refuses the field itself (400).
+   */
+  createSitrep(id: string, body: { client_uuid: string; last_number?: number }) {
+    return this.api.post<DisasterSitrepSnapshot>('/staff/disasters/' + encodeURIComponent(id) + '/sitreps', body);
   }
   sitrep(id: string, signal?: AbortSignal) {
     return this.api.get<DisasterSitrepSnapshot>('/staff/disaster-sitreps/' + encodeURIComponent(id), { signal });
@@ -327,31 +376,91 @@ export class DisastersApi {
   }
 }
 
-/** The disasters pinned in the Sakuna sidebar: active and monitoring ones, newest first. Refreshed by the disaster pages. */
+/**
+ * The disasters pinned in the Sakuna sidebar: active and monitoring ones, newest first. The frame asks again every few
+ * minutes and when the person comes back to the tab, so a disaster a colleague starts or completes shows without a reload
+ * (desk check O3, 25 Dec 2026). The pages that start or change one ask at once.
+ */
 @Injectable({ providedIn: 'root' })
 export class PinnedDisasters {
+  /** An answer newer than this is not asked for again. */
+  static readonly FRESH_MS = 3 * 60_000;
   private readonly api = inject(DisastersApi);
   private readonly access = inject(AccessService);
+  /** Until `known` is true an empty list means "not read yet", never "no disaster is open". */
   readonly items = signal<Disaster[]>([]);
-  private loadedFor = '';
-  /** Load once per signed-in person (API builds only); `force` after a disaster is started or changed. */
-  async refresh(force = false) {
-    const me = this.access.current();
-    if (this.access.mode !== 'api' || !canReadDisasters(me)) {
-      this.items.set([]);
-      this.loadedFor = '';
-      return;
+  /** Every disaster, ended ones too, newest start first: reports are mostly made after one ends (N7, 25 Dec 2026). */
+  readonly every = signal<Disaster[]>([]);
+  /** The server answered for this person. A later read that fails keeps the list there was. */
+  readonly known = signal(false);
+  /** Why the last read brought nothing; null when it went well. */
+  readonly failed = signal<unknown>(null);
+  /** Whose list it is: the person signed in or viewed as, or '-' for somebody who can't read disasters. */
+  private who = '';
+  private readAt = 0;
+  /** Reads sent, and the newest one whose answer is shown: an older answer that comes late never replaces it. */
+  private sent = 0;
+  private taken = 0;
+  private reading: { who: string; done: Promise<void> } | null = null;
+
+  /**
+   * Reads the list (API builds only) for a new person, when the last answer is not fresh any more, and with `force` after
+   * a disaster is started or changed. Whoever asks while a read is out waits for that one.
+   */
+  async refresh(force = false): Promise<void> {
+    const me = this.access.current(),
+      who = this.access.mode === 'api' && canReadDisasters(me) ? me.id : '-';
+    // Somebody else's list never stays on screen.
+    if (this.who !== who) this.forget(who);
+    if (who === '-') return this.known.set(true);
+    if (!force) {
+      if (this.reading?.who === who) return this.reading.done;
+      if (Math.abs(Date.now() - this.readAt) < PinnedDisasters.FRESH_MS) return;
     }
-    if (!force && this.loadedFor === me.id) return;
-    this.loadedFor = me.id;
+    const reading = { who, done: this.read(who) };
+    this.reading = reading;
+    await reading.done;
+    if (this.reading === reading) this.reading = null;
+  }
+  /** The open disasters, for a list that goes through them. It fails when they could not be read, so that list says so too. */
+  async open(): Promise<Disaster[]> {
+    await this.refresh();
+    if (!this.known()) throw this.failed() ?? new ApiError(0, 'NETWORK', 'No answer');
+    return this.items();
+  }
+  private async read(who: string): Promise<void> {
+    const mine = ++this.sent;
     try {
-      this.set((await this.api.list()).items.map((i) => i.disaster));
-    } catch {
-      this.loadedFor = '';
+      const all = (await this.api.list(AbortSignal.timeout(LIST_TIMEOUT_MS))).items.map((i) => i.disaster);
+      if (mine > this.taken && who === this.access.current().id) this.take(mine, who, all);
+    } catch (e) {
+      if (mine !== this.sent || who !== this.access.current().id) return;
+      this.readAt = 0;
+      this.failed.set(e);
     }
   }
+  /** The Disasters page has just read the whole list. */
   set(all: Disaster[]) {
+    this.take(++this.sent, this.access.current().id, all);
+  }
+  private take(read: number, who: string, all: Disaster[]) {
+    this.taken = read;
+    this.who = who;
+    this.readAt = Date.now();
+    this.failed.set(null);
+    this.known.set(true);
+    this.show(all);
+  }
+  private forget(who: string) {
+    this.who = who;
+    this.readAt = 0;
+    this.failed.set(null);
+    this.known.set(false);
+    if (untracked(this.items).length || untracked(this.every).length) this.show([]);
+  }
+  private show(all: Disaster[]) {
     this.items.set(all.filter((d) => d.state !== 'completed'));
+    this.every.set([...all].sort((a, b) => b.started_on.localeCompare(a.started_on)));
   }
   /** Open disasters for the sidebar (designer, 9 Dec 2026): active first, then monitoring; newest start first in each. */
   readonly ordered = computed(() =>

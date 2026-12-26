@@ -7,6 +7,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, FieldLabels } from '../../core/api-client';
+import { keepTyped } from '../../core/keep-typed';
 import {
   AssessmentFields,
   FIELD_KEYS,
@@ -31,12 +32,14 @@ import {
 import { supportTime } from '../../core/vulnerability-api';
 import { Toasts } from '../../core/toast';
 import { barangayName, barangayShort } from '../../core/barangays';
-import { dateTime, fmtDate, manilaDay } from '../../core/dates';
+import { dateTime, fmtDate } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { HISTORY_FIELD_LABELS, HistoryReason, readHistoryReason } from '../../core/preparedness-history';
 import { PREPAREDNESS_CHECK_TONE, PREPAREDNESS_STATE_TONE } from '../../core/status';
 import { Icon, ROW_FILTER_CSS } from '../../core/ui';
 import { Pager, pageOf } from '../pager';
 import { ConfirmDialog } from './live-bits';
+import { typedWork } from '../../core/typed-work';
 import { revealAlert } from '../reveal-alert';
 import { EVIDENCE_KEYS, EVIDENCE_PARTS, PREPAREDNESS_STEPS, stepValues } from '../../core/preparedness-steps';
 import { BackLink } from '../back-link';
@@ -51,6 +54,28 @@ const GROUP_COPY: Record<string, { label: string; hint: string; dot: string }> =
   unassessed: { label: 'Unassessed', hint: 'No evidence recorded yet', dot: 'slate' },
 };
 const RISK_TONE: Record<string, string> = { high: 'rose', moderate: 'gold', low: 'green', unassessed: 'slate' };
+
+/**
+ * Test matrix F3.8 (24 Dec 2026): what an evidence change undid, in a sentence: the validation it cleared and the
+ * planning checks it reopened, by their area ("Communication, Relief"); '' when it undid nothing.
+ */
+export function reopenedWords(before: LiveAssessment, after: LiveAssessment): string {
+  const cleared = before.validation.state === 'validated' && after.validation.state !== 'validated',
+    wasDone = new Set(before.actions.filter((a) => a.status === 'complete').map((a) => a.id)),
+    reopened = after.actions.filter((a) => wasDone.has(a.id) && a.status !== 'complete').map((a) => plainKey(a.domain));
+  const parts = [
+    cleared ? 'The validation was cleared, so someone else validates it again' : '',
+    reopened.length
+      ? (reopened.length === 1 ? 'the ' + reopened[0] + ' check is' : 'these checks are') +
+        ' open again' +
+        (reopened.length === 1 ? '' : ': ' + reopened.join(', ')) +
+        '; their owners and evidence are kept, so each needs Complete once more'
+      : '',
+  ].filter(Boolean);
+  if (!parts.length) return '';
+  const text = parts.join('; ');
+  return 'Your change to the evidence undid earlier work. ' + text.charAt(0).toUpperCase() + text.slice(1) + '.';
+}
 
 @Component({
   selector: 'app-live-preparedness',
@@ -69,6 +94,7 @@ export class LivePreparednessPage {
   private readonly host = inject(ElementRef);
   private readonly injector = inject(Injector);
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))));
@@ -163,11 +189,18 @@ export class LivePreparednessPage {
   readonly part = signal(0);
   /** Cancel on Record evidence asks before it leaves (owner, 13 Dec 2026). */
   readonly leaving = signal(false);
+  /** Publish or Take it off the app, waiting for the person to confirm (test matrix B7.15). */
+  readonly asking = signal<'publish' | 'withdraw' | null>(null);
   /** The planning area open for editing in Step 2. */
   readonly openCheck = signal<string | null>(null);
   /** The open area's values when Edit was clicked, so Cancel can put them back (owner, 13 Dec 2026). */
   private checkSnap: { id: string; owner: string; evidence: string; status: PlanningCheck['status'] } | null = null;
   readonly historyTab = signal<'all' | 'evidence' | 'publication'>('all');
+  /**
+   * FI-54 (24 Dec 2026): after a validation or a publication, the next barangay waiting for validation that this person
+   * did not record, so the pre-season review runs from one barangay to the next. Undefined until asked; null when none is left.
+   */
+  readonly nextUp = signal<{ id: string; name: string } | null | undefined>(undefined);
   /** The page of the barangay list shown (10 rows a page). */
   readonly page = signal(0);
   readonly ordered = computed(() => this.groups.flatMap((g) => this.rows().filter((r) => r.group === g)));
@@ -288,7 +321,8 @@ export class LivePreparednessPage {
   }
   private firstStep() {
     const n = Number(this.route.snapshot.queryParamMap.get('step'));
-    return n >= 1 && n <= STEPS.length ? n - 1 : 0;
+    // N19: "?step=2.5" is no step: the first one opens, never an empty page.
+    return Number.isInteger(n) && n >= 1 && n <= STEPS.length ? n - 1 : 0;
   }
   go(i: number) {
     this.step.set(Math.min(Math.max(0, i), STEPS.length - 1));
@@ -299,6 +333,9 @@ export class LivePreparednessPage {
    */
   stepDone(i: number) {
     const a = this.bundle()?.assessment;
+    // Sakuna review (23 Dec 2026): Evidence was ticked as soon as it was passed, even at "0 of 13 recorded". It is done
+    // once the evidence a validation needs is all recorded, like Planning checks once every check is complete.
+    if (i === 0) return !!a && validationGaps(a, this.serverClock.today()).length === 0;
     if (i === 1) return !!a && a.actions.length > 0 && this.checksDone() === a.actions.length;
     if (i === 2) return !!a?.publication;
     return i < this.step();
@@ -355,9 +392,16 @@ export class LivePreparednessPage {
     const left = this.evidenceCount - this.supplied();
     return left ? `Save all ${this.evidenceCount} evidence fields to continue (${left} left).` : '';
   }
+  /** Cancel asks only when something was changed. */
+  cancelEdit() {
+    if (this.typed.dirty()) this.leaving.set(true);
+    else this.leave();
+  }
   /** Confirmed Cancel: back to the barangay's own page, where the profile was opened from. */
   leave() {
     this.leaving.set(false);
+    // Cancel's own question was the answer: leaving does not ask again.
+    this.typed.settled();
     const id = this.id();
     void this.router.navigate(id ? this.link('risk', id) : ['/sakuna/barangay-preparedness']);
   }
@@ -447,7 +491,28 @@ export class LivePreparednessPage {
       d = this.draft();
     return !!b && !!d && JSON.stringify(b.assessment.actions) !== JSON.stringify(d.actions);
   }
+  /** N24, N25: evidence, planning checks and the validation being typed; leaving asks first (`core/typed-work.ts`). */
+  readonly typed = typedWork({
+    read: () => {
+      const d = this.draft();
+      return {
+        fields: d ? assessmentFields(d) : null,
+        checks: Object.fromEntries((d?.actions ?? []).map((a) => [a.id, { owner: a.owner, evidence: a.evidence, status: a.status }])),
+        validation: this.validation,
+        source: this.source,
+      };
+    },
+    write: (v) => {
+      this.draft.update((d) => d && { ...d, ...v.fields, actions: d.actions.map((a) => ({ ...a, ...v.checks[a.id] })) });
+      this.validation = v.validation;
+      this.source = v.source;
+    },
+    key: () => 'preparedness:' + this.id(),
+    ask: 'What you typed on this preparedness profile isn’t saved. Leave this page and discard it?',
+  });
   private clear() {
+    // What was typed stays in memory for this person, the record itself does not.
+    this.typed.keep();
     this.epoch++;
     this.controller?.abort();
     this.busy.set(false);
@@ -467,10 +532,15 @@ export class LivePreparednessPage {
     this.notice.set('');
     this.stepNote.set(null);
     this.me.set(null);
+    this.nextUp.set(undefined);
     this.source = '';
   }
-  private denied(e: unknown) {
-    if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+  /**
+   * Lost access clears the page. A 404 does only when the record itself was being opened (`opening`): a history that
+   * can't be read, or a refused save, must not take the typed evidence with it (edge cases N25, N29).
+   */
+  private denied(e: unknown, opening = false) {
+    if (e instanceof ApiError && ([401, 403].includes(e.status) || (opening && e.status === 404))) {
       this.clear();
       this.error.set(preparednessError(e));
       return true;
@@ -486,7 +556,13 @@ export class LivePreparednessPage {
     this.conflict.set(false);
     this.validation = b.assessment.validation.state;
     // The saved validation source stays in its field, so what was saved is seen; a source being typed is kept.
-    if (!this.source.trim()) this.source = b.assessment.validation.source;
+    const typing = this.source.trim() ? this.source : '';
+    this.source = b.assessment.validation.source;
+    this.typed.settled();
+    if (typing) {
+      this.source = typing;
+      this.typed.touch();
+    }
     // Owner (13 Dec 2026): every area starts closed; Edit opens one.
     this.closeCheck();
   }
@@ -503,6 +579,7 @@ export class LivePreparednessPage {
         const [b] = await Promise.all([this.api.get(this.id()!, signal), this.loadMe(epoch, signal)]);
         if (epoch !== this.epoch) return;
         this.apply(b);
+        if (this.typed.bringBack()) this.notice.set('What you typed before is back. Check it, then save it.');
         await this.loadHistory(epoch);
       } else {
         const cursor = more ? (this.cursor() ?? undefined) : undefined;
@@ -543,7 +620,7 @@ export class LivePreparednessPage {
         }
       }
     } catch (e) {
-      if (epoch === this.epoch && !signal.aborted && !this.denied(e)) this.error.set(preparednessError(e));
+      if (epoch === this.epoch && !signal.aborted && !this.denied(e, true)) this.error.set(preparednessError(e));
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
@@ -605,10 +682,59 @@ export class LivePreparednessPage {
   discard() {
     const b = this.latest();
     if (b) {
+      // Theirs, all of it: apply() keeps a source being typed.
+      this.source = '';
       this.apply(b);
       this.error.set('');
       this.notice.set('Latest assessment loaded; previous draft discarded. Re-enter reviewed changes deliberately.');
     } else void this.load();
+  }
+  /**
+   * I2 (25 Dec 2026): what this person changed, put on the assessment as it is saved now, field by field and check by
+   * check. What they left alone takes the other person's values. Nothing is saved until they press Save again.
+   */
+  keepMine() {
+    const b = this.latest(),
+      was = this.bundle(),
+      d = this.draft();
+    if (!b || !was || !d || this.busy()) return;
+    const fields = keepTyped(assessmentFields(was.assessment), assessmentFields(d), assessmentFields(b.assessment)),
+      actions = b.assessment.actions.map((now) => {
+        const from = was.assessment.actions.find((x) => x.id === now.id),
+          mine = d.actions.find((x) => x.id === now.id);
+        return from && mine ? keepTyped(from, mine, now) : structuredClone(now);
+      }),
+      validation = this.validation === was.assessment.validation.state ? b.assessment.validation.state : this.validation,
+      source = this.source === was.assessment.validation.source ? b.assessment.validation.source : this.source,
+      stillTyped = this.typed.carry();
+    this.apply(b);
+    this.draft.set({ ...structuredClone(b.assessment), ...fields, actions });
+    this.validation = validation;
+    this.source = source;
+    stillTyped();
+    this.error.set('');
+    this.notice.set(
+      this.dirty()
+        ? 'What you typed is kept on the latest saved assessment. Check it, then press Save again.'
+        : 'This is the latest saved assessment. Nothing was saved.',
+    );
+  }
+  /**
+   * FI-54: the first barangay in the "Waiting for validation" group other than this one, leaving out the ones this person
+   * recorded (they may not validate their own). An older record that does not name its recorder is offered: the server
+   * still decides. On a failed read the line is left out; the list page still has every barangay.
+   */
+  private async findNext(epoch: number) {
+    try {
+      const r = await this.api.list({ group: 'pending', limit: 50 });
+      if (epoch !== this.epoch) return;
+      const here = this.bundle()?.assessment.barangay_id,
+        me = this.me();
+      const next = r.items.find((x) => x.assessment.barangay_id !== here && !(me && x.assessment.recorded_by_user_id === me));
+      this.nextUp.set(next ? { id: next.assessment.barangay_id, name: barangayName(next.assessment.barangay) } : null);
+    } catch {
+      if (epoch === this.epoch) this.nextUp.set(undefined);
+    }
   }
   /** A save the page or the server refused: said in the step whose button was pressed, and moved to (STYLE: revealAlert). */
   private refuse(kind: SaveKind, text: string) {
@@ -642,7 +768,7 @@ export class LivePreparednessPage {
     }
     // Bug 6: an empty or invalid evidence form is not sent, and an unchanged one is not reported as saved.
     if (kind === 'evidence') {
-      const problems = evidenceProblems(assessmentFields(d), manilaDay());
+      const problems = evidenceProblems(assessmentFields(d), this.serverClock.today(), b.assessment);
       if (problems.length || !this.dirtyFields()) {
         this.refuse(kind, problems.length ? problems.join(' ') : 'Nothing to save: the evidence is the same as the saved version.');
         return;
@@ -679,11 +805,18 @@ export class LivePreparednessPage {
       this.apply(r);
       // The saved validation stays visible after saving (Validate and publish A).
       this.source = r.assessment.validation.source;
-      this.notice.set('Saved. The current version is shown.');
+      this.typed.settled();
+      // Test matrix F3.3 (24 Dec 2026): one "saved" line (the toast), not a second notice saying the same, and no
+      // "Working…" left above it while the history reads again.
       this.toasts.success('Preparedness record saved.');
-      const gaps = kind === 'evidence' ? validationGaps(r.assessment, manilaDay()) : [];
-      if (gaps.length) this.stepNote.set({ kind, text: `Before it can be validated, also record: ${gaps.join(', ')}.`, bad: false });
+      // F3.8: an evidence change that cleared the validation or reopened checks says so, by name, beside the step.
+      const reopened = kind === 'evidence' ? reopenedWords(b.assessment, r.assessment) : '';
+      const gaps = kind === 'evidence' ? validationGaps(r.assessment, this.serverClock.today()) : [];
+      const after = [reopened, gaps.length ? `Before it can be validated, also record: ${gaps.join(', ')}.` : ''].filter(Boolean).join(' ');
+      if (after) this.stepNote.set({ kind, text: after, bad: false });
+      this.busy.set(false);
       await this.loadHistory(epoch);
+      if (kind === 'publish' || (kind === 'validation' && r.assessment.validation.state === 'validated')) await this.findNext(epoch);
     } catch (e) {
       if (epoch !== this.epoch) return;
       // Bug 3: a rule about who may validate, or any refusal while viewing as someone, refuses this one action; the
@@ -694,8 +827,10 @@ export class LivePreparednessPage {
       }
       if (this.denied(e)) return;
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
+        // The card says it, with both ways on; "Reload it and try again" above it would contradict that.
         this.conflict.set(true);
-        this.error.set(preparednessError(e));
+        // A3 (25 Dec 2026): it is at the top of the page, above the step whose button was pressed.
+        revealAlert(this.host, this.injector);
         return;
       }
       this.refuse(kind, preparednessError(e, this.labels()));

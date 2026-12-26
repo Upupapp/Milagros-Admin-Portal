@@ -24,6 +24,7 @@ import { SAKUNA_BOARD_STYLES, groupChips } from './board/sakuna-chips';
 import { OPS_BOARD_STYLES } from './board/ops-board';
 import { exactDateTime } from '../core/dates';
 import { toneOf } from '../core/status';
+import { textHas } from '../core/text-match';
 import { RowOpen } from './row-open';
 const occurred = () => new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
 @Component({
@@ -63,9 +64,7 @@ export class EvacueesPage {
   readonly rows = computed(() =>
     this.readable().filter(
       (r) =>
-        `${this.family(r.family_id)?.name} ${this.centreName(r.centre_id)} ${this.phase(r)}`
-          .toLowerCase()
-          .includes(this.query().toLowerCase()) &&
+        textHas(`${this.family(r.family_id)?.name} ${this.centreName(r.centre_id)} ${this.phase(r)}`, this.query()) &&
         (this.status() === 'All' || this.phase(r) === this.status()),
     ),
   );

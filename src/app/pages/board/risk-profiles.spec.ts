@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { of } from 'rxjs';
 import { until } from '../../../testing/until';
 import { AccessService, Person } from '../../core/access';
@@ -107,6 +108,12 @@ describe('Barangay risk profiles (A1)', () => {
     expect(el.querySelector('.cards .kb')?.getAttribute('aria-label')).toBe('High 3, Moderate 0, Low 1, Not assessed 0');
     // Readiness by check counts the three validated rows only.
     expect(el.querySelector('.bars')?.textContent).toContain('2 of 3 complete');
+    // Live run H1.6 (25 Dec 2026): the checks and the readiness are two cards that share a row, not one long card.
+    const side = Array.from(el.querySelectorAll('.rgrid > .rside > section.bcard'));
+    expect(side.map((c) => c.querySelector('h2')?.textContent?.trim())).toEqual(['Planning checks by area', 'Barangays by readiness']);
+    expect(side[1].textContent).toContain('Reviews ending in 30 days');
+    // Four barangays make a short table, so the cards go under it, never beside a tall blank.
+    expect(el.querySelector('.rgrid')?.classList.contains('few')).toBe(true);
     // No Edit: the review list offers Open, never Renew.
     expect(el.textContent).not.toContain('Renew');
     // Owner (12 Dec 2026): the search box keeps the barangays whose name holds the words.
@@ -244,11 +251,48 @@ describe('Barangay risk profile page (A2)', () => {
     expect(el.textContent).toContain('Partly ready');
     expect(el.textContent).toContain('Not in the registry');
     expect(el.querySelector('.cols')?.getAttribute('aria-label')).toContain('Nov 2026 2');
-    expect(hrefs(el)).toContain('/sakuna/incident-reports');
+    // FI-54 (24 Dec 2026): Incident reports opens on this barangay (the register reads `?barangay=`).
+    expect(hrefs(el)).toContain('/sakuna/incident-reports?barangay=Synthetic%20A');
     expect(hrefs(el)).toContain('/residents/household-vulnerability');
     expect(hrefs(el)).not.toContain('/sakuna/evacuation-centres');
     expect(hrefs(el)).not.toContain('/sakuna/damage-and-needs');
     expect(hrefs(el)).not.toContain('/sakuna/advisories-and-alerts/compose');
+  });
+
+  it('P9 (25 Dec 2026): Print makes a clean sheet of every card, and says which parts the person can’t see', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const el = await open(person({ sakuna: prep }), row('Synthetic A'), {
+      trend: { bucket: 'month', points: [{ start: '2026-12-01', count: 2 }] },
+      detail: {
+        disasters: [{ id: 'e1', name: 'Typhoon sample A', started_on: '2026-10-14', families_affected: 3, evacuated: null }],
+        incidents: null,
+        centres: [{ id: 'c1', name: 'Sample hall', capacity: 40, services: [], status: 'open' }],
+        teams: null,
+        contacts: 2,
+      },
+    });
+    const button = Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.trim() === 'Print')!;
+    expect(el.textContent).not.toContain('Export PDF');
+    button.click();
+    expect(print).toHaveBeenCalledOnce();
+    const sheet = document.querySelector('body > .print-sheet')!;
+    expect(sheet.querySelector('h1')!.textContent).toBe('Barangay Synthetic A: risk profile');
+    expect(Array.from(sheet.querySelectorAll('h2')).map((h) => h.textContent)).toEqual([
+      'Preparedness readiness',
+      'Vulnerable sectors',
+      'Recorded risk',
+      'Resources',
+      'Past disasters',
+      'Incidents by month, last 12',
+    ]);
+    const rows = Array.from(sheet.querySelectorAll('tbody tr')).map((r) => Array.from(r.querySelectorAll('td')).map((d) => d.textContent));
+    expect(rows).toContainEqual(['Typhoon sample A', 'Oct 2026', '<5', 'Not recorded']);
+    expect(rows).toContainEqual(['Response teams', 'Not in your access.']);
+    expect(rows).toContainEqual(['Coordination contacts', '2 listed']);
+    expect(rows).toContainEqual(['Dec 2026', '2']);
+    sheet.remove();
+    document.body.classList.remove('printing');
+    print.mockRestore();
   });
 
   it('offers to continue a draft to a person who may edit it', async () => {
@@ -270,5 +314,124 @@ describe('Barangay risk profile page (A2)', () => {
     expect(hrefs(el)).not.toContain('/sakuna/disasters');
     expect(hrefs(el)).not.toContain('/residents/household-vulnerability');
     expect(hrefs(el)).not.toContain('/sakuna/incident-reports');
+  });
+});
+
+describe('FI-54 (24 Dec 2026): the banner counts open their group, and the filters stay in the address', () => {
+  it('opens on ?group=, follows a count link, and writes a picked filter back to the address', async () => {
+    const rows = [
+      row('Synthetic Ready'),
+      row('Synthetic Pending', { group: 'pending', validation: 'pending' }),
+      row('Synthetic Stale', { group: 'stale', validation: 'validated' }),
+    ];
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'sakuna/barangay-preparedness/risk', component: RiskProfilesBoard }]),
+        { provide: AccessService, useValue: access(person({ sakuna: prep })) },
+        { provide: RiskProfileApi, useValue: { list: async () => page(rows) } },
+      ],
+    });
+    const h = await RouterTestingHarness.create();
+    await h.navigateByUrl('/sakuna/barangay-preparedness/risk?group=pending', RiskProfilesBoard);
+    const el = h.routeNativeElement as HTMLElement;
+    const names = () => Array.from(el.querySelectorAll('tbody .t')).map((a) => a.textContent?.trim());
+    await until(
+      () => names().length === 1,
+      () => h.detectChanges(),
+    );
+    expect(names()).toEqual(['Synthetic Pending']);
+    const legend = Array.from(el.querySelectorAll<HTMLAnchorElement>('.slegend a'));
+    expect(legend.map((a) => a.getAttribute('href'))).toEqual([
+      '/sakuna/barangay-preparedness/risk?group=pending',
+      '/sakuna/barangay-preparedness/risk?group=stale',
+      '/sakuna/barangay-preparedness/risk?group=unassessed',
+    ]);
+    legend[1].click();
+    await until(
+      () => names().join() === 'Synthetic Stale',
+      () => h.detectChanges(),
+    );
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/sakuna/barangay-preparedness/risk?group=stale');
+    const pick = el.querySelector<HTMLSelectElement>('select[aria-label="Filter by planning checks"]')!;
+    pick.value = 'open';
+    pick.dispatchEvent(new Event('change'));
+    await until(
+      () => router.url.includes('checks=open'),
+      () => h.detectChanges(),
+    );
+    expect(router.url).toContain('group=stale');
+  });
+});
+
+describe('Edge matrix O12 (25 Dec 2026): the board’s sort, search and page are in the address', () => {
+  it('opens on them, and a new search starts at its first page', async () => {
+    const rows = Array.from({ length: 12 }, (_, i) => row('Synthetic ' + String(i + 1).padStart(2, '0')));
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'sakuna/barangay-preparedness/risk', component: RiskProfilesBoard }]),
+        { provide: AccessService, useValue: access(person({ sakuna: prep })) },
+        { provide: RiskProfileApi, useValue: { list: async () => page(rows) } },
+      ],
+    });
+    const h = await RouterTestingHarness.create();
+    await h.navigateByUrl('/sakuna/barangay-preparedness/risk?sort=name&page=2', RiskProfilesBoard);
+    const el = h.routeNativeElement as HTMLElement,
+      router = TestBed.inject(Router);
+    const names = () => Array.from(el.querySelectorAll('tbody .t')).map((a) => a.textContent?.trim());
+    await until(
+      () => names().length === 2,
+      () => h.detectChanges(),
+    );
+    expect(names()).toEqual(['Synthetic 11', 'Synthetic 12']);
+    expect(router.url).toBe('/sakuna/barangay-preparedness/risk?sort=name&page=2');
+    const box = el.querySelector<HTMLInputElement>('app-table-search input')!;
+    box.value = '03';
+    box.dispatchEvent(new Event('input'));
+    await until(
+      () => names().join() === 'Synthetic 03' && router.url === '/sakuna/barangay-preparedness/risk?sort=name&q=03',
+      () => h.detectChanges(),
+    );
+  });
+});
+
+describe('Edge matrix Q7 (25 Dec 2026): whose planning checks the figure counts', () => {
+  it('names the barangay chosen at the top, and never says all barangays for part of them', async () => {
+    const who = access(person({ sakuna: prep }));
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: who },
+        { provide: RiskProfileApi, useValue: { list: async () => page([row('Tawad'), row('Bara')]) } },
+      ],
+    });
+    const f = TestBed.createComponent(RiskProfilesBoard);
+    const card = () =>
+      Array.from((f.nativeElement as HTMLElement).querySelectorAll('app-kpi-card')).find((c) =>
+        c.textContent!.includes('Open planning checks'),
+      )?.textContent ?? '';
+    const shows = (words: string) =>
+      until(
+        () => card().includes(words),
+        () => f.detectChanges(),
+      );
+    await shows('Across all barangays');
+    who.scopeFilter.set('Tawad');
+    await shows('In Barangay Tawad');
+    expect(card()).not.toContain('Across all barangays');
+    who.scopeFilter.set('ALL');
+    who.current.update((p) => ({ ...p, scope: ['Tawad', 'Bara'] }));
+    await shows('Across your barangays');
+  });
+});
+
+describe('Test matrix F3.5 (24 Dec 2026): the planning checks in a sentence', () => {
+  it('says all checks are done instead of "0 checks are still open and 0 not reviewed yet", and leaves out a zero part', () => {
+    const words = (x: { complete: number; open: number; unknown: number }) =>
+      (RiskProfilePage.prototype as unknown as { checksWords(x: unknown): string }).checksWords(x);
+    expect(words({ complete: 5, open: 0, unknown: 0 })).toBe('All five checks are done.');
+    expect(words({ complete: 3, open: 2, unknown: 0 })).toBe('2 checks are still open.');
+    expect(words({ complete: 3, open: 1, unknown: 1 })).toBe('1 check is still open and 1 not reviewed yet.');
+    expect(words({ complete: 4, open: 0, unknown: 1 })).toBe('1 not reviewed yet.');
   });
 });

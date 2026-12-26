@@ -23,6 +23,22 @@ export interface PrintSheet {
   sample?: boolean;
   /** Columns holding long codes (a family record reference): they may break anywhere, so the other columns keep whole words. */
   codes?: number[];
+  /**
+   * More than one table on the sheet (the Mayor's situation page, a whole reports page): each part has its own heading
+   * and table, under the one title. When given, `heads`, `rows` and `empty` are not used, and the printed line closes the
+   * sheet once instead of repeating under one table.
+   */
+  sections?: PrintSection[];
+}
+
+/** One part of a sheet with several tables. */
+export interface PrintSection {
+  title: string;
+  /** Short lines under the part's heading. */
+  lines?: string[];
+  heads: string[];
+  rows: (string | number)[][];
+  empty: string;
 }
 
 /** The line at the foot of every printed page: when, by which role, and whether it is confidential. */
@@ -45,6 +61,18 @@ export function buildSheet(doc: Document, s: PrintSheet, at = new Date()): HTMLE
   for (const line of s.lines ?? []) if (line) head.append(el('p', 'ps-line', line));
   if (s.sample) head.append(el('p', 'ps-sample', 'Sample data, not live LGU records'));
   root.append(head);
+
+  if (s.sections) {
+    for (const part of s.sections) {
+      const sec = el('section', 'ps-section');
+      sec.append(el('h2', '', part.title));
+      for (const line of part.lines ?? []) if (line) sec.append(el('p', 'ps-line', line));
+      sec.append(tableOf(el, part.heads, part.rows, part.empty));
+      root.append(sec);
+    }
+    root.append(el('p', s.confidential ? 'ps-foot conf' : 'ps-foot', printedLine(s.by, s.confidential, at)));
+    return root;
+  }
 
   const table = el('table', 'ps-table');
   const thead = el('thead'),
@@ -74,6 +102,35 @@ export function buildSheet(doc: Document, s: PrintSheet, at = new Date()): HTMLE
   table.append(thead, tfoot, tbody);
   root.append(table);
   return root;
+}
+
+/** A plain table for one part of a sheet with several parts (no footer: the sheet closes with the printed line). */
+function tableOf(
+  el: <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => HTMLElement,
+  heads: string[],
+  rows: (string | number)[][],
+  empty: string,
+): HTMLElement {
+  const table = el('table', 'ps-table'),
+    thead = el('thead'),
+    hr = el('tr'),
+    tbody = el('tbody');
+  for (const h of heads) hr.append(el('th', '', h));
+  thead.append(hr);
+  if (!rows.length) {
+    const r = el('tr'),
+      c = el('td', 'ps-empty', empty) as HTMLTableCellElement;
+    c.colSpan = Math.max(1, heads.length);
+    r.append(c);
+    tbody.append(r);
+  }
+  for (const row of rows) {
+    const r = el('tr');
+    for (const cell of row) r.append(el('td', '', String(cell ?? '')));
+    tbody.append(r);
+  }
+  table.append(thead, tbody);
+  return table;
 }
 
 /**

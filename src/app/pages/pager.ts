@@ -1,4 +1,5 @@
-import { Component, computed, input, model } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, model, untracked } from '@angular/core';
+import { ListPlaces } from '../core/list-places';
 import { Icon } from '../core/ui';
 
 /** Rows of one page, with the page kept inside the range when the list shrinks. */
@@ -33,4 +34,19 @@ export class Pager {
   /** The page actually shown: never past the end. */
   protected readonly at = computed(() => Math.min(Math.max(0, this.page()), this.pages() - 1));
   protected readonly end = computed(() => Math.min((this.at() + 1) * this.size(), this.total()));
+
+  constructor() {
+    const places = inject(ListPlaces);
+    inject(DestroyRef).onDestroy(places.add({ label: () => this.label(), at: () => this.at(), total: () => this.total() }));
+    // Back on this list: the page it was left on, once the list is long enough again.
+    effect(() => {
+      const label = this.label(),
+        page = places.wanted(label, this.total());
+      if (page === null || this.pages() <= page) return;
+      untracked(() => {
+        places.taken(label);
+        this.page.set(page);
+      });
+    });
+  }
 }

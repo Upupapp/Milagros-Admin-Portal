@@ -59,7 +59,8 @@ describe('a warehouse’s and an item’s batch rows (Ella, 22 Dec 2026)', () =>
     // Ella, 22 Dec 2026: no Set aside filter; an old ?status=quarantined address shows everything.
     expect(stockFilterOf('quarantined')).toBe('all');
     // Plain tally (Ella, 22 Dec 2026): All / Low / Out / Expired / Not counted; an older ?status=available shows everything.
-    expect(STOCK_FILTERS.map((f) => f.label)).toEqual(['All', 'Low', 'Out', 'Expired', 'Not counted']);
+    // Matrix G (DR-54): Use first follows All.
+    expect(STOCK_FILTERS.map((f) => f.label)).toEqual(['All', 'Use first', 'Low', 'Out', 'Expired', 'Not counted']);
     expect(stockFilterOf('available')).toBe('all');
     expect(stockFilterOf('nonsense')).toBe('all');
     expect(stockFilterOf(null)).toBe('all');

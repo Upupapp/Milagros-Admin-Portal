@@ -7,7 +7,9 @@ import { API_CONFIG } from '../../core/api-config';
 import { ReliefCoverageApi } from '../../core/relief-coverage-api';
 import { ReliefDecisionModel } from '../../core/relief-decision-model';
 import type { DecisionEditorIntent } from '../relief-decision-editor';
-import { ReliefDecisionPage } from './relief-decision';
+import { ReliefDecisionPage, offListError } from './relief-decision';
+import { ApiError } from '../../core/api-client';
+import { Toasts } from '../../core/toast';
 
 const person = (actions = ['View'], id = 'staff-person'): Person => ({
   id,
@@ -17,7 +19,7 @@ const person = (actions = ['View'], id = 'staff-person'): Person => ({
   scope: 'lgu',
   tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': actions } } },
 });
-async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'api' | 'local' } = {}) {
+async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'api' | 'local'; api?: object; stub?: boolean } = {}) {
   const who = opts.who ?? person(),
     current = signal(who),
     signedIn = signal<{ id: string } | null>({ id: who.id }),
@@ -32,9 +34,11 @@ async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'ap
         provide: API_CONFIG,
         useValue: opts.mode === 'local' ? { mode: 'local', baseUrl: null } : { mode: 'api', baseUrl: 'https://api.test/api/v1' },
       },
-      { provide: ReliefCoverageApi, useValue: {} },
+      { provide: ReliefCoverageApi, useValue: opts.api ?? {} },
     ],
   });
+  // A page whose steps are read through the model alone: its template (the editor) is left out.
+  if (opts.stub) TestBed.overrideComponent(ReliefDecisionPage, { set: { template: '' } });
   const harness = await RouterTestingHarness.create();
   const page = await harness.navigateByUrl('/sakuna/relief-and-logistics/needs/intake-1/decision', ReliefDecisionPage);
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -91,7 +95,9 @@ describe('ReliefDecisionPage', () => {
       ['physical', 'physical'],
     ] as const) {
       await x.page.dispatch({ kind } as DecisionEditorIntent);
-      expect(x.navigate).toHaveBeenLastCalledWith(['/sakuna/relief-and-logistics/needs', 'intake-1', page]);
+      expect(x.navigate).toHaveBeenLastCalledWith(['/sakuna/relief-and-logistics/needs', 'intake-1', page], {
+        queryParamsHandling: 'preserve',
+      });
     }
     await x.page.dispatch({ kind: 'recover' } as DecisionEditorIntent);
     expect(recover).toHaveBeenCalledOnce();
@@ -109,6 +115,26 @@ describe('ReliefDecisionPage', () => {
     ).not.toBeNull();
   });
 
+  it('26 Dec 2026: with another request’s decision waiting to be checked, the other steps and a new reading still open', async () => {
+    const x = await setup();
+    x.page.model.pending.set({ intake_id: 'intake-7', uuid: '00000000-0000-4000-8000-000000000002' } as never);
+    for (const [kind, page] of [
+      ['coverage', 'coverage'],
+      ['mapping', 'assessment'],
+      ['physical', 'physical'],
+    ] as const) {
+      await x.page.dispatch({ kind } as DecisionEditorIntent);
+      expect(x.navigate).toHaveBeenLastCalledWith(['/sakuna/relief-and-logistics/needs', 'intake-1', page], {
+        queryParamsHandling: 'preserve',
+      });
+    }
+    for (const kind of ['refresh', 'compare'] as const) {
+      x.init.mockClear();
+      await x.page.dispatch({ kind });
+      expect(x.init).toHaveBeenCalledWith('staff-person', 'intake-1');
+    }
+  });
+
   it('names an unconfirmed coverage command and an unconfirmed mapping before any decision', async () => {
     const x = await setup();
     x.page.model.blockingCoverage.set({ intake_id: 'intake-1' } as never);
@@ -119,5 +145,100 @@ describe('ReliefDecisionPage', () => {
     expect(
       (x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/mapping-recovery"]'),
     ).not.toBeNull();
+  });
+
+  describe('live test G1.7 (24 Dec 2026): take a request off the waiting list', () => {
+    const closed = { allowed: false, reasons: [] },
+      /** A waiting request's decision context; `backToReview` is what the server says, left out as an older server does. */
+      waitingWith = (backToReview?: { allowed: boolean; reasons: { code: string; detail: string }[] }) =>
+        ({
+          intake: { id: 'intake-1', version: 4, stage: 'waiting' },
+          capabilities: { approve: closed, decline: closed, ...(backToReview ? { back_to_review: backToReview } : {}) },
+        }) as never,
+      waiting = waitingWith({ allowed: true, reasons: [] });
+
+    it('a make-up pack’s Approve and Refuse only with both rights, as the server asks (26 Dec 2026)', async () => {
+      const may = async (...actions: string[]) => {
+        const x = await setup({ who: person(['View', ...actions]), api: {}, stub: true });
+        const yes = x.page.canApproveMakeUp();
+        TestBed.resetTestingModule();
+        return yes;
+      };
+      expect(await may('Approve make-up packs')).toBe(false);
+      expect(await may('Approve relief')).toBe(false);
+      expect(await may('Approve make-up packs', 'Approve relief')).toBe(true);
+    });
+    it('the server says it is open: taken off the list, back to To review, read again, and said so', async () => {
+      const backToReview = vi.fn().mockResolvedValue({
+        contract: 'S07-RELIEF-DECISION-1',
+        intake_id: 'intake-1',
+        intake_version: 5,
+        stage: 'under_review',
+        recorded_at: '2026-12-24T10:00:00Z',
+      });
+      const x = await setup({ who: person(['View', 'Approve relief']), api: { backToReview }, stub: true });
+      const refresh = vi.spyOn(x.page.model, 'refresh').mockResolvedValue(undefined as never);
+      const events: string[] = [];
+      x.page.backInReview.subscribe(() => events.push('back in review'));
+      x.page.changed.subscribe(() => events.push('changed'));
+      x.page.model.context.set(waiting);
+      expect(x.page.canBackToReview()).toBe(true);
+      await x.page.dispatch({ kind: 'back-to-review' });
+      expect(backToReview).toHaveBeenCalledOnce();
+      const [id, body] = backToReview.mock.calls[0];
+      expect(id).toBe('intake-1');
+      expect(body).toMatchObject({ contract: 'S07-RELIEF-DECISION-1', expected_intake_version: 4, note: null });
+      expect(body.client_uuid).toMatch(/^[0-9a-f-]{36}$/);
+      expect(body.attempt_id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(events).toEqual(['back in review', 'changed']);
+      expect(
+        TestBed.inject(Toasts)
+          .list()
+          .map((t) => t.text),
+      ).toContain('Taken off the waiting list. It is back in To review: decide it now.');
+      expect(x.page.model.error()).toBe('');
+    });
+
+    it('not offered, and nothing sent, when the server leaves it out (an older server) or says it is closed', async () => {
+      const backToReview = vi.fn();
+      const x = await setup({ who: person(['View', 'Approve relief']), api: { backToReview }, stub: true });
+      expect(x.page.canBackToReview()).toBe(false);
+      for (const context of [
+        waitingWith(),
+        waitingWith({ allowed: false, reasons: [{ code: 'MISSING_ACTION', detail: 'Approve relief is needed' }] }),
+        {
+          intake: { id: 'intake-1', version: 4, stage: 'under_review' },
+          capabilities: {
+            approve: closed,
+            decline: closed,
+            back_to_review: { allowed: false, reasons: [{ code: 'DECISION_STAGE_REQUIRED', detail: 'Not on the waiting list' }] },
+          },
+        } as never,
+      ]) {
+        x.page.model.context.set(context);
+        expect(x.page.canBackToReview()).toBe(false);
+        await x.page.dispatch({ kind: 'back-to-review' });
+      }
+      expect(backToReview).not.toHaveBeenCalled();
+      expect(x.page.model.error()).toBe('');
+    });
+
+    it('a refusal says what to do: not waiting any more, a changed request, or a server without the action yet', async () => {
+      const backToReview = vi.fn().mockRejectedValue(new ApiError(409, 'DECISION_STAGE_REQUIRED', 'Not on the waiting list'));
+      const x = await setup({ who: person(['View', 'Approve relief']), api: { backToReview }, stub: true });
+      const changed = vi.fn();
+      x.page.changed.subscribe(changed);
+      x.page.model.context.set(waiting);
+      await x.page.dispatch({ kind: 'back-to-review' });
+      expect(x.page.model.error()).toBe('This request is no longer on the waiting list. Reload it to see where it is now.');
+      expect(changed).not.toHaveBeenCalled();
+      expect(offListError(new ApiError(409, 'DECISION_CHANGED', 'x'))).toBe(
+        'This request changed since you opened it. Reload it and decide again.',
+      );
+      expect(offListError(new ApiError(404, 'NOT_FOUND', 'This page or action does not exist.'))).toBe(
+        'Taking a request off the waiting list isn’t open on this server yet. It comes back to To review by itself on its date.',
+      );
+    });
   });
 });

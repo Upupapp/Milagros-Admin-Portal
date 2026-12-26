@@ -20,7 +20,7 @@ const time = (iso: string | null) => (iso ? dateTime(iso) : 'Not recorded');
 
 /**
  * Payments overview (DB-33, OVERVIEW-SPEC §7.5) from `payment-analytics`, with the "Test payments only" bar (Q-20).
- * Only what the system stores: GCash, Maya and Onsite; pending (a checkout started, not yet paid), paid, failed,
+ * Only what the system stores: GCash, Maya and Onsite; pending (not paid yet, online or in cash at the office), paid, failed,
  * expired, refunded; and the provider reconciliation. No bank transfer, deposits, treasury confirmation, "Confirm"
  * action or payer name. Status words are the stored ones, capitalised as the Transactions page shows them (Q-05).
  */
@@ -61,7 +61,7 @@ const time = (iso: string | null) => (iso ? dateTime(iso) : 'Not recorded');
       } @else if (rows()[1].note) { <p class="muted rowfold" style="order: 3">{{ rows()[1].note }}</p> }
       @if (rows()[2].show) {
       <app-overview-block style="order: 5" heading="Pending, oldest first" subject="Pending payments" [state]="pendingState()" [source]="pend()" [error]="r.error()" (retry)="r.retry()"
-        info="Checkout started, not yet paid. Nothing here waits for the treasury." emptyText="No payment is pending.">
+        info="Not paid yet, online or at the office." emptyText="No payment is pending.">
         <div class="scroll-x fit" tabindex="0" role="region" aria-label="Pending payments table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">Pending payments, oldest first</caption>
           <thead><tr><th>Payment ref</th><th>Request ref</th><th>Method</th><th>Started</th><th>Amount</th></tr></thead>
           <tbody>@for (p of pendingRows(); track p.ref) {
@@ -241,7 +241,7 @@ export class PaymentsOverview {
         s && pf !== null && pe !== null
           ? changeInWords(s.problems.failed + s.problems.expired, pf + pe, { kind: 'count', words: w })
           : null,
-      link: l.tx?.('failed') ?? null,
+      link: l.tx?.('failed-or-expired') ?? null,
     });
     const ewallet = kpi('ewallet', 'Paid by e-wallet', this.coll(), {
       error: e,
@@ -265,14 +265,15 @@ export class PaymentsOverview {
       kpi('payments', 'Payments', this.coll(), {
         error: e,
         value: (d) => d.payments,
-        sub: () => 'Paid in range',
+        // The server counts the refunded ones too, so the words and the list have them as well.
+        sub: () => 'Paid in range, refunded ones included',
         change: ch(c?.payments, 'collections', 'payments'),
-        link: l.tx?.('paid') ?? null,
+        link: l.tx?.('paid-or-refunded') ?? null,
       }),
       kpi('pending', 'Pending', this.pend(), {
         error: e,
         value: (d) => d.pending,
-        sub: () => 'Checkout started, not yet paid',
+        sub: () => 'Not paid yet, online or at the office',
         link: l.tx
           ? {
               path: '/payments/transactions',

@@ -7,7 +7,8 @@ import { ApiError } from '../../core/api-client';
 import { ReliefApi, ReliefLot, ReliefItem, ReliefWarehouse } from '../../core/relief-api';
 import { InventoryContext, ReliefStockApi, StockLot } from '../../core/relief-stock-api';
 import { CreateBatch, StockBatchApi } from '../../core/stock-batch-api';
-import { StockBatchCreatePage, batchDateValid, validBatchPending } from './stock-batch-create';
+import { realDate } from '../../core/dates';
+import { StockBatchCreatePage, joinedTail, validBatchPending } from './stock-batch-create';
 import { until } from '../../../testing/until';
 const actor: Person = {
   id: 'creator',
@@ -150,12 +151,57 @@ describe('empty batch creation and current identity safety', () => {
     expect(s.page.missing()).toBe('Choose the expiry');
     s.page.set('expiry', 'known');
     expect(s.page.missing()).toBe('Choose the expiry date');
+    s.page.set('date', '2020-01-31');
+    expect(s.page.pastExpiry()).toBe(true);
+    expect(text()).toContain('This date has already passed.');
+    s.page.set('date', '2999-01-31');
+    expect(s.page.pastExpiry()).toBe(false);
+    expect(text()).not.toContain('This date has already passed.');
     s.page.set('date', '2027-01-31');
     expect(s.page.missing()).toBe('');
     expect(s.page.review()).toBe(false);
     expect(s.page.canSubmit()).toBe(true);
     expect(text()).not.toContain('Choose the expiry date');
     expect(create().disabled).toBe(false);
+  });
+  it('a batch typed and not made asks before it is left, and its refusal is brought into view (25 Dec 2026)', async () => {
+    const s = setup();
+    s.fixture.detectChanges();
+    await until(
+      () => !!s.page.context() && !s.page.busy(),
+      () => s.fixture.detectChanges(),
+    );
+    const el = s.fixture.nativeElement as HTMLElement,
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    el.click();
+    expect(s.page.typed.leave()).toBe(true);
+    const item = el.querySelector<HTMLSelectElement>('select[name="batch-expiry"]')!;
+    item.value = item.options[item.options.length - 1].value;
+    item.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(s.page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('This batch isn’t made yet. Leave this page and discard what you entered?');
+    const press = el.querySelector('button')!;
+    press.focus();
+    press.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    s.page.error.set('This batch could not be made. Nothing was saved.');
+    s.fixture.detectChanges();
+    expect(document.activeElement?.textContent).toContain('This batch could not be made.');
+    ask.mockRestore();
+  });
+  it('does not offer "Not known yet" for expiry, and says why: such a batch could never take stock (bug seen 24 Dec 2026)', async () => {
+    const s = setup();
+    s.fixture.detectChanges();
+    await until(
+      () => !!s.page.context() && !s.page.busy(),
+      () => s.fixture.detectChanges(),
+    );
+    await s.page.select('warehouse', 'item');
+    s.fixture.detectChanges();
+    const root = s.fixture.nativeElement as HTMLElement;
+    const sel = root.querySelector<HTMLSelectElement>('select[name="batch-expiry"]')!;
+    expect([...sel.options].map((o) => o.value)).toEqual(['', 'known', 'not_applicable']);
+    expect(sel.getAttribute('aria-describedby')).toBe('batch-expiry-why');
+    expect(root.querySelector('#batch-expiry-why')!.textContent).toContain('can’t be received, moved or handed out');
   });
   it('creates metadata once then reads canonical current and unknown opening, never physical stock', async () => {
     const s = setup();
@@ -177,6 +223,38 @@ describe('empty batch creation and current identity safety', () => {
     expect(s.stock.receive).not.toHaveBeenCalled();
     await s.page.submit();
     expect(s.api.create).toHaveBeenCalledTimes(1);
+  });
+  it('Walkthrough (23 Dec 2026): a normal save never shows We could not confirm; a save that ends unconfirmed does', async () => {
+    const s = setup();
+    await ready(s);
+    const text = () => {
+      s.fixture.detectChanges();
+      return (s.fixture.nativeElement as HTMLElement).textContent!;
+    };
+    const create = s.api.create.getMockImplementation()!;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    s.api.create.mockImplementationOnce(async (b) => {
+      await gate;
+      return create(b);
+    });
+    const saving = s.page.submit();
+    expect(s.page.writing()).toBe(true);
+    expect(text()).not.toContain('We could not confirm the new batch');
+    release();
+    await saving;
+    expect(s.page.current()).not.toBeNull();
+    expect(text()).not.toContain('We could not confirm the new batch');
+    TestBed.resetTestingModule();
+    sessionStorage.clear();
+    const t = setup();
+    await ready(t);
+    t.api.current.mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'Read failed'));
+    await t.page.submit();
+    t.fixture.detectChanges();
+    const shown = (t.fixture.nativeElement as HTMLElement).textContent!;
+    expect(shown).toContain('We could not confirm the new batch');
+    expect(shown).toContain('couldn’t be read back');
   });
   it('retains a known creation after readback failure without another POST', async () => {
     const s = setup();
@@ -284,8 +362,8 @@ describe('empty batch creation and current identity safety', () => {
     expect(s.api.current).not.toHaveBeenCalled();
   });
   it('validates explicit expiry without inferring usability or accepting stock input in a retained body', () => {
-    expect(batchDateValid('2026-02-30')).toBe(false);
-    expect(batchDateValid('2024-02-29')).toBe(true);
+    expect(realDate('2026-02-30')).toBe(false);
+    expect(realDate('2024-02-29')).toBe(true);
     const p = {
       schema: 1,
       actor: 'a',
@@ -299,5 +377,62 @@ describe('empty batch creation and current identity safety', () => {
     expect(validBatchPending(p, 'a')).toBe(true);
     expect(validBatchPending({ ...p, body: { ...p.body, data: { ...p.body.data, quantity: '1' } } }, 'a')).toBe(false);
     expect(validBatchPending({ ...p, body: { ...p.body, data: { ...p.body.data, expiry_kind: 'unknown' } } }, 'a')).toBe(false);
+  });
+});
+describe('batch code and expiry as people read them (test matrix G, 24 Dec 2026)', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => sessionStorage.clear());
+  it('G4.2: writes a known expiry as "30 Jun 2027"', () => {
+    const s = setup();
+    expect(s.page.expiryText('known', '2027-06-30')).toBe('30 Jun 2027');
+    expect(s.page.expiryText('not_applicable', null)).toBe('Doesn’t expire');
+  });
+  it('follows the newest batch of the item, past the first 50 the server sends (25 Dec 2026)', async () => {
+    const s = setup(),
+      coded = (lot_code: string): StockLot => ({ ...stockLot(lot_code), lot_code });
+    Object.assign(s.stock, {
+      inventory: vi.fn(async (_warehouse: string, _item?: string, cursor?: string) =>
+        cursor
+          ? { items: [coded('FFP-2026-12-C')], next_cursor: null }
+          : { items: Array.from({ length: 50 }, (_, i) => coded('FFP-2025-' + (i + 1))), next_cursor: 'next' },
+      ),
+    });
+    s.fixture.detectChanges();
+    await until(
+      () => !!s.page.context() && !s.page.busy(),
+      () => s.fixture.detectChanges(),
+    );
+    await s.page.select('warehouse', 'item');
+    expect(s.page.suggestedCode()).toBe('FFP-2026-12-D');
+  });
+  it('G4.6: tells two codes run together from a code built on the suggestion', () => {
+    expect(joinedTail('FFP-2026-12-C', 'FFP-2026-12-CFFP-BEN-A')).toBe('FFP-BEN-A');
+    expect(joinedTail('FFP-2026-12-C', 'FFP-2026-12-C2')).toBe('');
+    expect(joinedTail('FFP-2026-12-C', 'FFP-2026-12-C')).toBe('');
+    expect(joinedTail('', 'FFP-BEN-A')).toBe('');
+  });
+  it('G4.6: a code typed after the suggested one is pointed out, and one click keeps only the typed code', async () => {
+    const s = setup();
+    s.fixture.detectChanges();
+    await until(
+      () => !!s.page.context() && !s.page.busy(),
+      () => s.fixture.detectChanges(),
+    );
+    await s.page.select('warehouse', 'item');
+    const suggested = s.page.suggestedCode();
+    expect(suggested).not.toBe('');
+    expect(s.page.form().code).toBe(suggested);
+    const el = () => {
+      s.fixture.detectChanges();
+      return s.fixture.nativeElement as HTMLElement;
+    };
+    expect(el().textContent).toContain('Type to replace it.');
+    s.page.set('code', suggested + 'FFP-BEN-A');
+    expect(el().textContent).toContain('This code reads as ' + suggested + ' and FFP-BEN-A run together.');
+    const use = [...el().querySelectorAll('button')].find((b) => b.textContent!.includes('Use FFP-BEN-A only'))!;
+    use.click();
+    expect(s.page.form().code).toBe('FFP-BEN-A');
+    expect(el().textContent).not.toContain('run together');
+    expect(el().textContent).not.toContain('Type to replace it.');
   });
 });

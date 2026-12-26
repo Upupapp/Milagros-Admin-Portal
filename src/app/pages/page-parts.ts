@@ -27,14 +27,19 @@ function ownText(head: Element): string {
   return copy.textContent ?? '';
 }
 
+/** The heading that names a step. */
+const headOf = (el: HTMLElement) =>
+  el.querySelector<HTMLElement>(':scope > h2, :scope > legend, :scope > summary, :scope > .bhead > h2, :scope > .named > h2');
+
 @Component({
   selector: 'app-page-parts',
   imports: [RouterLink, Icon],
+  host: { '(keydown.space)': 'space($event)' },
   template: `
     @if (wide() && parts().length > 1) {
       <nav class="steps full" [attr.aria-label]="label()">
         @for (p of parts(); track p.el; let i = $index) {
-          <a href="#" role="button" [class.on]="i === at()" [class.done]="i < at()" [attr.aria-current]="i === at() ? 'step' : null" (click)="go(i, $event)"><span class="n">@if (i < at()) { <app-icon name="tick" [size]="14" /> } @else { {{ i + 1 }} }</span><span class="lbl">{{ p.label }}</span></a>
+          <a href="#" role="button" [class.on]="i === at()" [class.done]="ticked(i)" [attr.aria-current]="i === at() ? 'step' : null" (click)="go(i, $event)"><span class="n">@if (ticked(i)) { <app-icon name="tick" [size]="14" /> } @else { {{ i + 1 }} }</span><span class="lbl">{{ p.label }}</span></a>
         }
       </nav>
     } @else if (parts().length > 1) {
@@ -78,6 +83,8 @@ function ownText(head: Element): string {
     /* End-to-end run (22 Dec 2026): each step sits in the middle of its equal tile, so short and long names read evenly. */
     .full a { justify-content: center; text-align: center; min-height: var(--ctl-lg); padding: 0 var(--s-3); border-color: transparent; border-radius: var(--r-md); background: var(--slate-50); color: var(--slate); font-size: var(--fs-md); font-weight: 500; }
     .full .n { flex: none; background: var(--white); color: var(--slate); }
+    /* A name on two lines breaks evenly: "What this role can / do" stood in New role at 1000 (26 Dec 2026). */
+    .full .lbl { text-wrap: balance; }
     .full .done { background: var(--brand-50); color: var(--brand-700); } .full .done .n { background: var(--brand); color: var(--white); }
     .full .on { background: var(--brand); color: var(--white); } .full .on .n { background: var(--white); color: var(--brand-700); }
     .said { flex: 1; text-align: right; font-size: var(--fs-sm); color: var(--slate); }
@@ -105,6 +112,9 @@ export class PageParts implements AfterViewInit {
    * (Save draft), `pagerNote` in the middle, `pagerLast` in Next's place on the last step (Send).
    */
   readonly wide = input(false);
+  /** Optional, with `wide`: only a step that was opened gets the tick (New role can go straight to its review, 26 Dec 2026). */
+  readonly seenOnly = input(false);
+  private readonly seen = signal<ReadonlySet<string>>(new Set());
   /** The heading of the step now shown, each time it changes (a page can read a step's records when it opens). */
   readonly shown = output<string>();
   /**
@@ -145,30 +155,54 @@ export class PageParts implements AfterViewInit {
     if (i >= 0) this.go(i);
   }
 
+  /** A step before this one, and with `seenOnly` one that was really looked at. */
+  protected ticked(i: number) {
+    return i < this.at() && (!this.seenOnly() || this.seen().has(this.parts()[i].label));
+  }
+
   protected go(i: number, e?: Event) {
     e?.preventDefault();
     const p = this.parts()[i],
       from = this.at(),
       leave = e && i !== from ? this.leave() : null;
     if (!p) return;
-    if (!leave) return this.move(p);
+    if (!leave) return this.move(p, !!e);
     if (this.asking) return;
     this.asking = true;
     void leave(i > from, this.parts()[from]?.label ?? '')
       .catch(() => false)
       .then((ok) => {
         this.asking = false;
-        if (ok || i < from) this.move(p);
+        if (ok || i < from) this.move(p, true);
       });
   }
 
-  private move(p: Part) {
+  private move(p: Part, focus = false) {
     this.picked = true;
     this.chosen.set({ el: p.el, label: p.label });
     this.apply();
     p.el.scrollIntoView?.({ block: 'nearest' });
+    if (focus) this.focusHead(p.el);
     // Two frames: after an asked-for leave the step row is drawn one frame later.
     this.later(() => this.later(() => this.keepStepInView()));
+  }
+
+  /**
+   * S7 (25 Dec 2026): Next, Back and a step's own button take the focus to the heading of the step they open, so a screen
+   * reader reads it and Tab goes on from there.
+   */
+  private focusHead(el: HTMLElement) {
+    const head = headOf(el);
+    if (head && head.tagName !== 'SUMMARY') head.tabIndex = -1;
+    head?.focus({ preventScroll: true });
+  }
+
+  /** The step controls are links acting as buttons, so Space works them as it does a button (Enter already does). */
+  protected space(e: Event) {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('a[role="button"]');
+    if (!a || e.defaultPrevented) return;
+    e.preventDefault();
+    a.click();
   }
 
   /** On a phone the step row scrolls sideways: bring the current step into the row's view, without moving the page. */
@@ -204,7 +238,7 @@ export class PageParts implements AfterViewInit {
     if (!box) return;
     const parts: Part[] = [];
     for (const el of Array.from(box.children) as HTMLElement[]) {
-      const head = el.querySelector(':scope > h2, :scope > legend, :scope > summary, :scope > .bhead > h2, :scope > .named > h2');
+      const head = headOf(el);
       const label = (head ? ownText(head) : '').replace(/\s+/g, ' ').trim();
       if (label) parts.push({ el, label: label.length > 48 ? label.slice(0, 46).trimEnd() + '…' : label });
       else el.style.removeProperty('display');
@@ -253,6 +287,7 @@ export class PageParts implements AfterViewInit {
     const label = parts.length > 1 ? (parts[at]?.label ?? '') : '';
     if (label !== this.told) {
       this.told = label;
+      if (label) this.seen.update((s) => new Set(s).add(label));
       if (label) this.shown.emit(label);
     }
   }

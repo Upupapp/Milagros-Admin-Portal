@@ -50,7 +50,17 @@ describe('what is wrong with a move before it is sent (relief stage B, 21 Dec 20
   });
 });
 
-async function setup(opts: { caps?: object; transfer?: () => Promise<unknown> } = {}) {
+async function setup(
+  opts: {
+    caps?: object;
+    transfer?: () => Promise<unknown>;
+    balance?: () => Promise<StockLot>;
+    /** Every batch of the warehouse, oldest first, and the batch the address names. */
+    lots?: StockLot[];
+    link?: string;
+  } = {},
+) {
+  const lots = opts.lots ?? [lot()];
   const stock = {
     context: vi.fn().mockResolvedValue({
       contract: 'S07-STOCK-1',
@@ -58,7 +68,12 @@ async function setup(opts: { caps?: object; transfer?: () => Promise<unknown> } 
       dependencies: { stock_recording: 'available' },
       warehouses: [wA, wB, wOther],
     }),
-    inventory: vi.fn().mockResolvedValue({ items: [lot()], next_cursor: null }),
+    // 50 batches to a page at most, as the server sends them.
+    inventory: vi.fn(async (_warehouse: string, _item?: string, cursor?: string) => {
+      const from = Number(cursor ?? 0);
+      return { items: lots.slice(from, from + 50), next_cursor: from + 50 < lots.length ? String(from + 50) : null };
+    }),
+    balance: vi.fn(opts.balance ?? (() => Promise.resolve(lot()))),
   };
   const move = {
     transfer: vi.fn(opts.transfer ?? (() => Promise.resolve({ original: { to: { lot_id: 'lot-2', lot_created: true } }, current: lot() }))),
@@ -66,7 +81,10 @@ async function setup(opts: { caps?: object; transfer?: () => Promise<unknown> } 
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
-      { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ warehouse: 'wa', lot: 'lot-1' }) } } },
+      {
+        provide: ActivatedRoute,
+        useValue: { snapshot: { queryParamMap: convertToParamMap({ warehouse: 'wa', lot: opts.link ?? 'lot-1' }) } },
+      },
       { provide: AccessService, useValue: { current: signal(who), signedIn: signal({ id: 'sa' }), viewingAs: signal(null) } },
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
       { provide: ReliefStockApi, useValue: stock },
@@ -81,11 +99,11 @@ async function setup(opts: { caps?: object; transfer?: () => Promise<unknown> } 
     return el.textContent ?? '';
   };
   await until(
-    () => !!fixture.componentInstance.lot(),
+    () => fixture.componentInstance.lots().length > 0 && !fixture.componentInstance.busy(),
     () => render(),
   );
   render();
-  return { fixture, el, page: fixture.componentInstance, move, render };
+  return { fixture, el, page: fixture.componentInstance, move, render, stock };
 }
 
 describe('Move stock (relief stage B, 21 Dec 2026)', () => {
@@ -108,6 +126,99 @@ describe('Move stock (relief stage B, 21 Dec 2026)', () => {
     expect(text).toContain('Moved 50 packs');
     expect(text).toContain('from Sample warehouse A (synthetic) to Sample warehouse B (synthetic)');
     expect(text).toContain('A batch with the same name was made there.');
+    // Matrix G I35: what the batch still has free here, from the server's answer.
+    expect(text).toContain('SAMPLE-1 now has 185 packs free in Sample warehouse A (synthetic).');
+  });
+
+  it('live run L1.9 (25 Dec 2026): a filled form asks before it is left; the batch the page opened with does not', async () => {
+    const x = await setup();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const box = x.el.querySelector<HTMLInputElement>('input[name=quantity]')!;
+    box.dispatchEvent(new Event('click', { bubbles: true }));
+    expect(x.page.typed.leave()).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    box.value = '50';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(x.page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('This stock isn’t moved yet. Leave this page and discard what you entered?');
+    x.page.set('to', 'wb');
+    await x.page.save();
+    // Moved: nothing is left to lose.
+    expect(x.page.typed.leave()).toBe(true);
+    ask.mockRestore();
+  });
+
+  it('reads the batch again before a new move, and sends nothing when it changed since the page read it (matrix G I35)', async () => {
+    // Another tab moved one pack after this page read the batch.
+    const x = await setup({ balance: () => Promise.resolve(lot({ on_hand: '199', available: '184' })) });
+    x.page.set('to', 'wb');
+    x.page.set('quantity', '1');
+    await x.page.save();
+    expect(x.move.transfer).not.toHaveBeenCalled();
+    expect(x.render()).toContain(
+      'This batch changed since you opened this page: it now has 184 packs free (it had 185 packs free). Nothing was moved.',
+    );
+    // The page now holds the new figures: pressing again, after checking, moves it once.
+    expect(x.page.lot()!.balance.available).toBe('184');
+    await x.page.save();
+    expect(x.move.transfer).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers only batches with stock free to move, and says how much (walkthrough, 22 Dec 2026)', async () => {
+    const x = await setup();
+    const empty = { ...lot({ on_hand: null, available: null }), lot_id: 'lot-3', lot_code: 'EMPTY-1' };
+    const held = { ...lot({ on_hand: '20', reserved: '20', available: '0' }), lot_id: 'lot-4', lot_code: 'HELD-1' };
+    x.page.lots.set([lot(), empty, held]);
+    x.render();
+    expect([...x.el.querySelectorAll('select[name=lot] option')].map((o) => o.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      'Choose the batch',
+      'Sample food pack · SAMPLE-1 · 185 packs free',
+    ]);
+  });
+
+  it('look check (25 Dec 2026): opened from a batch with nothing free, the box names that batch and does not stand empty', async () => {
+    const held = { ...lot({ on_hand: '20', reserved: '20', available: '0' }), lot_id: 'lot-4', lot_code: 'HELD-1' };
+    const x = await setup({ lots: [lot(), held], link: 'lot-4' });
+    const box = x.el.querySelector<HTMLSelectElement>('select[name=lot]')!;
+    await until(
+      () => box.value === 'lot-4',
+      () => x.render(),
+    );
+    expect(box.selectedOptions[0].textContent!.replace(/\s+/g, ' ').trim()).toBe('Sample food pack · HELD-1 · none free to move');
+  });
+
+  it('offers a batch past the first 50 of its warehouse, also from its link and after a refused move (25 Dec 2026)', async () => {
+    const old = Array.from({ length: 50 }, (_, i) => ({
+      ...lot({ on_hand: '0', reserved: '0', quarantined: '0', available: '0' }),
+      lot_id: 'old-' + i,
+      lot_code: 'OLD-' + i,
+    }));
+    const x = await setup({
+      lots: [...old, { ...lot(), lot_id: 'lot-51', lot_code: 'SAMPLE-51' }],
+      link: 'lot-51',
+      balance: () => Promise.resolve({ ...lot(), lot_id: 'lot-51', lot_code: 'SAMPLE-51' }),
+      transfer: () => Promise.reject(new ApiError(409, 'VERSION_CONFLICT', 'x')),
+    });
+    expect(x.page.lot()?.lot_code).toBe('SAMPLE-51');
+    expect([...x.el.querySelectorAll('select[name=lot] option')].map((o) => o.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      'Choose the batch',
+      'Sample food pack · SAMPLE-51 · 185 packs free',
+    ]);
+    x.page.set('to', 'wb');
+    x.page.set('quantity', '10');
+    const read = x.page.lots();
+    await x.page.save();
+    await until(() => x.page.lots() !== read);
+    expect(x.page.lots()).toHaveLength(51);
+    expect(x.page.lot()?.lot_code).toBe('SAMPLE-51');
+  });
+
+  it('says so when the batch its link names is not in the warehouse, instead of an empty choice (25 Dec 2026)', async () => {
+    const x = await setup({ link: 'lot-of-another-warehouse' });
+    expect(x.page.lot()).toBeNull();
+    expect(x.render()).toContain('That batch isn’t in this warehouse’s list. Choose the batch to move.');
+    x.page.pickLot('lot-1');
+    expect(x.render()).not.toContain('That batch isn’t in this warehouse’s list.');
   });
 
   it('resends the same request after an unclear answer, so it is never done twice', async () => {
@@ -123,6 +234,8 @@ describe('Move stock (relief stage B, 21 Dec 2026)', () => {
     await x.page.save();
     const [first, second] = x.move.transfer.mock.calls.map((c) => ((c as unknown[])[1] as { client_uuid: string }).client_uuid);
     expect(second).toBe(first);
+    // The resend is not checked against a fresh read: the first try may have moved it already.
+    expect(x.stock.balance).toHaveBeenCalledTimes(1);
   });
 
   it('names a refusal by its code in plain words', async () => {

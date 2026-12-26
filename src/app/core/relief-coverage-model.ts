@@ -1,4 +1,5 @@
 import { NEEDS_PROGRAM, needsProgram } from './relief-needs-program';
+import { isRefused } from './refused-read';
 import { coverageHasKnownRecords } from './relief-coverage-records';
 import { computed, signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
@@ -15,7 +16,7 @@ import {
   sameOperationValue,
 } from './relief-operation-checks';
 import { exactDecimalEquivalent, exactDecimalValid } from './relief-stock-api';
-import { verifyCoverageContext, verifyEntryPage, verifySourcePage } from './relief-coverage-checks';
+import { coverageOpenStage, noneOfItem, verifyCoverageContext, verifyEntryPage, verifySourcePage } from './relief-coverage-checks';
 import { readCoveragePending, readDecisionPending, readMappingPending, reliefBPendingKey } from './relief-b-pending';
 import type { BActor, CoveragePending, DecisionPending } from './relief-b-pending';
 import type * as T from './relief-coverage-types';
@@ -44,6 +45,8 @@ export class ReliefCoverageModel {
   readonly error = signal('');
   /** The request has no program yet, so this step cannot open: the page points back to step 2. */
   readonly needsProgram = signal(false);
+  /** The code of a read the server refused because of the person's access; '' otherwise. Trying again can't help then. */
+  readonly refused = signal('');
   readonly sourcesComplete = computed(
     () => !!this.context() && this.sourceCursor() === null && this.sources().length === this.context()!.source_count,
   );
@@ -79,6 +82,7 @@ export class ReliefCoverageModel {
   }
   private fail(error: unknown) {
     this.needsProgram.set(needsProgram(error));
+    this.refused.set(error instanceof ApiError && isRefused(error) ? error.code : '');
     this.error.set(
       error instanceof ApiError && error.code === 'COVERAGE_COMMAND_UNRESOLVED'
         ? 'The original coverage result is not yet confirmed. Keep its reference; another write remains blocked.'
@@ -187,7 +191,8 @@ export class ReliefCoverageModel {
   async nextSources() {
     const c = this.context(),
       cursor = this.sourceCursor();
-    if (this.busy() || this.pending() || this.conflict() || !c || !cursor) return;
+    // Reading further waits only for this request's own unconfirmed save, not for another request's (26 Dec 2026).
+    if (this.busy() || this.pending()?.intake_id === this.id || this.conflict() || !c || !cursor) return;
     const epoch = this.epoch;
     this.busy.set(true);
     this.error.set('');
@@ -220,7 +225,7 @@ export class ReliefCoverageModel {
   async nextEntries() {
     const c = this.context(),
       cursor = this.entryCursor();
-    if (this.busy() || this.pending() || this.conflict() || !c || !cursor) return;
+    if (this.busy() || this.pending()?.intake_id === this.id || this.conflict() || !c || !cursor) return;
     const epoch = this.epoch;
     this.busy.set(true);
     this.error.set('');
@@ -253,7 +258,7 @@ export class ReliefCoverageModel {
   private allowed(kind: Kind) {
     this.checkOther();
     const c = this.context();
-    return !this.locked() && !!c?.applicable_assignment && c.intake_stage === 'under_review' && c.capabilities[kind].allowed;
+    return !this.locked() && !!c?.applicable_assignment && coverageOpenStage(c.intake_stage) && c.capabilities[kind].allowed;
   }
   private expected(f: Fields, c: CoverageContextR3) {
     const valid =
@@ -288,7 +293,7 @@ export class ReliefCoverageModel {
       this.provenance({ source: f.source, reference: f.reference, effective_at: f.effective_at }) &&
       validText(f.external_record_key) &&
       sameOperationValue(f.unit, c.scope.item.unit) &&
-      exactDecimalValid(f.quantity, f.unit.precision) &&
+      exactDecimalValid(f.quantity, f.unit.precision, noneOfItem(c, this.sources(), f.external_record_key)) &&
       ['issued', 'received'].includes(f.stage) &&
       operationDate(f.occurred_at) &&
       (f.assistance_key === null || this.entries().some((e) => e.state === 'current' && e.assistance_key === f.assistance_key))
@@ -465,7 +470,7 @@ export class ReliefCoverageModel {
           c.intake_version === before.expected_intake_version &&
           c.operation_version === r.operation_version &&
           c.generation === r.generation &&
-          c.intake_stage === 'under_review',
+          coverageOpenStage(c.intake_stage),
       );
       const row = c.entries.items.find((e) => e.id === r.entry_id),
         fact =

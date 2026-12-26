@@ -26,13 +26,25 @@ import {
   STOCK_ENTRY_MAX,
   exactDecimalEquivalent,
 } from '../../core/relief-stock-api';
-import { OfficeAssignmentHint } from './office-access';
+import { OfficeAssignmentHint } from './office-hint';
 import { revealAlert } from '../reveal-alert';
 import { plainKey } from '../../core/plain-words';
-import { dateTime } from '../../core/dates';
+import { dateTime, realDate } from '../../core/dates';
+import { StockBatchApi } from '../../core/stock-batch-api';
+import type { CreateBatch } from '../../core/stock-batch-api';
+import type { ReliefLot } from '../../core/relief-api';
+import { nextBatchCode } from '../../core/relief-cycle-code';
 import { Toasts } from '../../core/toast';
+import { typedWork } from '../../core/typed-work';
 import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
+import { load as loadSaved, save as keepSaved } from '../../core/persist';
+
+/** Where Receive stock remembers the warehouse a person last received into (FI-59), with their id after it. */
+const LAST_WAREHOUSE = 'relief-last-warehouse:';
+/** Matrix G G-DATA-9: the usual sources of relief goods, offered as suggestions in Supplier or donor. */
+export const DONOR_SUGGESTIONS = ['LGU fund (MDRRM Fund)', 'DSWD', 'Province of Masbate', 'NGO: ', 'Private donor: ', 'Other: '] as const;
 import { Icon } from '../../core/ui';
+import { ServerClock } from '../../core/server-clock';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { BackLink } from '../back-link';
 
@@ -88,7 +100,8 @@ function validStockPending(value: unknown, actor: string): value is Pending {
   return (
     receive.damaged === '0' &&
     receive.condition === 'usable' &&
-    text(receive.provider, 500) &&
+    // The server takes a supplier or donor of up to 1,000 characters (relief ReceiveBody, 24 Dec 2026).
+    text(receive.provider, 1000) &&
     !!receive.provider.trim() &&
     receive.follow_up === '' &&
     (receive.reference === undefined || text(receive.reference, 120)) &&
@@ -107,6 +120,17 @@ const STOCK_LABELS: FieldLabels = {
   '/fields/reference': 'Receipt or PO number',
   '/fields/reason': 'Reason',
 };
+/** FI-59 (24 Dec 2026): the new batch's boxes on Receive stock, named as on New empty batch. */
+const BATCH_LABELS: FieldLabels = {
+  '/data/lot_code': 'Batch code',
+  '/data/expiry_kind': 'Expiry',
+  '/data/expires_on': 'Expiry date',
+};
+type NewBatch = { code: string; expiry: '' | 'known' | 'unknown' | 'not_applicable'; date: string };
+/** The server said no for good: the request can be corrected and sent as a new one (as New empty batch decides). */
+const refusedForGood = (e: unknown) =>
+  e instanceof ApiError &&
+  ([400, 401, 403, 422].includes(e.status) || (e.status === 409 && ['DUPLICATE', 'RELIEF_REFERENCE_OFFICE'].includes(e.code)));
 const blank = (): Input => ({ quantity: '', source: '', provider: '', reference: '', reason: '', occurred_at: '', confirmed: false });
 
 @Component({
@@ -127,13 +151,18 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reference:
     .intobatch{margin:0;padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--brand-50);font-size:var(--fs-sm);color:var(--text)}.intobatch b{font-weight:500;color:var(--ink)}
     .rnote h3{margin:0 0 var(--s-1);font-size:var(--fs-sm);font-weight:600;color:inherit}.rnote p{margin:0}.rnote{display:flex;flex-direction:column;gap:var(--s-1)}
     .rnote ul{margin:0;padding-left:var(--s-5)}
-    .check{display:flex;gap:var(--s-2);align-items:flex-start;font-size:var(--fs-sm)}`,
+    .check{display:flex;gap:var(--s-2);align-items:flex-start;font-size:var(--fs-sm)}
+    .newbatch{padding:var(--s-3);border:1px solid var(--line);border-radius:var(--r-md)}
+    .newbatch legend{padding:0 var(--s-1);font-size:var(--fs-sm);font-weight:500;color:var(--ink)}
+    .newbatch .rhint,.newbatch .rnote{margin:0}`,
   ],
 })
 export class ReliefStockPage {
   readonly api = inject(ReliefStockApi);
+  protected readonly donors = DONOR_SUGGESTIONS;
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private config = inject(API_CONFIG);
   private route = inject(ActivatedRoute);
   readonly context = signal<InventoryContext | null>(null);
@@ -141,8 +170,37 @@ export class ReliefStockPage {
   readonly item = signal('');
   /** The chosen warehouse's batches of the chosen item: the Batch box's choices. */
   readonly lots = signal<StockLot[]>([]);
-  /** Master table (Ella, 22 Dec 2026): the Batch box holds a batch, or 'new' for "A new batch" (made on New empty batch). */
+  /** Master table (Ella, 22 Dec 2026): the Batch box holds a batch, or 'new' for "A new batch" (made on this page, FI-59). */
   readonly batchChoice = signal('');
+  private readonly batchApi = inject(StockBatchApi);
+  /**
+   * FI-59 (24 Dec 2026): "A new batch" is made right here, with its code and expiry, and then chosen, so a donor truck is
+   * logged in one page. The code follows this item's last batch here, as on New empty batch.
+   */
+  readonly newBatch = signal<NewBatch>({ code: '', expiry: '', date: '' });
+  /**
+   * 25 Dec 2026: the server takes stock whose expiry isn't known yet and records the expiry later (its batches carry
+   * `record_expiry`), so "Not known yet" is offered. An older server refuses such a delivery, so there it is not.
+   */
+  readonly expiryLater = signal(false);
+  readonly makingBatch = signal(false);
+  readonly batchError = signal('');
+  /** The request's reference: kept until the batch is made or refused, so pressing again never makes a second batch. */
+  private readonly batchRef = signal('');
+  /** The reply didn't come back: the batch may exist, so its boxes stay as sent and the next press checks first. */
+  readonly batchUnclear = signal(false);
+  readonly newBatchMissing = computed(() => {
+    const b = this.newBatch(),
+      out: string[] = [];
+    if (!b.code.trim()) out.push('Batch code');
+    if (!b.expiry) out.push('Expiry');
+    else if (b.expiry === 'known' && !realDate(b.date)) out.push('Expiry date');
+    return out;
+  });
+  readonly pastNewExpiry = computed(() => {
+    const b = this.newBatch();
+    return b.expiry === 'known' && realDate(b.date) && b.date < this.serverClock.today();
+  });
   /** The Item box: the warehouse office's items in use, and the chosen batch's item even when it is no longer in use. */
   readonly items = computed(() => {
     const c = this.context(),
@@ -154,6 +212,12 @@ export class ReliefStockPage {
   readonly latest = signal<StockLot | null>(null);
   readonly input = signal<Input>(blank());
   readonly mode = signal<'receive' | 'opening'>('receive');
+  /** Asked about before it is lost; an entry sent is kept by its reference. The page's own time and code don't count. */
+  readonly typed = typedWork({
+    read: () => ({ entry: this.input(), batch: this.batchChoice() === 'new' ? this.newBatch() : null }),
+    saved: () => !!this.pending() || !!this.outcome(),
+    ask: 'This stock isn’t recorded yet. Leave this page and discard what you entered?',
+  });
   readonly outcome = signal<StockOutcome | null>(null);
   readonly pending = signal<Pending | null>(null);
   readonly busy = signal(false);
@@ -198,6 +262,10 @@ export class ReliefStockPage {
       this.epoch++;
       this.controller?.abort();
     });
+  }
+  /** The saved card's main button: after a new batch's starting count the next thing is the delivery itself (walkthrough, 22 Dec 2026). */
+  nextLabel(o: StockOutcome) {
+    return o.original.kind === 'stock_opening' ? 'Add the delivery' : 'Receive more';
   }
   link(view: string) {
     return ['/sakuna/relief-and-logistics', view];
@@ -330,6 +398,9 @@ export class ReliefStockPage {
       const wantOffice = c.items.find((i) => i.id === wantItem)?.office_id;
       // An item's page names the item: its first warehouse of the same office is chosen with it.
       if (!this.warehouse() && wantOffice) this.warehouse.set(c.warehouses.find((w) => w.office_id === wantOffice)?.id ?? '');
+      // FI-59 (matrix G): otherwise the warehouse this person last received into, then the first one.
+      const last = loadSaved<string>(LAST_WAREHOUSE + this.access.current().id, '');
+      if (!this.warehouse() && last && c.warehouses.some((w) => w.id === last)) this.warehouse.set(last);
       if (!this.warehouse() && c.warehouses.length) this.warehouse.set(c.warehouses[0]!.id);
       if (!this.item() && wantItem && this.items().some((i) => i.id === wantItem)) this.item.set(wantItem);
       if (!this.item() && this.items().length === 1) this.item.set(this.items()[0]!.id);
@@ -343,23 +414,25 @@ export class ReliefStockPage {
   }
   /** The Warehouse box: the item stays when the new warehouse's office has it; the batch is chosen again. */
   async pickWarehouse(warehouse: string) {
-    if (this.locked()) return;
+    if (this.locked() || this.makingBatch()) return;
     this.warehouse.set(warehouse);
     if (!this.items().some((i) => i.id === this.item())) this.item.set(this.items().length === 1 ? this.items()[0]!.id : '');
     await this.reread();
   }
   /** The Item box. */
   async pickItem(item: string) {
-    if (this.locked()) return;
+    if (this.locked() || this.makingBatch()) return;
     this.item.set(item);
     await this.reread();
   }
   /** The Batch box: a batch is read afresh (its current counts) before anything is entered; "A new batch" opens none. */
   async pickBatch(choice: string) {
-    if (this.locked() || this.busy()) return;
+    if (this.locked() || this.busy() || this.makingBatch()) return;
     this.batchChoice.set(choice);
     if (choice && choice !== 'new') await this.choose(choice);
     else {
+      if (choice === 'new') this.startNewBatch();
+      this.typed.settled();
       this.selected.set(null);
       this.outcome.set(null);
       this.error.set('');
@@ -368,6 +441,10 @@ export class ReliefStockPage {
   private async reread() {
     this.notice.set('');
     this.batchChoice.set('');
+    // Another warehouse or item: a new batch started for the last one is left (its code is refused if made twice).
+    this.batchRef.set('');
+    this.batchUnclear.set(false);
+    this.batchError.set('');
     this.selected.set(null);
     this.latest.set(null);
     this.lots.set([]);
@@ -386,6 +463,110 @@ export class ReliefStockPage {
     }
     this.openSingle(epoch);
   }
+  /** The new batch's code starts from this item's batches here; a request still being checked keeps what was sent. */
+  private startNewBatch() {
+    this.batchError.set('');
+    if (this.batchRef()) return;
+    const name = this.items().find((i) => i.id === this.item())?.name ?? '';
+    this.newBatch.set({
+      code: nextBatchCode(
+        this.lots().map((l) => l.lot_code),
+        name,
+      ),
+      expiry: '',
+      date: '',
+    });
+    if (!this.expiryLater() && !this.lots().length) void this.checkExpiryLater();
+  }
+  /** With no batch of the item here to tell, any batch in the warehouse says whether the expiry can be recorded later. */
+  private async checkExpiryLater() {
+    try {
+      const page = await this.api.inventory(this.warehouse(), undefined, undefined, this.controller?.signal);
+      if (page.items.some((l) => l.record_expiry)) this.expiryLater.set(true);
+    } catch {
+      /* "Not known yet" just isn't offered */
+    }
+  }
+  setNewBatch<K extends keyof NewBatch>(key: K, value: NewBatch[K]) {
+    if (this.makingBatch() || this.batchUnclear()) return;
+    this.newBatch.update((b) => ({ ...b, [key]: value, ...(key === 'expiry' ? { date: '' } : {}) }));
+    this.batchError.set('');
+  }
+  /** Makes the new batch (the same request as New empty batch), then reads the batches again and chooses it. */
+  async makeBatch() {
+    const w = this.warehouse(),
+      i = this.item(),
+      b = this.newBatch();
+    if (this.makingBatch() || this.locked() || this.busy() || !w || !i || this.newBatchMissing().length) return;
+    const ref = this.batchRef() || crypto.randomUUID(),
+      data: CreateBatch['data'] = {
+        warehouse_id: w,
+        item_id: i,
+        lot_code: b.code.trim(),
+        expiry_kind: b.expiry as 'known' | 'unknown' | 'not_applicable',
+        expires_on: b.expiry === 'known' ? b.date : null,
+      };
+    this.batchRef.set(ref);
+    const epoch = this.epoch;
+    this.makingBatch.set(true);
+    this.batchError.set('');
+    try {
+      const made = await this.sendBatch(ref, data);
+      if (epoch !== this.epoch) return;
+      this.batchRef.set('');
+      this.batchUnclear.set(false);
+      if (made.id !== ref || made.warehouse_id !== w || made.item_id !== i || made.lot_code !== data.lot_code)
+        throw new ApiError(409, 'REFERENCE_MISMATCH', 'The batch made does not match the details you sent.');
+      this.toasts.success(`Batch ${batchName(made.lot_code)} made. Enter what arrived.`);
+      this.makingBatch.set(false);
+      await this.readLots();
+      if (epoch !== this.epoch) return;
+      await this.choose(made.id);
+      // The server wants a starting count before a delivery (G4.7). A batch made a moment ago is empty, so the count is
+      // filled in as 0 for the person to tick and save; then "Add the delivery" records what arrived.
+      const l = this.selected();
+      if (epoch === this.epoch && l?.lot_id === made.id && l.opening.state === 'unknown' && this.context()?.capabilities.declare_opening) {
+        this.changeMode('opening');
+        this.input.set({
+          ...blank(),
+          quantity: '0',
+          reason: 'New batch, made empty just now',
+          occurred_at: reliefNowToMinute(0, this.serverClock.now()),
+        });
+        this.typed.settled();
+      }
+    } catch (e) {
+      if (epoch !== this.epoch) return;
+      if (refusedForGood(e)) {
+        this.batchRef.set('');
+        this.batchUnclear.set(false);
+      }
+      this.batchError.set(
+        describeError(e, BATCH_LABELS) +
+          (this.batchUnclear()
+            ? ' It isn’t clear whether the batch was made. Press the button again to check: it never makes a second one.'
+            : ''),
+      );
+    } finally {
+      if (epoch === this.epoch) this.makingBatch.set(false);
+    }
+  }
+  /** After a reply that didn't come back, the batch is read by its reference before it is sent again. */
+  private async sendBatch(ref: string, data: CreateBatch['data']): Promise<ReliefLot> {
+    if (this.batchUnclear()) {
+      try {
+        return await this.batchApi.current(ref, this.controller?.signal);
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 404)) throw e;
+      }
+    }
+    try {
+      return await this.batchApi.create({ client_uuid: ref, data });
+    } catch (e) {
+      if (!refusedForGood(e)) this.batchUnclear.set(true);
+      throw e;
+    }
+  }
   /** Every batch of the item in the warehouse (`readAllLots`). */
   private async readLots() {
     const epoch = this.epoch,
@@ -394,6 +575,7 @@ export class ReliefStockPage {
     const all = await readAllLots(this.api, w, i, this.controller?.signal);
     if (epoch !== this.epoch || w !== this.warehouse() || i !== this.item()) return;
     this.lots.set(all);
+    if (all.some((l) => l.record_expiry)) this.expiryLater.set(true);
   }
   /** With one batch of the item there, it is chosen for you. */
   private openSingle(epoch: number) {
@@ -409,7 +591,8 @@ export class ReliefStockPage {
     this.outcome.set(null);
     this.batchChoice.set(id);
     // Owner (17 Dec 2026): the time it arrived starts at now; staff change it only for an earlier delivery.
-    this.input.set({ ...blank(), occurred_at: reliefNowToMinute() });
+    this.input.set({ ...blank(), occurred_at: reliefNowToMinute(0, this.serverClock.now()) });
+    this.typed.settled();
     this.error.set('');
     const epoch = this.epoch;
     this.busy.set(true);
@@ -441,7 +624,7 @@ export class ReliefStockPage {
         `${opening ? 'Starting count' : 'Quantity received'} (${lot.unit.unit_code}): ${d.quantity} is more than ${STOCK_ENTRY_MAX.toLocaleString('en-PH')} at once. Check the number; record a bigger delivery in parts.`,
       );
     if (!d.occurred_at || !Number.isFinite(time)) out.push(`${opening ? 'When it was counted' : 'When it arrived'}: fill this in.`);
-    else if (time > Date.now()) out.push(`${opening ? 'When it was counted' : 'When it arrived'}: it cannot be in the future.`);
+    else if (time > this.serverClock.now()) out.push(`${opening ? 'When it was counted' : 'When it arrived'}: it cannot be in the future.`);
     if (!d.source.trim()) out.push('Delivery proof: fill this in.');
     if (!opening && !d.provider.trim()) out.push('Supplier or donor: fill this in.');
     if (opening && !d.reason.trim()) out.push('Why you are entering the starting count: fill this in.');
@@ -462,6 +645,7 @@ export class ReliefStockPage {
     this.notice.set('');
     this.mode.set(mode);
     this.input.set(blank());
+    this.typed.settled();
     this.error.set('');
   }
   async compare() {
@@ -596,6 +780,7 @@ export class ReliefStockPage {
       return;
     }
     this.warehouse.set(result.current.warehouse.id);
+    keepSaved(LAST_WAREHOUSE + this.access.current().id, result.current.warehouse.id);
     this.item.set(result.current.item.id);
     this.outcome.set(result);
     this.selected.set(result.current);

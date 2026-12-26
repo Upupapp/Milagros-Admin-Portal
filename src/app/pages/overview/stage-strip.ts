@@ -2,6 +2,7 @@ import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { medianDays } from '../../core/overview';
 import { Icon } from '../../core/ui';
+import { statusText } from '../../core/status';
 import { StageRow, waitDays } from '../../core/service-analytics-api';
 
 /**
@@ -35,14 +36,14 @@ const MIN_N = 5;
   selector: 'app-stage-strip',
   imports: [RouterLink, Icon],
   template: `
-    <ol class="strip" [attr.aria-label]="label()">
+    <ol class="strip" [class.six]="rows().length + (done() ? 1 : 0) === 6" [attr.aria-label]="label()">
       @for (s of rows(); track s.status; let i = $index) {
         <li [class.big]="s.status === largest()" [class.slow]="s.status === slowest() && s.status !== largest()">
-          <span class="st"><span class="nm">{{ i + 1 }} · {{ s.status }}</span>@if (s.status === largest()) { <span class="pill plain tone-brand-soft">Largest</span> }@if (s.status === slowest()) { <span class="pill plain tone-gold">Slowest</span> }</span>
+          <span class="st"><span class="nm">{{ i + 1 }} · {{ statusText(s.status) }}</span>@if (s.status === largest()) { <span class="pill plain tone-brand-soft">Largest</span> }@if (s.status === slowest()) { <span class="pill plain tone-gold">Slowest</span> }</span>
           @if (s.open) {
             <b class="n">{{ s.open }}</b>
             @if (median(s); as m) { <span class="md" [class.slow]="s.status === slowest()">{{ m }}</span> }
-            @if (s.oldest; as o) { <span class="muted old">Oldest · {{ d(o.days_waiting) }} · <span class="ref">{{ o.reference_no }}</span></span> }
+            @if (s.oldest; as o) { <span class="muted old">Oldest · {{ d(o.days_waiting, o.hours_waiting) }} · <span class="ref">{{ o.reference_no }}</span></span> }
           } @else {
             <span class="none">None waiting</span>
           }
@@ -50,7 +51,7 @@ const MIN_N = 5;
       }
       @if (done(); as x) {
         <li class="done">
-          <span class="st"><span class="nm"><app-icon name="check" [size]="14" /> {{ x.status }}</span></span>
+          <span class="st"><span class="nm"><app-icon name="check" [size]="14" /> {{ statusText(x.status) }}</span></span>
           @if (x.count) { <b class="n">{{ x.count }}</b> } @else { <span class="none">None</span> }
           <span class="md">{{ x.caption }}</span>
           @if (x.link; as l) { <a class="link" [routerLink]="l.path" [queryParams]="l.query ?? {}">{{ l.label }}</a> }
@@ -59,7 +60,10 @@ const MIN_N = 5;
     </ol>
   `,
   styles: `
+    :host { display: block; container-type: inline-size; }
     .strip { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); }
+    /* Look check P2 (25 Dec 2026): six steps stand in one row or in two rows of three; at 800 px "Released" stood alone in a second row. */
+    @container (min-width: 26rem) and (max-width: 51.99rem) { .strip.six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     li { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-md); background: var(--white); border: 1px solid var(--line); border-top: 3px solid var(--line); min-width: 0; }
     li.big { border-top-color: var(--brand); } li.slow { border-top-color: var(--gold); }
     li.done { background: var(--green-50); border-top-color: var(--green); }
@@ -76,6 +80,7 @@ const MIN_N = 5;
   `,
 })
 export class StageStrip {
+  protected readonly statusText = statusText;
   readonly stages = input<StageRow[]>([]);
   readonly label = input('Open requests by stage');
   readonly done = input<StageDone | null>(null);
@@ -91,10 +96,10 @@ export class StageStrip {
   protected median(s: StageRow) {
     const t = s.days_in_stage;
     // UX-13: under five finished stays there is no median line at all ("too few" beside a count of 1 reads as a contradiction).
-    return t.median_days === null || t.n < MIN_N ? '' : 'Median ' + medianDays(t.median_days) + ' in this stage';
+    return t.median_days === null || t.n < MIN_N ? '' : 'Usually done in ' + medianDays(t.median_days).toLowerCase();
   }
-  protected d(n: number) {
-    return waitDays(n);
+  protected d(n: number, hours?: number) {
+    return waitDays(n, hours);
   }
 }
 const rank = (s: string) => {

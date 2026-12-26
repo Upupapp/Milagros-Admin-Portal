@@ -70,7 +70,18 @@ const entry = (n: number, kind: LedgerEntry['kind'] = 'stock_receive'): LedgerEn
     reference: 'DR-2026-' + String(n).padStart(4, '0'),
   }) as LedgerEntry;
 
-async function render(actions: string[], caps: Partial<InventoryContext['capabilities']> = {}, balance?: () => Promise<StockLot>) {
+/** Twelve movements over two server pages, oldest first as the server lists them: four deliveries, then other movements. */
+const twelve = [
+  [entry(1), entry(2), entry(3), entry(4), entry(10, 'stock_reserve'), entry(11, 'stock_reserve')],
+  Array.from({ length: 6 }, (_, i) => entry(12 + i, 'stock_reserve')),
+];
+
+async function render(
+  actions: string[],
+  caps: Partial<InventoryContext['capabilities']> = {},
+  balance?: () => Promise<StockLot>,
+  pages = twelve,
+) {
   const context = {
     contract: 'S07-STOCK-1',
     capabilities: {
@@ -85,14 +96,13 @@ async function render(actions: string[], caps: Partial<InventoryContext['capabil
     warehouses: [lot.warehouse],
     items: [lot.item],
   } as InventoryContext;
-  // Twelve movements over two server pages: four deliveries, then other movements.
-  const all = [entry(1), entry(2), entry(3), entry(4), ...Array.from({ length: 8 }, (_, i) => entry(10 + i, 'stock_reserve'))];
   const stock = {
     context: vi.fn().mockResolvedValue(context),
     balance: vi.fn(balance ?? (async () => structuredClone(lot))),
-    ledger: vi.fn(async (_i: string, _w: string, _l?: string, cursor?: string) =>
-      cursor ? { items: all.slice(6), next_cursor: null, server_time: '' } : { items: all.slice(0, 6), next_cursor: 'p2', server_time: '' },
-    ),
+    ledger: vi.fn(async (_i: string, _w: string, _l?: string, cursor?: string) => {
+      const n = Number(cursor ?? 0);
+      return { items: pages[n]!, next_cursor: n + 1 < pages.length ? String(n + 1) : null, server_time: '' };
+    }),
   };
   const relief = {
     warehouse: vi.fn().mockResolvedValue({ id: 'w1', address: 'Purok 2, beside the barangay hall', active: true }),
@@ -132,6 +142,137 @@ async function render(actions: string[], caps: Partial<InventoryContext['capabil
   return { fixture, page, el, text, stock };
 }
 
+describe('a batch received before its expiry was known (25 Dec 2026)', () => {
+  const later = (allowed = true): StockLot => ({
+    ...structuredClone(lot),
+    expiry_kind: 'unknown',
+    expires_on: null,
+    record_expiry: { allowed, reasons: allowed ? [] : ['ACTION_REQUIRED'] },
+  });
+  /** A box found by the words of its label (before its required mark). */
+  const box = (el: HTMLElement, words: string) =>
+    [...el.querySelectorAll('app-batch-expiry label')]
+      .find((l) => (l.firstChild?.textContent ?? '').trim() === words)!
+      .querySelector<HTMLInputElement | HTMLSelectElement>('input, select')!;
+  const type = (control: HTMLInputElement | HTMLSelectElement, value: string) => {
+    control.value = value;
+    control.dispatchEvent(new Event(control instanceof HTMLSelectElement ? 'change' : 'input'));
+  };
+  const save = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('app-batch-expiry button[type="submit"]')!;
+
+  it('records the expiry on the batch’s page; a lost answer sends the very same details again', async () => {
+    let read: StockLot = later();
+    const { fixture, el, text, stock } = await render(['View', 'Adjust stock'], {}, async () => read);
+    const recordExpiry = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK_ERROR', 'No reply'))
+      .mockResolvedValue({ current: lot });
+    Object.assign(stock, { recordExpiry });
+    expect(text()).toContain('Record when this batch expires');
+    expect(save(el).disabled).toBe(true);
+    type(box(el, 'Expiry'), 'known');
+    fixture.detectChanges();
+    type(box(el, 'How you know'), 'Printed on the box');
+    // The date's box has just appeared: it is typed until the form has taken it.
+    await until(
+      () => {
+        type(box(el, 'Expiry date'), '2027-03-31');
+        fixture.detectChanges();
+        return !save(el).disabled;
+      },
+      () => fixture.detectChanges(),
+    );
+    save(el).click();
+    await until(
+      () => save(el).textContent!.trim() === 'Check and save' && !save(el).disabled,
+      () => fixture.detectChanges(),
+    );
+    expect(text()).toContain('It isn’t clear whether the expiry was saved.');
+    read = structuredClone(lot);
+    save(el).click();
+    await until(
+      () => !el.querySelector('app-batch-expiry'),
+      () => fixture.detectChanges(),
+    );
+    expect(recordExpiry).toHaveBeenCalledTimes(2);
+    expect(recordExpiry.mock.calls[1]).toEqual(recordExpiry.mock.calls[0]);
+    expect(recordExpiry.mock.calls[0]).toEqual([
+      'lot-1',
+      {
+        client_uuid: expect.any(String),
+        expected_version: 3,
+        expiry_kind: 'known',
+        expires_on: '2027-03-31',
+        reason: 'Printed on the box',
+      },
+    ]);
+    expect(text()).toContain('31 Mar 2027');
+  });
+
+  it('keeps what was typed when the batch changed meanwhile, and sends it with the newest version', async () => {
+    let read: StockLot = later();
+    const { fixture, el, text, stock } = await render(['View', 'Adjust stock'], {}, async () => read);
+    const recordExpiry = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'stale'))
+      .mockResolvedValue({ current: lot });
+    Object.assign(stock, { recordExpiry });
+    type(box(el, 'Expiry'), 'not_applicable');
+    type(box(el, 'How you know'), 'Water container');
+    fixture.detectChanges();
+    read = { ...later(), lot_version: 4 };
+    save(el).click();
+    await until(
+      () => text().includes('What you typed is kept') && !save(el).disabled && stock.balance.mock.calls.length === 2,
+      () => fixture.detectChanges(),
+    );
+    await until(
+      () => fixture.componentInstance.lot()?.lot_version === 4,
+      () => fixture.detectChanges(),
+    );
+    expect((box(el, 'How you know') as HTMLInputElement).value).toBe('Water container');
+    save(el).click();
+    await until(
+      () => recordExpiry.mock.calls.length === 2,
+      () => fixture.detectChanges(),
+    );
+    expect(recordExpiry.mock.calls[1]![1]).toMatchObject({ expected_version: 4, expiry_kind: 'not_applicable', expires_on: null });
+  });
+
+  it('asks before the page is left with the expiry filled in and not saved, and never after it is saved (25 Dec 2026)', async () => {
+    let read: StockLot = later();
+    const { fixture, page, el, stock } = await render(['View', 'Adjust stock'], {}, async () => read);
+    Object.assign(stock, { recordExpiry: vi.fn().mockResolvedValue({ current: lot }) });
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    expect(page.typed.leave()).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    type(box(el, 'Expiry'), 'not_applicable');
+    type(box(el, 'How you know'), 'Water container');
+    fixture.detectChanges();
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledExactlyOnceWith('This batch’s expiry isn’t saved. Leave this page and discard what you entered?');
+    expect((box(el, 'How you know') as HTMLInputElement).value).toBe('Water container');
+    read = structuredClone(lot);
+    save(el).click();
+    await until(
+      () => !el.querySelector('app-batch-expiry'),
+      () => fixture.detectChanges(),
+    );
+    expect(page.typed.leave()).toBe(true);
+    expect(ask).toHaveBeenCalledOnce();
+    vi.restoreAllMocks();
+  });
+
+  it('says who can record it to someone who can’t, and nothing on a server that can’t record it later', async () => {
+    const { el } = await render(['View'], {}, async () => later(false));
+    expect(el.querySelector('app-batch-expiry form')).toBeNull();
+    expect(el.querySelector('app-batch-expiry')!.textContent).toContain('can correct stock counts');
+    TestBed.resetTestingModule();
+    const old = await render(['View'], {}, async () => ({ ...later(), record_expiry: undefined }));
+    expect(old.el.querySelector('app-batch-expiry')).toBeNull();
+  });
+});
+
 describe('a batch’s own page (master table, Ella, 22 Dec 2026)', () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -169,22 +310,69 @@ describe('a batch’s own page (master table, Ella, 22 Dec 2026)', () => {
         li.querySelector('small')!.textContent,
       ]),
     ).toEqual([
-      ['1 pack from Sample donor 1 · Ref. DR-2026-0001', '10 Dec 2026'],
-      ['2 packs from Sample donor 2 · Ref. DR-2026-0002', '10 Dec 2026'],
+      ['4 packs from Sample donor 4 · Ref. DR-2026-0004', '10 Dec 2026'],
       ['3 packs from Sample donor 3 · Ref. DR-2026-0003', '10 Dec 2026'],
+      ['2 packs from Sample donor 2 · Ref. DR-2026-0002', '10 Dec 2026'],
     ]);
     expect(t).toContain('1 more in the history below.');
   });
 
-  it('shows the whole history, read page by page from the server, ten entries a page', async () => {
+  /** The amount of each row of the history on screen. */
+  const amounts = (el: HTMLElement) =>
+    [...el.querySelectorAll('app-stock-history tbody tr')].map((tr) => tr.querySelector('th small')!.textContent!.trim());
+
+  it('shows the whole history newest first, read page by page from the server, ten entries a page (25 Dec 2026)', async () => {
     const x = await render(['View']);
     expect(x.stock.ledger).toHaveBeenCalledTimes(2);
     expect(x.page.entries()).toHaveLength(12);
-    expect(x.el.querySelectorAll('app-stock-history tbody tr')).toHaveLength(10);
+    expect(amounts(x.el)).toEqual([17, 16, 15, 14, 13, 12, 11, 10, 4, 3].map((n) => n + ' packs'));
     x.page.histPage.set(1);
     x.fixture.detectChanges();
-    expect(x.el.querySelectorAll('app-stock-history tbody tr')).toHaveLength(2);
-    expect(x.text()).not.toContain('Show older changes');
+    expect(amounts(x.el)).toEqual(['2 packs', '1 pack']);
+    expect(x.text()).not.toContain('Show newer changes');
+  });
+
+  it('a history longer than one reading says its newest changes are missing, and reads on from there', async () => {
+    const x = await render(
+      ['View'],
+      {},
+      undefined,
+      Array.from({ length: 43 }, (_, i) => [entry(i + 1)]),
+    );
+    const press = () => {
+      const button = [...x.el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Show newer changes')!;
+      button.click();
+      return until(
+        () => !x.page.readingLedger(),
+        () => x.fixture.detectChanges(),
+      );
+    };
+    expect(x.stock.ledger).toHaveBeenCalledTimes(40);
+    expect(x.text()).toContain('This batch has more than 40 changes. The newest aren’t here yet.');
+    expect(x.text()).toContain('Newer deliveries may not be here yet: see the history below.');
+    expect(amounts(x.el)[0]).toBe('40 packs');
+    // Reading on fails once: what was read stays, and it can be pressed again.
+    x.stock.ledger.mockRejectedValueOnce(new ApiError(0, 'NETWORK_ERROR', 'No reply'));
+    await press();
+    expect(x.text()).toContain('Newer changes could not be read.');
+    expect(amounts(x.el)[0]).toBe('40 packs');
+    await press();
+    expect(amounts(x.el).slice(0, 4)).toEqual(['43 packs', '42 packs', '41 packs', '40 packs']);
+    expect(x.page.entries()).toHaveLength(43);
+    expect(x.text()).not.toMatch(/could not be read|aren’t here yet|may not be here yet/);
+    expect(x.el.querySelector('.rcpts li')!.textContent).toContain('43 packs from Sample donor 43');
+  });
+
+  it('a history that could not be read is not “None yet” under Deliveries received', async () => {
+    const x = await render(['View']);
+    x.stock.ledger.mockRejectedValue(new ApiError(0, 'NETWORK_ERROR', 'No reply'));
+    await x.page.load();
+    await until(
+      () => !x.page.readingLedger(),
+      () => x.fixture.detectChanges(),
+    );
+    expect(x.text()).toContain('The history could not be read.');
+    expect(x.el.querySelector('.rcpts')!.textContent!.trim()).toBe('They could not be read.');
   });
 
   it('offers each task only to someone who can do it, and always the way to its item and warehouse', async () => {
@@ -215,5 +403,18 @@ describe('a batch’s own page (master table, Ella, 22 Dec 2026)', () => {
     expect(x.page.notHere()).toBe(true);
     expect(x.el.querySelector('app-not-here')).not.toBeNull();
     expect(x.el.querySelector('.bgrid')).toBeNull();
+  });
+
+  it('says a link with a batch id the server cannot read is not here, with the way back and no Try again (matrix G N22.b)', async () => {
+    const x = await render(['View'], {}, async () => {
+      throw new ApiError(422, 'VALIDATION_FAILED', 'Invalid', [{ path: '/id', message: 'Invalid uuid' }]);
+    });
+    expect(x.page.notHere()).toBe(true);
+    expect(x.page.error()).toBe('');
+    expect(x.text()).toContain('That batch is not here');
+    expect(x.text()).not.toMatch(/enter a valid ID|Try again/);
+    const back = x.el.querySelector('app-not-here a') as HTMLAnchorElement;
+    expect(back.textContent!.trim()).toBe('Back to Inventory');
+    expect(back.getAttribute('href')).toBe('/sakuna/relief-and-logistics/inventory');
   });
 });

@@ -17,7 +17,7 @@ import {
 } from '../../core/preparedness-api';
 import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
-import { LivePreparednessPage } from './preparedness-live';
+import { LivePreparednessPage, reopenedWords } from './preparedness-live';
 const actor: Person = {
   id: 'synthetic-staff',
   name: 'Synthetic staff',
@@ -126,6 +126,66 @@ describe('S02 versioned workflow boundaries', () => {
     });
     expect(api.publish).not.toHaveBeenCalled();
   });
+  it('Keep what I typed puts this person’s fields and checks on the newer version (I2, 25 Dec 2026)', async () => {
+    const theirs = recorded('someone-else', 9);
+    theirs.assessment.actions[0] = { ...theirs.assessment.actions[0], owner: 'Their owner' };
+    const api = {
+      get: vi.fn().mockResolvedValue(bundle()),
+      history: noHistory(),
+      identity: signedInAs(null),
+      save: vi
+        .fn()
+        .mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'changed'))
+        .mockResolvedValue(recorded('me', 10)),
+    };
+    const { h, page, text } = await setup(api);
+    const el = h.routeNativeElement as HTMLElement;
+    const press = (label: string) =>
+      Array.from(el.querySelectorAll('button'))
+        .find((b) => b.textContent!.trim() === label)!
+        .click();
+    page.draft.update((d) => ({ ...d!, gaps: 'No boat at the hall' }));
+    page.typed.touch();
+    await page.save('evidence');
+    expect(page.conflict()).toBe(true);
+    api.get.mockResolvedValue(theirs);
+    h.detectChanges();
+    expect(text()).toContain('Someone saved a newer version');
+    press('Compare with their version');
+    await until(
+      () => !!page.latest() && !page.busy(),
+      () => h.detectChanges(),
+    );
+    h.detectChanges();
+    expect(text()).toContain('Yours: No boat at the hall');
+    press('Keep what I typed');
+    h.detectChanges();
+    expect(page.conflict()).toBe(false);
+    expect(page.bundle()!.assessment.version).toBe(9);
+    expect(page.draft()).toMatchObject({ gaps: 'No boat at the hall', hazard: 'Synthetic flood' });
+    expect(page.draft()!.actions[0].owner).toBe('Their owner');
+    expect(page.dirtyFields()).toBe(true);
+    expect(page.dirtyChecks()).toBe(false);
+    expect(page.typed.dirty()).toBe(true);
+  });
+  it('A3 (25 Dec 2026): a save stopped by someone else’s takes the reader to its card, which says nothing was saved', async () => {
+    const api = {
+      get: vi.fn().mockResolvedValue(bundle()),
+      history: noHistory(),
+      identity: signedInAs(null),
+      save: vi.fn().mockRejectedValue(new ApiError(409, 'VERSION_CONFLICT', 'changed')),
+    };
+    const { h, page } = await setup(api);
+    page.draft.update((d) => ({ ...d!, gaps: 'No boat at the hall' }));
+    page.typed.touch();
+    await page.save('evidence');
+    h.detectChanges();
+    expect(page.conflict()).toBe(true);
+    const card = document.activeElement!;
+    expect(card.querySelector('h2')?.textContent).toBe('Someone saved a newer version');
+    expect(card.textContent).toContain('Nothing was saved.');
+    expect(page.draft()!.gaps).toBe('No boat at the hall');
+  });
   it('does not silently discard the other edited form while saving evidence', async () => {
     const api = { get: vi.fn().mockResolvedValue(bundle()), history: noHistory(), identity: signedInAs(null), save: vi.fn() };
     const { page } = await setup(api);
@@ -224,6 +284,15 @@ describe('S02 versioned workflow boundaries', () => {
     expect(page.source).toBe('Synthetic desk check');
     expect(h.routeNativeElement!.textContent).toContain('Saved: Validated');
     expect(h.routeNativeElement!.textContent).toContain('Synthetic desk check');
+    // Test matrix B7.15: Publish asks first; Not now sends nothing.
+    publish().click();
+    h.detectChanges();
+    expect(root.textContent).toContain('Residents see this validated assessment in the app.');
+    expect(api.publish).not.toHaveBeenCalled();
+    [...root.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Not now')!.click();
+    h.detectChanges();
+    expect(page.asking()).toBeNull();
+    expect(api.publish).not.toHaveBeenCalled();
   });
   it('reads the audit history in words, not the server reason', async () => {
     const api = {
@@ -266,6 +335,25 @@ describe('plain staff wording (flow 04, 10 Dec 2026)', () => {
     expect(text).toContain('Assessed 1 Dec 2026 · review by 10 Jun 2027.');
     expect(text).not.toContain('Asia/Manila');
     expect(text).not.toContain('not supplied');
+  });
+
+  it('C8 (25 Dec 2026): a long answer in the recorded evidence is shown whole, never cut after two lines', async () => {
+    const b = bundle();
+    b.assessment.hazard = 'Storm surge along the shore, river flooding after two days of rain, and landslides above the school road';
+    const api = { get: vi.fn().mockResolvedValue(b), history: noHistory(), identity: signedInAs(null) };
+    const { h, current } = await setup(api);
+    // Someone who only views reads the evidence in the tiles, where there is no form that shows the rest.
+    current.set({ ...actor, tabs: { sakuna: { subs: ['barangay-preparedness'], items: { 'Barangay preparedness': ['View'] } } } });
+    const answers = () => Array.from((h.routeNativeElement as HTMLElement).querySelectorAll('.tiles dd')).map((d) => d.textContent);
+    await until(
+      () => answers().length > 0,
+      () => h.detectChanges(),
+    );
+    expect(answers()).toContain(b.assessment.hazard);
+    const css = ((LivePreparednessPage as unknown as { ɵcmp: { styles: string[] } }).ɵcmp.styles ?? []).join('\n');
+    const rule = /\.tiles\[[^\]]+\]\s+dd\[[^\]]+\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toContain('overflow-wrap');
+    expect(rule).not.toMatch(/line-clamp|overflow:\s*hidden/);
   });
 });
 describe('E2E 10 Dec 2026 bug 3: a refused validation keeps the page and the step', () => {
@@ -315,6 +403,21 @@ describe('E2E 10 Dec 2026 bug 3: a refused validation keeps the page and the ste
     expect(api.save).toHaveBeenCalledTimes(1);
     expect(page.bundle()).not.toBeNull();
     expect(page.noteFor('validate')?.bad).toBe(true);
+  });
+  it('Use their version takes all of it: a validation source being typed goes with the rest', async () => {
+    const theirs = recorded('someone-else', 8);
+    theirs.assessment.validation.source = 'Their desk check';
+    const { page } = await setup({
+      get: vi.fn().mockResolvedValue(recorded('someone-else')),
+      history: noHistory(),
+      identity: signedInAs('validator-user'),
+    });
+    page.source = 'Mine, half typed';
+    page.typed.touch();
+    page.latest.set(theirs);
+    page.discard();
+    expect(page.source).toBe('Their desk check');
+    expect(page.typed.dirty()).toBe(false);
   });
   it('tells the person who recorded the evidence that someone else must validate it', async () => {
     const api = {
@@ -562,6 +665,9 @@ describe('E2E 10 Dec 2026 bug 6: the evidence form is checked before it is saved
   it('checks the rules on their own', () => {
     const f = { ...recorded('x').assessment };
     expect(evidenceProblems(f, '2026-12-10')).toEqual([]);
+    // Edge check (25 Dec 2026): a slip like 5000000 households is stopped; a number saved before the limit may stay.
+    expect(evidenceProblems({ ...f, exposed_households: 5000000 }, '2026-12-10')).toContain('Exposed households: enter 100,000 or less.');
+    expect(evidenceProblems({ ...f, exposed_households: 5000000 }, '2026-12-10', { ...f, exposed_households: 5000000 })).toEqual([]);
     expect(validationGaps(f, '2026-12-10')).toEqual([]);
     expect(validationGaps({ ...f, expires_on: '2026-12-01' }, '2026-12-10')).toEqual(['Review expiry (today or later)']);
   });
@@ -578,7 +684,11 @@ describe('Final run (11 Dec 2026): the steps and the reload say what is true', (
     h.detectChanges();
     const el = h.routeNativeElement as HTMLElement;
     // 0 of 5 checks complete and not published: steps 2 and 3 keep their numbers though they were passed.
-    expect(stepMarks(el)).toEqual(['✓✓', '2', '3', '4']);
+    // Sakuna review (23 Dec 2026): so does Evidence while nothing is recorded (it read "✓" at "0 of 13 recorded").
+    expect(stepMarks(el)).toEqual(['1', '2', '3', '4']);
+    page.bundle.set(recorded('x'));
+    h.detectChanges();
+    expect(stepMarks(el)[0]).toBe('✓✓');
     const done = bundle();
     done.assessment.actions = done.assessment.actions.map((a) => ({ ...a, status: 'complete' as const }));
     page.bundle.set(done);
@@ -608,6 +718,10 @@ describe('Owner, 13 Dec 2026: Record evidence asks before leaving and leads on o
     const el = h.routeNativeElement as HTMLElement;
     expect(button(el, 'Continue').disabled).toBe(true);
     expect(text()).toContain('Fill in Hazard, Risk category, Assessed on, Review expiry, Method, Evidence source to continue.');
+    // S8 (25 Dec 2026): the line is tied to the fields' group and to the button it keeps greyed.
+    expect(el.querySelector('#ev-missing')!.textContent).toContain('Fill in Hazard');
+    expect(el.querySelector('fieldset.pbody')!.getAttribute('aria-describedby')).toBe('ev-missing');
+    expect(button(el, 'Continue').getAttribute('aria-describedby')).toBe('ev-missing');
     // ngModel edits the draft in place; here the signal is set so the test's change detection sees it.
     page.draft.set({
       ...page.draft()!,
@@ -646,6 +760,9 @@ describe('Owner, 13 Dec 2026: Record evidence asks before leaving and leads on o
     const { h, text } = await setup(api);
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const el = h.routeNativeElement as HTMLElement;
+    const hazard = el.querySelector<HTMLInputElement>('input[name=hazard]')!;
+    hazard.value = 'Synthetic flood';
+    hazard.dispatchEvent(new Event('input', { bubbles: true }));
     button(el, 'Cancel').click();
     h.detectChanges();
     expect(text()).toContain('Leave without saving?');
@@ -688,5 +805,188 @@ describe('Owner, 13 Dec 2026: a planning area opens with Edit and closes with Ca
     expect(el.querySelectorAll('.cedit').length).toBe(0);
     expect(page.draft()!.actions[0].owner).toBe('MSWDO Staff 2');
     expect(page.dirtyChecks()).toBe(true);
+  });
+});
+describe('FI-54 (24 Dec 2026): preparedness reviews flow from one barangay to the next', () => {
+  const waiting = (id: string, name: string, recorder: string) => {
+    const b = recorded(recorder);
+    b.assessment.barangay_id = id;
+    b.assessment.barangay = name;
+    return b;
+  };
+  const validated = () => {
+    const b = recorded('recorder-user', 8);
+    b.assessment.validation = {
+      state: 'validated',
+      source: 'Synthetic desk check',
+      actor_user_id: 'validator-user',
+      at: '2026-12-10T07:00:00Z',
+    };
+    return b;
+  };
+  it('after a validation, offers the next barangay waiting, never this one or one this person recorded', async () => {
+    const api = {
+      get: vi.fn().mockResolvedValue(recorded('recorder-user')),
+      history: noHistory(),
+      identity: signedInAs('validator-user'),
+      save: vi.fn().mockResolvedValue(validated()),
+      list: vi.fn().mockResolvedValue({
+        items: [
+          waiting('barangay', 'Synthetic barangay', 'recorder-user'),
+          waiting('mine', 'Synthetic own', 'validator-user'),
+          waiting('next', 'Synthetic next', 'recorder-user'),
+        ],
+        total: 3,
+        groups: {},
+        next_cursor: null,
+      }),
+    };
+    const { page, h } = await setup(api);
+    await until(
+      () => page.me() === 'validator-user',
+      () => h.detectChanges(),
+    );
+    page.go(2);
+    page.validation = 'validated';
+    page.source = 'Synthetic desk check';
+    await page.save('validation');
+    await until(
+      () => page.nextUp() !== undefined,
+      () => h.detectChanges(),
+    );
+    expect(api.list).toHaveBeenCalledWith({ group: 'pending', limit: 50 });
+    expect(page.nextUp()).toEqual({ id: 'next', name: 'Barangay Synthetic next' });
+    h.detectChanges();
+    const link = [...h.routeNativeElement!.querySelectorAll('a')].find((a) => a.textContent!.includes('Next barangay to validate'))!;
+    expect(link.textContent).toContain('Barangay Synthetic next');
+    expect(link.getAttribute('href')).toBe('/sakuna/barangay-preparedness/edit/next?step=3');
+  });
+  it('says so when no other barangay waits, and asks nothing after a save that is not a validation', async () => {
+    const api = {
+      get: vi.fn().mockResolvedValue(recorded('recorder-user')),
+      history: noHistory(),
+      identity: signedInAs('validator-user'),
+      save: vi.fn().mockResolvedValue(validated()),
+      list: vi
+        .fn()
+        .mockResolvedValue({ items: [waiting('mine', 'Synthetic own', 'validator-user')], total: 1, groups: {}, next_cursor: null }),
+    };
+    const { page, h } = await setup(api);
+    page.draft()!.actions[0].owner = 'Synthetic owner';
+    await page.save('checks');
+    expect(api.list).not.toHaveBeenCalled();
+    expect(page.nextUp()).toBeUndefined();
+    await until(
+      () => page.me() === 'validator-user',
+      () => h.detectChanges(),
+    );
+    page.go(2);
+    page.validation = 'validated';
+    page.source = 'Synthetic desk check';
+    await page.save('validation');
+    await until(
+      () => page.nextUp() === null,
+      () => h.detectChanges(),
+    );
+    h.detectChanges();
+    expect(h.routeNativeElement!.textContent).toContain('No other barangay is waiting for your validation.');
+  });
+});
+
+describe('Test matrix F3.8 (24 Dec 2026): an evidence fix says what it undid', () => {
+  const check = (id: string, domain: string, status: string) => ({
+    id,
+    domain,
+    owner: 'Sample owner',
+    evidence: 'Sample',
+    status,
+    confirmed: null,
+  });
+  const assessment = (state: string, statuses: string[]) =>
+    ({
+      validation: { state, source: '', actor_user_id: null, at: null },
+      actions: ['communication', 'relief', 'centres'].map((d, i) => check('k' + i, d, statuses[i])),
+    }) as never;
+  it('names the cleared validation and each reopened check by its area', () => {
+    const text = reopenedWords(assessment('validated', ['complete', 'complete', 'open']), assessment('pending', ['open', 'open', 'open']));
+    expect(text).toBe(
+      'Your change to the evidence undid earlier work. The validation was cleared, so someone else validates it again; these checks are open again: Communication, Relief; their owners and evidence are kept, so each needs Complete once more.',
+    );
+  });
+  it('says nothing when the change undid nothing', () => {
+    expect(reopenedWords(assessment('pending', ['open', 'open', 'open']), assessment('pending', ['open', 'open', 'open']))).toBe('');
+  });
+});
+
+describe('Edge cases N19, N24, N25 and N29 (25 Dec 2026): typed evidence is not lost', () => {
+  const sample = (over: object = {}) => ({
+    get: vi.fn().mockResolvedValue(bundle()),
+    history: noHistory(),
+    identity: signedInAs(null),
+    save: vi.fn(),
+    ...over,
+  });
+  const typeHazard = (el: HTMLElement, text: string) => {
+    const box = el.querySelector<HTMLInputElement>('input[name=hazard]')!;
+    box.value = text;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  afterEach(() => vi.restoreAllMocks());
+  it('leaving asks only once something was typed; Cancel on an untouched form just goes back', async () => {
+    const { h, page, text } = await setup(sample());
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const el = h.routeNativeElement as HTMLElement;
+    expect(page.typed.leave()).toBe(true);
+    Array.from(el.querySelectorAll('button'))
+      .find((b) => b.textContent!.trim() === 'Cancel')!
+      .click();
+    h.detectChanges();
+    expect(text()).not.toContain('Leave without saving?');
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(ask).not.toHaveBeenCalled();
+    typeHazard(el, 'Synthetic flood');
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(1);
+    // Cancel has its own question, so its Leave is not asked twice.
+    page.leave();
+    expect(page.typed.leave()).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+  it('after the evidence is saved, leaving asks nothing', async () => {
+    const { h, page } = await setup(sample({ save: vi.fn().mockResolvedValue(recorded('recorder-user', 8)) }));
+    typeHazard(h.routeNativeElement as HTMLElement, 'Synthetic flood');
+    await page.save('evidence');
+    expect(page.typed.dirty()).toBe(false);
+  });
+  it('a refused save keeps what was typed for when the profile opens again; a history that can’t be read takes nothing', async () => {
+    const api = sample({ save: vi.fn().mockRejectedValue(new ApiError(403, 'MISSING_ACTION', '')) });
+    const { h, page } = await setup(api);
+    typeHazard(h.routeNativeElement as HTMLElement, 'Synthetic flood');
+    page.historyCursor.set('c2');
+    api.history.mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', ''));
+    await page.olderHistory();
+    expect(page.draft()!.hazard).toBe('Synthetic flood');
+    expect(page.historyError()).not.toBe('');
+    await page.save('evidence');
+    expect(page.bundle()).toBeNull();
+    expect(page.draft()).toBeNull();
+    await page.load();
+    expect(page.draft()!.hazard).toBe('Synthetic flood');
+    expect(page.notice()).toBe('What you typed before is back. Check it, then save it.');
+    expect(page.typed.dirty()).toBe(true);
+  });
+  it('a step in the address that is not a whole number opens the first one', async () => {
+    const current = signal(actor);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'edit/:id', component: LivePreparednessPage, data: { view: 'edit' } }]),
+        { provide: AccessService, useValue: { current, viewingAs: signal(false) } },
+        { provide: PreparednessApi, useValue: sample() },
+      ],
+    });
+    const h = await RouterTestingHarness.create();
+    const page = await h.navigateByUrl('/edit/barangay?step=2.5', LivePreparednessPage);
+    expect(page.step()).toBe(0);
   });
 });

@@ -1,6 +1,6 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { Icon } from '../../core/ui';
-import { fitPoints, mapPoint, relativePoint, unprojectPoint, projectPoint, viewportTiles } from '../../core/centre-map';
+import { MILAGROS, fitPoints, mapPoint, relativePoint, unprojectPoint, projectPoint, viewportTiles } from '../../core/centre-map';
 
 /** A location the picker sets: both coordinates and where they came from, or all empty. */
 export interface PickedLocation {
@@ -18,7 +18,7 @@ const W = 768,
  * Where the map opens when no point is set and no center is saved yet: the whole municipality. Source: the owner's
  * Google Maps link for "Milagros, Masbate" (15 Dec 2026), view @12.1967816,123.4875206 at zoom 11.64 (rounded to 12).
  */
-export const MILAGROS_VIEW = { lat: 12.1967816, lng: 123.4875206, zoom: 12 };
+export const MILAGROS_VIEW = { ...MILAGROS, zoom: 12 };
 
 /**
  * "12.2201, 123.5102", a Google Maps link (`@lat,lng`, `q=lat,lng`, `!3dlat!4dlng`) or an OpenStreetMap link

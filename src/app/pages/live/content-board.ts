@@ -1,8 +1,9 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { ApiError, FieldLabels, describeError } from '../../core/api-client';
+import { ApiError, FieldLabels, describeError, fieldLabel, plainProblem } from '../../core/api-client';
 import { ContentApi, ContentItem, StaleError } from '../../core/content-api';
 import { ContentImages, Fitted, ImageCropper, aspectProblem, imageOf, photoOf, pictureChanged, withImage } from '../../core/content-image';
 import { tabByKey } from '../../core/nav';
@@ -10,14 +11,17 @@ import { pageFor } from '../../core/pages';
 import { isConflict } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
-import { Pager, pageOf } from '../pager';
-import { A5_AREAS, setRoleHolderNames } from './admin-areas';
+import { A5_AREAS } from './admin-areas';
+import { DialogKeys } from '../dialog';
 import { AREAS, Action, Area, Column, Field, appStatus, plural } from './content-areas';
 import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
+import { LGU_SOURCE } from './balita-data';
 import { ContentThumb } from './content-thumb';
 import { PostComments } from './post-comments';
+import { PrivacyTools } from './privacy-tools';
+import { TemplateHelp } from './template-help';
 import { Toasts } from '../../core/toast';
-import { fmtDate } from '../../core/dates';
+import { dateTime, fmtDate, shownFrom } from '../../core/dates';
 import { phaseTone, toneOf } from '../../core/status';
 import { searchAsYouType } from '../../core/search-as-you-type';
 import { holdsAll, holdsAny, lineAround, markWords, queryWords } from '../../core/text-match';
@@ -30,90 +34,36 @@ import { holdsAll, holdsAny, lineAround, markWords, queryWords } from '../../cor
  */
 /** Rows per page (v1.1.3 paging). */
 const PAGE = 50;
+/** A field's label without its note in brackets: "Ends on (Optional)" → "Ends on". */
+const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
 
 @Component({
   selector: 'app-live-content-board',
-  imports: [PageFrame, ListState, ConfirmDialog, Icon, ContentThumb, PostComments, NgTemplateOutlet, RouterLink, Pager],
+  imports: [
+    PageFrame,
+    ListState,
+    ConfirmDialog,
+    DialogKeys,
+    Icon,
+    ContentThumb,
+    PostComments,
+    PrivacyTools,
+    TemplateHelp,
+    NgTemplateOutlet,
+    RouterLink,
+  ],
   template: `
-    @if (area.master; as m) {
-    <!-- Owner (17 Dec 2026, "tidy up this UI"): Roles has the same green banner as every other page, its New role
-         button and count inside it, and the Access control tabs under it (drawn by the banner). -->
-    <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [action]="canCreate() ? 'New ' + area.noun : ''" (act)="startNew()">
-      <span inBanner class="pill plain on-brand bcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span>
-      @if (m.link; as l) { <a inBanner class="btn light" [routerLink]="l.to">{{ l.label }}</a> }
+    <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [pillAfter]="!!area.bannerPill" [action]="canCreate() ? 'New ' + area.noun : privacyTools()?.canRecord() ? 'Record a request' : ''" (act)="canCreate() ? startNew() : privacyTools()?.start()">
+      @if (area.bannerPill) { <span inBanner class="pill plain on-brand">{{ area.bannerPill }}</span> }
+      <!-- Owner (11 Dec 2026): with no tabs or search, the count goes in the banner instead of a row of its own. -->
+      @if (!area.statuses && !area.search && readAt()) { <span inBanner class="pill plain on-brand bcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span> }
     </app-page-frame>
     @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     @if (conflict()) { <p class="note warn" role="status">{{ conflict() }}</p> }
-    <div class="master rise d2">
-      <section class="card mlist" aria-labelledby="cb-h" [attr.aria-busy]="loading()">
-        <h2 id="cb-h" class="sr-only">{{ area.title }}</h2>
-        <div class="mbar">
-          <label class="srch msearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ area.title }}</span><input type="search" [value]="q()" (input)="search.typed($any($event.target).value)" (change)="search.now($any($event.target).value)" (keyup.enter)="search.now($any($event.target).value)" [placeholder]="m.search" /></label>
-          <app-pager [total]="levelRows().length" [size]="m.pageSize" [(page)]="mpage" [label]="'Pages of ' + plural(area.noun)" />
-        </div>
-        <div class="seg segbar fill" role="group" [attr.aria-label]="m.filter.label">
-          @for (o of ['All'].concat(m.filter.options); track o) { <button type="button" [class.on]="level() === o" [attr.aria-pressed]="level() === o" (click)="setLevel(o)">{{ o }}</button> }
-        </div>
-        <app-list-state [loading]="loading()" [error]="error()" [count]="levelRows().length" [what]="area.title.toLowerCase()" [empty]="filtered() || level() !== 'All' ? 'Nothing matches these filters.' : area.empty" (retry)="load()" />
-        @if (levelRows().length) {
-          <ul class="mrows">
-            @for (x of masterPage(); track x.id) {
-              <li><button type="button" class="mrow" [class.on]="x.id === picked()?.id" [attr.aria-pressed]="x.id === picked()?.id" (click)="pick(x)">
-                <span class="mt"><span class="mname">{{ area.name(x) || 'Untitled' }}</span><span class="msub">{{ m.sub(x) }}</span></span>
-                <span class="mcount" [attr.aria-label]="m.count(x) + ' ' + (m.count(x) === 1 ? m.countLabel : plural(m.countLabel))"><app-icon name="user" [size]="14" />{{ m.count(x) }}</span>
-              </button></li>
-            }
-          </ul>
-          @if (next()) { <div class="wrap" style="justify-content: center"><button type="button" class="btn" [disabled]="loading()" (click)="more()">{{ loading() ? 'Loading…' : 'Show more' }}</button></div> }
-        }
-      </section>
-      <div class="mside">
-        @if (editing(); as ed) {
-          <ng-container [ngTemplateOutlet]="editorTpl" [ngTemplateOutletContext]="{ $implicit: ed }" />
-        } @else if (picked(); as x) {
-          <section class="card side big" aria-labelledby="pk-h">
-            <div class="dtop">
-              <span class="dic" aria-hidden="true"><app-icon [name]="m.icon" [size]="20" /></span>
-              <div class="dtitle">
-                <h2 id="pk-h">{{ area.name(x) || 'Untitled' }}</h2>
-                <div class="chips">@for (c of m.chips(x); track c.text) { <span [class]="'pill plain tone-' + c.tone">{{ c.text }}</span>@if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> } }</div>
-              </div>
-              <div class="dact">
-                @if (canEdit(x)) { <button type="button" class="btn" [disabled]="busy()" (click)="startEdit(x)"><app-icon name="edit" [size]="16" />Edit</button> }
-                @for (a of actionsFor(x); track a.label) {
-                  <button type="button" class="btn" [class.primary]="!!a.primary?.(x) && allowed(a) && !a.danger" [class.danger]="a.danger && !a.primary?.(x)" [class.off]="!allowed(a)" [disabled]="busy() || !allowed(a)" [attr.title]="allowed(a) ? null : 'Your access does not include ' + a.need" (click)="choose(x, a)">@if (!allowed(a)) { <app-icon name="lock" [size]="14" /> } @else if (a.danger) { <app-icon name="trash" [size]="16" /> }{{ a.label }}</button>
-                }
-              </div>
-            </div>
-            <dl class="boxes">
-              @for (c of m.boxes; track c.label) { <div><dt>{{ c.label }}</dt><dd [class.unset]="['Not recorded', 'Nobody yet'].includes(show(c, x))">{{ show(c, x) }}@if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }</dd></div> }
-            </dl>
-            @if (m.tags; as t) {
-              <div class="tags"><div class="thead"><h3>{{ t.label }}@if (isUpdated(x, t.keys)) { <span class="pill tone-gold upd">Updated</span> }</h3>@if (t.change && canEdit(x)) { <a class="btn small" [routerLink]="t.change(x).link" [queryParams]="t.change(x).query" [attr.aria-label]="t.change(x).label">Change</a> }</div>
-                <div class="chips">@for (g of t.of(x); track g) { <span class="pill plain tone-brand-soft tag">{{ g }}</span> } @empty { <span class="muted">{{ t.none }}</span> }</div>
-              </div>
-            }
-            @if (locked(x).length) { <p class="muted">You can view this, but your access does not include: {{ locked(x).join(', ') }}.</p> }
-            @if (!canEdit(x) && !actionsFor(x).length) { <p class="muted">Nothing to do on this {{ area.noun }} right now.</p> }
-            @if (m.foot) { <p class="muted mfoot">{{ m.foot }}</p> }
-          </section>
-        } @else if (levelRows().length) {
-          <section class="card side"><p class="muted">Choose a {{ area.noun }} to see it here.</p></section>
-        }
-      </div>
-    </div>
-    } @else {
-    <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [pillAfter]="!!area.bannerPill" [action]="canCreate() ? 'New ' + area.noun : ''" (act)="startNew()">
-      @if (area.bannerPill) { <span inBanner class="pill plain on-brand">{{ area.bannerPill }}</span> }
-      <!-- Owner (11 Dec 2026): with no tabs or search, the count goes in the banner instead of a row of its own. -->
-      @if (!area.statuses && !area.search) { <span inBanner class="pill plain on-brand bcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span> }
-    </app-page-frame>
-    @if (notice()) { <div class="did-note" [class.info]="notice().startsWith('Current report read')" role="status">{{ notice() }}</div> }
-    @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
-    @if (conflict()) { <p class="note warn" role="status">{{ conflict() }}</p> }
+    @if (area.key === 'privacy') { <app-privacy-tools (opened)="showRecorded($event)" /> }
 
-    <div class="wrap rise d2" style="gap: var(--s-3); align-items: flex-start">
+    <div class="wrap rise d2" style="gap: var(--s-3); align-items: stretch">
       <section class="card stack" style="flex: 999 1 520px; min-width: 0; gap: var(--s-2)" aria-labelledby="cb-h" [attr.aria-busy]="loading()">
         <!-- Owner (11 Dec 2026): the status tabs and the search sit on the card's own top row, the count at its right end;
              no row holds only the tabs or only the count. -->
@@ -128,7 +78,9 @@ const PAGE = 50;
           @if (area.search) {
             <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ area.title }}</span><input type="search" [value]="q()" (input)="search.typed($any($event.target).value)" (change)="search.now($any($event.target).value)" (keyup.enter)="search.now($any($event.target).value)" placeholder="Search" /></label>
           }
-          @if (area.localSearch && filtered()) {
+          @if (!readAt()) {
+            <!-- Nothing was read yet, or it could not be: no number, never "0". -->
+          } @else if (area.localSearch && filtered()) {
             <span class="muted tcount">{{ rows().length }} of {{ items().length }} {{ items().length === 1 ? area.noun : plural(area.noun) }}</span>
           } @else {
             <span class="muted tcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span>
@@ -138,14 +90,14 @@ const PAGE = 50;
         @if (area.note) { <p class="muted">{{ area.note }}</p> }
         <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" [what]="area.title.toLowerCase()" [empty]="filtered() ? 'Nothing matches these filters.' : area.empty" (retry)="load()" />
         @if (rows().length) {
-          <div class="scroll-x"><table style="min-width: 640px"><caption class="sr-only">{{ area.title }}</caption>
-            <thead><tr>@if (area.image) { <th class="pic-h">Picture</th> }@for (c of area.columns; track c.label) { <th>{{ c.label }}</th> }<th>Status</th></tr></thead>
+          <div class="scroll-x fit"><table class="as-cards" [style.--thumb]="thumbWidth()"><caption class="sr-only">{{ area.title }}</caption>
+            <thead><tr>@if (area.image) { <th class="pic-h">Picture</th> }@for (c of area.columns; track c.label) { <th>{{ c.label }}</th> }@if (hasStatus()) { <th>Status</th> }</tr></thead>
             <tbody>@for (r of rows(); track r.x.id) { @let x = r.x;
               <!-- QA (10 Dec 2026): the whole row opens the record; the name stays the keyboard's button. -->
-              <tr class="rowpick" [class.picked]="x.id === picked()?.id" (click)="pick(x)">
+              <tr class="rowpick" [class.pics]="!!area.image" [class.picked]="x.id === picked()?.id" (click)="pick(x)">
                 @if (area.image; as im) { <td class="pic" [style.width]="thumbWidth()"><app-content-thumb [fileId]="img(x)" [expiresAt]="exp(x)" (stale)="refetch(x)" [ratio]="im.ratio" [alt]="area.name(x)" [builtIn]="builtIn(x)" /></td> }
                 @for (c of area.columns; track c.label; let first = $first) {
-                  <td [class.nowrap]="c.nowrap" [class.main]="first">
+                  <td [class.nowrap]="c.nowrap" [class.main]="first" [attr.data-label]="first ? null : c.label">
                     @if (first) {
                       <button type="button" class="link" (click)="pick(x)" [attr.aria-pressed]="x.id === picked()?.id">@for (p of mark(c.value(x) || 'Untitled'); track $index) { @if (p.m) { <mark>{{ p.t }}</mark> } @else { <span>{{ p.t }}</span> } }</button>
                       @if (r.line) { <span class="hitline">{{ r.line.label }}: @for (p of mark(r.line.text); track $index) { @if (p.m) { <mark>{{ p.t }}</mark> } @else { <span>{{ p.t }}</span> } }</span> }
@@ -153,7 +105,7 @@ const PAGE = 50;
                     @if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }
                   </td>
                 }
-                <td><span [class]="'pill tone-' + tone(x)">{{ statusOf(x) }}</span>@if (isUpdated(x, ['status'])) { <span class="pill tone-gold upd">Updated</span> }</td>
+                @if (hasStatus()) { <td data-label="Status">@if (statusOf(x)) { <span [class]="'pill tone-' + tone(x)">{{ statusOf(x) }}</span> }@if (isUpdated(x, ['status'])) { <span class="pill tone-gold upd">Updated</span> }</td> }
               </tr>
             }</tbody>
           </table></div>
@@ -161,7 +113,7 @@ const PAGE = 50;
         }
       </section>
 
-      @if (editing(); as ed) {
+      @if (!boxed() && editing(); as ed) {
         <ng-container [ngTemplateOutlet]="editorTpl" [ngTemplateOutletContext]="{ $implicit: ed }" />
       } @else if (picked(); as x) {
         <section class="card stack side" aria-labelledby="pk-h">
@@ -169,36 +121,41 @@ const PAGE = 50;
             @if (changedPicture(x)) {
               <div class="pair">
                 <figure><app-content-thumb [fileId]="img(x, 'live')" [expiresAt]="exp(x, 'live')" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" alt="Live in the app" [builtIn]="builtIn(x)" /><figcaption>Live in the app</figcaption></figure>
-                <figure><app-content-thumb [fileId]="img(x, 'draft')" [expiresAt]="exp(x, 'draft')" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" alt="Not published yet" /><figcaption><b>Not published yet</b></figcaption></figure>
+                <figure><app-content-thumb [fileId]="img(x, 'draft')" [expiresAt]="exp(x, 'draft')" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" alt="Not published yet" [builtIn]="builtIn(x)" /><figcaption><b>Not published yet</b></figcaption></figure>
               </div>
             } @else {
               <figure class="preview" [class.tall]="isTall()"><app-content-thumb [fileId]="img(x)" [expiresAt]="exp(x)" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" [alt]="area.name(x)" [builtIn]="builtIn(x)" /></figure>
             }
           }
-          <div class="title"><h2 id="pk-h">{{ area.name(x) || 'Untitled' }}</h2><span [class]="'pill tone-' + tone(x)">{{ statusOf(x) }}</span></div>
+          <div class="title"><h2 id="pk-h" tabindex="-1">{{ area.name(x) || 'Untitled' }}</h2>@if (statusOf(x)) { <span [class]="'pill tone-' + tone(x)">{{ statusOf(x) }}</span> }</div>
           <dl class="kv">
-            @for (c of area.facts; track c.label) { <div><dt>{{ c.label }}</dt><dd>{{ show(c, x) }}@if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }</dd></div> }
+            @for (c of factsOf(x); track c.label) { <div><dt>{{ c.label }}</dt><dd>{{ show(c, x) }}@if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }@if (c.link && mayOpen(c.link.tab, c.link.sub)) { <a class="lnk more" [routerLink]="['/', c.link.tab, c.link.sub]">{{ c.link.label }}</a> }</dd></div> }
           </dl>
+          @if (area.thread; as t) {
+            <h3>{{ t.label }}@if (isUpdated(x, t.keys)) { <span class="pill tone-gold upd">Updated</span> }</h3>
+            <ol class="hist">@for (m of t.of(x); track $index) { <li><span class="said">{{ m.text }}</span><span class="muted">{{ m.who }}{{ m.at ? ' · ' + at(m.at) : '' }}</span></li> } @empty { <li class="muted">None yet</li> }</ol>
+          }
           @if (history(x).length) {
             <h3>History</h3>
             <ol class="hist">@for (h of history(x); track $index) { <li><span>{{ h.what }}</span><span class="muted">{{ h.by }} · {{ date(h.at) }}</span></li> }</ol>
           }
-          @if (area.key === 'posts') { <app-post-comments [postId]="x.id" [canModerate]="mayPublish()" /> }
+          @if (area.key === 'templates') { <app-template-help [template]="x" [title]="$any(x)['title']" [body]="$any(x)['body']" [status]="statusOf(x)" /> }
+          @if (area.key === 'posts') { <app-post-comments [postId]="x.id" [canModerate]="mayPublish()" [source]="sourceOf(x)" /> }
           <div class="stack" style="gap: var(--s-2)">
             @if (canEdit(x)) { <button type="button" class="btn" [disabled]="busy()" (click)="startEdit(x)">Edit</button> }
+            @else if (editLocked(x); as need) { <button type="button" class="btn off" disabled [attr.title]="'Your access does not include ' + need"><app-icon name="lock" [size]="14" />Edit</button> <p class="muted">Residents already see this {{ area.noun }}, so changing it needs {{ need }}.</p> }
             @for (a of actionsFor(x); track a.label) {
               <button type="button" class="btn" [class.primary]="!!a.primary?.(x) && allowed(a) && !a.danger" [class.danger]="a.danger && !a.primary?.(x)" [class.off]="!allowed(a)" [disabled]="busy() || !allowed(a)" [attr.title]="allowed(a) ? null : 'Your access does not include ' + a.need" (click)="choose(x, a)">@if (!allowed(a)) { <app-icon name="lock" [size]="14" /> }{{ a.label }}</button>
             }
             @if (locked(x).length) { <p class="muted">You can view this, but your access does not include: {{ locked(x).join(', ') }}.</p> }
-            @if (!canEdit(x) && !actionsFor(x).length) { <p class="muted">Nothing to do on this {{ area.noun }} right now.</p> }
+            @if (!canEdit(x) && !actionsFor(x).length) { <p class="muted">{{ nothingToDo() }}</p> }
           </div>
         </section>
       }
     </div>
-    }
     <ng-template #editorTpl let-ed>
         <section class="card stack side" aria-labelledby="ed-h">
-          <h2 id="ed-h">{{ ed.id ? 'Edit ' + area.noun : 'New ' + area.noun }}</h2>
+          <h2 id="ed-h" tabindex="-1">{{ ed.id ? 'Edit ' + area.noun : 'New ' + area.noun }}</h2>
           @if (area.image; as im) {
             <div class="upload">
               <figure class="preview" [class.tall]="isTall()"><app-content-thumb [fileId]="editImage()" [ratio]="im.ratio" [big]="true" alt="Picture" [builtIn]="ed.id ? builtIn(ed) : null" /></figure>
@@ -209,9 +166,11 @@ const PAGE = 50;
               @if (uploading()) { <span class="muted" role="status">Uploading…</span> }
               @if (uploadNote()) { <span class="note warn" role="status">{{ uploadNote() }}</span> }
               @if (uploadError()) { <span class="notice bad" role="alert">{{ uploadError() }}</span> }
+              @if (editImage() && !uploading()) { <button type="button" class="btn small" [disabled]="busy()" (click)="removePicture()">Remove picture</button> }
             </div>
           }
-          @for (f of area.fields ?? []; track f.key) {
+          <div class="efields">
+          @for (f of fieldsShown(); track f.key) {
             <label class="field" [class.check]="f.type === 'check'">
               @if (f.type === 'check') {
                 <input type="checkbox" [checked]="!!vals()[f.key]" (change)="set(f.key, $any($event.target).checked)" /><span>{{ f.label }}</span>
@@ -220,24 +179,41 @@ const PAGE = 50;
                 @switch (f.type) {
                   @case ('textarea') { <textarea rows="4" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required"></textarea> }
                   @case ('lines') { <textarea rows="3" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)"></textarea> }
-                  @case ('select') { <select [value]="str(f.key)" (change)="set(f.key, $any($event.target).value)" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required">@for (o of optionsOf(f); track o.value) { <option [value]="o.value" [selected]="str(f.key) === o.value">{{ o.label }}</option> }</select> }
+                  @case ('select') { <select [value]="str(f.key)" [disabled]="!!f.fixed && !!ed.id" (change)="set(f.key, $any($event.target).value)" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required">@for (o of optionsOf(f); track o.value) { <option [value]="o.value" [selected]="str(f.key) === o.value">{{ o.label }}</option> }</select> }
                   @case ('number') { <input type="number" inputmode="numeric" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.min]="f.min ?? null" [attr.max]="f.max ?? null" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required" /> }
                   @case ('date') { <input type="date" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required" /> }
-                  @default { <input type="text" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required" /> }
+                  @default { <input type="text" [value]="str(f.key)" [disabled]="!!f.keptIn?.when(ed)" (input)="set(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required" /> }
                 }
-                @if (f.hint) { <span class="muted hint">{{ f.hint }}</span> }
+                @if (f.count) { <span class="muted hint">{{ str(f.key).trim().length }} of {{ f.max }} characters</span> }
+                @if (f.fixed && ed.id) { <span class="muted hint">{{ f.fixed }}</span> }
+                @else if (f.keptIn?.when(ed) && f.keptIn; as k) { <span class="muted hint">{{ k.text }} @if (mayOpen(k.tab, k.sub)) { <a class="lnk" [routerLink]="['/', k.tab, k.sub]">{{ k.label }}</a> } @else {{{ k.label }}}.</span> }
+                @else if (f.hint) { <span class="muted hint">{{ f.hint }}</span> }
               }
             </label>
           }
+          @if (area.key === 'templates') { <app-template-help [template]="ed" [title]="str('title')" [body]="str('body')" [status]="str('status')" [editing]="true" (standard)="set('title', $event.title); set('body', $event.body)" /> }
           @if (missing().length) { <p class="muted">Still needed: {{ missing().join(', ') }}.</p> }
+          @for (w of wrong(); track w) { <p class="notice bad" role="status">{{ w }}</p> }
+          @if (formProblem()) { <p class="notice bad" role="alert">{{ formProblem() }}</p> }
           <div class="wrap" style="gap: var(--s-2)">
-            <button type="button" class="btn primary" [disabled]="busy() || uploading() || missing().length > 0" (click)="save()">{{ busy() ? 'Saving…' : ed.id ? 'Save changes' : area.drafts ? 'Save as draft' : 'Save' }}</button>
+            <button type="button" class="btn primary" [disabled]="busy() || uploading() || missing().length > 0 || wrong().length > 0" (click)="save()">{{ busy() ? 'Saving…' : ed.id ? 'Save changes' : area.drafts ? 'Save as draft' : 'Save' }}</button>
             <button type="button" class="btn" [disabled]="busy()" (click)="editing.set(null)">Cancel</button>
           </div>
-          @if (ed.id && area.drafts) { <p class="muted">Saving keeps it as it is in the app until it is published.</p> }
+          @if (saveNote(ed); as n) { <p class="muted">{{ n }}</p> }
+          </div>
         </section>
     </ng-template>
 
+    @if (boxed()) {
+      <div class="veil">
+        <div class="ebox" role="dialog" aria-modal="true" aria-labelledby="ed-h" appDialog (dismiss)="closeBox()">
+          <ng-container [ngTemplateOutlet]="editorTpl" [ngTemplateOutletContext]="{ $implicit: editing() }" />
+        </div>
+      </div>
+    }
+    @if (allMade(); as full) {
+      <app-confirm-dialog [title]="full.title" confirmLabel="" cancelLabel="OK" (cancel)="allMade.set(null)"><p>{{ full.body }}</p></app-confirm-dialog>
+    }
     @if (acting(); as ac) {
       <app-confirm-dialog [title]="ac.a.label + ': ' + (area.name(ac.x) || area.noun)" [confirmLabel]="ac.a.label" [danger]="!!ac.a.danger" [busy]="busy()" [disabled]="askMissing().length > 0" (confirm)="run(ac.x, ac.a)" (cancel)="acting.set(null)">
         <p>{{ confirmText(ac.x, ac.a) }}</p>
@@ -246,6 +222,7 @@ const PAGE = 50;
             @if (f.type === 'select') { <select [attr.aria-required]="f.required ? 'true' : null" [value]="askStr(f)" (change)="setAsk(f.key, $any($event.target).value)">@for (o of f.options; track o) { <option [value]="o" [selected]="askStr(f) === o">{{ o }}</option> }</select> }
             @else if (f.type === 'textarea') { <textarea rows="3" [attr.aria-required]="f.required ? 'true' : null" [value]="askStr(f)" (input)="setAsk(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null"></textarea> }
             @else { <input type="text" [attr.aria-required]="f.required ? 'true' : null" [value]="askStr(f)" (input)="setAsk(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" /> }
+            @if (tooShort(f)) { <span class="muted hint">Write at least {{ f.min }} characters.</span> }
           </label>
         }
       </app-confirm-dialog>
@@ -264,9 +241,21 @@ const PAGE = 50;
     figure { margin: 0; } .preview { width: 100%; } .preview.tall { width: 55%; align-self: center; }
     .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); } .pair figcaption { margin-top: var(--s-1); font-size: var(--fs-xs); color: var(--slate); text-align: center; }
     .upload { display: flex; flex-direction: column; gap: var(--s-1); }
+    .efields { display: contents; }
+    /* A pop-up is made and edited in a box over the page: its picture on the left, its words on the right. */
+    .veil { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: var(--s-3); background: rgb(15 23 42 / 0.45); }
+    .ebox { width: min(760px, 100%); max-height: 100%; overflow-y: auto; border-radius: var(--r-lg); background: var(--white); box-shadow: 0 20px 50px rgb(15 23 42 / 0.25); }
+    .ebox:focus { outline: none; }
+    .ebox .side { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--s-3) var(--s-4); align-items: start; padding: var(--s-4); border: 0; box-shadow: none; }
+    .ebox h2 { grid-column: 1 / -1; font-size: var(--fs-lg); font-weight: 600; }
+    .ebox .efields { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    .ebox .efields > .wrap { flex-direction: row-reverse; justify-content: flex-start; }
+    @media (max-width: 700px) { .ebox .side { grid-template-columns: minmax(0, 1fr); } }
     h3 { font-size: var(--fs-sm); font-weight: 600; }
     .hist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); } .hist li { display: flex; flex-direction: column; gap: var(--s-0); }
-    tr.picked td { background: var(--brand-50); }
+    .hist .said { overflow-wrap: anywhere; white-space: pre-line; } dl.kv dd { white-space: pre-line; }
+    h2[tabindex='-1']:focus { outline: none; } p.notice { margin: 0; }
+    tr.picked, tr.picked td { background: var(--brand-50); }
     tr.rowpick { cursor: pointer; }
     @media (hover: hover) and (pointer: fine) { tr.rowpick:hover td { background: var(--slate-50); } tr.rowpick.picked:hover td { background: var(--brand-50); } }
     td.main .link { padding: 0; border: 0; background: none; color: var(--brand-700); font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
@@ -274,6 +263,14 @@ const PAGE = 50;
     td.main mark { padding: 0 var(--s-0); border-radius: 3px; background: var(--gold-50); color: inherit; font-weight: 600; }
     td.main .hitline { display: block; margin-top: var(--s-0); color: var(--muted); font-size: var(--fs-xs); line-height: 1.4; white-space: normal; }
     .upd { margin-left: var(--s-1); }
+    dd .more { display: block; margin-top: var(--s-1); }
+    /* In a narrow window a row is a card: its name on top, each fact with its label, and the picture at its left. */
+    @container fit (max-width: 520px) {
+      .as-cards td.main { display: block; } .as-cards td.main::before { content: none; }
+      .as-cards tbody tr.pics { display: grid; grid-template-columns: var(--thumb) minmax(0, 1fr); gap: 0 var(--s-3); }
+      .as-cards tr.pics td { grid-column: 2; padding-block: var(--s-0); }
+      .as-cards tr.pics td.pic { grid-area: 1 / 1 / span 9; width: var(--thumb) !important; }
+    }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     .field.check { flex-direction: row; align-items: center; gap: var(--s-2); color: var(--ink); }
     .field.check input[type=radio], .field.check input[type=checkbox] { flex-shrink: 0; margin: 0; accent-color: var(--brand); }
@@ -282,61 +279,24 @@ const PAGE = 50;
     .lbl { white-space: normal; } .hint { font-size: var(--fs-xs); }
     .field.full { width: 100%; }
     .btn.step, .side .btn { justify-content: center; } .btn.off { background: var(--paper); color: var(--muted); }
-    /* List and detail (owner's board 27 B, 8 Dec 2026). */
-    .sp { flex: 1; }
     .lnk { display: inline-flex; align-items: center; gap: var(--s-1); color: var(--brand-700); font-weight: 500; text-decoration: none; }
     .lnk:hover { text-decoration: underline; }
-    .master { display: grid; grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
-    .mlist { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
-    /* The search and, at its right end, the pager: one row (owner, 11 Dec 2026). */
-    .mbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-    .msearch { flex: 1 1 12rem; display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--muted); }
-    .msearch:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
-    .mlist .msearch input[type='search'] { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; background: transparent; font-size: var(--fs-sm); color: var(--ink); }
-    .srch input:focus { outline: none; }
-    .mrows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
-    .mrow { width: 100%; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); border: 1px solid transparent; border-radius: var(--r-md); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-    .mrow:hover { background: var(--brand-50); }
-    .mrow.on { background: var(--brand-50); border-color: var(--brand-200); }
-    .mrow.on .mname { color: var(--brand-700); }
-    .mt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); }
-    .mname { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .msub { font-size: var(--fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .mcount { flex: none; display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
-    .mside { min-width: 0; display: flex; flex-direction: column; }
-    .big { gap: var(--s-4); }
-    .dtop { display: flex; align-items: flex-start; gap: var(--s-3); padding-bottom: var(--s-3); border-bottom: 1px solid var(--line); }
-    .dic { flex: none; width: var(--ctl-lg); height: var(--ctl-lg); border-radius: var(--r-pill); display: inline-flex; align-items: center; justify-content: center; background: var(--brand-50); color: var(--brand-700); }
-    .dtitle { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-1); }
-    .dtitle h2 { font-size: var(--fs-xl); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
-    .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); }
-    .dact { flex: none; display: flex; flex-wrap: wrap; gap: var(--s-2); }
-    .dact .btn { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl); }
-    .boxes { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
-    .boxes > div { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); min-width: 0; }
-    /* No dead space: a lone last box takes the whole row. */
-    .boxes > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
-    .boxes dt { font-size: var(--fs-xs); color: var(--muted); }
-    .boxes dd { margin: 0; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
-    .boxes dd.unset { font-weight: 400; color: var(--slate); }
-    .tags { display: flex; flex-direction: column; gap: var(--s-2); }
-    .tags h3 { font-size: var(--fs-sm); font-weight: 500; color: var(--slate); }
-    .tags .thead { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
-    .tag { font-size: var(--fs-sm); }
-    .mfoot { margin-top: var(--s-2); font-size: var(--fs-xs); }
-    @media (max-width: 960px) { .master { grid-template-columns: minmax(0, 1fr); } .dtop { flex-wrap: wrap; } }
     @media (max-width: 600px) { .boxes { grid-template-columns: minmax(0, 1fr); } }`,
 })
 export class LiveContentBoard {
   private readonly access = inject(AccessService);
   private readonly toasts = inject(Toasts);
   private readonly api = inject(ContentApi);
-  private readonly snap = inject(ActivatedRoute).snapshot;
+  private readonly route = inject(ActivatedRoute);
+  private readonly snap = this.route.snapshot;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   protected readonly area: Area = { ...AREAS, ...A5_AREAS }[this.snap.data['area'] as string];
   /** Balita (until B2): /balita/balita-posts/:id opens that post, /new opens a new one. */
   private deepLink: { id: string | null; create: boolean } | null = {
     // Also ?id= (Roles › a role, from the role's own pages: "‹ Municipal Administrator").
-    id: this.snap.paramMap.get('id') ?? this.snap.queryParamMap?.get('id') ?? null,
+    // And ?open= (My work queue and the bell: a problem report or a privacy request).
+    id: this.snap.paramMap.get('id') ?? this.snap.queryParamMap?.get('id') ?? this.snap.queryParamMap?.get('open') ?? null,
     create: !!this.snap.data['create'],
   };
   protected readonly tab = tabByKey(this.area.tab)!;
@@ -359,6 +319,8 @@ export class LiveContentBoard {
   protected readonly error = signal('');
   protected readonly notice = signal('');
   protected readonly problem = signal('');
+  /** Why the form could not be saved, said beside its Save button. */
+  protected readonly formProblem = signal('');
   protected readonly conflict = signal('');
   protected readonly busy = signal(false);
   /** The record open in the side panel. */
@@ -373,6 +335,8 @@ export class LiveContentBoard {
   /** After a conflict: which record, and which of its fields changed. */
   private readonly updated = signal<{ id: string; keys: Set<string> } | null>(null);
 
+  /** Privacy requests only: the officer's card and the form, whose button sits in the banner. */
+  protected readonly privacyTools = viewChild(PrivacyTools);
   private readonly images = inject(ContentImages);
   private readonly cropper = inject(ImageCropper);
   /** Balita categories for the Category select (`GET /staff/categories`). */
@@ -415,39 +379,62 @@ export class LiveContentBoard {
     }
     return [...first, ...then];
   });
-  /** List and detail (owner's board 27 B): the level filter, and the page of the two-line list. */
-  protected readonly level = signal('All');
-  protected readonly mpage = signal(0);
-  /** The loaded rows that match the search (name or second line; also here, as the list reads them all) and the level. */
-  protected readonly levelRows = computed(() => {
-    const m = this.area.master;
-    if (!m) return this.items();
-    const q = this.q().trim().toLocaleLowerCase();
-    return this.items().filter(
-      (x) =>
-        (this.level() === 'All' || m.filter.of(x) === this.level()) &&
-        (!q || `${this.area.name(x)} ${m.sub(x)}`.toLocaleLowerCase().includes(q)),
-    );
-  });
-  protected readonly masterPage = computed(() => pageOf(this.levelRows(), this.mpage(), this.area.master?.pageSize ?? 10).rows);
   private readonly me = computed(() => this.access.current());
-  protected readonly canCreate = computed(() => !!this.area.createNeed && !!this.area.fields && this.may(this.area.createNeed));
-  protected readonly missing = computed(() =>
-    (this.area.fields ?? []).filter((f) => !this.ok(f, this.vals()[f.key])).map((f) => f.label.replace(/ \(.*\)$/, '')),
+  private readonly mayCreate = computed(() => !!this.area.createNeed && !!this.area.fields && this.may(this.area.createNeed));
+  /** A field each record has for itself (a pop-up's app tab): its choices no record has yet. Null when the area has no such field. */
+  private readonly free = computed(() => {
+    const f = this.area.fields?.find((x) => x.oneEach);
+    if (!f) return null;
+    const taken = new Set(this.items().map((x) => f.oneEach!(x)));
+    return (f.options ?? []).filter((o) => !taken.has(o));
+  });
+  /** Every choice is taken, so a new record could never be saved. */
+  private readonly noneFree = computed(() => this.free()?.length === 0);
+  /** The form is open in the box over the page. */
+  protected readonly boxed = computed(() => !!this.area.formInBox && !!this.editing());
+  /** What the form held when it was opened. */
+  private opened = '';
+  /** Escape: not while the picture or the record is being sent, and it asks before typed text or a new picture goes. */
+  protected closeBox() {
+    if (this.busy() || this.uploading()) return;
+    const typed = JSON.stringify(this.vals()) !== this.opened || this.newImage() !== undefined;
+    if (!typed || confirm('Close and discard what you typed?')) this.editing.set(null);
+  }
+  /** The open message that says so; null when closed. */
+  protected readonly allMade = signal<Area['allMade'] | null>(null);
+  /** With such a field, New waits for the list: only then is it known which choices are free. */
+  protected readonly canCreate = computed(
+    () => this.mayCreate() && (!this.free() || this.items().length > 0 || (!this.loading() && !this.error())),
   );
+  protected readonly fieldsShown = computed(() => (this.area.fields ?? []).filter((f) => f.showWhen?.(this.vals()) ?? true));
+  protected readonly missing = computed(() =>
+    this.fieldsShown()
+      .filter((f) => !this.ok(f, this.vals()[f.key]))
+      .map(plainLabel),
+  );
+  /** Filled in, but the server would refuse it: "Ends on: this is before the start date." */
+  protected readonly wrong = computed(() => {
+    const ed = this.editing();
+    if (!ed) return [];
+    const c = { vals: this.vals(), items: this.items(), item: ed.id ? ed : null };
+    return this.fieldsShown().flatMap((f) => {
+      const v = String(this.vals()[f.key] ?? '').trim();
+      if (!v || !this.ok(f, v)) return [];
+      const why = f.check?.(v, c) ?? (f.count && f.max && v.length > f.max ? `use ${f.max} characters or fewer` : null);
+      return why ? [`${plainLabel(f)}: ${why}.`] : [];
+    });
+  });
+  /** Offices, officials and halls have no status: no empty column for them. */
+  protected readonly hasStatus = computed(() => !!this.area.statuses || this.items().some((x) => !!this.statusOf(x)));
   protected readonly askMissing = computed(() =>
     (this.acting()?.a.ask ?? []).filter((f) => !this.ok(f, this.askVals()[f.key] ?? f.options?.[0])).map((f) => f.label),
   );
 
   constructor() {
-    // Live run (18 Dec 2026): after a search or a level, the open role is one the list still shows (the first), never a
-    // role the list has just hidden.
-    effect(() => {
-      if (!this.area.master) return;
-      const rows = this.levelRows(),
-        p = untracked(() => this.picked());
-      if (untracked(() => this.editing())) return;
-      if (rows.length && (!p || !rows.some((x) => x.id === p.id))) untracked(() => this.picked.set(rows[0]));
+    // The bell or the queue, used while this page is already open, changes only ?open=.
+    this.route.queryParamMap?.pipe(takeUntilDestroyed()).subscribe((m) => {
+      const id = m.get('open');
+      if (id && !this.deepLink) void this.openRecord(id);
     });
     if (
       (this.area.fields ?? []).some((f) => f.optionsFrom === 'categories') ||
@@ -461,16 +448,8 @@ export class LiveContentBoard {
       }
       this.me();
       if (this.area.scoped) this.access.scopeFilter();
-      untracked(() => {
-        this.mpage.set(0);
-        void this.load();
-      });
+      untracked(() => void this.load());
     });
-  }
-
-  protected setLevel(o: string) {
-    this.level.set(o);
-    this.mpage.set(0);
   }
 
   /** The next page (v1.1.3 paging). */
@@ -480,29 +459,24 @@ export class LiveContentBoard {
   }
 
   private listRead = 0;
-
-  /** Roles: the holders' names (Admin users), when this person may read them; their IDs stay otherwise. */
-  private holderNamesRead = false;
-  private async readHolderNames() {
-    if (this.holderNamesRead || !canOpenSub(this.access.current(), 'access', 'admin-users')) return;
-    this.holderNamesRead = true;
-    // Every page of the staff list (up to 10 pages of 50), so no holder is left unnamed because the list was long.
-    const names: (readonly [string, string])[] = [];
-    let cursor: string | undefined;
-    for (let i = 0; i < 10; i++) {
-      const r = await this.api.list('/staff/users', { limit: 50, cursor }).catch(() => null);
-      if (!r) break;
-      names.push(...r.items.map((u) => [String(u['person_id']), String(u['name'])] as const));
-      if (!r.next_cursor) break;
-      cursor = r.next_cursor;
-    }
-    if (!names.length) return;
-    setRoleHolderNames(names);
-    this.items.update((all) => [...all]);
+  /** When the rows on the screen were read; '' until a read worked, and again once the rows were taken away. */
+  protected readonly readAt = signal('');
+  /** What those rows are the answer to: whose list, the tab and the search. */
+  private asked = '';
+  private question() {
+    const here = !!this.area.localSearch;
+    return JSON.stringify([this.me().id, this.access.scopeFilter(), here ? '' : this.status(), here ? '' : this.q().trim()]);
   }
-  async load(cursor: string | null = null, context?: () => boolean) {
+
+  /**
+   * Reads the list, or its next page; true when that worked. A read that fails takes nothing away (26 Dec 2026): the rows
+   * stay, with since when they are from. They go only when they answer another question (another person, tab or search) or
+   * when the server refuses them.
+   */
+  async load(cursor: string | null = null, context?: () => boolean): Promise<boolean> {
     const read = ++this.listRead;
     const current = () => read === this.listRead && (!context || context());
+    const question = this.question();
     this.loading.set(true);
     this.error.set('');
     try {
@@ -514,40 +488,89 @@ export class LiveContentBoard {
         limit: PAGE,
         cursor: cursor ?? undefined,
       });
-      if (!current()) return;
-      if (this.area.key === 'roles' && !cursor) void this.readHolderNames();
+      if (!current()) return false;
       const k = this.area.idKey;
       const rows = k ? r.items.map((x) => ({ ...x, id: String(x[k]) })) : r.items;
       this.items.update((all) => (cursor ? [...all, ...rows.filter((x) => !all.some((y) => y.id === x.id))] : rows));
       this.next.set(r.next_cursor ?? null);
-      if (cursor) return;
-      if (r.counts) this.counts.set(this.countsOf(r.counts));
-      // No counts from the server (advisories): count the full list when it is shown.
-      else if (this.area.statuses && this.status() === 'All' && !this.q().trim() && !r.next_cursor) {
+      if (cursor) return true;
+      this.asked = question;
+      this.readAt.set(new Date().toISOString());
+      const served = r.counts ? this.countsOf(r.counts) : null;
+      this.countsServed = !!served;
+      // Tabs the server sends no count for (advisories, privacy requests, FAQ drafts): counted when the full list is here.
+      if (this.area.statuses && (this.area.localSearch || (this.status() === 'All' && !this.q().trim())) && !r.next_cursor) {
         const c: Record<string, number> = {};
         for (const st of this.area.statuses) if (st !== 'All') c[st] = rows.filter((x) => x.status === st).length;
-        this.counts.set(c);
-      }
+        this.counts.set({ ...c, ...served });
+      } else if (served) this.counts.set(served);
       const p = this.picked();
       if (p) this.picked.set(rows.find((x) => x.id === p.id) ?? null);
       const dl = this.deepLink;
       this.deepLink = null;
       if (dl?.create && this.canCreate()) this.startNew();
-      else if (dl?.id) {
-        const hit = rows.find((x) => x.id === dl.id) ?? (await this.api.fresh(this.area.path, dl.id).catch(() => null));
-        if (hit && current()) this.pick(hit);
-      } else if (this.area.master && !this.picked() && !this.editing() && rows.length) this.picked.set(rows[0]);
+      else if (dl?.id) await this.openRecord(dl.id, current);
+      return true;
     } catch (e) {
-      if (!current()) return;
-      if (!cursor) this.items.set([]);
-      if (context) {
+      if (!current()) return false;
+      if (question !== this.asked || (e instanceof ApiError && (e.status === 401 || e.status === 403))) {
+        this.asked = '';
+        this.readAt.set('');
+        this.items.set([]);
         this.counts.set({});
         this.next.set(null);
+        this.picked.set(null);
       }
-      this.error.set(describeError(e));
+      this.error.set(describeError(e) + shownFrom(this.readAt()));
+      return false;
     } finally {
       if (current()) this.loading.set(false);
     }
+  }
+
+  private countsServed = false;
+  /**
+   * After a change, the list again and, when it is narrowed and the server sends no counts (events), the filter buttons'
+   * counts from the whole list: an event archived under Published leaves that count and joins Archived. With more than
+   * one page there is no count to show.
+   */
+  private async reload(): Promise<boolean> {
+    if (!(await this.load())) return false;
+    const sts = this.area.statuses;
+    if (!sts || this.area.localSearch || this.countsServed || (this.status() === 'All' && !this.q().trim())) return true;
+    const read = this.listRead;
+    const scope = this.area.scoped && this.access.scopeFilter() !== 'ALL' ? this.access.scopeFilter() : undefined;
+    const r = await this.api.list(this.area.path, { barangay: scope, limit: PAGE }).catch(() => null);
+    if (read !== this.listRead) return true;
+    const known = r && !r.next_cursor ? sts.filter((st) => st !== 'All') : [];
+    this.counts.set(Object.fromEntries(known.map((st) => [st, r!.items.filter((x) => x.status === st).length])));
+    return true;
+  }
+
+  private goneText() {
+    return `This ${this.area.noun} can't be opened. It may have been removed, or it is outside your access.`;
+  }
+  /** Privacy requests: the list is read again and the request just recorded (or already open) opens. */
+  protected async showRecorded(id: string) {
+    await this.load();
+    await this.openRecord(id);
+  }
+  /** Opens one record by its id, from the loaded rows or the server. A link that opens nothing says why. */
+  private async openRecord(id: string, current = () => true) {
+    try {
+      const hit = this.items().find((x) => x.id === id) ?? (await this.api.fresh(this.area.path, id));
+      if (!current()) return;
+      if (hit) this.pick(hit);
+      else this.problem.set(this.goneText());
+    } catch (e) {
+      if (!current()) return;
+      const refused = e instanceof ApiError && e.status === 403;
+      this.problem.set(refused ? this.goneText() : `The ${this.area.noun} in this link couldn't be read. ${describeError(e)}`);
+    }
+  }
+  /** This record's row, as it is now. */
+  private putRow(x: ContentItem) {
+    this.items.update((all) => all.map((y) => (y.id === x.id ? { ...y, ...x } : y)));
   }
 
   /** Server counts keyed by status (lower or title case) → the filter labels, with All as the sum. */
@@ -566,6 +589,24 @@ export class LiveContentBoard {
     this.picked.set(x);
     this.notice.set('');
     this.problem.set('');
+    this.reveal();
+  }
+
+  /** On a narrow window the panel sits below the list: go to it and put the focus on its title (content-15). */
+  private reveal() {
+    if (this.boxed()) return;
+    afterNextRender(
+      () => {
+        const root = this.host.nativeElement;
+        const list = root.querySelector('section[aria-labelledby="cb-h"]')?.getBoundingClientRect();
+        const title = root.querySelector<HTMLElement>('#ed-h, #pk-h');
+        const panel = title?.closest('section');
+        if (!list?.height || !panel || panel.getBoundingClientRect().top < list.bottom) return;
+        panel.scrollIntoView?.({ block: 'start' });
+        title!.focus({ preventScroll: true });
+      },
+      { injector: this.injector },
+    );
   }
 
   /** Every category's display name, Hidden ones too, for showing existing records. */
@@ -600,9 +641,23 @@ export class LiveContentBoard {
       // A category the list no longer offers stays selectable, so saving does not silently drop it.
       return [...blank, ...known, ...(cur && !known.some((k) => k.value === cur) ? [{ value: cur, label: cur }] : [])];
     }
+    // The sections questions already have, each once however its capitals are typed, then the field's own option.
+    if (f.optionsFrom === 'sections') {
+      const seen = new Map<string, string>();
+      const mine = this.str(f.key);
+      for (const v of [f.options?.includes(mine) ? '' : mine, ...this.items().map((x) => String(x[f.key] ?? ''))])
+        if (v.trim() && !seen.has(v.trim().toLowerCase())) seen.set(v.trim().toLowerCase(), v);
+      return [
+        ...blank,
+        ...[...seen.values()].map((v) => ({ value: v, label: v })),
+        ...(f.options ?? []).map((o) => ({ value: o, label: f.optionLabel?.(o) ?? o })),
+      ];
+    }
+    // A new record is offered only the choices no other record has.
+    const options = (f.oneEach && !this.editing()?.id && this.free()) || f.options || [];
     return [
       ...blank,
-      ...(f.options ?? []).filter((o) => o !== '' || !blank.length).map((o) => ({ value: o, label: f.optionLabel?.(o) ?? (o || 'None') })),
+      ...options.filter((o) => o !== '' || !blank.length).map((o) => ({ value: o, label: f.optionLabel?.(o) ?? (o || 'None') })),
     ];
   }
 
@@ -623,7 +678,7 @@ export class LiveContentBoard {
     try {
       const fresh = await this.api.fresh(this.area.path, x.id);
       if (!fresh) return;
-      this.items.update((all) => all.map((y) => (y.id === fresh.id ? fresh : y)));
+      this.putRow(fresh);
       if (this.picked()?.id === fresh.id) this.picked.set(fresh);
     } catch {
       // The placeholder stays; the next list load brings new links.
@@ -687,19 +742,51 @@ export class LiveContentBoard {
   }
 
   protected startNew() {
+    if (this.noneFree() && this.area.allMade) {
+      this.allMade.set(this.area.allMade);
+      return;
+    }
     const blank: Record<string, unknown> = {};
-    for (const f of this.area.fields ?? []) blank[f.key] = f.type === 'check' ? true : f.type === 'select' ? (f.options?.[0] ?? '') : '';
+    for (const f of this.area.fields ?? [])
+      blank[f.key] =
+        f.type === 'check'
+          ? true
+          : f.type === 'select' && f.blank === undefined
+            ? (((f.oneEach && this.free()) || f.options)?.[0] ?? '')
+            : '';
     this.vals.set(blank);
+    this.opened = JSON.stringify(blank);
     this.resetUpload();
     this.editing.set({ id: '' });
     this.clearMessages();
+    this.reveal();
   }
 
   protected startEdit(x: ContentItem) {
     this.vals.set({ ...(this.area.values?.(x) ?? {}) });
+    this.opened = JSON.stringify(this.vals());
     this.resetUpload();
     this.editing.set(x);
     this.clearMessages();
+    this.reveal();
+  }
+
+  /** Takes the uploaded picture off (on Save); the app then shows its own picture, or none. */
+  protected removePicture() {
+    this.newImage.set(null);
+    this.uploadError.set('');
+    const ed = this.editing();
+    this.uploadNote.set(
+      'The picture is taken off when you save.' + (ed?.id && this.builtIn(ed) ? ' The app then shows its own picture.' : ''),
+    );
+  }
+
+  /** What saving does to what residents see (content-07). */
+  protected saveNote(ed: ContentItem): string {
+    if (!ed.id || !this.area.drafts) return '';
+    if ('live' in ed) return 'Saving keeps it as it is in the app until it is published.';
+    if (ed.status !== 'Published') return 'Residents do not see it until it is published.';
+    return ['Residents see this change right away.', this.area.liveEditNote?.(ed)].filter(Boolean).join(' ');
   }
 
   protected set(key: string, v: unknown) {
@@ -717,6 +804,12 @@ export class LiveContentBoard {
     return String(v);
   }
 
+  /** A dialog's text with fewer characters than the server takes: the button is off, and this says why. */
+  protected tooShort(f: Field) {
+    return (
+      f.type !== 'select' && f.type !== 'number' && (f.min ?? 0) > 1 && this.askStr(f).trim().length < f.min! && !this.ok(f, this.askStr(f))
+    );
+  }
   private ok(f: Field, v: unknown): boolean {
     const t = v === null || v === undefined ? '' : String(v).trim();
     if (f.required && !t) return false;
@@ -732,8 +825,26 @@ export class LiveContentBoard {
     const me = this.me();
     return !!me && can(me, this.area.tab, this.area.item, action);
   }
+  protected mayOpen(tab: string, sub: string) {
+    return canOpenSub(this.me(), tab, sub);
+  }
+  /** A post's name as its replies carry it (the server's rule), for the reply box under its comments. */
+  protected sourceOf(x: ContentItem) {
+    return String(x['official'] ?? '').trim() || LGU_SOURCE;
+  }
   protected canEdit(x: ContentItem) {
+    return this.mayEdit(x) && !this.editLocked(x);
+  }
+  private mayEdit(x: ContentItem) {
     return !!this.area.fields && !!this.area.editNeed && this.may(this.area.editNeed) && (this.area.editable?.(x) ?? true);
+  }
+  /** The access this person lacks to edit this record, when only that stops them (a published event needs Publish). */
+  protected editLocked(x: ContentItem): string | null {
+    const also = this.area.editAlso?.(x);
+    return also && this.mayEdit(x) && !this.may(also) ? also : null;
+  }
+  protected factsOf(x: ContentItem) {
+    return this.area.facts.filter((c) => c.showWhen?.(x) ?? true);
   }
   protected actionsFor(x: ContentItem) {
     return this.area.actions.filter((a) => a.when(x) && (!a.hideLocked || this.allowed(a)));
@@ -745,6 +856,14 @@ export class LiveContentBoard {
   protected mayPublish() {
     return this.may('Publish');
   }
+  /** On a record without a button: this person may only look, or the record needs nothing now. */
+  protected nothingToDo() {
+    const { fields, editNeed, actions, noun } = this.area;
+    const needs = [...(fields && editNeed ? [editNeed] : []), ...actions.map((a) => a.need)];
+    return needs.length && !needs.some((n) => this.may(n))
+      ? 'You can look only. Ask the Super Admin if you need to change this.'
+      : `Nothing to do on this ${noun} right now.`;
+  }
   protected locked(x: ContentItem) {
     return this.actionsFor(x)
       .filter((a) => !this.allowed(a))
@@ -753,7 +872,8 @@ export class LiveContentBoard {
 
   protected choose(x: ContentItem, a: Action) {
     this.clearMessages();
-    if (!a.confirm && !a.ask) {
+    const question = typeof a.confirm === 'function' ? a.confirm(x) : a.confirm;
+    if (!question && !a.ask) {
       void this.run(x, a);
       return;
     }
@@ -775,10 +895,7 @@ export class LiveContentBoard {
     const raw = this.area.body(this.vals(), !ed.id) as Record<string, unknown>;
     const body = this.area.image ? withImage(raw, this.newImage(), this.area.image.field) : raw;
     await this.write(ed, async () => {
-      const edit = () =>
-        this.area.editMethod === 'put'
-          ? this.api.put(this.area.path, ed.id, body, this.versionOf(ed))
-          : this.api.patch(this.area.path, ed.id, body, this.versionOf(ed));
+      const edit = () => this.api.patch(this.area.path, ed.id, body, this.versionOf(ed));
       const saved = ed.id
         ? await this.api.guarded(this.area.path, ed, edit, this.guardOpts())
         : await this.api.create(this.area.path, body);
@@ -814,10 +931,15 @@ export class LiveContentBoard {
               : this.api.act(this.area.path, x.id, a.verb, a.body ? (a.body(x, v) as Record<string, unknown>) : undefined, ev);
         const saved = await this.api.guarded(this.area.path, x, go, this.guardOpts());
         this.acting.set(null);
-        return { saved: a.verb === 'delete' ? null : (saved as ContentItem), done: a.done };
+        const gone = a.verb === 'delete';
+        return { saved: gone ? null : (saved as ContentItem), gone, done: this.doneText(a, x) };
       },
       Object.fromEntries((a.ask ?? []).map((f) => ['/' + f.key, f.label])),
     );
+  }
+
+  private doneText(a: Action, x: ContentItem) {
+    return typeof a.done === 'function' ? a.done(x) : a.done;
   }
 
   private async replyOnce(x: ContentItem, a: Action, values: Record<string, unknown>) {
@@ -837,6 +959,8 @@ export class LiveContentBoard {
       this.may('Reply');
     this.busy.set(true);
     this.clearMessages();
+    let sent = false,
+      said = false;
     try {
       await this.api.act(
         this.area.path,
@@ -846,6 +970,7 @@ export class LiveContentBoard {
         this.versionOf(x),
         current,
       );
+      sent = true;
       if (!current()) return;
       this.acting.set(null);
       const fresh = await this.api.one(this.area.path, x.id);
@@ -853,27 +978,49 @@ export class LiveContentBoard {
       await this.load(null, current);
       if (!current()) return;
       this.picked.set(fresh);
-      this.notice.set(a.done);
-      this.toasts.success(a.done);
+      this.notice.set(this.doneText(a, x));
+      this.toasts.success(this.doneText(a, x));
+      said = true;
     } catch (e) {
       if (!current()) return;
+      said = true;
       this.acting.set(null);
       this.picked.set(null);
-      this.problem.set('The reply was not repeated. Read the current report before choosing any further action. ' + describeError(e));
+      // Refused by the server (4xx): not sent, for certain. Anything else (no answer, a server fault) may have been saved.
+      const refused = !sent && e instanceof ApiError && e.status >= 400 && e.status < 500;
+      const wrote = ` You wrote: "${String(values['text'] ?? '').trim()}"`;
+      const why = describeError(e, { '/text': 'Reply' });
+      this.problem.set(
+        sent
+          ? 'Your reply was sent, but the report could not be read again. ' + why
+          : refused
+            ? 'Your reply was not sent. ' + why + wrote
+            : 'It is not known if your reply was sent. Read the messages on the report before you send it again. ' + why + wrote,
+      );
       try {
         const fresh = await this.api.one(this.area.path, x.id);
         if (!current()) return;
         await this.load(null, current);
         if (!current()) return;
         this.picked.set(fresh);
-        this.notice.set(
-          'Current report read. Its state does not prove whether the earlier reply was saved. Review its replies before any new attempt.',
-        );
+        // SUP-05, SUP-12: one plain message when a colleague closed or answered it first.
+        const count = (r: ContentItem) => (Array.isArray(r['replies']) ? r['replies'].length : 0);
+        if (refused && fresh.status === 'Closed')
+          this.problem.set('This report was closed by a colleague. Your reply was not sent.' + wrote);
+        else if (refused && isConflict(e))
+          this.problem.set(
+            (count(fresh) > count(x)
+              ? 'Someone else answered this report first. Your reply was not sent. Read their answer below, then reply again only if it is still needed.'
+              : 'This report changed while you had it open. Your reply was not sent. Read it again below, then reply.') + wrote,
+          );
       } catch {
         /* Keep details cleared when current read is unavailable. */
       }
     } finally {
-      if (current()) this.busy.set(false);
+      // 26 Dec 2026: another tab or a search pressed while the report was read again left every button here grey until the
+      // page was opened anew, and nothing said that the reply was sent.
+      this.busy.set(false);
+      if (sent && !said && actor === this.access.signedIn() && person === this.access.current()) this.toasts.success(this.doneText(a, x));
     }
   }
 
@@ -886,14 +1033,22 @@ export class LiveContentBoard {
   }
 
   /** `labels`: the dialog's fields by the server's `details[]` path, so a VALIDATION_FAILED names the field. */
-  private async write(seen: ContentItem, run: () => Promise<{ saved: ContentItem | null; done: string }>, labels?: FieldLabels) {
+  private async write(
+    seen: ContentItem,
+    run: () => Promise<{ saved: ContentItem | null; gone?: boolean; done: string }>,
+    labels?: FieldLabels,
+  ) {
     this.busy.set(true);
     this.clearMessages();
     try {
-      const { saved: raw, done } = await run();
+      const { saved: raw, gone, done } = await run();
       const k = this.area.idKey;
       const saved = raw && k && raw[k] !== undefined ? { ...raw, id: String(raw[k]) } : raw; // rows keyed by `key` / `record`
-      await this.load();
+      // It is saved, whether or not the list can be read again: without that, its row shows what was saved.
+      if (!(await this.reload())) {
+        if (gone) this.items.update((all) => all.filter((x) => x.id !== seen.id));
+        else if (saved) this.putRow(saved);
+      }
       this.picked.set(saved ? (this.items().find((x) => x.id === saved.id) ?? (saved.id ? saved : null)) : null);
       this.notice.set(done);
       this.toasts.success(done);
@@ -901,8 +1056,15 @@ export class LiveContentBoard {
       this.acting.set(null);
       if (e instanceof StaleError || isConflict(e)) {
         this.editing.set(null);
-        await this.load();
+        const read = await this.reload();
+        if (!read && !(e instanceof StaleError)) {
+          this.conflict.set(
+            `Someone else changed this ${this.area.noun} while you had it open, and it couldn't be read again. Read the list again first, then make your change again.`,
+          );
+          return;
+        }
         const fresh = e instanceof StaleError ? e.fresh : (this.items().find((x) => x.id === seen.id) ?? null);
+        if (!read && fresh) this.putRow(fresh);
         this.picked.set(fresh);
         if (fresh) {
           this.updated.set({ id: fresh.id, keys: e instanceof StaleError ? e.changed : new Set(['status']) });
@@ -910,13 +1072,37 @@ export class LiveContentBoard {
             `Someone else changed this ${this.area.noun} while you had it open. It has been reloaded with their changes; check it and make your change again.`,
           );
         } else this.conflict.set(`Someone else deleted this ${this.area.noun} while you had it open.`);
-      } else if (e instanceof ApiError && e.status === 403) {
-        this.problem.set(`Your access does not allow this here. ${describeError(e)}`);
-      } else
-        this.problem.set(e instanceof ApiError && e.serverMessage && e.status === 409 ? e.serverMessage + '.' : describeError(e, labels));
+      } else {
+        const why =
+          e instanceof ApiError && e.status === 403
+            ? `Your access does not allow this here. ${describeError(e)}`
+            : e instanceof ApiError && e.serverMessage && e.status === 409
+              ? e.serverMessage.replace(/\.$/, '') + '.'
+              : null;
+        // content-14, DIR-07: a refused form says why beside its Save button, naming the field.
+        if (this.editing()) this.formProblem.set(this.fieldWords(e) ?? why ?? this.formWords(e));
+        else this.problem.set(why ?? describeError(e, labels));
+      }
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** The server's reason, starting with the field's label: "Phone: digits, spaces, +, - or ()." */
+  private formWords(e: unknown): string {
+    return describeError(e, this.formLabels()).replace(/^Some details need fixing\. (?=.)/, '');
+  }
+  private formLabels(): FieldLabels {
+    return Object.fromEntries([
+      ...(this.area.fields ?? []).map((f) => ['/' + f.key, plainLabel(f)] as const),
+      ['/' + (this.area.image?.field ?? 'photo_file_id'), 'Picture'] as const,
+    ]);
+  }
+  /** A refusal that names one field of the form in `details.field` ("Question: this question is already under Dokyu."). */
+  private fieldWords(e: unknown): string | null {
+    const field = e instanceof ApiError ? (e.details as { field?: unknown } | null | undefined)?.field : null;
+    const label = typeof field === 'string' ? fieldLabel(field, this.formLabels()) : null;
+    return e instanceof ApiError && label && e.serverMessage ? label + ': ' + plainProblem(e.serverMessage) + '.' : null;
   }
 
   private resetUpload() {
@@ -928,6 +1114,7 @@ export class LiveContentBoard {
   private clearMessages() {
     this.notice.set('');
     this.problem.set('');
+    this.formProblem.set('');
     this.conflict.set('');
     this.updated.set(null);
   }
@@ -954,11 +1141,15 @@ export class LiveContentBoard {
     if (!Array.isArray(h)) return [];
     return h
       .map((e: Record<string, unknown>) => ({
-        what: String(e['what'] ?? String(e['status'] ?? e['to'] ?? '') + (e['remarks'] ? ': ' + String(e['remarks']) : '')),
+        what:
+          String(e['what'] ?? e['status'] ?? e['to'] ?? '') +
+          // SUP-06: a privacy request keeps what staff wrote at each step as its note.
+          ((e['remarks'] ?? e['note']) ? ': ' + String(e['remarks'] ?? e['note']) : ''),
         by: String(e['by'] ?? e['actor'] ?? ''),
         at: String(e['at'] ?? ''),
       }))
       .reverse();
   }
   protected date = fmtDate;
+  protected at = dateTime;
 }

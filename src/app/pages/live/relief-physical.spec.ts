@@ -112,6 +112,19 @@ describe('ReliefPhysicalPage', () => {
     ).not.toBeNull();
   });
 
+  it('26 Dec 2026: with another request’s step waiting, the history and a new reading still open', async () => {
+    const x = await setup(),
+      history = vi.spyOn(x.page.model, 'loadHistory').mockResolvedValue(undefined as never);
+    x.page.model.pending.set({ intake_id: 'intake-6', uuid: '00000000-0000-4000-8000-000000000007' } as never);
+    await x.page.dispatch({ kind: 'history' } as PhysicalEditorIntent);
+    expect(history).toHaveBeenCalledOnce();
+    for (const kind of ['refresh', 'compare'] as const) {
+      x.init.mockClear();
+      await x.page.dispatch({ kind } as PhysicalEditorIntent);
+      expect(x.init).toHaveBeenCalledWith('staff-person', 'intake-1');
+    }
+  });
+
   it('names an unconfirmed earlier workflow command before any physical action', async () => {
     const x = await setup();
     x.page.model.blockingEarlier.set(true as never);

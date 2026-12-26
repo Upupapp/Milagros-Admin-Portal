@@ -1,0 +1,1667 @@
+import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { Title } from '@angular/platform-browser';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { of } from 'rxjs';
+import { AccessService, Person } from '../../core/access';
+import { ApiError } from '../../core/api-client';
+import { CommandApi, CommandBundle, CommandCase, CommandOverview, CommandResourceBundle, emptyCommandFields } from '../../core/command-api';
+import { DisastersApi } from '../../core/disasters-api';
+import { OfficeAccessApi } from '../../core/office-access-api';
+import { until } from '../../../testing/until';
+import { LiveCommandPage } from './command-live';
+import { emptyAdmissionDraft } from './command-admission';
+import { leaveCommandResource } from './command-leave';
+import { leaveTyped } from '../../core/typed-work';
+import { routes } from '../../app.routes';
+import { apiMode } from '../../core/guards';
+
+/**
+ * Test matrix E (24 Dec 2026) and the flow improvements FI-4, FI-5, FI-7, FI-16 and FI-17 on Command & response. Logic
+ * only (no template); every wait is for a condition (src/testing/until.ts).
+ */
+const ALL = ['View', 'Edit', 'Verify', 'Dispatch', 'Respond', 'Close'];
+const person = (actions: string[] = ALL, over: Partial<Person> = {}): Person => ({
+  id: 'staff',
+  name: 'MDRRMO Staff 2',
+  role: 'test',
+  superAdmin: false,
+  scope: 'lgu',
+  tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': actions } } },
+  ...over,
+});
+const OFFICES = [
+  { id: 'o1', name: 'Municipal Disaster Risk Reduction and Management Office' },
+  { id: 'o2', name: 'Municipal Social Welfare and Development Office' },
+];
+const BARANGAYS = [
+  { id: 'b1', name: 'Bacolod' },
+  { id: 'b2', name: 'Tawad' },
+];
+function setup(view: string, actions: string[] = ALL, ctx: object = {}, template = '') {
+  const current = signal(person(actions));
+  const api = {
+    context: vi.fn().mockResolvedValue({ offices: OFFICES, barangays: BARANGAYS, person_id: 'me', ...ctx }),
+    events: vi.fn().mockResolvedValue({ items: [{ id: 'ev1', name: 'Typhoon Sample' }], next_cursor: null }),
+    overview: vi.fn(),
+    list: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    get: vi.fn(),
+    create: vi.fn(),
+    verify: vi.fn(),
+    readiness: vi.fn(),
+    resources: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    responders: vi.fn().mockResolvedValue({ items: [] }),
+    person: vi.fn().mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'x')),
+    createResource: vi.fn(),
+    acknowledge: vi.fn(),
+    lookup: vi.fn().mockResolvedValue({ found: false }),
+  };
+  const officeAccess = { holdings: vi.fn() };
+  TestBed.configureTestingModule({
+    imports: [LiveCommandPage],
+    providers: [
+      { provide: AccessService, useValue: { current, viewingAs: () => null } },
+      { provide: CommandApi, useValue: api },
+      { provide: OfficeAccessApi, useValue: officeAccess },
+      {
+        provide: ActivatedRoute,
+        useValue: { snapshot: { data: { view }, queryParamMap: convertToParamMap({}) }, paramMap: of(convertToParamMap({})) },
+      },
+    ],
+  }).overrideComponent(LiveCommandPage, { set: { template, imports: [] } });
+  const fixture = TestBed.createComponent(LiveCommandPage);
+  const router = TestBed.inject(Router);
+  const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+  fixture.detectChanges();
+  return { page: fixture.componentInstance, fixture, current, api, officeAccess, navigate };
+}
+const loaded = async (s: ReturnType<typeof setup>) => {
+  await until(
+    () => !!s.page.context() && !s.page.busy(),
+    () => s.fixture.detectChanges(),
+  );
+  return s;
+};
+type Setup = ReturnType<typeof setup>;
+/** Someone types in the page (its template is left out here): the change is made by a key press inside it. */
+const typing = (s: Setup, change: () => void, how: 'input' | 'click' = 'input') => {
+  const box = document.createElement('input');
+  (s.fixture.nativeElement as HTMLElement).append(box);
+  box.addEventListener(how, change);
+  box.dispatchEvent(new Event(how, { bubbles: true }));
+  box.remove();
+};
+/** An incident with what applyCase reads. */
+const bundle = (over: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) =>
+  ({
+    incident: {
+      id: 'case-1',
+      ref: 'IR-2026-0101',
+      version: 1,
+      phase: 'received',
+      office_id: 'o1',
+      barangay_id: 'b2',
+      event_id: null,
+      assessment: { ...emptyCommandFields(), type: 'flood', people: 3 },
+      intake: emptyCommandFields(),
+      triage: null,
+      closure: null,
+      receiving_status: 'not_requested',
+      current_handoff_id: null,
+      active_assignment_id: null,
+      response_revision: 0,
+      evacuees_transported: false,
+      response_evidence_ids: [],
+      created_at: '2026-12-24T01:00:00Z',
+      updated_at: '2026-12-24T01:00:00Z',
+      ...over,
+    },
+    evidence: [],
+    ...extra,
+  }) as unknown as CommandBundle;
+const team = (id: string, over: Record<string, unknown> = {}, status: Record<string, unknown> = {}) =>
+  ({
+    resource: {
+      id,
+      version: 4,
+      name: 'Sample Team ' + id.toUpperCase(),
+      kind: 'team',
+      office_id: 'o1',
+      barangay_ids: ['b2'],
+      lead_person_id: 'p1',
+      member_person_ids: ['p1'],
+      quantity: 1,
+      capabilities: [{ capability: 'rescue', quantity: 2, unit: 'persons' }],
+      notes: 'Sample team.',
+      reserved_quantity: 0,
+      readiness: null,
+      updated_at: '2026-12-24T00:00:00Z',
+      ...over,
+    },
+    readiness_current: false,
+    available_quantity: 1,
+    reason: null,
+    ...status,
+  }) as unknown as CommandResourceBundle;
+
+describe('Test matrix E and flow improvements on Command & response', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  describe('FI-5: the queue is heard, and urgent reports come first', () => {
+    const c = (id: string, over: Record<string, unknown> = {}) =>
+      ({
+        id,
+        ref: 'IR-2026-' + id,
+        phase: 'received',
+        barangay: 'Tawad',
+        triage: null,
+        version: 1,
+        created_at: '2026-12-24T0' + id.length + ':00:00Z',
+        assessment: { title: 'Sample ' + id, type: 'flood', reported_urgency: 'moderate' },
+        ...over,
+      }) as unknown as CommandCase;
+    it('K2: the queue’s search finds Niño and Peñaranda without the ñ, and a space after the word hides nothing', async () => {
+      const s = await loaded(setup('queue', ['View']));
+      s.api.list.mockResolvedValueOnce({
+        items: [
+          c('a', { assessment: { title: 'Flood at Peñaranda St.', type: 'flood', reported_urgency: 'moderate' } }),
+          c('bb', { barangay: 'Sto. Niño' }),
+          c('ccc'),
+        ],
+        next_cursor: null,
+      });
+      await s.page.loadCases();
+      const found = (q: string) => {
+        s.page.search.set(q);
+        return s.page.filteredCases().map((x) => x.id);
+      };
+      expect(found('penaranda')).toEqual(['a']);
+      expect(found('nino ')).toEqual(['bb']);
+      expect(found('ir-2026-ccc')).toEqual(['ccc']);
+      expect(found('')).toHaveLength(3);
+    });
+    it('sorts a caller’s Critical first, plays the sound, counts new ones in the tab title and keeps the switch', async () => {
+      const s = await loaded(setup('queue', ['View']));
+      s.api.list.mockResolvedValueOnce({ items: [c('a'), c('bb')], next_cursor: null });
+      await s.page.loadCases();
+      s.fixture.detectChanges();
+      const chime = vi.fn();
+      s.page.chime = chime;
+      const title = TestBed.inject(Title);
+      title.setTitle('Command queue');
+      // A caller says Critical: it arrives last but goes first, before anyone rates it.
+      s.api.list.mockResolvedValueOnce({
+        items: [c('a'), c('bb'), c('ccc', { assessment: { title: 'Sample ccc', type: 'flood', reported_urgency: 'critical' } })],
+        next_cursor: null,
+      });
+      s.page.liveCheckedAt.set('2000-01-01T00:00:00Z');
+      await s.page.poll();
+      await until(
+        () => chime.mock.calls.length === 1,
+        () => s.fixture.detectChanges(),
+      );
+      expect(s.page.filteredCases().map((x) => x.id)).toEqual(['ccc', 'a', 'bb']);
+      expect(title.getTitle()).toBe('(1) Command queue');
+      // Turned off: the next arrival is counted but not heard; the choice is kept for the next visit.
+      s.page.setSound(false);
+      expect(localStorage.getItem('milagros-admin.command-arrival-sound')).toBe('false');
+      s.api.list.mockResolvedValueOnce({ items: [c('a'), c('bb'), c('ccc'), c('dddd')], next_cursor: null });
+      s.page.liveCheckedAt.set('2000-01-01T00:00:00Z');
+      await s.page.poll();
+      await until(
+        () => title.getTitle() === '(2) Command queue',
+        () => s.fixture.detectChanges(),
+      );
+      expect(chime).toHaveBeenCalledTimes(1);
+      s.page.markSeen();
+      await until(
+        () => title.getTitle() === 'Command queue',
+        () => s.fixture.detectChanges(),
+      );
+    });
+    it('CMD-4 (25 Dec 2026): a team’s call for more help rings once, goes on top and is no new incident', async () => {
+      const team = (hour: number, action = 'escalation') => {
+        const at = `2026-12-24T0${hour}:00:00Z`;
+        return c('bb', {
+          phase: 'responding',
+          last_response: { action, people: null, notes: 'Sample: 2 more boats', occurred_at: at },
+          public_updates: [{ phase: 'responding', kind: action, message: 'Sample', occurred_at: at, recorded_at: at }],
+        });
+      };
+      const s = await loaded(setup('queue', ['View']));
+      const chime = vi.fn(),
+        title = TestBed.inject(Title),
+        ids = () => s.page.filteredCases().map((x) => x.id);
+      s.page.chime = chime;
+      title.setTitle('Command queue');
+      // Asked before the page was opened: on top, and not heard.
+      s.api.list.mockResolvedValueOnce({ items: [c('a'), team(3)], next_cursor: null });
+      await s.page.loadCases();
+      const refresh = async (...items: CommandCase[]) => {
+        s.api.list.mockResolvedValueOnce({ items, next_cursor: null });
+        s.page.liveCheckedAt.set('2000-01-01T00:00:00Z');
+        await s.page.poll();
+        s.fixture.detectChanges();
+      };
+      await refresh(c('a'), team(3));
+      expect(ids()).toEqual(['bb', 'a']);
+      expect(chime).not.toHaveBeenCalled();
+      // It posts an update, then asks again while the queue is open: heard once, however often the list is read.
+      await refresh(c('a'), team(4, 'update'));
+      expect(ids()).toEqual(['a', 'bb']);
+      expect(chime).not.toHaveBeenCalled();
+      await refresh(c('a'), team(5));
+      expect(chime).toHaveBeenCalledTimes(1);
+      await refresh(c('a'), team(5));
+      expect(chime).toHaveBeenCalledTimes(1);
+      expect(ids()).toEqual(['bb', 'a']);
+      expect(s.page.freshText()).toBe('');
+      expect(title.getTitle()).toBe('Command queue');
+      // The switch beside the list turns this off too.
+      s.page.setSound(false);
+      await refresh(c('a'), team(6));
+      expect(chime).toHaveBeenCalledTimes(1);
+    });
+    it('CMD-4: a report that comes in with its team already asking for help rings once, as a new incident', async () => {
+      const asking = c('bb', {
+        phase: 'responding',
+        last_response: { action: 'escalation', people: null, notes: '', occurred_at: '2026-12-24T03:00:00Z' },
+        public_updates: [],
+      });
+      const s = await loaded(setup('queue', ['View']));
+      s.api.list.mockResolvedValueOnce({ items: [c('a')], next_cursor: null });
+      await s.page.loadCases();
+      const chime = vi.fn();
+      s.page.chime = chime;
+      s.api.list.mockResolvedValue({ items: [c('a'), asking], next_cursor: null });
+      for (let n = 0; n < 2; n++) {
+        s.page.liveCheckedAt.set('2000-01-01T00:00:00Z');
+        await s.page.poll();
+        await until(
+          () => s.page.freshCount() === 1 && chime.mock.calls.length > 0,
+          () => s.fixture.detectChanges(),
+        );
+      }
+      expect(chime).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('FI-7: the incident and the overview refresh by themselves', () => {
+    it('shows a change made elsewhere, but never over what is typed here', async () => {
+      const s = await loaded(setup('incident'));
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      s.page['applyCase'](bundle());
+      const tick = () => {
+        s.page.liveCheckedAt.set('2000-01-01T00:00:00Z');
+        return s.page.poll();
+      };
+      // Unchanged: nothing is replaced.
+      s.api.get.mockResolvedValueOnce(bundle());
+      const before = s.page.bundle();
+      await tick();
+      expect(s.api.get).toHaveBeenCalledWith('case-1', expect.anything());
+      expect(s.page.bundle()).toBe(before);
+      // Changed, nothing typed: the page shows it, with a note.
+      s.api.get.mockResolvedValueOnce(bundle({ version: 2, phase: 'validated', updated_at: '2026-12-24T02:10:00Z' }));
+      await tick();
+      expect(s.page.bundle()!.incident.phase).toBe('validated');
+      expect(s.page.notice()).toContain('someone changed this incident');
+      // Changed while something is typed: the typing stays, and the two can be compared.
+      s.page.touchedForm();
+      s.api.get.mockResolvedValueOnce(bundle({ version: 3, phase: 'dispatched', updated_at: '2026-12-24T02:20:00Z' }));
+      await tick();
+      expect(s.page.bundle()!.incident.version).toBe(2);
+      expect(s.page.caseMoved()).toContain('What you typed is kept');
+      s.api.get.mockResolvedValueOnce(bundle({ version: 3, phase: 'dispatched', updated_at: '2026-12-24T02:20:00Z' }));
+      await s.page.compare();
+      expect(s.page.latest()!.incident.version).toBe(3);
+      expect(s.page.bundle()!.incident.version).toBe(2);
+    });
+    it('keeps the overview’s last totals while it reloads', async () => {
+      const totals = { phases: { received: 4 } } as unknown as CommandOverview;
+      const s = setup('command', ['View']);
+      s.api.overview.mockResolvedValue(totals);
+      await loaded(s);
+      expect(s.page.overview()).toEqual(totals);
+      let finish!: (o: CommandOverview) => void;
+      s.api.overview.mockReturnValueOnce(new Promise<CommandOverview>((r) => (finish = r)));
+      const again = s.page.load();
+      expect(s.page.busy()).toBe(true);
+      expect(s.page.overview()).toEqual(totals);
+      finish({ phases: { received: 5 } } as unknown as CommandOverview);
+      await again;
+      expect(s.page.overview()!.phases['received']).toBe(5);
+    });
+  });
+
+  describe('Desk check (25 Dec 2026): someone else’s change never costs the typing', () => {
+    const stale = () => new ApiError(409, 'VERSION_CONFLICT', 'x', { expected: 1, actual: 2 });
+    it('I2: a closure being written is kept on the newer incident, and the message is said once', async () => {
+      const s = await loaded(setup('closure'));
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      s.page['applyCase'](bundle({ phase: 'responding' }));
+      s.page.closure.update((c) => ({ ...c, summary: 'Sample: two families brought to the school.', people: 9 }));
+      s.page.publicMessage.set('Sample: the road is open.');
+      s.page.touchedForm();
+      s.page.typed.touch();
+      s.page.error.set('x');
+      s.page['clash']('closure', s.page.bundle()!, stale());
+      expect(s.page.conflict()).toBe(true);
+      expect(s.page.error()).toBe('');
+      const now = bundle({ phase: 'responding', version: 2, event_id: 'ev1' });
+      s.api.get.mockResolvedValueOnce(now);
+      await s.page.compare();
+      expect(s.page.keepable(now)).toBe(true);
+      await s.page.keepMine();
+      expect(s.page.bundle()!.incident.version).toBe(2);
+      expect(s.page.closure()).toMatchObject({ summary: 'Sample: two families brought to the school.', people: 9 });
+      expect(s.page.publicMessage()).toBe('Sample: the road is open.');
+      expect(s.page.conflict()).toBe(false);
+      expect(s.page.latest()).toBeNull();
+      expect(s.page.notice()).toContain('What you typed is kept');
+      // Still not saved, so leaving the page still asks.
+      expect(s.page.typed.dirty()).toBe(true);
+    });
+    it('I2: the checks are asked again when the report itself changed; a step someone finished can’t be kept', async () => {
+      const s = await loaded(setup('validate'));
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      s.page['applyCase'](bundle({ content_revision: 1 }));
+      s.page.triage.update((t) => ({ ...t, notes: 'Sample: checked by radio.', source_checked: true, duplicates_checked: true }));
+      s.page.touchedForm();
+      s.page.latest.set(bundle({ version: 2, content_revision: 2 }));
+      await s.page.keepMine();
+      expect(s.page.triage()).toMatchObject({ notes: 'Sample: checked by radio.', source_checked: false, duplicates_checked: false });
+      expect(s.page.notice()).toContain('tick the checks again');
+      const done = bundle({ version: 3, content_revision: 2, phase: 'validated' });
+      s.page.latest.set(done);
+      expect(s.page.keepable(done)).toBe(false);
+      await s.page.keepMine();
+      expect(s.page.bundle()!.incident.version).toBe(2);
+    });
+    const ready = (id: string, over: Record<string, unknown> = {}, status: Record<string, unknown> = {}) =>
+      team(id, over, { readiness_current: true, ...status });
+    const dispatching = async (getResource: (id: string) => Promise<CommandResourceBundle>) => {
+      const s = await loaded(setup('dispatch'));
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      Object.assign(s.api, { getResource: vi.fn(getResource) });
+      s.page['applyCase'](bundle({ phase: 'validated' }));
+      s.page.resources.set([ready('a'), ready('b')]);
+      s.page.selectedResources.set([
+        { resource_id: 'a', expected_version: 4, quantity: 1 },
+        { resource_id: 'b', expected_version: 4, quantity: 1 },
+      ]);
+      s.page.dispatchInstructions.set('Sample: bring the rubber boat.');
+      s.page.suitability.set(true);
+      return s;
+    };
+    it('I3: a team changed by another desk is named; the free ones stay ticked and the instructions stay', async () => {
+      const s = await dispatching(async (id) =>
+        id === 'a' ? ready('a', { version: 5 }) : ready('b', { version: 6, reserved_quantity: 1 }, { available_quantity: 0 }),
+      );
+      s.api.get.mockResolvedValueOnce(bundle({ phase: 'validated' }));
+      await s.page['teamClash']('dispatch', s.page.bundle()!);
+      expect(s.page.conflict()).toBe(false);
+      expect(s.page.latest()).toBeNull();
+      expect(s.page.error()).toContain('Sample Team A changed since you picked it.');
+      expect(s.page.error()).toContain('Sample Team B can’t be sent now');
+      expect(s.page.selectedResources()).toEqual([{ resource_id: 'a', expected_version: 5, quantity: 1 }]);
+      expect(s.page.dispatchInstructions()).toBe('Sample: bring the rubber boat.');
+      expect(s.page.suitability()).toBe(false);
+      expect(s.page.busy()).toBe(false);
+    });
+    it('I3: when the incident is what changed, both versions are offered', async () => {
+      const s = await dispatching(async (id) => ready(id));
+      s.api.get.mockResolvedValueOnce(bundle({ phase: 'validated', version: 2 }));
+      await s.page['teamClash']('dispatch', s.page.bundle()!);
+      expect(s.page.conflict()).toBe(true);
+      expect(s.page.latest()!.incident.version).toBe(2);
+      expect(s.page.selectedResources()).toHaveLength(2);
+    });
+    it('I2: instructions typed for a dispatch still count as unsaved on the newer incident', async () => {
+      const s = await dispatching(async (id) => ready(id));
+      s.page.typed.touch();
+      s.page.latest.set(bundle({ phase: 'validated', version: 2 }));
+      await s.page.keepMine();
+      expect(s.page.bundle()!.incident.version).toBe(2);
+      expect(s.page.dispatchInstructions()).toBe('Sample: bring the rubber boat.');
+      expect(s.page.typed.dirty()).toBe(true);
+    });
+    it('I14: a blank “Why not” is named before anything is sent', async () => {
+      const s = await loaded(setup('closure'));
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      s.page['applyCase'](bundle({ phase: 'responding' }));
+      const closure = vi.fn();
+      Object.assign(s.api, { closure });
+      s.page.closure.update((c) => ({ ...c, summary: 'Sample: done.', people: 0, handoff_required: false, no_handoff_reason: ' ' }));
+      s.page.proposeClosure();
+      expect(s.page.error()).toContain('Why not: say why no other office took in people.');
+      expect(s.page.whyNotMissing()).toBe(true);
+      expect(closure).not.toHaveBeenCalled();
+    });
+    it('a closure refused on the page brings its reason into view, above the form or not (25 Dec 2026)', async () => {
+      const s = await loaded(
+        setup(
+          'closure',
+          ALL,
+          {},
+          '@if (error()) {<p data-reveal>{{ error() }}</p>}<button type="button" (click)="proposeClosure()">Send for approval</button>',
+        ),
+      );
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      s.page['applyCase'](bundle({ phase: 'responding', evacuees_transported: true }));
+      s.page.closure.update((c) => ({ ...c, summary: 'Sample: done.', people: 3, handoff_required: false, no_handoff_reason: 'Sample.' }));
+      vi.spyOn(s.page, 'exceptionMissing').mockReturnValue(false);
+      const el = s.fixture.nativeElement as HTMLElement,
+        send = el.querySelector('button')!;
+      document.body.append(el);
+      send.focus();
+      send.click();
+      await until(
+        () => document.activeElement === el.querySelector('[data-reveal]'),
+        () => s.fixture.detectChanges(),
+      );
+      expect(document.activeElement!.textContent).toContain('Confirm their check-in under this form first');
+    });
+    it('the team page shows what differs and keeps what was typed on the newer team', async () => {
+      const s = await loaded(setup('resource-edit'));
+      Object.assign(s.api, { resourceHistory: vi.fn().mockResolvedValue({ items: [], next_cursor: null }) });
+      s.page.people.set({ 'o1|p1': 'MDRRMO Staff 3' });
+      const was = team('a');
+      s.page['applyResource'](was.resource, was);
+      s.page.setResource('name', 'Sample Team Alpha');
+      s.page.resourceConflict.set(true);
+      s.page.latestResource.set(team('a', { version: 5, notes: 'Sample: now has two boats.' }));
+      expect(s.page.resourceCompare()).toEqual([
+        { label: 'Name', mine: 'Sample Team Alpha', theirs: 'Sample Team A' },
+        { label: 'About it', mine: 'Sample team.', theirs: 'Sample: now has two boats.' },
+      ]);
+      await s.page.keepResource();
+      expect(s.page.resource()!.version).toBe(5);
+      expect(s.page.resourceFields()).toMatchObject({ name: 'Sample Team Alpha', notes: 'Sample: now has two boats.' });
+      expect(s.page.resourceConflict()).toBe(false);
+      expect(s.page.resourceDirty()).toBe(true);
+    });
+  });
+
+  describe('FI-4: a phoned-in SOS goes from the call to Dispatch in one path', () => {
+    const fill = (page: LiveCommandPage) => {
+      page.officeId.set('o1');
+      page.barangayId.set('b2');
+      page.reporter.set('Sample caller, 0917 000 0000');
+      page.fields.update((f) => ({
+        ...f,
+        title: 'Sample: family on a roof',
+        description: 'Sample: water rising.',
+        people: 3,
+        location: { ...f.location, description: 'Sample: Purok 2' },
+      }));
+    };
+    it('one press sets SOS and Critical', async () => {
+      const s = await loaded(setup('intake'));
+      s.page.markSos();
+      expect(s.page.fields()).toMatchObject({ type: 'sos', reported_urgency: 'critical' });
+    });
+    it('without the tick, the saved report opens on Validate for someone who can validate', async () => {
+      const s = await loaded(setup('intake'));
+      vi.spyOn(s.page as unknown as { applyCase: (b: CommandBundle) => void }, 'applyCase').mockImplementation((b) => s.page.bundle.set(b));
+      s.api.create.mockResolvedValue(bundle());
+      fill(s.page);
+      await s.page.create();
+      expect(s.api.verify).not.toHaveBeenCalled();
+      expect(s.navigate).toHaveBeenLastCalledWith(['/sakuna/command-and-response', 'validate', 'case-1']);
+    });
+    it('“I confirmed it on the call” validates it as it is saved, then opens Dispatch', async () => {
+      const s = await loaded(setup('intake'));
+      vi.spyOn(s.page as unknown as { applyCase: (b: CommandBundle) => void }, 'applyCase').mockImplementation((b) => s.page.bundle.set(b));
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      fill(s.page);
+      s.page.markSos();
+      s.page.callConfirmed.set(true);
+      s.api.create.mockResolvedValue(bundle({ assessment: { ...s.page.fields() } }));
+      s.api.verify.mockResolvedValue(bundle({ version: 2, phase: 'validated', triage: { decision: 'validate' } }));
+      await s.page.create();
+      await until(() => s.api.verify.mock.calls.length === 1);
+      const sent = s.api.verify.mock.calls[0][1].triage;
+      expect(sent).toMatchObject({
+        decision: 'validate',
+        severity: 'critical',
+        source: 'Hotline call, confirmed by MDRRMO Staff 2',
+        location_reviewed: true,
+        source_checked: true,
+        needs_reviewed: true,
+        duplicates_checked: true,
+        requirements: [{ capability: 'rescue', quantity: 3, unit: 'persons' }],
+      });
+      await until(() => s.navigate.mock.calls.some((c) => (c[0] as string[]).includes('dispatch')));
+    });
+    it('S2.39: a road accident with an injured driver goes out with medical help and transport, as the officer ticked them', async () => {
+      const s = await loaded(setup('intake'));
+      vi.spyOn(s.page as unknown as { applyCase: (b: CommandBundle) => void }, 'applyCase').mockImplementation((b) => s.page.bundle.set(b));
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      fill(s.page);
+      s.page.fields.update((f) => ({
+        ...f,
+        type: 'road',
+        title: 'Sample: motorcycle crash',
+        description: 'Sample: the driver and his passenger are injured.',
+        people: 2,
+      }));
+      s.page.callConfirmed.set(true);
+      expect(s.page.callNeeds()).toEqual(['medical', 'transport']);
+      // The caller said he is pinned under the motorcycle: the officer adds rescue.
+      s.page.toggleCallNeed('rescue', true);
+      expect(s.page.callNeeds()).toEqual(['rescue', 'medical', 'transport']);
+      s.api.create.mockResolvedValue(bundle({ assessment: { ...s.page.fields() } }));
+      s.api.verify.mockResolvedValue(bundle({ version: 2, phase: 'validated', triage: { decision: 'validate' } }));
+      await s.page.create();
+      await until(() => s.api.verify.mock.calls.length === 1);
+      // Review (25 Dec 2026): one person per person involved; transport is one vehicle, as teams record it.
+      expect(s.api.verify.mock.calls[0][1].triage.requirements).toEqual([
+        { capability: 'rescue', quantity: 2, unit: 'persons' },
+        { capability: 'medical', quantity: 2, unit: 'persons' },
+        { capability: 'transport', quantity: 1, unit: 'units' },
+      ]);
+    });
+    it('review (25 Dec 2026): transport and fire start in units, so a team’s vehicle meets them and nothing is looked for elsewhere', async () => {
+      const s = await loaded(setup('validate'));
+      const crash = bundle({
+        assessment: {
+          ...emptyCommandFields(),
+          type: 'road',
+          title: 'Sample: car crash',
+          description: 'Sample: two hurt, the car is on fire.',
+          people: 2,
+        },
+      });
+      expect(s.page.callTriage(crash.incident, ['medical', 'transport', 'fire']).requirements).toEqual([
+        { capability: 'medical', quantity: 2, unit: 'persons' },
+        { capability: 'transport', quantity: 1, unit: 'units' },
+        { capability: 'fire', quantity: 1, unit: 'units' },
+      ]);
+      // Validate starts with the same needs.
+      s.page.bundle.set(crash);
+      s.page.setTriage('decision', 'validate');
+      expect(s.page.triage().requirements).toEqual([
+        { capability: 'medical', quantity: 2, unit: 'persons' },
+        { capability: 'transport', quantity: 1, unit: 'units' },
+        { capability: 'fire', quantity: 1, unit: 'units' },
+      ]);
+      // A line added starts on the next need not listed: rescue in persons, then transport in units.
+      s.page.removeNeed('triage', 2);
+      s.page.removeNeed('triage', 1);
+      s.page.addNeed('triage');
+      s.page.addNeed('triage');
+      expect(s.page.triage().requirements.slice(1)).toEqual([
+        { capability: 'rescue', quantity: 1, unit: 'persons' },
+        { capability: 'transport', quantity: 1, unit: 'units' },
+      ]);
+      // On Dispatch, the barangay's ambulance team (medics and one vehicle) covers medical and transport.
+      const needs = [
+        { capability: 'medical', quantity: 2, unit: 'persons' },
+        { capability: 'transport', quantity: 1, unit: 'units' },
+      ];
+      s.page.bundle.set(bundle({ phase: 'validated', triage: { decision: 'validate', requirements: needs } }));
+      const ambulance = team(
+        'amb',
+        {
+          capabilities: [
+            { capability: 'medical', quantity: 2, unit: 'persons' },
+            { capability: 'transport', quantity: 1, unit: 'units' },
+          ],
+        },
+        { readiness_current: true },
+      );
+      s.page.resources.set([ambulance]);
+      expect(s.page.uncoveredNeeds()).toEqual([]);
+      s.page.selectedResources.set([{ resource_id: 'amb', expected_version: 4, quantity: 1 }]);
+      expect(s.page.coverageShortfalls()).toEqual([]);
+    });
+    it('S2.39: with every need unticked, nothing is saved and the box is named', async () => {
+      const s = await loaded(setup('intake'));
+      fill(s.page);
+      s.page.callConfirmed.set(true);
+      for (const c of s.page.callNeeds()) s.page.toggleCallNeed(c, false);
+      await s.page.create();
+      expect(s.api.create).not.toHaveBeenCalled();
+      expect(s.page.error()).toBe('Fill in the boxes in red: What they need.');
+      expect(s.page.intakeBad().has('call-needs')).toBe(true);
+    });
+    it('when validating right after fails, the report is kept and Validate is one press away', async () => {
+      const s = await loaded(setup('intake'));
+      vi.spyOn(s.page as unknown as { applyCase: (b: CommandBundle) => void }, 'applyCase').mockImplementation((b) => s.page.bundle.set(b));
+      fill(s.page);
+      s.page.callConfirmed.set(true);
+      s.api.create.mockResolvedValue(bundle());
+      s.api.verify.mockRejectedValue(new ApiError(400, 'VALIDATION_FAILED', 'x'));
+      await s.page.create();
+      await until(() => !!s.page.callFollowUp());
+      expect(s.page.callFollowUp()).toEqual({ id: 'case-1', ref: 'IR-2026-0101' });
+      expect(s.page.error()).toContain('Report IR-2026-0101 was saved, but it was not validated');
+    });
+    it('26 Dec 2026: with no answer to the validation, “Add another report” still starts the next caller’s report', async () => {
+      const s = await loaded(setup('intake'));
+      vi.spyOn(s.page as unknown as { applyCase: (b: CommandBundle) => void }, 'applyCase').mockImplementation((b) => s.page.bundle.set(b));
+      fill(s.page);
+      s.page.callConfirmed.set(true);
+      s.api.create.mockResolvedValue(bundle());
+      s.api.verify.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
+      await s.page.create();
+      await until(() => !!s.page.callFollowUp() && !s.page.busy() && !s.page.writing());
+      expect(s.page.pendingHere()).not.toBeNull();
+      s.page.newIntake();
+      expect(s.page.bundle()).toBeNull();
+      expect(s.page.fields().title).toBe('');
+      expect(s.page.pendingHere()).toBeNull();
+      // The first report waits on its card, where it is checked. It isn't sent again from here, over the new one.
+      const waiting = s.page.pending()!;
+      expect(waiting).not.toBeNull();
+      expect(s.page.canRetry(waiting)).toBe(false);
+    });
+  });
+
+  describe('FI-17: teams checked for the shift in one go', () => {
+    it('ticks the teams that need a check, names what is missing, then saves each check', async () => {
+      const s = await loaded(setup('resources'));
+      const reload = vi.spyOn(s.page, 'loadResources').mockResolvedValue();
+      s.page.resources.set([
+        team('a'),
+        team('b', {}, { readiness_current: true }),
+        team('c', { reserved_quantity: 1 }, { available_quantity: 0 }),
+      ]);
+      s.page.openShift();
+      expect(s.page.shiftChosen().map((r) => r.resource.id)).toEqual(['a']);
+      expect(s.page.shiftOutNames()).toBe('Sample Team C');
+      await s.page.saveShift();
+      expect(s.api.readiness).not.toHaveBeenCalled();
+      expect(s.page.error()).toContain('Who confirmed it');
+      expect(s.page.error()).toContain('Sample Team A: Roster, Equipment and Communications');
+      expect(s.page.shiftBad('a')).toBe(true);
+      // A tick in a team's row ticks the team too.
+      s.page.setShift('b', 'roster_checked', true);
+      expect(s.page.shiftTick('b').on).toBe(true);
+      for (const id of ['a', 'b'])
+        for (const k of ['roster_checked', 'equipment_checked', 'comms_checked'] as const) s.page.setShift(id, k, true);
+      s.page.shiftSource.set('Team leads, at the roll call');
+      s.api.readiness.mockResolvedValueOnce({ id: 'a', version: 5 }).mockRejectedValueOnce(new ApiError(409, 'STALE_WRITE', 'x'));
+      await s.page.saveShift();
+      expect(s.api.readiness).toHaveBeenCalledTimes(2);
+      expect(s.api.readiness.mock.calls[0][0]).toBe('a');
+      expect(s.api.readiness.mock.calls[0][1]).toMatchObject({
+        expected_version: 4,
+        readiness: { state: 'available', source: 'Team leads, at the roll call', roster_checked: true, comms_checked: true },
+      });
+      expect(s.page.shiftResult()!.saved).toEqual(['Sample Team A']);
+      expect(s.page.shiftResult()!.failed[0]).toMatch(/^Sample Team B: /);
+      expect(s.page.shiftOpen()).toBe(true);
+      expect(reload).toHaveBeenCalled();
+    });
+  });
+
+  describe('Dispatch (E2.5, E2.6, E2.12, E2.17)', () => {
+    const out = bundle(
+      {
+        phase: 'dispatched',
+        event_id: 'ev1',
+        active_assignment_id: 'as1',
+        triage: { decision: 'validate', requirements: [{ capability: 'rescue', quantity: 2, unit: 'persons' }] },
+      },
+      {},
+    );
+    it('a second team: says the server takes one dispatch at a time, and counts the team already out', async () => {
+      const s = await loaded(setup('dispatch'));
+      s.page.bundle.set(out);
+      s.page.assignments.set([
+        {
+          id: 'as1',
+          state: 'active',
+          created_at: '2026-12-24T02:00:00Z',
+          resources: [
+            {
+              resource_id: 'a',
+              quantity: 1,
+              snapshot: { name: 'Sample Team A', capabilities: [{ capability: 'rescue', quantity: 2, unit: 'persons' }] },
+            },
+          ],
+        },
+      ] as never);
+      expect(s.page.coverageShortfalls()).toEqual([]);
+      expect(s.page.secondTeamBlock()).toBe('');
+      s.page.moreTeams.set(true);
+      expect(s.page.secondTeamBlock()).toBe('cancel');
+      s.page.bundle.set(bundle({ ...out.incident, phase: 'responding', response_revision: 1 }));
+      expect(s.page.secondTeamBlock()).toBe('started');
+    });
+    it('N1 (25 Dec 2026): the timeline says why a team was sent outside its usual barangays', async () => {
+      const s = await loaded(setup('response'));
+      s.page.bundle.set(out);
+      s.page.assignments.set([
+        {
+          id: 'as1',
+          state: 'active',
+          created_at: '2026-12-24T02:00:00Z',
+          resources: [{ resource_id: 'a', snapshot: { name: 'Sample Team A' } }],
+        },
+      ] as never);
+      const sent = (source: string) => {
+        s.page.history.set([
+          { id: 'h1', action: 'dispatch', occurred_at: '2026-12-24T02:00:00Z', source, snapshot: out.incident },
+        ] as never);
+        return s.page.timelineEvents().find((e) => e.title === 'Team sent')?.detail;
+      };
+      expect(sent('Sent outside its usual barangays: Sample: nearest boat')).toBe(
+        'Sample Team A · Sent outside its usual barangays: Sample: nearest boat',
+      );
+      expect(sent('dispatch')).toBe('Sample Team A');
+    });
+    it('Cancel with no reason names its box; nothing is sent', async () => {
+      const s = await loaded(setup('dispatch'));
+      s.page.bundle.set(out);
+      const execute = vi.spyOn(s.page, 'executeCase').mockResolvedValue();
+      s.page.cancel();
+      expect(execute).not.toHaveBeenCalled();
+      expect(s.page.cancelTried()).toBe(true);
+      expect(s.page.error()).toBe('Fill in the box in red: Why cancel it. Nothing was sent.');
+    });
+    it('review (25 Dec 2026): on an older server, a team out that no longer serves the barangay is read for the cancel only; sending it again asks no reason and sends none', async () => {
+      const s = await loaded(setup('dispatch'));
+      // Sample Team X went out from Tawad and serves only Bacolod now; it isn't on Tawad's list.
+      const x = team('x', { barangay_ids: ['b1'] }, { readiness_current: true });
+      Object.assign(s.api, { getResource: vi.fn().mockResolvedValue(x) });
+      s.api.resources.mockResolvedValue({ items: [team('a')], next_cursor: null });
+      s.page.barangayId.set('b2');
+      s.page.bundle.set(out);
+      s.page.assignments.set([
+        {
+          id: 'as1',
+          state: 'active',
+          created_at: '2026-12-24T02:00:00Z',
+          resources: [{ resource_id: 'x', quantity: 1, snapshot: { name: 'Sample Team X', capabilities: x.resource.capabilities } }],
+        },
+      ] as never);
+      s.page.resources.set([team('a')]);
+      s.page.cancelReason.set('Sample: sent to the wrong purok.');
+      const execute = vi.spyOn(s.page, 'executeCase').mockResolvedValue();
+      await s.page.cancel();
+      expect(execute.mock.calls[0][2]).toEqual({ reason: 'Sample: sent to the wrong purok.', resource_versions: { x: 4 } });
+      // The cancel went through: the report is validated again, and the team out is ticked to go back.
+      s.page.bundle.set(bundle({ phase: 'validated', triage: out.incident.triage }));
+      s.page.selectedResources.set([{ resource_id: 'x', expected_version: 4, quantity: 1 }]);
+      s.page.setDispatch('instructions', 'Sample: go back to Purok 2.');
+      s.page.suitability.set(true);
+      expect(s.page.outsideDispatch()).toBe(false);
+      expect(s.page.outsideTicked()).toEqual([]);
+      expect(s.page.dispatchProblems()).toEqual([]);
+      execute.mockClear();
+      s.page.dispatch();
+      expect(execute.mock.calls[0][2]).toMatchObject({ resources: [{ resource_id: 'x', expected_version: 4, quantity: 1 }] });
+      expect((execute.mock.calls[0][2] as { resources: object[] }).resources[0]).not.toHaveProperty('outside_area_reason');
+      // It was read for the cancel only: a reload of Tawad's list doesn't keep it.
+      await s.page.loadResources();
+      expect(s.page.resources().map((r) => r.resource.id)).toEqual(['a']);
+    });
+    it('review (25 Dec 2026): on a newer server, a team it recorded as sent outside its barangays stays on the list after the cancel, and its reason is asked again', async () => {
+      const s = await loaded(setup('dispatch'));
+      const x = team('x', { barangay_ids: ['b1'] }, { readiness_current: true });
+      Object.assign(s.api, { getResource: vi.fn().mockResolvedValue(x) });
+      s.api.resources.mockResolvedValue({ items: [team('a')], next_cursor: null });
+      s.page.barangayId.set('b2');
+      s.page.bundle.set(out);
+      s.page.assignments.set([
+        {
+          id: 'as1',
+          state: 'active',
+          created_at: '2026-12-24T02:00:00Z',
+          resources: [{ resource_id: 'x', quantity: 1, snapshot: { name: 'Sample Team X', capabilities: x.resource.capabilities } }],
+          outside_area: [{ resource_id: 'x', reason: 'Sample: nearest team.' }],
+        },
+      ] as never);
+      s.page.resources.set([team('a')]);
+      s.page.cancelReason.set('Sample: sent to the wrong purok.');
+      const execute = vi.spyOn(s.page, 'executeCase').mockResolvedValue();
+      await s.page.cancel();
+      expect(execute.mock.calls[0][2]).toEqual({ reason: 'Sample: sent to the wrong purok.', resource_versions: { x: 4 } });
+      expect(s.page.outsideDispatch()).toBe(true);
+      await s.page.loadResources();
+      expect(s.page.resources().map((r) => r.resource.id)).toEqual(['a', 'x']);
+      s.page.bundle.set(bundle({ phase: 'validated', triage: out.incident.triage }));
+      s.page.selectedResources.set([{ resource_id: 'x', expected_version: 4, quantity: 1 }]);
+      s.page.setDispatch('instructions', 'Sample: go back to Purok 2.');
+      s.page.suitability.set(true);
+      expect(s.page.dispatchProblems()).toEqual(['Why send Sample Team X outside its barangays: fill this in.']);
+      s.page.outsideReason.set('Sample: still the nearest team.');
+      execute.mockClear();
+      s.page.dispatch();
+      expect(execute.mock.calls[0][2]).toMatchObject({
+        resources: [{ resource_id: 'x', expected_version: 4, quantity: 1, outside_area_reason: 'Sample: still the nearest team.' }],
+      });
+    });
+    it('a refusal for the disaster names who isn’t assigned to it', async () => {
+      const s = setup('dispatch', ALL);
+      s.current.set(person(ALL, { superAdmin: true }));
+      await loaded(s);
+      s.page.bundle.set(out);
+      s.page.resources.set([team('a', { member_person_ids: ['p1', 'p2'] })]);
+      s.page.selectedResources.set([{ resource_id: 'a', expected_version: 4, quantity: 1 }]);
+      s.page.people.set({ 'o1|p2': 'Sample Responder' });
+      s.officeAccess.holdings.mockResolvedValue({
+        holdings: new Map([
+          ['p1', { extra: ['ev1'] }],
+          ['p2', { extra: ['other'] }],
+        ]),
+      });
+      await s.page.explainEventScope();
+      expect(s.page.error()).toContain('Someone on Sample Team A isn’t assigned to Typhoon Sample');
+      expect(s.page.eventScope()!.people).toEqual(['Sample Responder (Sample Team A)']);
+    });
+  });
+
+  describe('Live test F4.1, FI-39 (24 Dec 2026): disasters still going on come first, and intake starts on the only one', () => {
+    const ben = { id: 'ben', version: 1, name: 'Sample Typhoon Ben', started_on: '2026-12-18' },
+      flood = { id: 'flood', version: 1, name: 'Sample flooding', started_on: '2026-12-20' };
+    it('a new report starts linked to the only open disaster; the ended one is marked and listed last', async () => {
+      const s = await loaded(setup('intake'));
+      expect(s.page.eventId()).toBeNull();
+      s.api.events.mockResolvedValue({
+        items: [
+          { ...flood, state: 'completed', open: false, ended_on: '2026-12-22' },
+          { ...ben, state: 'active', open: true, ended_on: null },
+        ],
+        next_cursor: null,
+      });
+      await s.page.load();
+      expect(s.page.eventId()).toBe('ben');
+      expect(s.page.eventOptions().map((e) => e.label)).toEqual(['Sample Typhoon Ben', 'Sample flooding (ended)']);
+    });
+    it('with two open, or an older server that doesn’t say, it starts Not linked, in the order sent', async () => {
+      const s = await loaded(setup('intake'));
+      s.api.events.mockResolvedValue({
+        items: [
+          { ...flood, open: true },
+          { ...ben, open: true },
+        ],
+        next_cursor: null,
+      });
+      await s.page.load();
+      expect(s.page.eventId()).toBeNull();
+      s.api.events.mockResolvedValue({ items: [flood, ben], next_cursor: null });
+      await s.page.load();
+      expect(s.page.eventId()).toBeNull();
+      expect(s.page.eventOptions().map((e) => e.label)).toEqual(['Sample flooding', 'Sample Typhoon Ben']);
+    });
+    it('live run L1.2: an older server’s list is marked from the disaster register: current first, newest first, ended last', async () => {
+      const s = setup('intake');
+      const items = [
+        { disaster: { id: 'flood', state: 'completed' } },
+        { disaster: { id: 'ben', state: 'active' } },
+        { disaster: { id: 'ada', state: 'monitoring' } },
+      ];
+      vi.spyOn(TestBed.inject(DisastersApi), 'list').mockResolvedValue({ items } as never);
+      await loaded(s);
+      const ada = { id: 'ada', version: 1, name: 'Sample Typhoon Ada', started_on: '2026-12-16' };
+      s.api.events.mockResolvedValue({ items: [ada, flood, ben], next_cursor: null });
+      await s.page.load();
+      await until(
+        () => s.page.eventOptions().some((e) => e.label.endsWith('(ended)')),
+        () => s.fixture.detectChanges(),
+      );
+      expect(s.page.eventOptions().map((e) => e.label)).toEqual(['Sample Typhoon Ben', 'Sample Typhoon Ada', 'Sample flooding (ended)']);
+    });
+  });
+
+  describe('Response, hand over and the Receiving inbox (E2.20-E2.37)', () => {
+    it('an update names every empty box and sends nothing', async () => {
+      const s = await loaded(setup('response'));
+      s.page.bundle.set(bundle({ phase: 'dispatched' }));
+      const execute = vi.spyOn(s.page, 'executeCase').mockResolvedValue();
+      s.page.setResponse('action', 'evacuees_transported' as never);
+      s.page.setResponse('people', 0 as never);
+      s.page.recordResponse();
+      expect(execute).not.toHaveBeenCalled();
+      expect(s.page.responseMissing().map((m) => m.key)).toEqual(expect.arrayContaining(['people', 'notes']));
+      expect(s.page.responseBad('notes')).toBe(true);
+    });
+    it('CMD-1: a report holds one “Evacuees transported” update; the next trip is an Update, also one typed before', async () => {
+      const s = await loaded(setup('response'));
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      const offered = () => s.page.responseChoices().map((a) => a[0] as string),
+        words = 'Sample: the second boat, three families.',
+        trip = () =>
+          typing(s, () => {
+            s.page.setResponse('action', 'evacuees_transported');
+            s.page.setResponse('people', 12);
+            s.page.setResponse('notes', words);
+          });
+      s.page['applyCase'](bundle({ phase: 'responding' }));
+      expect(offered()).toContain('evacuees_transported');
+      trip();
+      expect(s.page.response().action).toBe('evacuees_transported');
+      // Another desk posted the one trip meanwhile: "Keep what I typed" keeps the words, as an Update.
+      const theirs = (version: number) => bundle({ phase: 'responding', evacuees_transported: true, version });
+      s.page.latest.set(theirs(2));
+      await s.page.keepMine();
+      expect(offered()).toEqual(['update', 'en_route', 'arrived', 'assistance_started', 'escalation']);
+      expect(s.page.response()).toMatchObject({ action: 'update', people: 12, notes: words });
+      expect(s.page.historyWord('response:evacuees_transported')).toBe('Evacuees transported');
+      // The same for what was held while the page had to clear itself.
+      s.page['applyCase'](bundle({ phase: 'responding', version: 3 }));
+      trip();
+      s.page['handle'](new ApiError(403, 'NO_ACCESS', 'x'));
+      s.page.bundle.set(theirs(4));
+      expect(s.page.typed.bringBack()).toBe(true);
+      expect(s.page.response()).toMatchObject({ action: 'update', people: 12, notes: words });
+      // And it is never sent a second time.
+      const execute = vi.spyOn(s.page, 'executeCase').mockResolvedValue();
+      s.page.setResponse('action', 'evacuees_transported');
+      s.page.recordResponse();
+      expect(execute).not.toHaveBeenCalled();
+      expect(s.page.error()).toContain('Choose Update instead. Nothing was sent.');
+    });
+    it('the receiver is picked from the receiving office’s staff, and every empty box is named', async () => {
+      const s = await loaded(setup('response'));
+      s.page.bundle.set(bundle({ phase: 'responding' }));
+      s.api.responders.mockResolvedValue({ items: [{ person_id: 'p9', name: 'MSWDO Staff 1', role: 'Social worker' }] });
+      expect(s.page.handoffMissing().map((m) => m.label)).toEqual([
+        'Receiving office',
+        'Who receives it',
+        'What they need to know',
+        'Coordination reference',
+      ]);
+      s.page.setHandoff('receiver_person_id', 'someone');
+      s.page.setHandoff('destination_office_id', 'o2');
+      expect(s.page.handoffDraft().receiver_person_id).toBe('');
+      await until(() => s.page.receiverChoices().length === 1);
+      expect(s.api.responders).toHaveBeenCalledWith('o2', expect.anything());
+      expect(s.page.receiverChoices()[0]).toMatchObject({ id: 'p9', name: 'MSWDO Staff 1' });
+      expect(s.page.receiverName('p9')).toBe('MSWDO Staff 1');
+    });
+    it('Confirm turns the row to Confirmed in place, in plain words', async () => {
+      const s = await loaded(setup('response'));
+      const row = {
+        id: 'h1',
+        version: 1,
+        incident_id: 'case-9',
+        incident_ref: 'IR-2026-0109',
+        incident_version: 4,
+        state: 'pending',
+        current: true,
+        acknowledged_at: null,
+      };
+      s.page.receiving.set([row] as never);
+      expect(s.page.receivingState(row as never)).toMatchObject({ word: 'Waiting for you', canConfirm: true });
+      s.api.acknowledge.mockResolvedValue({
+        handoff: { ...row, version: 2, state: 'acknowledged', acknowledged_at: '2026-12-24T03:00:00Z' },
+        incident_version: 5,
+      });
+      await s.page.acknowledge(row as never);
+      const now = s.page.receiving()[0];
+      expect(now).toMatchObject({ state: 'acknowledged', incident_version: 5 });
+      expect(s.page.receivingState(now).word).toBe('Confirmed');
+      expect(s.page.notice()).toContain('You confirmed the handover of IR-2026-0109');
+      expect(s.page.notice()).not.toMatch(/\bv\d+|Reload inbox/);
+    });
+    it('live test E2.38 (24 Dec 2026): a handover names who sent it, from which office, and for which office', async () => {
+      const s = await loaded(setup('response'));
+      const sent = {
+        destination_office_id: 'o9',
+        destination_office_name: 'Municipal Social Welfare and Development Office',
+        sender_name: 'MDRRMO Staff 2',
+        sender_office_name: 'Municipal Disaster Risk Reduction and Management Office',
+      };
+      expect(s.page.handoffSender(sent)).toBe('MDRRMO Staff 2 · Municipal Disaster Risk Reduction and Management Office');
+      expect(s.page.handoffOffice(sent)).toBe('Municipal Social Welfare and Development Office');
+      expect(
+        s.page.handoffSender({ sender_name: null, sender_office_name: 'Municipal Disaster Risk Reduction and Management Office' }),
+      ).toBe('Municipal Disaster Risk Reduction and Management Office');
+      // An older server (or handoff) names neither: no sender line, and the office from the offices this person works with.
+      expect(s.page.handoffSender({})).toBe('');
+      expect(s.page.handoffOffice({ destination_office_id: 'o2' })).toBe('Municipal Social Welfare and Development Office');
+      expect(s.page.handoffOffice({ destination_office_id: 'o9', destination_office_name: null })).toBe('the receiving office');
+    });
+  });
+
+  describe('Closure (E2.40-E2.46, E3.1, FI-16)', () => {
+    it('a report handed over starts on Yes, and closure waits until they confirm', async () => {
+      const s = await loaded(setup('closure'));
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      s.page['applyCase'](bundle({ phase: 'responding', receiving_status: 'acknowledged' }));
+      expect(s.page.closure().handoff_required).toBe(true);
+      expect(s.page.handoverBlocks()).toBe(false);
+      s.page['applyCase'](bundle({ phase: 'responding', receiving_status: 'pending' }));
+      expect(s.page.handoverBlocks()).toBe(true);
+      expect(s.page.handoverLine()).toBe(
+        'Handed over to the receiving office. Closure can be proposed once they confirm it in their Receiving inbox.',
+      );
+      // R6 (25 Dec 2026): once the handover is read, the wait names the one person who can confirm it, and since when.
+      s.page.people.set({ 'o2|p9': 'MSWDO Staff 1' });
+      s.page.handoff.set({
+        handoff: { destination_office_id: 'o2', receiver_person_id: 'p9', created_at: '2026-12-24T02:00:00Z' },
+        current: true,
+      } as never);
+      expect(s.page.handoverLine()).toBe(
+        'Handed over to MSWDO Staff 1, Municipal Social Welfare and Development Office on ' +
+          s.page.time('2026-12-24T02:00:00Z') +
+          '. Closure can be proposed once they confirm it in their Receiving inbox.',
+      );
+      s.page['applyCase'](bundle({ phase: 'responding' }));
+      expect(s.page.closure().handoff_required).toBe(false);
+    });
+    it('the submit button has its own words, and a second press while saving is ignored', async () => {
+      const s = await loaded(setup('closure-review'));
+      s.page.reviewDecision.set('approve');
+      expect(s.page.reviewLabel()).toBe('Close the incident now');
+      s.page.writing.set(true);
+      expect(s.page.reviewLabel()).toBe('Saving…');
+      expect(s.page['canWrite']('Close')).toBe(false);
+      expect(s.page.error()).toBe('');
+    });
+    it('after a decision, the next closure waiting for approval is offered', async () => {
+      const s = await loaded(setup('closure-review'));
+      s.page.bundle.set(bundle({ phase: 'closed' }));
+      s.api.list.mockResolvedValue({
+        items: [
+          { id: 'case-1', ref: 'IR-2026-0101', updated_at: '2026-12-24T01:00:00Z' },
+          { id: 'case-3', ref: 'IR-2026-0103', updated_at: '2026-12-24T03:00:00Z' },
+          { id: 'case-2', ref: 'IR-2026-0102', updated_at: '2026-12-24T02:00:00Z' },
+        ],
+        next_cursor: null,
+      });
+      await s.page.findNextReview();
+      expect(s.api.list).toHaveBeenLastCalledWith({ phase: 'closure_review' }, expect.anything());
+      expect(s.page.nextReview()).toEqual({ id: 'case-2', ref: 'IR-2026-0102', count: 2 });
+    });
+    it('Reopen with no reason says so beside the box; nothing is sent', async () => {
+      const s = await loaded(setup('closure-review'));
+      s.page.bundle.set(bundle({ phase: 'closed' }));
+      const execute = vi.spyOn(s.page, 'executeCase').mockResolvedValue();
+      s.page.reopen();
+      expect(execute).not.toHaveBeenCalled();
+      expect(s.page.reopenTried()).toBe(true);
+    });
+  });
+
+  describe('A team, vehicle or equipment (E1.1-E1.17)', () => {
+    it('a blank form names every missing box, and a new team serves no barangay until chosen', async () => {
+      const s = await loaded(setup('resource-edit'));
+      expect(s.page.resourceFields().barangay_ids).toEqual([]);
+      expect(s.page.resourceMissing().map((m) => m.label)).toEqual([
+        'What it can do',
+        'Team lead',
+        'Barangays it serves',
+        'Name',
+        'About this team',
+      ]);
+    });
+    it('someone who covers one barangay gets it filled in', async () => {
+      const s = await loaded(setup('resource-edit', ALL, { barangays: [BARANGAYS[1]] }));
+      expect(s.page.resourceFields().barangay_ids).toEqual(['b2']);
+    });
+    it('a vehicle has a driver and no roster; equipment is looked after by the person adding it', async () => {
+      const s = await loaded(setup('resource-edit'));
+      s.page.setResource('lead_person_id', 'p1');
+      s.page.setResource('member_person_ids', ['p1', 'p2']);
+      s.page.setResource('kind', 'vehicle');
+      expect(s.page.resourceFields()).toMatchObject({ member_person_ids: [], quantity: 1 });
+      expect(s.page.leadLabel()).toBe('Driver');
+      s.page.setResource('lead_person_id', '');
+      s.page.setResource('kind', 'equipment');
+      await until(() => s.page.resourceFields().lead_person_id === 'me');
+      expect(s.page.leadLabel()).toBe('Who looks after it');
+    });
+    it('changing the office keeps the names and says who is not on its staff', async () => {
+      const s = await loaded(setup('resource-edit'));
+      s.page.people.set({ 'o1|p1': 'MDRRMO Staff 3' });
+      s.page.setResource('lead_person_id', 'p1');
+      s.page.setResource('member_person_ids', ['p1']);
+      s.page.setResource('office_id', 'o2');
+      await until(() => s.page.personMissing('p1'));
+      expect(s.page.personShort('p1')).toBe('MDRRMO Staff 3 · not in this office');
+      expect(s.page.peopleProblems()[0]).toContain('MDRRMO Staff 3 isn’t on the staff of Municipal Social Welfare');
+    });
+    it('“How many” 0 or letters is refused, not turned into 1', async () => {
+      const s = await loaded(setup('resource-edit'));
+      for (const bad of [0, 'abc' as unknown as number]) {
+        s.page.setNewCap('quantity', bad);
+        s.page.addCapability();
+        expect(s.page.capError()).toContain('enter a whole number, 1 or more');
+        expect(s.page.resourceFields().capabilities).toEqual([]);
+      }
+      s.page.setNewCap('quantity', 2);
+      expect(s.page.capError()).toBe('');
+      s.page.addCapability();
+      expect(s.page.resourceFields().capabilities).toEqual([{ capability: 'rescue', quantity: 2, unit: 'persons' }]);
+    });
+    it('edge check, limits (25 Dec 2026): "How many" stops at what the server takes, before Save', async () => {
+      const s = await loaded(setup('resource-edit'));
+      s.page.setNewCap('quantity', 100_001);
+      s.page.addCapability();
+      expect(s.page.capError()).toBe('How many: enter 100,000 or less. Nothing was added.');
+      s.page.setResource('kind', 'equipment');
+      s.page.setResource('quantity', 10_001);
+      expect(s.page.resourceMissing().map((m) => m.key)).toContain('quantity');
+      s.page.setResource('quantity', 10_000);
+      expect(s.page.resourceMissing().map((m) => m.key)).not.toContain('quantity');
+      s.page.needsDraft.set([{ capability: 'rescue', quantity: 100_001, unit: 'persons' }]);
+      expect(s.page.needsDraftProblems()).toEqual(['How many: a whole number, from 1 to 100,000.']);
+    });
+    it('edge checks J7 and J8 (25 Dec 2026): a check with unsaved details says what to press, and a wrong time is named as on the page', async () => {
+      const s = await loaded(setup('resource-edit'));
+      s.page.resource.set(team('a').resource);
+      vi.spyOn(s.page as unknown as { canWrite: () => boolean }, 'canWrite').mockReturnValue(true);
+      await s.page.saveResource(true);
+      expect(s.page.error()).toBe('You changed its details. Press Save changes first, then save the check.');
+      s.page['handle'](new ApiError(400, 'VALIDATION_FAILED', 'x', [{ path: '/readiness/expires_at', message: 'Invalid ISO datetime' }]));
+      expect(s.page.error()).toContain('Good until: choose a date and time.');
+    });
+    it('leaving a half-filled form asks first; the route asks the page', async () => {
+      const s = await loaded(setup('resource-edit'));
+      const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      expect(s.page.leave()).toBe(true);
+      expect(ask).not.toHaveBeenCalled();
+      s.page.setResource('name', 'Sample Team');
+      expect(s.page.leave()).toBe(false);
+      expect(ask.mock.calls[0][0]).toContain('Your changes to Sample Team aren’t saved.');
+      expect(TestBed.runInInjectionContext(() => leaveCommandResource(s.page, null!, null!, null!))).toBe(false);
+    });
+    it('25 Dec 2026: so does a readiness check being filled in; one only opened, or put away, does not', async () => {
+      const s = await loaded(setup('resource-edit'));
+      Object.assign(s.api, { resourceHistory: vi.fn().mockResolvedValue({ items: [], next_cursor: null }) });
+      const ask = vi.spyOn(window, 'confirm').mockReturnValue(false),
+        saved = team('a');
+      s.page['applyResource'](saved.resource, saved);
+      s.page.openTeamCheck();
+      // Opening it already sets "Yes, ready to send".
+      expect(s.page.readiness().state).toBe('available');
+      expect(s.page.leave()).toBe(true);
+      // The same after someone else changed the team first and the page carries on over their version.
+      s.page.resourceConflict.set(true);
+      s.page.latestResource.set(team('a', { version: 5, notes: 'Sample: now has two boats.' }));
+      await s.page.keepResource();
+      expect(s.page.resource()!.version).toBe(5);
+      expect(s.page.leave()).toBe(true);
+      expect(ask).not.toHaveBeenCalled();
+      s.page.setReadiness('source', 'The team lead, by radio');
+      expect(s.page.leave()).toBe(false);
+      expect(ask).toHaveBeenCalledWith('The readiness check for Sample Team A isn’t saved. Leave this page and discard it?');
+      s.page.discardReadiness();
+      s.page.checkOpen.set(false);
+      expect(s.page.leave()).toBe(true);
+    });
+    it('the team page has its own guard; the Teams list asks for its shift check', () => {
+      const shell = routes.find((r) => r.path === '' && r.children)!;
+      const own = (path: string) =>
+        shell.children!.find((r) => r.path === 'sakuna/command-and-response' + path && r.canMatch?.includes(apiMode))!;
+      expect(own('/resource-edit').canDeactivate).toEqual([leaveCommandResource]);
+      expect(own('/resource-edit/:id').canDeactivate).toEqual([leaveCommandResource]);
+      expect(own('/resources').canDeactivate).toEqual([leaveTyped]);
+    });
+    it('after Add it, the new resource opens on its own page', async () => {
+      const s = await loaded(setup('resource-edit'));
+      s.page.people.set({ 'o1|p1': 'MDRRMO Staff 3' });
+      s.page.resourceFields.set({
+        name: 'Sample Team',
+        kind: 'team',
+        office_id: 'o1',
+        barangay_ids: ['b2'],
+        lead_person_id: 'p1',
+        member_person_ids: ['p1'],
+        quantity: 1,
+        capabilities: [{ capability: 'rescue', quantity: 2, unit: 'persons' }],
+        notes: 'Sample team.',
+      } as never);
+      s.api.createResource.mockResolvedValue(team('new').resource);
+      await s.page.saveResource();
+      expect(s.api.createResource).toHaveBeenCalled();
+      expect(s.navigate).toHaveBeenCalledWith(['/sakuna/command-and-response', 'resource-edit', 'new'], { replaceUrl: true });
+      expect(s.page.resourceDirty()).toBe(false);
+    });
+  });
+});
+
+describe('Edge cases N25 and N29 (25 Dec 2026): an incident’s step asks before typed work is lost', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const note = (s: Setup, notes: string) => s.page.triage.update((t) => ({ ...t, notes }));
+  /** The center admission's own form, as its box fills it in: the page holds what is on it. */
+  const writes = (s: Setup, association: string) =>
+    s.page.admissionDraft.update((d) => ({ ...d, association, members: association ? ['one'] : [] }));
+
+  it('Validate: nothing to ask as it opens or after a save; typed notes ask, naming the report', async () => {
+    const s = await loaded(setup('validate'));
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    s.page['applyCase'](bundle());
+    expect(s.page.typed.leave()).toBe(true);
+    typing(s, () => note(s, 'Called the reporter back'));
+    expect(s.page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('What you entered for IR-2026-0101 isn’t saved. Leave this page and discard it?');
+    s.page['applyCase'](bundle({ version: 2 }));
+    expect(s.page.typed.leave()).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+  it('Closure: what is written in the center admission’s own form asks too, and nothing once that form is put away', async () => {
+    const s = await loaded(setup('closure'));
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    s.page['applyCase'](bundle({ phase: 'responding', evacuees_transported: true }));
+    // The form picks the only transport by itself, and opening a correction writes nothing: neither asks.
+    typing(s, () => s.page.admissionDraft.update((d) => ({ ...d, transport: 'trip-1', correcting: true })));
+    expect(s.page.typed.leave()).toBe(true);
+    typing(s, () => writes(s, 'The driver’s trip sheet'));
+    expect(s.page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(1);
+    writes(s, '');
+    expect(s.page.typed.leave()).toBe(true);
+  });
+  it('Closure: the center admission’s own form keeps what is on it when someone else changes the incident', async () => {
+    const s = await loaded(setup('closure'));
+    vi.spyOn(s.page, 'supporting').mockResolvedValue();
+    s.page['applyCase'](bundle({ phase: 'responding', evacuees_transported: true }));
+    typing(s, () => writes(s, 'The driver’s trip sheet'));
+    // A quiet re-read leaves it alone and says so.
+    const now = bundle({ phase: 'responding', evacuees_transported: true, version: 2, updated_at: '2026-12-24T02:00:00Z' });
+    s.api.get.mockResolvedValue(now);
+    await s.page['pollCase']();
+    expect(s.page.bundle()!.incident.version).toBe(1);
+    expect(s.page.caseMoved()).toContain('What you typed is kept');
+    // Compared, then kept on the newer incident.
+    await s.page.compare();
+    expect(s.page.typedHere()).toMatchObject({ center_admission: { source_for_the_disaster_link: 'The driver’s trip sheet' } });
+    await s.page.keepMine();
+    expect(s.page.bundle()!.incident.version).toBe(2);
+    expect(s.page.admissionDraft()).toMatchObject({ association: 'The driver’s trip sheet', members: ['one'] });
+    expect(s.page.typed.dirty()).toBe(true);
+    // Their version instead: the form is empty again, and there is nothing left to ask about.
+    s.page.latest.set(bundle({ phase: 'responding', evacuees_transported: true, version: 3 }));
+    await s.page.adopt();
+    expect(s.page.admissionDraft()).toEqual(emptyAdmissionDraft());
+    expect(s.page.typed.dirty()).toBe(false);
+  });
+  it('a refused read keeps the center admission’s form for when the same person opens the incident again', async () => {
+    const s = await loaded(setup('closure'));
+    typing(s, () => writes(s, 'The driver’s trip sheet'));
+    s.page['handle'](new ApiError(403, 'NO_ACCESS', 'x'));
+    expect(s.page.admissionDraft()).toEqual(emptyAdmissionDraft());
+    await s.page.load();
+    expect(s.page.admissionDraft().association).toBe('The driver’s trip sheet');
+    expect(s.page.typed.dirty()).toBe(true);
+  });
+  it('Closure: confirming the admission in the middle of it keeps the closure being written, and the other way round', async () => {
+    const s = await loaded(setup('closure'));
+    vi.spyOn(s.page, 'supporting').mockResolvedValue();
+    const at = (version: number) => bundle({ phase: 'responding', evacuees_transported: true, version });
+    s.page['applyCase'](at(1));
+    typing(s, () => s.page.setClosure('summary', 'Sample: two families brought to the school.'));
+    typing(s, () => writes(s, 'The driver’s trip sheet'));
+    s.page['applySaved']('admission', s.page.bundle()!, at(2));
+    expect(s.page.bundle()!.incident.version).toBe(2);
+    expect(s.page.closure().summary).toBe('Sample: two families brought to the school.');
+    expect(s.page.admissionDraft()).toEqual(emptyAdmissionDraft());
+    expect(s.page.typed.dirty()).toBe(true);
+    // An update or a handover saved while the admission is still being filled in.
+    writes(s, 'The radio log');
+    s.page['applySaved']('handoff', s.page.bundle()!, at(3));
+    expect(s.page.admissionDraft().association).toBe('The radio log');
+    expect(s.page.typed.dirty()).toBe(true);
+    // The admission confirmed and nothing else typed: nothing to ask about.
+    s.page['applySaved']('admission', s.page.bundle()!, at(4));
+    expect(s.page.typed.dirty()).toBe(false);
+  });
+  it('a choice made with a button is kept when someone else changes the incident', async () => {
+    const s = await loaded(setup('response'));
+    s.page['applyCase'](bundle());
+    typing(s, () => s.page.setResponse('notes', 'On the way'), 'click');
+    s.api.get.mockResolvedValue(bundle({ version: 2, updated_at: '2026-12-24T02:00:00Z' }));
+    await s.page['pollCase']();
+    expect(s.page.response().notes).toBe('On the way');
+    expect(s.page.caseMoved()).toContain('What you typed is kept');
+  });
+  it('a refused read clears the page and keeps the typed notes for when it opens again', async () => {
+    const s = await loaded(setup('validate'));
+    typing(s, () => note(s, 'Called the reporter back'));
+    s.page['handle'](new ApiError(403, 'NO_ACCESS', 'x'));
+    expect(s.page.triage().notes).toBe('');
+    expect(s.page.context()).toBeNull();
+    await s.page.load();
+    expect(s.page.triage().notes).toBe('Called the reporter back');
+    expect(s.page.notice()).toBe('What you typed before is back. Check it, then save it.');
+    expect(s.page.typed.dirty()).toBe(true);
+  });
+  it('CMD-7: the number typed in the duplicate box comes back with the rest', async () => {
+    const s = await loaded(setup('validate'));
+    typing(s, () => {
+      s.page.setTriage('decision', 'duplicate');
+      s.page.setDupRef('IR-2026-0010');
+    });
+    s.page['handle'](new ApiError(403, 'NO_ACCESS', 'x'));
+    expect(s.page.dupShown()).toBe('');
+    await s.page.load();
+    expect(s.page.triage().duplicate_of).toBe('IR-2026-0010');
+    expect(s.page.dupShown()).toBe('IR-2026-0010');
+  });
+  it('Dispatch: opening a team’s page asks nothing, as what was typed is kept for the way back', async () => {
+    const s = await loaded(setup('dispatch'));
+    s.page['applyCase'](bundle({ phase: 'validated' }));
+    typing(s, () => s.page.dispatchInstructions.set('Bring the boat'));
+    expect(s.page.typed.dirty()).toBe(true);
+    s.page.keepDispatchDraft();
+    expect(s.page.typed.dirty()).toBe(false);
+  });
+  it('Add a report: what the page filled in asks nothing, a typed title does, and a new form after a save starts clean', async () => {
+    const s = await loaded(setup('intake'));
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    expect(s.page.officeId()).not.toBe('');
+    expect(s.page.typed.leave()).toBe(true);
+    typing(s, () => s.page.setFields({ ...s.page.fields(), title: 'Flood at the market' }));
+    expect(s.page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('This report isn’t saved yet. Leave this page and discard it?');
+    s.page['applyCase'](bundle());
+    typing(s, () => s.page.newIntake());
+    expect(s.page.typed.leave()).toBe(true);
+  });
+  it('25 Dec 2026: the shift check comes back after the page had to clear itself, and asks nothing once it is saved', async () => {
+    const s = await loaded(setup('resources'));
+    s.api.resources.mockResolvedValue({ items: [team('a'), team('b')], next_cursor: null });
+    await s.page.loadResources();
+    typing(s, () => s.page.openShift(), 'click');
+    expect(s.page.typed.dirty()).toBe(false);
+    typing(s, () => s.page.setShift('a', 'roster_checked', true));
+    typing(s, () => s.page.shiftSource.set('Team leads, at the roll call'));
+    expect(s.page.typed.dirty()).toBe(true);
+    s.page['handle'](new ApiError(403, 'NO_ACCESS', 'x'));
+    expect(s.page.shiftOpen()).toBe(false);
+    expect(s.page.shiftSource()).toBe('');
+    await s.page.load();
+    // What was entered is over the check as it opens now: the teams that need a check are ticked.
+    expect(s.page.shiftOpen()).toBe(true);
+    expect(s.page.shiftSource()).toBe('Team leads, at the roll call');
+    expect(s.page.shiftTick('a')).toEqual({ on: true, roster_checked: true, equipment_checked: false, comms_checked: false });
+    expect(s.page.shiftTick('b').on).toBe(true);
+    expect(s.page.typed.dirty()).toBe(true);
+    for (const id of ['a', 'b'])
+      for (const k of ['roster_checked', 'equipment_checked', 'comms_checked'] as const) s.page.setShift(id, k, true);
+    s.api.readiness.mockResolvedValue({ id: 'a', version: 5 });
+    await s.page.saveShift();
+    expect(s.api.readiness).toHaveBeenCalledTimes(2);
+    expect(s.page.shiftOpen()).toBe(false);
+    expect(s.page.typed.dirty()).toBe(false);
+  });
+  it('P3-7 (26 Dec 2026): Reload resources that fails keeps the teams and says from when they are; another barangay’s never stand in', async () => {
+    const s = await loaded(setup('resources')),
+      down = () => new ApiError(503, 'UNAVAILABLE', 'x'),
+      names = () => s.page.resources().map((r) => r.resource.name);
+    s.api.resources.mockResolvedValueOnce({ items: [team('a')], next_cursor: null });
+    await s.page.loadResources();
+    s.api.resources.mockRejectedValueOnce(down());
+    await s.page.loadResources();
+    expect(names()).toEqual(['Sample Team A']);
+    expect(s.page.error()).toMatch(/What you see is from .+ [AP]M\.$/);
+    s.api.resources.mockResolvedValueOnce({ items: [team('a'), team('b')], next_cursor: null });
+    await s.page.loadResources();
+    expect(names()).toEqual(['Sample Team A', 'Sample Team B']);
+    expect(s.page.error()).toBe('');
+    // Another barangay whose teams can't be read: no old rows, and (with no time of reading) not "no teams serve it".
+    s.api.resources.mockRejectedValueOnce(down());
+    s.page.changeResourceBarangay('other');
+    await until(() => !s.page.busy());
+    expect(names()).toEqual([]);
+    expect(s.page.resourcesAt()).toBe('');
+    expect(s.page.error()).not.toBe('');
+    expect(s.page.error()).not.toContain('What you see is from');
+  });
+  it('choosing a disaster or a phase on the queue is not typed work', async () => {
+    const s = await loaded(setup('queue'));
+    typing(s, () => s.page.eventId.set('ev1'));
+    expect(s.page.typed.dirty()).toBe(false);
+  });
+  it('the question is on every step, the intake, the inbox and the Teams list (its shift check), not on the queue or the chat', () => {
+    const shell = routes.find((r) => r.path === '' && r.children)!;
+    const own = (path: string) =>
+      shell.children!.find((r) => r.path === 'sakuna/command-and-response' + path && r.canMatch?.includes(apiMode))!;
+    for (const view of ['incident', 'validate', 'dispatch', 'response', 'closure', 'closure-review'])
+      expect(own('/' + view + '/:id').canDeactivate).toEqual([leaveTyped]);
+    for (const path of ['', '/command', '/intake', '/resources']) expect(own(path).canDeactivate).toEqual([leaveTyped]);
+    for (const path of ['/queue', '/chat/:id']) expect(own(path).canDeactivate).toBeUndefined();
+  });
+});
+
+/**
+ * Coordinator (25 Dec 2026): the closure's "Who follows it up" is picked by name; the staff ID goes behind it. Both servers
+ * (staging 409c87c and main 7f3337e) answer GET /staff/command-people the same way. A server without it keeps the typed ID.
+ */
+describe('Closure that could not be completed: who follows it up', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+  const STAFF = [
+    { person_id: 'me', name: 'MDRRMO Staff 2', role: 'Response officer' },
+    { person_id: 'p-3', name: 'MDRRMO Staff 3', role: null },
+    { person_id: 'p-4', name: 'MDRRMO Staff 4', role: 'Dispatcher' },
+    { person_id: 'p-5', name: 'MDRRMO Staff 5', role: null },
+  ];
+  const incident = (over: Record<string, unknown> = {}) =>
+    bundle({ phase: 'responding', barangay: 'Tawad', event_id: 'ev1', response_evidence_ids: ['r1'], ...over });
+  /** The closure step with everything but the follow-up answered. */
+  const closing = async (s: Setup, list: () => Promise<unknown> = async () => ({ items: STAFF })) => {
+    const closure = vi.fn();
+    Object.assign(s.api, { closure });
+    s.api.responders.mockImplementation(list);
+    await loaded(s);
+    vi.spyOn(s.page, 'supporting').mockResolvedValue();
+    s.page['applyCase'](incident());
+    s.page.setClosure('summary', 'Sample: the road was cleared as far as the bridge.');
+    s.page.setClosure('people', 0);
+    s.page.setClosure('no_handoff_reason', 'Sample: no other office needed.');
+    s.fixture.detectChanges();
+    expect(s.api.responders).not.toHaveBeenCalled();
+    s.page.setClosure('outcome', 'unable_to_complete');
+    await until(
+      () => ['ready', 'unread'].includes(s.page.followersState()),
+      () => s.fixture.detectChanges(),
+    );
+    return { ...s, closure };
+  };
+  const settled = (s: Setup) =>
+    until(
+      () => !!s.page.error() && !s.page.writing(),
+      () => s.fixture.detectChanges(),
+    );
+
+  it('both servers: the staff of the incident’s office by name and office, and the ID goes behind the name', async () => {
+    const s = await closing(setup('closure'));
+    expect(s.api.responders.mock.calls[0][0]).toBe('o1');
+    expect(s.page.followersState()).toBe('ready');
+    expect(s.page.followers()).toEqual([
+      { id: 'me', name: 'MDRRMO Staff 2', note: 'You · Response officer · ' + OFFICES[0].name },
+      { id: 'p-3', name: 'MDRRMO Staff 3', note: OFFICES[0].name },
+      { id: 'p-4', name: 'MDRRMO Staff 4', note: 'Dispatcher · ' + OFFICES[0].name },
+      { id: 'p-5', name: 'MDRRMO Staff 5', note: OFFICES[0].name },
+    ]);
+    // This person can't open Office access, so nobody is left out by a guess.
+    expect(s.page.cannotFollowIds()).toEqual([]);
+    s.page.setFollower('p-4');
+    s.page.setClosure('followup', 'Sample: clear the far side of the bridge.');
+    expect(s.page.followerWords('p-4')).toBe('MDRRMO Staff 4');
+    s.closure.mockReturnValue(new Promise(() => {}));
+    s.page.proposeClosure();
+    await until(() => s.closure.mock.calls.length > 0);
+    expect(s.closure.mock.calls[0][1]).toMatchObject({
+      closure: {
+        outcome: 'unable_to_complete',
+        followup_owner_person_id: 'p-4',
+        followup: 'Sample: clear the far side of the bridge.',
+      },
+    });
+    // The names are read once, not again for each answer.
+    expect(s.api.responders).toHaveBeenCalledTimes(1);
+    expect(s.api.person).not.toHaveBeenCalled();
+  });
+  it('someone who may open Office access is offered only staff who can open this report', async () => {
+    const s = setup('closure');
+    const command = person().tabs['sakuna'];
+    s.current.set(
+      person(ALL, {
+        tabs: { sakuna: command, access: { subs: ['permissions', 'admin-users'], items: { Permissions: ['View'] } } },
+      }),
+    );
+    const row = (person_id: string, scope: Person['scope'], tabs: Person['tabs'] = { sakuna: command }) => ({
+      person_id,
+      super_admin: false,
+      person: { superAdmin: false, tabs, scope },
+    });
+    Object.assign(s.officeAccess, {
+      staff: vi.fn().mockResolvedValue([row('me', 'lgu'), row('p-3', ['Bacolod']), row('p-4', ['Tawad']), row('p-5', 'lgu', {})]),
+    });
+    s.officeAccess.holdings.mockResolvedValue({
+      holdings: new Map<string, { extra: string[] | null }>([
+        ['me', { extra: null }],
+        ['p-3', { extra: null }],
+        ['p-4', { extra: ['another'] }],
+        ['p-5', { extra: null }],
+      ]),
+      offices: [],
+    });
+    const { page } = await closing(s);
+    expect(page.cannotFollow()).toEqual({
+      'p-3': 'can’t open reports of Brgy. Tawad',
+      'p-4': 'isn’t assigned to Typhoon Sample',
+      'p-5': 'can’t open Command & response',
+    });
+  });
+  it('asks for the person and what is left before anything is sent, and sends neither once the outcome changes', async () => {
+    const s = await closing(setup('closure'));
+    s.page.proposeClosure();
+    expect(s.page.error()).toContain('Who follows it up: choose who.');
+    expect(s.page.error()).toContain('What still needs to be done: say what is left.');
+    expect(s.page.followerBad()).toBe(true);
+    expect(s.closure).not.toHaveBeenCalled();
+    s.page.setFollower('p-3');
+    expect(s.page.followerBad()).toBe(false);
+    s.page.setClosure('outcome', 'resolved');
+    s.closure.mockReturnValue(new Promise(() => {}));
+    s.page.proposeClosure();
+    await until(() => s.closure.mock.calls.length > 0);
+    expect(s.closure.mock.calls[0][1]).toMatchObject({ closure: { outcome: 'resolved', followup_owner_person_id: null, followup: '' } });
+  });
+  it('a person the server refuses is named, kept on screen and not offered again', async () => {
+    const s = await closing(setup('closure'));
+    s.page.setFollower('p-3');
+    s.page.setClosure('followup', 'Sample: clear the far side of the bridge.');
+    s.closure.mockRejectedValue(new ApiError(400, 'FOLLOWUP_OWNER_OUT_OF_SCOPE', 'x'));
+    s.page.proposeClosure();
+    await settled(s);
+    expect(s.page.error()).toBe(
+      'Who follows it up: MDRRMO Staff 3 isn’t set up for ' +
+        OFFICES[0].name +
+        ' in Brgy. Tawad. Choose someone else. Nothing was sent; your entries are kept.',
+    );
+    expect(s.page.closure().followup_owner_person_id).toBe('p-3');
+    expect(s.page.followerBad()).toBe(true);
+    expect(s.page.cannotFollowIds()).toEqual(['p-3']);
+    // Pressing Send again says the same without asking the server.
+    s.page.proposeClosure();
+    expect(s.closure).toHaveBeenCalledTimes(1);
+    expect(s.page.error()).toContain('MDRRMO Staff 3 isn’t set up for');
+    s.page.setFollower('p-4');
+    expect(s.page.followerBad()).toBe(false);
+  });
+  it('a person without this disaster doesn’t put the page away; the sender’s own lost access still does', async () => {
+    const s = await closing(setup('closure'));
+    const send = () => {
+      s.page.setClosure('followup', 'Sample: clear the far side of the bridge.');
+      s.page.proposeClosure();
+      return settled(s);
+    };
+    s.closure.mockRejectedValue(new ApiError(403, 'COMMAND_EVENT_OUT_OF_SCOPE', 'x'));
+    s.api.get.mockResolvedValue(incident());
+    s.page.setFollower('p-3');
+    await send();
+    expect(s.page.error()).toContain('MDRRMO Staff 3 isn’t assigned to Typhoon Sample. Choose someone else.');
+    expect(s.page.bundle()).not.toBeNull();
+    expect(s.page.closure().summary).toBe('Sample: the road was cleared as far as the bridge.');
+    // The incident no longer opens for the sender either.
+    s.page.error.set('');
+    s.api.get.mockRejectedValue(new ApiError(403, 'COMMAND_EVENT_OUT_OF_SCOPE', 'x'));
+    s.page.setFollower('p-4');
+    await send();
+    expect(s.page.bundle()).toBeNull();
+  });
+  it('a server without the list: the staff ID is typed, and only the server judges it', async () => {
+    const s = await closing(setup('closure'), async () => {
+      throw new ApiError(404, 'NOT_FOUND', 'x');
+    });
+    expect(s.page.followersState()).toBe('unread');
+    typing(s, () => s.page.setFollower(' p-9 '));
+    expect(s.page.closure().followup_owner_person_id).toBe('p-9');
+    // Its name can't be looked up on that server either: no reason to refuse it here.
+    await s.page.nameFollower('p-9');
+    expect(s.page.followerWords('p-9')).toBe('Staff ID p-9');
+    expect(s.page.followerBad()).toBe(false);
+    s.page.setClosure('followup', 'Sample: clear the far side of the bridge.');
+    s.closure.mockRejectedValue(new ApiError(400, 'INVALID_RESPONDER', 'x'));
+    s.page.proposeClosure();
+    await settled(s);
+    expect(s.closure.mock.calls[0][1].closure.followup_owner_person_id).toBe('p-9');
+    expect(s.page.error()).toContain('Who follows it up: Staff ID p-9 isn’t an active staff member. Choose someone else.');
+    expect(s.page.closure().followup_owner_person_id).toBe('p-9');
+    // The names come back: the box becomes the picker, with what was typed still chosen.
+    s.api.responders.mockResolvedValue({ items: [...STAFF, { person_id: 'p-9', name: 'MDRRMO Staff 9', role: null }] });
+    await s.page.loadFollowers();
+    expect(s.page.followersState()).toBe('ready');
+    expect(s.page.followerWords('p-9')).toBe('MDRRMO Staff 9');
+    expect(s.page.closure().followup_owner_person_id).toBe('p-9');
+  });
+  it('an ID typed in the picker that belongs to nobody in the office is said on the spot', async () => {
+    const s = await closing(setup('closure'));
+    s.page.setFollower('p-9');
+    await until(
+      () => !!s.page.followerProblem(),
+      () => s.fixture.detectChanges(),
+    );
+    expect(s.api.person.mock.calls[0].slice(0, 2)).toEqual(['p-9', 'o1']);
+    expect(s.page.followerProblem()).toBe('Staff ID p-9 doesn’t belong to anyone set up for ' + OFFICES[0].name + '. Choose someone else.');
+  });
+  it('picked or typed, it asks before leaving and stays when someone else changes the incident', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    for (const list of [async () => ({ items: STAFF }), async () => Promise.reject(new ApiError(404, 'NOT_FOUND', 'x'))]) {
+      localStorage.clear();
+      ask.mockClear();
+      const s = await loaded(setup('closure'));
+      s.api.responders.mockImplementation(list);
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      const open = {
+        outcome: 'unable_to_complete',
+        summary: 'Sample: the road was cleared as far as the bridge.',
+        people: 0,
+        evidence_ids: [],
+        exception: '',
+        handoff_required: false,
+        no_handoff_reason: 'Sample: no other office needed.',
+        followup_owner_person_id: null,
+        followup: 'Sample: clear the far side of the bridge.',
+      };
+      s.page['applyCase'](incident({ closure: open }));
+      await until(
+        () => ['ready', 'unread'].includes(s.page.followersState()),
+        () => s.fixture.detectChanges(),
+      );
+      expect(s.page.typed.leave()).toBe(true);
+      typing(s, () => s.page.setFollower('p-3'), s.page.followersState() === 'ready' ? 'click' : 'input');
+      expect(s.page.typed.leave()).toBe(false);
+      expect(ask).toHaveBeenCalledTimes(1);
+      s.api.get.mockResolvedValue(incident({ closure: open, version: 2, updated_at: '2026-12-24T02:00:00Z' }));
+      await s.page['pollCase']();
+      await s.page.compare();
+      expect(s.page.typedHere()).toMatchObject({
+        who_follows_it_up: s.page.followersState() === 'ready' ? 'MDRRMO Staff 3' : 'Staff ID p-3',
+      });
+      await s.page.keepMine();
+      expect(s.page.bundle()!.incident.version).toBe(2);
+      expect(s.page.closure().followup_owner_person_id).toBe('p-3');
+      expect(s.page.typed.dirty()).toBe(true);
+      TestBed.resetTestingModule();
+    }
+  });
+});

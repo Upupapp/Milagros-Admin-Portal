@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exportFileName, fileSlug, oneBarangay, templateFileName } from './file-names';
+import { exportFileName, fileSlug, nameFor, oneBarangay, templateFileName } from './file-names';
 
 describe('Standards batch 4: export file names', () => {
   it('reads milagros-<what>[-<barangay>]-<Manila day>.<ext>, lowercase with hyphens', () => {
@@ -16,6 +16,14 @@ describe('Standards batch 4: export file names', () => {
     expect(fileSlug('Moises R. Espinosa')).toBe('moises-r-espinosa');
     expect(templateFileName('centers', 'csv')).toBe('milagros-centers-template.csv');
     expect(templateFileName('tulong_history', 'xlsx')).toBe('milagros-tulong-history-template.xlsx');
+  });
+  it('P4 (25 Dec 2026): puts the disaster a file is for before the day, once', () => {
+    expect(nameFor('milagros-relief-distribution-2026-12-25.pdf', 'Typhoon Ben')).toBe(
+      'milagros-relief-distribution-typhoon-ben-2026-12-25.pdf',
+    );
+    expect(nameFor('report.xlsx', 'Typhoon Ben')).toBe('report-typhoon-ben.xlsx');
+    expect(nameFor('milagros-relief-typhoon-ben-2026-12-25.pdf', 'Typhoon Ben')).toBe('milagros-relief-typhoon-ben-2026-12-25.pdf');
+    expect(nameFor('milagros-relief-2026-12-25.pdf', '')).toBe('milagros-relief-2026-12-25.pdf');
   });
   it('names a barangay only when the list is limited to one', () => {
     expect(oneBarangay(['Tawad'])).toBe('Tawad');

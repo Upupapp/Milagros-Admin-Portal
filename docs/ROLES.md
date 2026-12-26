@@ -2,10 +2,11 @@
 
 Access control › Roles lists a ready-made role for each office and position of a Philippine municipality and its
 barangays. Giving a person a role sets their title, their tabs, sub functions, items and actions, and whether
-they see the whole LGU or one barangay. It can be adjusted afterwards on the person's page in Admin users (Sections they can open).
+they see the whole LGU or one barangay. It can be adjusted afterwards on the person's page in Admin users (What they can do).
 
 Code: `src/app/core/roles.ts` (the list), `pages/roles.ts` (the list page), `pages/role-page.ts` (one role and
-"Give this role"), `AccessService.applyRole`.
+"Give this role"), `AccessService.applyRole`. What each built-in role opens under Administration, and with which actions, is a table in
+`core/administration-rights.spec.ts`; change it together with a role.
 
 ## One page per person (owner, 18 Dec 2026)
 
@@ -23,11 +24,11 @@ since 19 December 2026 (option A, below). Anyone who can open Permissions but no
   chosen by hand, or no office. The tab shows on every role (owner, 19 Dec 2026); on one with no Sakuna page it says so and
   opens What it can do. New role has the same step,
   between What it can do and Emergency contacts. The backend keeps it on the role (`offices`, Milagros-Backend,
-  19 Dec 2026); changing it needs Grant on Roles.
+  19 Dec 2026); changing it needs Grant on Permissions, as everything else a role gives does. Grant on Roles alone changes nothing.
 - **Giving the role sets them, the same everywhere** (owner, 19 Dec 2026, "make sure all is centralized"). Admin users,
   Create staff account and moving people off a deleted role all call `setUpFromRole` (`core/office-fill.ts`): in the
   sections the role sets, the person's offices become the role's; a role that sets its emergency contacts replaces the
-  person's contacts area. Back to the role's access only fills what is empty. Evacuee monitoring and Relief & logistics
+  person's contacts area. Back to the role only fills what is empty. Evacuee monitoring and Relief & logistics
   are set only when the Super Admin gives the role (the server's rule).
 - **One preview of what a role gives** (`RoleGives`, `pages/live/role-gives.ts`) on Create staff account and a person's
   Change role: what they can do, offices and emergency contacts, as three cards.
@@ -53,16 +54,17 @@ since 19 December 2026 (option A, below). Anyone who can open Permissions but no
 - **Creating an account picks a role.** Create staff account asks for name, email, role and barangays; the account
   starts with the role's access and lands on the person's page.
 - **A person can differ from their role.** Their page says "Comes with the role" or lists what was added or taken away
-  there, with **Back to the role's access** to undo the differences.
-- **The role fills the rest.** Giving a role (on creating, changing the role, or Back to the role's access) fills the
+  there, with **Back to the role** to undo the differences.
+- **The role fills the rest.** Giving a role (on creating, changing the role, or Back to the role) fills the
   person's Sakuna office assignments from the role's office, and their emergency contacts area from the role's
   contacts (or, when the role sets none, its office and their barangays), only where none is set (`core/office-fill.ts`). Office assignments has "Fill N from their roles" for
   people given a role before this.
 - **What the contact actions mean** is on the role's Emergency contacts tab, beside each tick box (it was the Roles ›
   Emergency contacts table, removed because it repeated the editor).
 - **Access the portal no longer lists** is taken off by itself on the next save, and named in the review.
-- **History.** Access control › Audit log has no tabs: Who and Record filters, and a double-click on a row opens that
-  record's whole history (`/access/audit-log/history`; an emergency contact opens its own history page).
+- **History.** Access control › Audit log has no tabs: choices for the days, for personal files and for views, and Who and
+  Record filters. One press on a row opens that record's whole history (`/access/audit-log/history`; an emergency contact
+  opens its own history page).
 
 The law behind each position (below) is kept here and in the role's Legal basis field; it is not shown on the role
 (owner, 18 Dec 2026), because staff do not need it to work.
@@ -270,12 +272,16 @@ Which office gets what is for the owner and the LGU to decide (PENDING.md item 1
 - In the portal's `roles.ts` (the sample-data build and the role pages), the Mayor, the Municipal Administrator and
   the unlisted View-only auditor get View on every Sakuna sub function, Command & response included. No role gets
   an action there.
-- In API builds, Access control › Roles lists the backend's roles (`GET /staff/roles`). A role's own page
-  (`/access/roles/<key>`, `pages/role-page.ts`) still shows the portal's list there and says it is sample data.
+- In API builds, Access control › Roles works on the backend's roles (`GET /staff/roles`): the list, one role with its tabs
+  (`/access/roles?id=<key>&tab=…`, `pages/live/roles-live.ts`) and New role (`/access/roles/new`). Only the sample-data build
+  still shows the portal's own list and `pages/role-page.ts`.
+- A role is a preset (owner, 18 Dec 2026): changing it changes nobody who already holds it. After a save its page offers to give
+  it to them again, never by itself.
 
 ## Not covered
 
 - The lupong tagapamayapa has no role: nothing in the app belongs to it.
-- Roles are not yet editable in the portal; they are changed in `roles.ts`.
+- Editing roles in the sample-data build: there they come from `roles.ts`. The live portal edits the backend's roles, so a new
+  built-in position goes into `roles.ts` and into the backend's copy of it.
 - The Municipal Legal Officer and Municipal Architect (Sec. 443(b)) have no role: neither is on the LGU's list
   and nothing in the app belongs to them.

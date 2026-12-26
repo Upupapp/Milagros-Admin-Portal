@@ -82,7 +82,8 @@
 .g3 {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
 }
-.g2 .wide {
+.g2 .wide,
+.g2 > :only-child {
   grid-column: 1 / -1;
 }
 .rec .field {
@@ -310,13 +311,7 @@
 .pop .phint {
   padding: 0 var(--s-2);
 }
-/* Show to residents, and the closed "+" extras beside it. */
-.rowx {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-3);
-}
+/* Show to residents. */
 .sw {
   display: flex;
   flex: 1;
@@ -801,7 +796,9 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--brand-700);
-  white-space: nowrap;
+  /* A long website address breaks instead of making the table scroll sideways (25 Dec 2026). */
+  min-width: 9rem;
+  overflow-wrap: anywhere;
 }
 .life {
   display: grid;
@@ -850,7 +847,22 @@
   color: var(--brand);
 }
 
+/* Down to a tablet the phone stays beside the form (alone under it, it had 240 px of nothing at each side); the form's
+   fields then stand one to a line where two would not fit. */
 @media (max-width: 1100px) {
+  .rec {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: var(--s-4);
+  }
+  .g2,
+  .g3 {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  }
+  .g3 > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 739px) {
   .rec {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -922,4 +934,27 @@
 /* The hidden "Open" column name is positioned; without this it sits outside the scroll box and widens the page. */
 .dtable .scroll-x {
   position: relative;
+}
+/* Beside the menu on a narrower window; at its narrowest the arrow goes too, as the name is already the link. */
+@media (min-width: 961px) and (max-width: 1240px) {
+  .dtable table,
+  .who {
+    min-width: 0;
+  }
+  .dtable td.main {
+    min-width: 9rem;
+    overflow-wrap: anywhere;
+  }
+  .dtable td.num {
+    min-width: 8rem;
+  }
+  .life {
+    min-width: 6rem;
+  }
+}
+@media (min-width: 1001px) and (max-width: 1099px) {
+  .dtable th:last-child,
+  .dtable td.go {
+    display: none;
+  }
 }

@@ -77,3 +77,11 @@ export function ruleDraftToForm(draft: RuleEditorDraft): RuleDraftForm {
 export function ruleFormToDraft(form: RuleDraftForm): RuleEditorDraft {
   return Object.fromEntries(Object.entries(fields).map(([ui, wire]) => [ui, form[wire] ?? ''])) as unknown as RuleEditorDraft;
 }
+/**
+ * Matrix G G3.2 (24 Dec 2026): a program's allowance moved to another relief operation (Start the operation) keeps every
+ * setting but its reference, which was written for the operation it leaves ("Round 2 of the December 2026 family food
+ * packs" stayed on Typhoon Ben's rule). The same operation keeps everything.
+ */
+export function ruleFormForOperation(form: RuleDraftForm, cycleId: string): RuleDraftForm {
+  return form.cycle_id === cycleId ? { ...form } : { ...form, cycle_id: cycleId, supporting_reference_raw: '' };
+}

@@ -15,8 +15,10 @@ import {
 } from '../../core/coordination-api';
 import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
+import { ServerClock } from '../../core/server-clock';
 import { auditActor, auditVerb, contactValue, editChanges } from '../../core/coordination-words';
-import { OfficeAccessApi } from '../../core/office-access-api';
+import { Toasts } from '../../core/toast';
+import { until } from '../../../testing/until';
 
 /**
  * Owner's redesign boards 28–31 A (8 Dec 2026), and section 33 (18 Dec 2026): the directory as tiles and rows, the
@@ -80,9 +82,7 @@ async function setup(
     get?: () => Promise<unknown>;
     context?: object;
     list?: () => Promise<unknown>;
-    officeAccess?: object;
     catalogue?: object;
-    assignment?: object;
     query?: Record<string, string>;
     mode?: 'api' | 'local';
   } = {},
@@ -102,8 +102,6 @@ async function setup(
     get: vi.fn(opts.get ?? (() => Promise.resolve(contact()))),
     list: vi.fn(opts.list ?? (() => Promise.resolve({ items: [], next_cursor: null }))),
     catalogue: vi.fn().mockResolvedValue(opts.catalogue ?? { tabs: [], bindings: [] }),
-    assignment: vi.fn().mockResolvedValue(opts.assignment ?? { person_id: 'ed', version: 0, scope: null }),
-    assign: vi.fn((person: string, body: object) => Promise.resolve({ person_id: person, version: 2, scope: body })),
     barangays: vi.fn().mockResolvedValue({ items: [{ id: 'bg1', name: 'Tawad' }] }),
     audit: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
     history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
@@ -128,7 +126,6 @@ async function setup(
       // Signed in as the person whose access applies (nobody is viewing as someone else here).
       { provide: AccessService, useValue: { current, signedIn: current, viewingAs: signal(false), mode: opts.mode } },
       { provide: CoordinationApi, useValue: api },
-      ...(opts.officeAccess ? [{ provide: OfficeAccessApi, useValue: opts.officeAccess }] : []),
     ],
   });
   const fixture = TestBed.createComponent(LiveCoordinationPage);
@@ -173,16 +170,49 @@ const live = (id = 'contact', over: Partial<CoordinationData> = {}): Coordinatio
 };
 
 describe('Section 33: the directory as tiles, service chips and rows', () => {
-  it('searches on Enter, reads again from the arrow, prints from beside the title and loads more at the foot', async () => {
+  it('P3 (25 Dec 2026): prints the contacts on the screen and names the filters, never a search not made yet', async () => {
+    vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const { page, settle } = await setup('directory', {
+      list: () =>
+        Promise.resolve({
+          items: [contact('a', { name: 'Sample Rescue Desk' }), contact('b', { name: 'Sample Health Desk', group: 'Hospital' })],
+          next_cursor: null,
+        }),
+    });
+    await settle(() => page.rows().length === 2);
+    const sheet = () => {
+      page.print();
+      const all = document.querySelectorAll('body > .print-sheet');
+      const s = all[all.length - 1];
+      const out = {
+        lines: Array.from(s.querySelectorAll('.ps-line')).map((l) => l.textContent),
+        names: Array.from(s.querySelectorAll('tbody tr')).map((r) => r.querySelector('td, th')!.textContent),
+      };
+      s.remove();
+      return out;
+    };
+    // 26 Dec 2026: with the time the list was read, because a list that can't be read again stays.
+    const count = (words: string) => expect.stringMatching(new RegExp('^' + words + ', as of \\d+ \\w+, \\d+:\\d\\d [AP]M$'));
+    page.search.set('typed, not searched');
+    expect(sheet()).toEqual({ lines: ['All contacts', count('2 contacts')], names: ['Sample Rescue Desk', 'Sample Health Desk'] });
+    page.filter.set('staff');
+    page.service.set('MDRRMO');
+    expect(sheet()).toEqual({ lines: ['Staff only · Service: MDRRMO', count('1 contact')], names: ['Sample Rescue Desk'] });
+    page.filter.set('app');
+    expect(sheet().names).toEqual(['No contacts match these filters.']);
+    document.body.classList.remove('printing');
+  });
+
+  it('searches on Enter, reads again from the arrow, prints from beside the title and reads every page', async () => {
     const { page, api, el, text, button, settle } = await setup('directory');
-    api.list.mockResolvedValueOnce({ items: [contact('a', { name: 'Sample Rescue Desk' })], next_cursor: 'c2' });
+    api.list.mockResolvedValueOnce({ items: [contact('a', { name: 'Sample Rescue Desk' })], next_cursor: null });
     const input = el.querySelector<HTMLInputElement>('form.dsearch input[type=search]')!;
     expect(input.placeholder).toBe('Search contacts');
     input.value = 'rescue';
     input.dispatchEvent(new Event('input'));
     el.querySelector('form.dsearch')!.dispatchEvent(new Event('submit'));
     await settle(() => el.querySelectorAll('tbody tr.rowlink').length === 1);
-    expect(api.list).toHaveBeenLastCalledWith({ search: 'rescue', cursor: undefined }, expect.anything());
+    expect(api.list).toHaveBeenLastCalledWith({ search: 'rescue', limit: 50, cursor: undefined }, expect.anything());
     // One row per contact: the name (a link), its organization, the number, the service, In the app, Verified until, Line.
     const row = el.querySelector('tbody tr')!;
     const link = row.querySelector<HTMLAnchorElement>('.who a')!;
@@ -198,12 +228,17 @@ describe('Section 33: the directory as tiles, service chips and rows', () => {
     const open = vi.spyOn(page, 'open').mockImplementation(() => undefined);
     (row.querySelector('td.num') as HTMLElement).click();
     expect(open).toHaveBeenCalledTimes(1);
-    // The arrow reads the same search again.
+    // The arrow reads the same search again, and the pages after the first (O6, 25 Dec 2026): the tiles count them all.
     const calls = api.list.mock.calls.length;
     api.list.mockResolvedValueOnce({ items: [contact('a', { name: 'Sample Rescue Desk' })], next_cursor: 'c2' });
+    api.list.mockResolvedValueOnce({ items: [contact('b', { name: 'Sample Health Desk' })], next_cursor: null });
     el.querySelector<HTMLButtonElement>('form.dsearch .ibtn')!.click();
-    await settle(() => api.list.mock.calls.length === calls + 1 && !page.busy());
-    expect(api.list).toHaveBeenLastCalledWith({ search: 'rescue', cursor: undefined }, expect.anything());
+    await settle(() => api.list.mock.calls.length === calls + 2 && !page.busy());
+    expect(api.list).toHaveBeenNthCalledWith(calls + 1, { search: 'rescue', limit: 50, cursor: undefined }, expect.anything());
+    expect(api.list).toHaveBeenLastCalledWith({ search: 'rescue', limit: 50, cursor: 'c2' }, expect.anything());
+    expect(el.querySelectorAll('tbody tr.rowlink').length).toBe(2);
+    expect(button('Load more contacts')).toBeUndefined();
+    expect(text()).toContain('2 contacts');
     expect(el.querySelector('.ibtn')!.getAttribute('aria-label')).toBe('Read again');
     // Print sits in the banner, as on the Hotlines board (Flow 4, 17 Dec 2026).
     const print = vi.spyOn(page, 'print').mockImplementation(() => undefined);
@@ -211,13 +246,6 @@ describe('Section 33: the directory as tiles, service chips and rows', () => {
     expect(printButton.closest('app-page-frame')).not.toBeNull();
     printButton.click();
     expect(print).toHaveBeenCalledTimes(1);
-    // Load more contacts reads the next page and appends it.
-    api.list.mockResolvedValueOnce({ items: [contact('b', { name: 'Sample Health Desk' })], next_cursor: null });
-    button('Load more contacts')!.click();
-    await settle(() => el.querySelectorAll('tbody tr.rowlink').length === 2);
-    expect(api.list).toHaveBeenLastCalledWith({ search: 'rescue', cursor: 'c2' }, expect.anything());
-    expect(button('Load more contacts')).toBeUndefined();
-    expect(text()).toContain('2 contacts');
   });
 
   it('counts in the tiles, and the tiles and service chips filter the rows', async () => {
@@ -251,6 +279,24 @@ describe('Section 33: the directory as tiles, service chips and rows', () => {
     // A filter with no contact says how to see the others.
     el.querySelectorAll<HTMLButtonElement>('.dtile')[1].click();
     await settle(() => (el.textContent ?? '').includes('Choose All contacts or All services'));
+  });
+
+  // Practice run, 26 Dec 2026: on a computer two days fast, every contact read two days less than it had left.
+  it('counts the days left by the server’s clock, also on a computer whose date is wrong', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T04:00:00Z') });
+    try {
+      const { el, settle } = await setup('directory', {
+        list: () => {
+          // An answer says the time: it is 26 Dec.
+          TestBed.inject(ServerClock).learn({ server_time: '2026-12-26T04:00:00Z' }, Date.now());
+          return Promise.resolve({ items: [live('a')], next_cursor: null });
+        },
+      });
+      await settle(() => el.querySelectorAll('tbody tr.rowlink').length === 1);
+      expect(el.querySelector('tbody tr .life small')!.textContent).toBe('8 Jun 2027 · 164 days');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows one tab row (the Hotlines group) and links to who can work on the contacts only for someone who can open it', async () => {
@@ -291,6 +337,9 @@ describe('Section 33: the contact on one page', () => {
     expect(el.querySelector('.hist h2')!.textContent).toBe('History');
     expect(el.querySelector('app-phone-frame .pc b')!.textContent).toBe('Sample Rescue Desk');
     expect(text()).toContain('Staff only: residents do not see this contact.');
+    // Live test L2.5 (25 Dec 2026): the disasters have the card's whole width; beside Covers their list left a blank under it.
+    expect(el.querySelector('#ev-l')!.closest('.g2')).toBeNull();
+    expect(el.querySelector('input[name=visibility]')!.closest('.g2')).toBe(el.querySelector('#cov-l')!.closest('.g2'));
     // Chips and dropdowns, not typed fields: the service, Covers with the barangay checklist, Good for.
     expect(radio(el, 'svc-l', 'MDRRMO').getAttribute('aria-checked')).toBe('true');
     expect(radio(el, 'cov-l', 'Some barangays').getAttribute('aria-checked')).toBe('true');
@@ -361,7 +410,11 @@ describe('Section 33: the contact on one page', () => {
   });
 
   it('Verify again, Put in the app and Line status act on the saved contact', async () => {
-    const saved = { ...live(), publication_current: false } as CoordinationContact;
+    // Its source never runs out while these specs are in use: one that has is refused on the page (I18, 25 Dec 2026).
+    const saved = {
+      ...live('contact', { source_expires_at: '2099-06-08T03:59:00.000Z' }),
+      publication_current: false,
+    } as CoordinationContact;
     const { el, api, settle, button } = await setup('verify', { get: () => Promise.resolve(saved) });
     const receipt = { entity_id: 'contact', version: 2, command_uuid: 'r', recorded_at: 'now', content_revision: 1 };
     api.verify.mockResolvedValue(receipt);
@@ -380,7 +433,7 @@ describe('Section 33: the contact on one page', () => {
     expect(body).toMatchObject({
       attested: true,
       evidence: 'Checked against the source: Sample source',
-      expires_at: '2027-06-08T03:59:00.000Z',
+      expires_at: '2099-06-08T03:59:00.000Z',
     });
     expect(Date.parse(body.checked_at)).toBeGreaterThanOrEqual(Date.parse('2026-12-08T03:59:00.000Z'));
     // Publishing stays its own step, as before.
@@ -445,6 +498,52 @@ describe('Section 33: the contact on one page', () => {
     await settle(() => !el.querySelector('[role=dialog]'));
   });
 
+  it('A3 (25 Dec 2026): a take-out stopped by someone else’s save says nothing was saved, where the reader is taken', async () => {
+    const { el, page, api, settle } = await setup('verify', { get: () => Promise.resolve(live()) });
+    api.suppress.mockRejectedValue(new ApiError(409, 'VERSION_CONFLICT', 'server words'));
+    await settle(() => !!el.querySelector('.outlink'));
+    el.querySelector<HTMLButtonElement>('.outlink')!.click();
+    await settle(() => !!el.querySelector('[role=dialog] .btn.danger'));
+    el.querySelector<HTMLButtonElement>('[role=dialog] .btn.danger')!.click();
+    await settle(() => page.conflict() && !page.busy() && !el.querySelector('[role=dialog]'));
+    // The box is gone, so the card has to be in front of the reader: it is the only thing that says the number is still there.
+    const card = document.activeElement!;
+    expect(card.querySelector('h2')?.textContent).toBe('Someone saved a newer version');
+    expect(card.textContent).toContain('Nothing was saved.');
+    expect(el.textContent).not.toContain('server words');
+  });
+
+  it('A3: Save changes stopped by someone else’s save takes the reader to the same card', async () => {
+    const { el, page, api, button, settle } = await setup('verify');
+    api.edit.mockRejectedValue(new ApiError(409, 'VERSION_CONFLICT', 'server words'));
+    await settle(() => !!button('Save changes'));
+    page.setField('name', 'Front desk');
+    button('Save changes')!.click();
+    await settle(() => page.conflict() && !page.busy());
+    expect(document.activeElement!.querySelector('h2')?.textContent).toBe('Someone saved a newer version');
+  });
+
+  it('A3: a take-out the line stopped keeps its box and says why inside it, once, above the buttons', async () => {
+    const { el, page, api, settle } = await setup('verify', { get: () => Promise.resolve(live()) });
+    api.suppress.mockRejectedValue(new ApiError(0, 'NETWORK', 'server words'));
+    await settle(() => !!el.querySelector('.outlink'));
+    page.error.set('An older message.');
+    el.querySelector<HTMLButtonElement>('.outlink')!.click();
+    await settle(() => !!el.querySelector('[role=dialog] .btn.danger'));
+    // The box opens with nothing said in it: the older message was not about it.
+    expect(el.querySelectorAll('[role=alert]').length).toBe(0);
+    el.querySelector<HTMLButtonElement>('[role=dialog] .btn.danger')!.click();
+    await settle(() => !!page.error() && !page.busy());
+    const said = Array.from(el.querySelectorAll<HTMLElement>('[role=alert]'));
+    expect(said.map((x) => x.textContent!.trim())).toEqual([page.error()]);
+    expect(said[0].closest('[role=dialog]')).not.toBeNull();
+    expect(said[0].nextElementSibling!.classList.contains('tft')).toBe(true);
+    expect(document.activeElement).toBe(said[0]);
+    // The reason he chose is still there to send again.
+    expect(page.takeOut()).not.toBeNull();
+    expect(el.querySelector<HTMLButtonElement>('[role=dialog] .btn.danger')!.disabled).toBe(false);
+  });
+
   it('says View only once to someone who can only read it; every control is locked and nothing can be saved', async () => {
     const { el, text, settle } = await setup('verify', { actions: ['View', 'View coordination private'] });
     await settle(() => text().includes('Tawad'));
@@ -468,6 +567,134 @@ describe('Section 33: the contact on one page', () => {
     expect(el.querySelectorAll('h1').length).toBe(1);
     expect(el.querySelector('header.chead .pill')).toBeNull();
     expect(el.querySelector('header.chead .vr')).toBeNull();
+  });
+
+  /** WA1 (25 Dec 2026): any change, and a new check, takes a contact out of the residents' app, and nothing said so. */
+  describe('a change takes a contact out of the residents’ app: said before, and what brings it back after', () => {
+    /** MDRRMO staff change and check contacts; putting one in the app is the head's. */
+    const STAFF = ALL.filter((a) => !a.startsWith('Publish') && !a.startsWith('Revoke'));
+    const AFTER = { entity_id: 'contact', version: 2, command_uuid: 'r', recorded_at: 'now', content_revision: 2 };
+    const HEAD = 'the MDRRMO head, or someone else who can put contacts in the app,';
+    const words = (el: HTMLElement, id: string) =>
+      el
+        .querySelector('#' + id)
+        ?.textContent?.replace(/\s+/g, ' ')
+        .trim() ?? '';
+    const notice = (el: HTMLElement) => el.querySelector('p[role=status]:not([id])')?.textContent?.trim() ?? '';
+    const lives = (over: Partial<CoordinationData> = {}) => live('contact', { source_expires_at: '2099-06-08T03:59:00.000Z', ...over });
+    /** The contact as the server leaves it: a change takes the check and the app away, a check the app only. */
+    const changed = (over: Partial<CoordinationData> = {}) => {
+      const c = lives(over);
+      return { ...c, version: 2, state: { ...c.state, verification: null }, verification_current: false, publication_current: false };
+    };
+    const checked = () => ({ ...lives(), version: 2, updated_at: '2026-12-08T04:00:00.000Z', publication_current: false });
+    async function open(actions: string[]) {
+      let saved: CoordinationContact = lives();
+      const x = await setup('verify', { actions, get: () => Promise.resolve(saved) });
+      x.api.edit.mockImplementation(async (_id: string, body: { data: CoordinationData }) => {
+        saved = changed(body.data) as CoordinationContact;
+        return AFTER;
+      });
+      x.api.verify.mockImplementation(async () => {
+        saved = checked() as CoordinationContact;
+        return AFTER;
+      });
+      const toast = vi.spyOn(TestBed.inject(Toasts), 'success');
+      await x.settle(() => control<HTMLInputElement>(x.el, 'Name')?.value === 'Sample Rescue Desk');
+      const type = async (label: string, value: string) => {
+        const box = control<HTMLInputElement>(x.el, label)!;
+        box.value = value;
+        box.dispatchEvent(new Event('input'));
+        await x.settle(() => x.page.dirty());
+      };
+      return { ...x, toast, type };
+    }
+
+    it('beside Save, once something is changed: what residents lose, and who puts it back', async () => {
+      const { el, api, page, button, type, settle, toast } = await open(STAFF);
+      // Nothing is changed yet, so there is nothing to warn about.
+      expect(words(el, 'save-leaves')).toBe('');
+      await type('Phone', '09170000001');
+      expect(words(el, 'save-leaves')).toBe(
+        `Residents see this contact now. Saving takes it out of their app until it is verified and put in the app again. You can verify it here. Then ${HEAD} puts it back.`,
+      );
+      expect(button('Save changes')!.getAttribute('aria-describedby')).toBe('save-leaves');
+      expect(api.edit).not.toHaveBeenCalled();
+      void page.save();
+      await settle(() => notice(el).startsWith('Saved. It is'));
+      expect(notice(el)).toBe(
+        `Saved. It is out of the residents’ app now. Next: check the number and press Verify. Then ${HEAD} puts it in the app.`,
+      );
+      expect(toast).toHaveBeenCalledWith('Contact saved. Out of the app until it is verified and put back.');
+      expect(words(el, 'save-leaves')).toBe('');
+    });
+
+    it('beside Verify again, before it is pressed; afterwards the page names who puts it in the app', async () => {
+      const { el, button, settle, toast } = await open(STAFF);
+      expect(words(el, 'verify-leaves')).toBe(
+        `Residents see this contact now. Verifying it again takes it out of their app until ${HEAD} puts it back.`,
+      );
+      expect(button('Verify again')!.getAttribute('aria-describedby')).toBe('verify-leaves');
+      el.querySelector<HTMLInputElement>('input[name=checked-today]')!.click();
+      await settle(() => !(button('Verify again') as HTMLButtonElement).disabled);
+      button('Verify again')!.click();
+      await settle(() => notice(el).startsWith('Saved as verified.'));
+      const next = `Next: ${HEAD} puts it in the app. It is in their “Waiting for me” list on the Sakuna overview.`;
+      expect(notice(el)).toBe('Saved as verified. It is out of the residents’ app now. ' + next);
+      expect(toast).toHaveBeenCalledWith('Verified. Out of the app until it is put back.');
+      // The line stays on the page for whoever opens the contact next.
+      expect(words(el, 'verify-leaves')).toBe('');
+      expect(words(el, 'who-next')).toBe(next);
+    });
+
+    it('whoever can do both is told so, and a contact made staff only is not said to come back', async () => {
+      const { el, page, button, type, settle } = await open(ALL);
+      expect(words(el, 'verify-leaves')).toMatch(/until you press Put in the app\.$/);
+      await type('Name', 'Sample Rescue Desk 2');
+      expect(words(el, 'save-leaves')).toMatch(/put in the app again\. You can do both here once it is saved\.$/);
+      page.setChoice('visibility', 'internal');
+      await settle(() => words(el, 'save-leaves') === 'Residents see this contact now. Once this is saved, only staff see it.');
+      void page.save();
+      await settle(() => notice(el).startsWith('Saved. It is'));
+      expect(notice(el)).toBe('Saved. It is out of the residents’ app now. This is the contact as it is now.');
+      expect(button('Put in the app')).toBeUndefined();
+    });
+
+    it('says nothing of it about a contact residents don’t see', async () => {
+      const { el, settle, page } = await setup('verify', { actions: STAFF });
+      await settle(() => control<HTMLInputElement>(el, 'Name')?.value === 'Sample Rescue Desk');
+      expect(words(el, 'verify-leaves')).toBe('');
+      page.setField('name', 'Sample Rescue Desk 2');
+      await settle(() => page.dirty());
+      expect(words(el, 'save-leaves')).toBe('');
+      expect(words(el, 'who-next')).toBe('');
+    });
+
+    it('Put back in the history asks first, as it is a change too', async () => {
+      const { page, api, settle } = await setup('audit', {
+        actions: STAFF,
+        get: () => Promise.resolve(lives()),
+        list: () => Promise.resolve({ items: [lives()], next_cursor: null }),
+      });
+      api.edit.mockResolvedValue(AFTER);
+      page.openAudit(lives());
+      await settle(() => !page.busy() && !!page.auditContact());
+      const was = '09170000009',
+        is = '09170000000';
+      const old: Parameters<typeof page.putBack>[0] = {
+        changes: [{ key: 'phone', label: 'Phone', before: was, after: is, from: was, to: is }],
+      };
+      const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      await page.putBack(old);
+      expect(ask.mock.calls[0][0]).toContain('takes it out of their app until it is verified and put in the app again');
+      expect(api.edit).not.toHaveBeenCalled();
+      ask.mockReturnValue(true);
+      await page.putBack(old);
+      expect(api.edit).toHaveBeenCalledTimes(1);
+      expect(page.notice()).toBe(
+        `Saved. Phone is “09170000009” again. It is out of the residents’ app now. Next: check the number and press Verify. Then ${HEAD} puts it in the app.`,
+      );
+    });
   });
 });
 
@@ -555,6 +782,21 @@ const AUDIT: CoordinationAudit[] = [
 const VERSIONS = [version(1, { phone: '09170000000' }), version(2, { phone: '09171111111' })];
 
 describe('Board 31 A: the contact history as a timeline', () => {
+  it('says when the history could not be read, and reads it on Try again', async () => {
+    const { el, api, settle } = await setup('verify');
+    api.audit.mockRejectedValueOnce(new Error('no connection'));
+    api.history.mockResolvedValue({ items: VERSIONS, next_cursor: null });
+    await settle(() => !!el.querySelector('.hist .lnk'));
+    el.querySelector<HTMLButtonElement>('.hist .lnk')!.click();
+    const said = () => el.querySelector('app-contact-timeline')?.textContent ?? '';
+    await settle(() => said().includes('The history could not be read.'));
+    expect(said()).not.toContain('Nothing recorded yet.');
+    api.audit.mockResolvedValueOnce({ items: AUDIT, next_cursor: null });
+    el.querySelector<HTMLButtonElement>('app-contact-timeline .btn')!.click();
+    await settle(() => el.querySelectorAll('app-contact-timeline li.ev').length > 0);
+    expect(said()).not.toContain('could not be read');
+  });
+
   it('reads when History opens, newest first, with plain verbs, who and their role then, and edits before → after', async () => {
     const { el, api, settle } = await setup('verify');
     api.audit.mockResolvedValueOnce({ items: AUDIT, next_cursor: 'n2' });
@@ -698,89 +940,6 @@ describe('Designer 15 Dec 2026: coordination and access without typed IDs', () =
     expect(form.textContent).not.toContain('comma-separated');
   });
 
-  it('Flow 4 (16 Dec 2026): Directory access says the role, what it allows in the directory, and which contacts', async () => {
-    const editor = {
-      superAdmin: false,
-      tabs: { sakuna: { subs: ['coordination-directory'], items: { 'Coordination directory': ['View'] } } },
-    };
-    const mdrrmo = {
-      superAdmin: false,
-      tabs: {
-        sakuna: {
-          subs: ['coordination-directory'],
-          items: { 'Coordination directory': ['View', 'Edit coordination contacts', 'View coordination private'] },
-        },
-      },
-    };
-    const officeAccess = {
-      staff: vi.fn().mockResolvedValue([
-        { person_id: 'ed', name: 'Content Editor 1', role: 'Content editor', super_admin: false, disabled_at: null, person: editor },
-        { person_id: 'md', name: 'MDRRMO Staff 1', role: 'MDRRMO staff', super_admin: false, disabled_at: null, person: mdrrmo },
-      ]),
-      references: vi.fn().mockResolvedValue({ offices: [{ id: 'off-1', name: 'MDRRMO' }], events: [] }),
-    };
-    const x = await setup('matrix', {
-      officeAccess,
-      assignment: {
-        person_id: 'ed',
-        version: 1,
-        scope: { lgu: false, office_ids: ['off-1'], barangay_ids: ['bg1'], event_ids: [], centre_ids: [] },
-      },
-    });
-    await x.settle(() => !!x.el.querySelector('select[name=person]'));
-    x.page.choosePerson('ed');
-    await x.settle(() => !!x.el.querySelector('.sum'));
-    // Flow 4 (17 Dec 2026): the person, then what their role lets them do beside which contacts (set on this page).
-    expect(x.el.querySelector('.sumhead')!.textContent).toContain('Content editor');
-    const dd = Array.from(x.el.querySelectorAll('.sumrows dd')).map((d) => d.textContent!.replace(/\s+/g, ' ').trim());
-    expect(dd).toEqual(['See contacts only (view only).', 'Barangay Tawad and MDRRMO']);
-    expect(x.page.canDoText({ opens: true, actions: mdrrmo.tabs.sakuna.items['Coordination directory'] })).toBe(
-      'See contacts, add and change contacts and see staff-only details.',
-    );
-    expect(x.page.canDoText({ opens: false, actions: [] })).toContain("Can't open emergency contacts");
-  });
-
-  it('Directory access: choose a staff member by name, read their access in words, tick and save', async () => {
-    const officeAccess = {
-      staff: vi.fn().mockResolvedValue([
-        { person_id: 'ed', name: 'Content Editor 2', role: 'Content editor', super_admin: false, disabled_at: null },
-        { person_id: 'sa', name: 'Super Admin', role: 'Super Admin', super_admin: true, disabled_at: null },
-      ]),
-      references: vi
-        .fn()
-        .mockResolvedValue({ offices: [{ id: 'off-1', name: 'MDRRMO' }], events: [{ id: 'ev1', name: 'Sample typhoon' }] }),
-    };
-    const x = await setup('matrix', {
-      officeAccess,
-      assignment: {
-        person_id: 'ed',
-        version: 1,
-        scope: { lgu: false, office_ids: ['off-1'], barangay_ids: ['bg1'], event_ids: [], centre_ids: [] },
-      },
-    });
-    await x.settle(() => !!x.el.querySelector('select[name=person]'));
-    const people = Array.from(x.el.querySelector<HTMLSelectElement>('select[name=person]')!.options).map((o) => o.textContent);
-    expect(people).toEqual(['Choose a staff member', 'Content Editor 2 · Content editor']);
-    expect(x.text()).not.toContain('Staff person ID');
-    x.page.choosePerson('ed');
-    await x.settle(() => (x.el.querySelector('.sumrows')?.textContent ?? '').includes('Barangay Tawad and MDRRMO'));
-    expect(x.el.querySelector('.sumrows')!.textContent).toContain('Set by their role.');
-    expect(tick(x.el, 'Offices', 'MDRRMO').checked).toBe(true);
-    expect(tick(x.el, 'Barangays', 'Tawad').checked).toBe(true);
-    tick(x.el, 'Disaster events', 'Sample typhoon').click();
-    x.button('Save contacts area')!.click();
-    await x.settle(() => x.api.assign.mock.calls.length === 1);
-    expect(x.api.assign).toHaveBeenCalledWith('ed', {
-      lgu: false,
-      office_ids: ['off-1'],
-      barangay_ids: ['bg1'],
-      event_ids: ['ev1'],
-      centre_ids: [],
-      expected_version: 1,
-    });
-    expect(x.text()).not.toContain('comma-separated');
-  });
-
   it('Contact history: choose a contact from the list and read its history; a pasted link works without the list', async () => {
     const x = await setup('audit', { list: () => Promise.resolve({ items: [contact('c1')], next_cursor: null }) });
     await x.settle(() => !!x.button('Show history'));
@@ -800,68 +959,6 @@ describe('Designer 15 Dec 2026: coordination and access without typed IDs', () =
     y.page.openTyped();
     await y.settle(() => y.api.audit.mock.calls.length === 1);
     expect(y.api.audit.mock.calls[0][0]).toBe(id);
-  });
-
-  it('One person page (owner, 18 Dec 2026): opened from a person in Admin users, no staff list and no repeats', async () => {
-    const officeAccess = {
-      staff: vi
-        .fn()
-        .mockResolvedValue([{ person_id: 'ed', name: 'Content Editor 1', role: 'Content editor', super_admin: false, disabled_at: null }]),
-      references: vi.fn().mockResolvedValue({ offices: [{ id: 'off-1', name: 'MDRRMO' }], events: [] }),
-    };
-    const x = await setup('matrix', {
-      mode: 'api',
-      query: { person: 'ed' },
-      officeAccess,
-      assignment: {
-        person_id: 'ed',
-        version: 1,
-        scope: { lgu: false, office_ids: ['off-1'], barangay_ids: ['bg1'], event_ids: [], centre_ids: [] },
-      },
-    });
-    await x.settle(() => !!x.el.querySelector('p.now'));
-    // The person is never chosen again: no staff list, the way back to them above the page.
-    expect(x.el.querySelector('select[name=person]')).toBeNull();
-    expect(x.el.querySelector('a.pback')!.textContent!.trim()).toBe('Content Editor 1');
-    expect(x.el.querySelector('a.pback')!.getAttribute('href')).toBe('/access/admin-users?person=ed');
-    // The role, extra access and seeing the portal as them are on their page in Admin users, not repeated here.
-    expect(x.text()).not.toContain('Change the role');
-    expect(x.text()).not.toContain('See the directory as');
-    expect(x.text()).not.toContain('Let them see contacts');
-    expect(x.button('Save contacts area')).toBeTruthy();
-  });
-
-  it('only the Super Admin changes a contacts area: anyone else reads it, with no ticks and no Save (server: SUPER_ADMIN_ONLY)', async () => {
-    const admin = {
-      id: 'adm',
-      name: 'Synthetic administrator',
-      role: 'Administrator',
-      superAdmin: false,
-      scope: { kind: 'lgu' },
-      tabs: { access: { subs: ['admin-users', 'permissions'], items: { Permissions: ['View', 'Grant', 'Revoke'] } } },
-    };
-    const officeAccess = {
-      staff: vi
-        .fn()
-        .mockResolvedValue([{ person_id: 'ed', name: 'Content Editor 1', role: 'Content editor', super_admin: false, disabled_at: null }]),
-      references: vi.fn().mockResolvedValue({ offices: [{ id: 'off-1', name: 'MDRRMO' }], events: [] }),
-    };
-    const x = await setup('matrix', {
-      mode: 'api',
-      person: admin,
-      query: { person: 'ed' },
-      officeAccess,
-      assignment: {
-        person_id: 'ed',
-        version: 1,
-        scope: { lgu: false, office_ids: ['off-1'], barangay_ids: ['bg1'], event_ids: [], centre_ids: [] },
-      },
-    });
-    await x.settle(() => x.text().includes('Which contacts they see:'));
-    expect(x.text()).toContain('Only the Super Admin, signed in as themselves, can change which contacts someone sees.');
-    expect(x.button('Save contacts area')).toBeFalsy();
-    expect(x.el.querySelector('input[name=mode]')).toBeNull();
-    expect(x.api.assign).not.toHaveBeenCalled();
   });
 
   it('Contact history: Open the contact only for someone who can open the Coordination directory', async () => {
@@ -941,5 +1038,151 @@ describe("Proposal section 1 (Kim, 19 Dec 2026): the phone is the app's Public c
     expect(words(el)).not.toContain('We can’t be sure');
     expect(phone(el).querySelector('.pnote')).toBeNull();
     expect(words(el)).not.toContain('example.gov.ph');
+  });
+});
+
+describe('Test matrix E6.4 (24 Dec 2026): Line status only for a contact with a phone', () => {
+  const lineRadios = (el: HTMLElement) => el.querySelectorAll('[aria-labelledby="ls-l"] [role=radio]');
+  it('offers no Working or Not working without a phone, says a phone is needed and where to add it, and sends nothing', async () => {
+    const hour = 3_600_000;
+    // A website-only contact that still reads Working from a check made before this fix.
+    const saved = live('contact', { phone: null, website: 'https://milagrosmasbate.gov.ph/' });
+    saved.state.availability = {
+      value: 'reported_available',
+      source_evidence: 'Test call by staff: the line answered.',
+      checked_at: new Date(Date.now() - hour).toISOString(),
+      expires_at: new Date(Date.now() + 48 * hour).toISOString(),
+    };
+    const { page, el, api, text, button, fixture } = await setup('verify', { get: () => Promise.resolve(saved) });
+    await until(
+      () => text().includes('A phone number is needed to test the line.'),
+      () => fixture.detectChanges(),
+    );
+    expect(lineRadios(el).length).toBe(0);
+    expect(text()).toContain('A phone number is needed to test the line. Add one under Phone above, then Save changes.');
+    expect(text()).toContain('It still reads Working from an earlier check.');
+    expect(text()).not.toContain('After a test call.');
+    // The save path refuses it too, not only the page.
+    page.setLine('reported_unavailable');
+    expect(api.availability).not.toHaveBeenCalled();
+    expect(page.error()).toBe('A phone number is needed to test the line. Add one under Phone, then Save changes. Nothing was saved.');
+    // Set to Not checked puts the old Working back.
+    api.availability.mockResolvedValue({ entity_id: 'contact', version: 2, command_uuid: 'r', recorded_at: 'now', content_revision: 1 });
+    (button('Set to Not checked') as HTMLButtonElement).click();
+    await until(() => api.availability.mock.calls.length === 1);
+    expect(api.availability.mock.calls[0][1].availability).toEqual({
+      value: 'unknown',
+      source_evidence: '',
+      checked_at: null,
+      expires_at: null,
+    });
+  });
+
+  it('a contact with a phone keeps the three choices and the test-call line', async () => {
+    const { el, text, fixture } = await setup('verify');
+    await until(
+      () => lineRadios(el).length === 3,
+      () => fixture.detectChanges(),
+    );
+    expect(Array.from(lineRadios(el)).map((b) => b.textContent!.trim())).toEqual(['Not checked', 'Working', 'Not working']);
+    expect(text()).toContain('After a test call. It lasts 3 days.');
+    expect(text()).not.toContain('A phone number is needed');
+  });
+
+  it('26 Dec 2026: Working pressed again after another test call counts from today, and Not checked twice sends nothing', async () => {
+    const day = 86_400_000;
+    const saved = live('contact');
+    saved.state.availability = {
+      value: 'reported_available',
+      source_evidence: 'Test call by staff: the line answered.',
+      checked_at: new Date(Date.now() - 2 * day).toISOString(),
+      expires_at: new Date(Date.now() + day).toISOString(),
+    };
+    const { page, el, api, fixture } = await setup('verify', { get: () => Promise.resolve(saved) });
+    api.availability.mockResolvedValue({ entity_id: 'contact', version: 2, command_uuid: 'r', recorded_at: 'now', content_revision: 1 });
+    const working = () => Array.from(lineRadios(el)).find((b) => b.textContent!.trim() === 'Working') as HTMLButtonElement | undefined;
+    await until(
+      () => !!working() && !working()!.disabled,
+      () => fixture.detectChanges(),
+    );
+    expect(working()!.getAttribute('aria-checked')).toBe('true');
+    working()!.click();
+    await until(() => api.availability.mock.calls.length === 1);
+    const sent = api.availability.mock.calls[0][1].availability;
+    expect(sent.value).toBe('reported_available');
+    expect(Date.parse(sent.expires_at)).toBeGreaterThan(Date.now() + 2 * day);
+    await until(
+      () => !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    saved.state.availability = { value: 'unknown', source_evidence: '', checked_at: null, expires_at: null };
+    page.setLine('unknown');
+    expect(api.availability).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Test matrix E6.1 (24 Dec 2026, FI-55): the directory narrowed to a disaster', () => {
+  const events = [
+    { id: 'ev-ben', name: 'Typhoon Ben' },
+    { id: 'ev-ada', name: 'Typhoon Ada' },
+  ];
+  const rows = () =>
+    Promise.resolve({
+      items: [
+        contact('a', { name: 'Sample Rescue Desk', event_ids: ['ev-ben'] }),
+        contact('b', { name: 'Sample Fire Desk', group: 'BFP' }),
+      ],
+      next_cursor: null,
+    });
+  const names = (el: HTMLElement) => Array.from(el.querySelectorAll('tbody .who a')).map((a) => a.textContent!.trim());
+  const pick = (el: HTMLElement, value: string) => {
+    const select = el.querySelector<HTMLSelectElement>('.vfields select[name=disaster]')!;
+    select.value = value;
+    select.dispatchEvent(new Event('change'));
+  };
+
+  it('lists the disasters of "Also for a disaster" with how many contacts each has, and narrows the rows to one', async () => {
+    const { el, text, fixture } = await setup('directory', { context: { choices: { offices: [], events } }, list: rows });
+    const tick = () => fixture.detectChanges();
+    const options = () => Array.from(el.querySelector<HTMLSelectElement>('select[name=disaster]')?.options ?? []);
+    await until(() => names(el).length === 2 && options().length === 3, tick);
+    const select = el.querySelector<HTMLSelectElement>('.vfields select[name=disaster]')!;
+    expect(select.closest('label')!.firstElementChild!.textContent).toBe('Disaster');
+    expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual(['All disasters', 'Typhoon Ada (0)', 'Typhoon Ben (1)']);
+    pick(el, 'ev-ben');
+    await until(() => names(el).length === 1, tick);
+    expect(names(el)).toEqual(['Sample Rescue Desk']);
+    // A disaster no contact is marked for says how to mark one.
+    pick(el, 'ev-ada');
+    await until(() => names(el).length === 0, tick);
+    expect(text()).toContain(
+      'No contact here is marked for Typhoon Ada. To mark one, choose All disasters, open the contact and tick Typhoon Ada under “Also for a disaster”.',
+    );
+    pick(el, '');
+    await until(() => names(el).length === 2, tick);
+    // With the service chips, the way back names All disasters too.
+    pick(el, 'ev-ben');
+    Array.from(el.querySelectorAll<HTMLButtonElement>('.svc button'))
+      .find((b) => b.textContent!.trim() === 'BFP')!
+      .click();
+    await until(() => text().includes('Choose All contacts, All services or All disasters to see the others.'), tick);
+  });
+
+  it('opens narrowed to the disaster in the link (?event=)', async () => {
+    const { el, fixture } = await setup('directory', {
+      context: { choices: { offices: [], events } },
+      list: rows,
+      query: { event: 'ev-ben' },
+    });
+    const tick = () => fixture.detectChanges();
+    await until(() => names(el).length === 1, tick);
+    expect(names(el)).toEqual(['Sample Rescue Desk']);
+    await until(() => el.querySelector<HTMLSelectElement>('select[name=disaster]')?.value === 'ev-ben', tick);
+  });
+
+  it('shows no Disaster box when there is no disaster to choose', async () => {
+    const { el, page } = await setup('directory');
+    expect(page.disasterOptions()).toEqual([]);
+    expect(el.querySelector('select[name=disaster]')).toBeNull();
   });
 });

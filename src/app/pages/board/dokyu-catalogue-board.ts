@@ -15,6 +15,7 @@ import { Pager, pageOf } from '../pager';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
 import { PhoneFrame } from './phone-frame';
 import { serviceStatus } from '../../core/status';
+import { textHas } from '../../core/text-match';
 import { RowOpen } from '../row-open';
 
 /** The words of the app's request form (Milagros-Mobile 7d3d868, lib/l10n/app_en.arb and requirement_uploader.dart). */
@@ -128,7 +129,7 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
         </div>
         <app-list-state [loading]="loading()" [error]="error()" [count]="inApp().length" what="services" [empty]="items().length ? 'Nothing matches these filters.' : 'Nothing in the catalog yet.'" (retry)="load()" />
         @if (inApp().length) {
-          <div class="scroll-x"><table class="blist" style="min-width: 600px"><caption class="sr-only">Services in the app</caption>
+          <div class="scroll-x"><table class="blist" style="min-width: 480px"><caption class="sr-only">Services in the app</caption>
             <thead><tr><th>Service</th><th>Processing</th><th>Fee</th>@if (counting()) { <th>Open now</th> }<th>Status</th></tr></thead>
             <tbody>@for (s of inApp(); track s.key) {
               <tr [class.on]="s.key === picked()?.key" (click)="pick(s.key)" [appRowOpen]="['/services', s.key]">
@@ -180,6 +181,7 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
                 <dl class="kvs">
                   <div><dt>Processing time</dt><dd>{{ once(s.days) || 'Not recorded' }}</dd></div>
                   <div><dt>Fee</dt><dd>{{ once(s.fee) || 'Not recorded' }}</dd></div>
+                  @if (paidWith(); as w) { <div><dt>Paid with</dt><dd>{{ w }}</dd></div> }
                   <div><dt>Claim at</dt><dd>{{ claimAt() }}</dd></div>
                   @if (counting()) { <div><dt>Open requests</dt><dd>{{ open(s) }}</dd></div> }
                 </dl>
@@ -275,7 +277,8 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
   styles:
     BOARD_STYLES +
     `
-    .bsplit { grid-template-columns: minmax(0, 1fr) minmax(320px, 470px); align-items: stretch; }
+    /* Side by side only from 1101px, as on the other boards: at 800 the list had 225px left beside the panel. */
+    @media (min-width: 1101px) { .bsplit { grid-template-columns: minmax(0, 1fr) minmax(320px, 470px); } } .bsplit { align-items: stretch; }
     .bpanel { align-self: start; border-color: var(--brand-200); }
     .pick select { min-height: var(--ctl-lg); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
     .bhead h2 { font-size: var(--fs-lg); }
@@ -494,8 +497,7 @@ export class DokyuCatalogueBoard {
     ];
   });
   private matches(s: Row) {
-    const t = this.q().trim().toLowerCase();
-    return !t || (s.name + ' ' + s.group + ' ' + s.office).toLowerCase().includes(t);
+    return textHas(s.name + ' ' + s.group + ' ' + s.office, this.q());
   }
   /** The services in the app after the chips, search and status; most open requests first when they are counted. */
   protected readonly inApp = computed(() => {
@@ -525,6 +527,11 @@ export class DokyuCatalogueBoard {
       s = this.picked();
     return p?.output?.pickup || (p?.handledBy === 'barangay' ? 'Barangay hall' : s?.office) || 'Not recorded';
   });
+  /** How residents pay the fee, from the published service ('' when it takes none or is not in the app). */
+  protected readonly paidWith = computed(() => {
+    const p = this.pub()?.payment;
+    return p?.required ? (p.methods ?? []).join(', ') : '';
+  });
   /** The links to the boards that show this service, each only when the person can open it. */
   protected readonly shortcuts = computed(() => {
     const me = this.access.current(),
@@ -538,8 +545,6 @@ export class DokyuCatalogueBoard {
         link: '/dokyu/request-queue',
         query: { service: s.key },
       });
-    if (canOpenSub(me, 'dokyu', 'fees'))
-      out.push({ label: 'Fee and payment methods', value: 'Fees', link: '/dokyu/fees', query: { service: s.key } });
     return out;
   });
   /** What residents must send: the published list, each required or optional. */

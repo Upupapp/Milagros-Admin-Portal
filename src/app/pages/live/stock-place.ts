@@ -4,10 +4,11 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { barangayName } from '../../core/barangays';
 import { ReliefApi, type ReliefItem, type ReliefWarehouse } from '../../core/relief-api';
-import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
+import { reliefCatalogueShown, seesAllRelief } from '../../core/relief-catalogue-access';
 import { qtyUnit } from '../../core/relief-qty';
 import { ReliefStockApi } from '../../core/relief-stock-api';
 import { StockBook, categoryText, stockRows, unitText } from '../../core/relief-stock-table';
+import { ServerClock } from '../../core/server-clock';
 import {
   BROUGHT_BACK_TEXT,
   HOLDS_STOCK_TEXT,
@@ -39,7 +40,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
   imports: [RouterLink, Icon, BackLink, NotHere, ReliefTabs, StockList, ConfirmDialog, DidNote],
   template: `
     @if (canView()) {
-      <app-relief-tabs active="stock" />
+      <app-relief-tabs scope="none" active="stock" />
     }
     <header class="rhead">
       <a class="rlink" [appBackLink]="[base, 'inventory']" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Inventory') }}</a>
@@ -53,7 +54,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
         <h2>Stock access unavailable</h2>
         <p>You need Relief &amp; logistics access (View). Ask the Super Admin.</p>
       </section>
-    } @else if (book.error()) {
+    } @else if (book.error() && !book.readAt()) {
       <div class="rnote bad racts" role="alert">
         <span>{{ book.error() }}</span><span class="sp"></span
         ><button type="button" class="btn small" [disabled]="book.loading()" (click)="load()">Try again</button>
@@ -64,6 +65,13 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
       <app-not-here [what]="kind" [to]="[base, 'inventory']" label="Back to Inventory" />
     } @else {
       <div class="pgrid">
+        <!-- P3-7 (26 Dec 2026): what was read stays after a failed read, with its time. -->
+        @if (book.error()) {
+          <div class="rnote bad racts" role="alert">
+            <span>{{ book.failure() }}</span><span class="sp"></span
+            ><button type="button" class="btn small" [disabled]="book.loading()" (click)="load()">Try again</button>
+          </div>
+        }
         @if (done()) {
           <p [appDidNote]="done()" role="status">{{ done() }}</p>
         }
@@ -115,7 +123,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
               }
               <div>
                 <dt>Kept in</dt>
-                <dd>{{ plural(places(), 'warehouse', 'warehouses') }}</dd>
+                <dd>{{ ownOnly() && !places() ? 'None of your warehouses' : plural(places(), 'warehouse', 'warehouses') }}</dd>
               </div>
             }
           </dl>
@@ -157,7 +165,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
             [hide]="kind"
             [barangay]="barangayOf"
             [caption]="kind === 'warehouse' ? 'Batches in this warehouse' : 'Batches of this item'"
-            [empty]="kind === 'warehouse' ? 'No stock in this warehouse yet.' : 'No stock of this item yet.'"
+            [empty]="kind === 'warehouse' ? 'No stock in this warehouse yet.' : ownOnly() ? 'No stock of this item in your warehouses yet.' : 'No stock of this item yet.'"
           />
           <!-- Owner, 22 Dec 2026 ("no dead space"): the stock's own button closes the stock card, at its bottom. -->
           @if (canReceive()) {
@@ -201,10 +209,13 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
 })
 export class StockPlacePage {
   private readonly access = inject(AccessService);
+  /** D2 (25 Dec 2026): only the Super Admin is sent every warehouse; anyone else's list may leave some out. */
+  protected readonly ownOnly = computed(() => !seesAllRelief(this.access));
   private readonly config = inject(API_CONFIG);
   private readonly relief = inject(ReliefApi);
   private readonly route = inject(ActivatedRoute);
   private readonly stockApi = inject(ReliefStockApi);
+  private readonly serverClock = inject(ServerClock);
   readonly book = new StockBook(this.stockApi, this.relief);
   protected readonly base = STOCK_BASE;
   protected readonly plural = plural;
@@ -235,6 +246,7 @@ export class StockPlacePage {
     stockRows(
       [],
       this.book.lots().filter((l) => (this.kind === 'warehouse' ? l.warehouse.id : l.item.id) === this.id),
+      this.serverClock.near(),
     ),
   );
   readonly lotCount = computed(() => this.rows().length);

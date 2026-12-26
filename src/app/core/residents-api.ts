@@ -39,6 +39,8 @@ export interface ResidentRow {
   deceasedOn?: string | null;
   movedOutOn?: string | null;
   movedTo?: string | null;
+  /** When the account was closed because the resident asked for it (a completed deletion request); absent on older replies. */
+  closed_at_request?: string | null;
   joined: string;
   completeness: number;
   /** Portal status: Verified, Unverified or Rejected. */

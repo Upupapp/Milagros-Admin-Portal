@@ -1,6 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { Icon } from '../core/ui';
 import { REQUEST_STAGES, stageOf } from '../core/workflow';
+import { statusText } from '../core/status';
 import { BackLink } from './back-link';
 
 /** What the resident is told after a step, said after the new status (the request page's confirmation line). */
@@ -12,7 +13,7 @@ function afterStep(to: string): string {
 }
 
 /** "Approved. The resident sees it in the app.": the new status first, as the owner's design reads. */
-export const stepDone = (_label: string, to: string) => to + '. ' + afterStep(to);
+export const stepDone = (_label: string, to: string) => statusText(to) + '. ' + afterStep(to);
 
 /**
  * FE-15: the top of a request's own page, in both builds: the link back to its list, the compact green band (service,
@@ -35,7 +36,7 @@ export const stepDone = (_label: string, to: string) => to + '. ' + afterStep(to
         @if (switchedOff()) { <span class="pill tone-slate">Service switched off</span> }
         @if (imported()) { <span class="pill plain tone-slate">Imported</span> }
         @if (updated()) { <span class="pill tone-gold">Updated</span> }
-        <span [class]="'pill state tone-' + tone()">{{ status() }}</span>
+        <span [class]="'pill state tone-' + tone()">{{ statusText(status()) }}</span>
       </span>
     </section>
     <div class="row">
@@ -45,10 +46,10 @@ export const stepDone = (_label: string, to: string) => to + '. ' + afterStep(to
       <ol class="miles" aria-label="Progress">
         @for (m of stages; track m; let i = $index) {
           <li [class.done]="isDone(i)" [class.now]="i === stage()" [attr.aria-current]="i === stage() ? 'step' : null">
-            <span class="dot">@if (isDone(i)) { <app-icon name="tick" [size]="12" /><span class="sr-only">Done: </span> } @else { {{ i + 1 }} }</span>{{ m }}
+            <span class="dot">@if (isDone(i)) { <app-icon name="tick" [size]="12" /><span class="sr-only">Done: </span> } @else { {{ i + 1 }} }</span>{{ statusText(m) }}
           </li>
         }
-        @if (stage() < 0) { <li class="off" aria-current="step"><span class="dot">!</span>{{ status() }}</li> }
+        @if (stage() < 0) { <li class="off" aria-current="step"><span class="dot">!</span>{{ statusText(status()) }}</li> }
       </ol>
       }
       <div class="said" role="status">@if (notice()) { <p class="did-note">{{ notice() }}</p> }</div>
@@ -77,6 +78,7 @@ export const stepDone = (_label: string, to: string) => to + '. ' + afterStep(to
   `,
 })
 export class RequestHead {
+  protected readonly statusText = statusText;
   /** The list this request belongs to, and its name ("Applications", "Request queue"). */
   readonly back = input.required<string>();
   readonly backLabel = input.required<string>();

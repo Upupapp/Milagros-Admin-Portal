@@ -65,7 +65,7 @@ const WORKING_DAYS = 'Working days, Monday to Friday.';
 
       @if (rows()[1].show) {
       <app-overview-block heading="How each document service is doing" span="two" subject="Service figures" [state]="serviceState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()"
-        [caption]="workingDays" emptyText="No requests for these services in this range.">
+        [caption]="workingDays" [emptyText]="svc.noneText(access.current()) || 'No requests for these services in this range.'">
         <span head><app-legend [items]="bandLegend" /></span>
         <div class="scroll-x fit" tabindex="0" role="region" aria-label="Document services table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">How each document service is doing</caption>
           <thead><tr><th>Document service</th><th>Open</th><th>Median to release</th><th>Published time</th><th>Within published time</th><th>Waiting on papers</th></tr></thead>
@@ -76,11 +76,11 @@ const WORKING_DAYS = 'Working days, Monday to Friday.';
         </table></div>
       </app-overview-block>
 
-      <app-overview-block heading="Mark to Release, waiting for pickup" span="one" subject="Requests waiting for pickup" [state]="pickupState()" [source]="pickup()" [error]="r.error()" (retry)="r.retry()"
+      <app-overview-block heading="Waiting for pickup" span="one" subject="Requests waiting for pickup" [state]="pickupState()" [source]="pickup()" [error]="r.error()" (retry)="r.retry()"
         caption="Longest waiting first · reference numbers only" emptyText="Nothing is waiting for pickup." [link]="pickupLink()" [bareEmpty]="true">
         @if (pk(); as p) { <p class="big"><b>{{ p.waiting }}</b> {{ p.waiting === 1 ? 'document' : 'documents' }}, longest waiting first</p> }
         <ul class="wl">@for (w of pickupRows(); track w.id) {
-          <li><span class="who"><span class="ref">{{ w.reference_no }}</span><span class="muted">{{ w.type_name }} · {{ w.barangay }}</span></span><span [class]="'pill ' + band(w.days_waiting).pill" [attr.title]="band(w.days_waiting).word">{{ d(w.days_waiting) }} waiting</span></li>
+          <li><span class="who"><span class="ref">{{ w.reference_no }}</span><span class="muted">{{ w.type_name }} · {{ w.barangay }}</span></span><span [class]="'pill ' + band(w.days_waiting).pill" [attr.title]="band(w.days_waiting).word">{{ d(w.days_waiting, w.hours_waiting) }} waiting</span></li>
         }</ul>
         @if (pickupMore()) { <p class="muted">{{ pickupMore() }} more on Release & pickup.</p> }
       </app-overview-block>
@@ -106,7 +106,7 @@ const WORKING_DAYS = 'Working days, Monday to Friday.';
         @else { <p class="big"><b>{{ releasedN() }}</b> {{ releasedN() === 1 ? 'release' : 'releases' }} in this range, request to Released</p> }
         <!-- GF-32 (D-5, v0.9 GF-22): each bucket split within, over or without its own service's published time; one target line only with one service chosen. -->
         <app-histogram name="How long releases take, request to Released" [buckets]="histogram()" [tones]="histTones" [partNames]="['Within published time', 'Over published time', 'No published time']" [targetAfter]="target().after" [targetLabel]="target().label" />
-        <p class="muted">Each bar is the releases that took that many working days, split by each request's own service's published time (measured to Mark to Release).</p>
+        <p class="muted">Each bar is the releases that took that many working days, split by each request's own service's published time (measured to Ready for pickup).</p>
       </app-overview-block>
       } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
     </app-overview-frame>
@@ -121,9 +121,9 @@ const WORKING_DAYS = 'Working days, Monday to Friday.';
 })
 export class DokyuOverview {
   private readonly api = inject(ServiceAnalyticsApi);
-  private readonly access = inject(AccessService);
+  protected readonly access = inject(AccessService);
   /** DOKYU-TWO-SERVICES: switched-off services keep their figures here, marked as such. */
-  private readonly svc = inject(DokyuServiceState);
+  protected readonly svc = inject(DokyuServiceState);
   protected readonly workingDays = WORKING_DAYS;
   /** Services seen in an unfiltered reply: the section filter lists the person's own services. */
   private readonly known = signal<{ value: string; label: string }[]>([]);
@@ -148,7 +148,7 @@ export class DokyuOverview {
     fees: { net_centavos: 'number' },
   });
   private readonly phone = phoneWidth();
-  protected d = (n: number) => waitDays(n);
+  protected d = waitDays;
 
   constructor() {
     void this.svc.load();
@@ -179,9 +179,11 @@ export class DokyuOverview {
   readonly releaseState = computed(() => stateFrom(this.r, this.queue(), (d) => d.released_in_range === 0));
   /** QA2-21: said only when the person can view some of the section's services, not all of them. */
   readonly scopeNote = computed(() =>
-    seesAllItems(this.access.current(), 'dokyu')
-      ? []
-      : ['Covers the ' + plural(this.q()?.services.length ?? 0, 'document service', 'document services') + ' in your access.'],
+    this.svc.noneText(this.access.current())
+      ? [this.svc.noneText(this.access.current())]
+      : seesAllItems(this.access.current(), 'dokyu')
+        ? []
+        : ['Covers the ' + plural(this.q()?.services.length ?? 0, 'document service', 'document services') + ' in your access.'],
   );
 
   private readonly list = computed(() => {
@@ -229,10 +231,10 @@ export class DokyuOverview {
       change: q ? changeInWords(q.released_in_range, previous(a, 'queue', 'released_in_range'), { kind: 'count', words: w }) : null,
       link: l.queue?.('Released') ?? null,
     });
-    const mtr = kpi('mtr', 'Mark to Release', this.pickup(), {
+    const mtr = kpi('mtr', 'Ready for pickup', this.pickup(), {
       error: e,
       value: (d) => d.waiting,
-      sub: (d) => (d.oldest[0] ? 'Longest waiting ' + waitDays(d.oldest[0].days_waiting) : undefined),
+      sub: (d) => (d.oldest[0] ? 'Longest waiting ' + waitDays(d.oldest[0].days_waiting, d.oldest[0].hours_waiting) : undefined),
       link: l.pickup,
     });
     const ready = !!q?.to_ready,
@@ -246,7 +248,7 @@ export class DokyuOverview {
       const t = q.to_ready ?? q.turnaround;
       // UI review FE-07 (3 Dec 2026): the count in words, not "n=".
       turn.sub =
-        endPoint(t.basis, ready ? 'Request to Mark to Release' : 'Request to Released') + ' · ' + plural(t.n, 'request', 'requests');
+        endPoint(t.basis, ready ? 'Request to Ready for pickup' : 'Request to Released') + ' · ' + plural(t.n, 'request', 'requests');
       if (t.n < MIN_N || t.median_working_days === null) turn.say = 'Too few cases to measure';
       else turn.value = medianWorkingDays(t.median_working_days);
       // v0.7: compare carries n, so the n ≥ 5 rule applies to both periods (§1.4).
@@ -276,7 +278,8 @@ export class DokyuOverview {
       error: e,
       value: (d) => d.services.reduce((n, x) => n + x.open_with_flags, 0),
       sub: () => 'Residents asked for missing papers',
-      link: l.queue?.('Waiting Requirements') ?? null,
+      // A flagged request waits as Under Review, so that is the list it is in (D08).
+      link: l.queue?.('Under Review') ?? null,
     });
     const s = seriesOf(a),
       live = (k: Kpi) => k.state === 'ok' || k.state === 'partial';
@@ -473,7 +476,7 @@ export class DokyuOverview {
           : null,
       format: (n) => n + '%',
       sub: (d) =>
-        endPoint(d.within_published_time?.basis, 'Request to Mark to Release') +
+        endPoint(d.within_published_time?.basis, 'Request to Ready for pickup') +
         ' · ' +
         servicesHave(d.services.filter((x) => x.target_working_days !== null).length, d.services.length, 'a published time'),
       nullAs: { state: 'not_recorded', sub: 'No published processing times entered' },
@@ -484,7 +487,7 @@ export class DokyuOverview {
         state: 'ok',
         say: 'None to measure',
         sub:
-          'Nothing reached Mark to Release in this range for a service with a published time · ' +
+          'Nothing reached Ready for pickup in this range for a service with a published time · ' +
           servicesHave(withTime, q.services.length, 'one'),
       });
     return within;
@@ -549,7 +552,7 @@ export class DokyuOverview {
         path: '/dokyu/release-and-pickup',
         value: p ? formatCount(p.waiting) : '',
         say: p ? '' : this.pickupState() === 'denied' ? 'Not in your access' : '',
-        sub: p ? 'Mark to Release' + (q ? ' · ' + formatCount(q.released_in_range) + ' released in this range' : '') : '',
+        sub: p ? 'Ready for pickup' + (q ? ' · ' + formatCount(q.released_in_range) + ' released in this range' : '') : '',
         mini: rel ? { kind: 'spark', points: rel, tone: 'var(--brand)' } : null,
       });
     }
@@ -561,7 +564,7 @@ export class DokyuOverview {
       [rowBlock(this.queueState(), 'Where open requests are', this.queue())],
       [
         rowBlock(this.serviceState(), 'How each document service is doing', this.queue()),
-        rowBlock(this.pickupState(), 'Mark to Release, waiting for pickup', this.pickup()),
+        rowBlock(this.pickupState(), 'Waiting for pickup', this.pickup()),
       ],
       [
         rowBlock(this.heatState(), 'Requests by day', this.heatSrc() ?? this.queue()),

@@ -1,4 +1,6 @@
-import { Component, ElementRef, Injectable, computed, inject, input, signal } from '@angular/core';
+import { Component, ElementRef, Injectable, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { AccessService } from '../../core/access';
+import { textHas } from '../../core/text-match';
 
 /** One barangay a filter can choose, with how many centers are listed in it. */
 export interface BarangayOption {
@@ -14,6 +16,19 @@ export interface BarangayOption {
 @Injectable({ providedIn: 'root' })
 export class BarangayFilterState {
   readonly picked = signal<ReadonlySet<string> | null>(null);
+  constructor() {
+    // D3 (25 Dec 2026): the computers are shared. The next person in this tab starts with every barangay, not with the
+    // last one's choice, which left them an empty list of centers.
+    const access = inject(AccessService),
+      who = () => (access.signedIn?.()?.id ?? '') + '|' + access.current().id;
+    let owner = untracked(who);
+    effect(() => {
+      const now = who();
+      if (now === owner) return;
+      owner = now;
+      untracked(() => this.picked.set(null));
+    });
+  }
   has(id: string) {
     const p = this.picked();
     return !p || p.has(id);
@@ -26,10 +41,11 @@ export class BarangayFilterState {
  */
 @Component({
   selector: 'app-barangay-filter',
-  host: { '(document:click)': 'outside($event)', '(keydown.escape)': 'close(true)' },
+  host: { '(document:click)': 'outside($event)', '(keydown.escape)': 'escape($event)' },
   template: `
     <button type="button" class="vfield bfbtn" [class.on]="narrowed()" [attr.aria-expanded]="open()" aria-haspopup="dialog" (click)="toggle()">
-      <span>Barangays</span><b>{{ label() }}</b><i class="cv" aria-hidden="true"></i>
+      <!-- "All 27" is only read out: with nothing left out the word alone says it, and the row keeps its one line. -->
+      <span>Barangays</span><b [class.sr-only]="!narrowed()">{{ label() }}</b><i class="cv" aria-hidden="true"></i>
     </button>
     @if (open()) {
       <div class="bfpop" [class.left]="left()" role="dialog" aria-label="Filter by barangay">
@@ -95,10 +111,7 @@ export class BarangayFilter {
     return n === 1 ? (this.options().find((o) => this.state.has(o.id))?.name ?? '1') : n + ' of ' + all;
   });
   readonly withCount = computed(() => this.options().filter((o) => o.count > 0).length);
-  readonly matches = computed(() => {
-    const q = this.query().trim().toLowerCase();
-    return this.options().filter((o) => !q || o.name.toLowerCase().includes(q));
-  });
+  readonly matches = computed(() => this.options().filter((o) => textHas(o.name, this.query())));
 
   toggle() {
     if (this.open()) return this.close(false);
@@ -106,6 +119,11 @@ export class BarangayFilter {
     // It opens toward whichever side has room, so it stays on screen when the row wraps.
     this.left.set(r.left + r.width / 2 < (globalThis.innerWidth ?? 0) / 2);
     this.open.set(true);
+  }
+  /** Escape closes the list, and only it when the button is in a box. */
+  escape(e: Event) {
+    if (this.open()) e.preventDefault();
+    this.close(true);
   }
   close(focus: boolean) {
     if (!this.open()) return;

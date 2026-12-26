@@ -6,7 +6,8 @@ import { ApiError } from '../../core/api-client';
 import { CentreProfilesApi, blankCentreProfile } from '../../core/centre-profiles-api';
 import { BatchCommand, CentreImportsApi, ImportCommand } from '../../core/centre-imports-api';
 import { INTAKE_COLUMNS, centreTemplateCsv, parseCentreCsv } from '../../core/centre-intake';
-import { LiveCentreImports } from './centre-imports';
+import { until } from '../../../testing/until';
+import { LiveCentreImports, fixWords } from './centre-imports';
 const csv =
   INTAKE_COLUMNS.join(',') +
   '\n,,Synthetic,Bacolod,Test address,Private manager,,0,Standby,,,\n,,Second,Bacolod,Other address,Private manager,,,Standby,,,\n';
@@ -241,6 +242,23 @@ describe('S05-A2 private upload and recovery', () => {
     expect(api.commitRows).toHaveBeenCalledTimes(1);
     expect(page.rows()[0].result?.status).toBe('Saved');
   });
+  it('26 Dec 2026: Load the saved results says so when there is no upload number, or not a whole one', async () => {
+    const { page, api, fixture } = await setup();
+    page.discard();
+    page.go(3);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement,
+      load = [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Load the saved results')!;
+    expect(load.disabled).toBe(false);
+    load.click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('There is no upload to look up yet.');
+    page.recoveryJob.set('4f2a');
+    load.click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('That upload number isn’t complete.');
+    expect(api.results).not.toHaveBeenCalled();
+  });
   it('stops on a repeated page of saved results', async () => {
     const { page, api } = await setup();
     api.commitRows.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
@@ -388,11 +406,9 @@ describe('S05-A2 private upload and recovery', () => {
     ]);
     const bad = el.querySelectorAll('table.rows tbody tr')[2];
     expect(txt(bad)).toContain('Needs fixing in the file');
-    // The server's detail sits in the "i" beside the status (closed until asked).
-    const tip = bad.querySelector('app-info') as HTMLElement;
-    expect(tip.querySelector('.i')?.getAttribute('aria-label')).toBe('About Needs fixing in the file');
-    expect(tip.querySelector('.tip')?.classList.contains('open')).toBe(false);
-    expect(txt(tip)).toContain('Capacity is not a number.');
+    // Live test D9.3: the server's detail is in the row itself, not only behind an "i".
+    expect(txt(bad.querySelector('.why.bad'))).toBe('Capacity is not a number.');
+    expect(bad.querySelector('app-info')).toBeNull();
     expect(txt(el)).toContain('Select all (2)');
     page.selectAll();
     fixture.detectChanges();
@@ -405,5 +421,46 @@ describe('S05-A2 private upload and recovery', () => {
     page.discard();
     page.go(2);
     expect(page.at()).toBe(1);
+  });
+  // Live test D9.3 (24 Dec 2026): a row with the address left out read "San Antonio ·" and "Needs fixing in the file",
+  // with the column only behind the "i".
+  it('names a blank required column in the row itself, by the template’s column name', async () => {
+    const text = INTAKE_COLUMNS.join(',') + '\n,,Sample Hall,San Antonio,,Sample manager,,,Standby,,,\n';
+    const { page, fixture } = await setup(text);
+    page.rows.update((rows) =>
+      rows.map((r) => ({ ...r, preview: { ...r.preview, errors: ['Check these columns in this row: address.'], row_token: null } })),
+    );
+    fixture.detectChanges();
+    const row = (fixture.nativeElement as HTMLElement).querySelector('table.rows tbody tr')!;
+    const txt = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    await until(
+      () => !!row.querySelector('.why.bad'),
+      () => fixture.detectChanges(),
+    );
+    expect(txt(row)).toContain('San Antonio · no address');
+    expect(txt(row.querySelector('.miss'))).toBe('no address');
+    // The server's own "Check these columns" only repeats it, so the row says it once.
+    expect(txt(row.querySelector('.why.bad'))).toBe('Fill in the address column.');
+    expect(fixWords({ ...page.rows()[0].fields, manager: '' }, ['Use a barangay name exactly as it appears in the barangay list.'])).toBe(
+      'Fill in the address and manager columns. Use a barangay name exactly as it appears in the barangay list.',
+    );
+  });
+  // Live test D9.4 (24 Dec 2026): a file without the address column said only that the columns don't match.
+  it('says which template column a file is missing, or has extra', async () => {
+    const without = INTAKE_COLUMNS.filter((c) => c !== 'address');
+    const csvWithout = without.join(',') + '\n' + without.map((c) => (c === 'name' ? 'Sample Hall' : '')).join(',') + '\n';
+    expect(() => parseCentreCsv(csvWithout)).toThrow(
+      'The file’s columns don’t match the template: the address column is missing. Download the template and keep its column row as it is.',
+    );
+    expect(() => parseCentreCsv([...INTAKE_COLUMNS, 'notes'].join(',') + '\n')).toThrow(
+      'The file’s columns don’t match the template: it has a column the template doesn’t: notes.',
+    );
+    expect(() => parseCentreCsv([...INTAKE_COLUMNS].reverse().join(',') + '\n')).toThrow('its columns are in another order');
+    // The page shows it and keeps Check the file closed.
+    const { page } = await setup();
+    const file = { name: 'centers.csv', size: csvWithout.length, text: async () => csvWithout };
+    void page.pick({ target: { files: [file], value: '' } } as unknown as Event);
+    await until(() => page.error().includes('the address column is missing'));
+    expect(page.csv()).toBe('');
   });
 });

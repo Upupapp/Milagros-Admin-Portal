@@ -148,7 +148,7 @@ function outcome(b: NADraftBody): NAOutcome {
     current: c,
   };
 }
-async function setup() {
+async function setup(serverNow?: () => number) {
   const data = new Map<string, string>(),
     storage = {
       getItem: (k: string) => data.get(k) ?? null,
@@ -178,7 +178,7 @@ async function setup() {
       arrive: vi.fn(),
       receipt: vi.fn(),
     };
-  const model = new NormalArrivalModel(api as unknown as NormalArrivalApi, storage, 'env');
+  const model = new NormalArrivalModel(api as unknown as NormalArrivalApi, storage, 'env', serverNow);
   await model.connect(actor, 'aggregate');
   return { api, model, storage, data };
 }
@@ -268,23 +268,75 @@ describe('normal arrival frozen contract state', () => {
     expect(model.conflict()).toBe(true);
     expect(api.draft).toHaveBeenCalledTimes(1);
   });
-  it('keeps a network-lost invocation through denied and not-found recovery, never rePOSTing', async () => {
-    const { model, api, storage } = await setup();
+  it('FA-3 (25 Dec 2026): someone else’s turned-off account stops the rooms, never the family on screen', async () => {
+    const { model, api } = await setup();
+    const off = () => new ApiError(403, 'EVAC_ACCOUNT_BLOCKED', 'Current account is blocked');
+    model.chooseMember('member', true);
+    api.options.mockRejectedValueOnce(off());
+    await model.options();
+    expect(model.context()?.family_name).toBe('Generated family');
+    expect(model.selected()).toEqual(['member']);
+    expect(model.error()).toBe(
+      'The rooms can’t be read right now: someone at one of the centers has a resident account that was turned off. Ask the Super Admin to reopen the pair settled as Same person in Duplicate accounts, or to check the household records.',
+    );
+    await model.options();
+    expect(model.error()).toBe('');
+    expect(model.context()?.centres).toHaveLength(1);
+    // The family's own account, or the person's access: nothing of the family stays on screen.
+    api.current.mockRejectedValueOnce(off());
+    await model.options();
+    expect(model.context()).toBeNull();
+    expect(model.error()).toContain('A resident account in these family records is turned off or missing');
+  });
+  it('CI-1 (25 Dec 2026): a lost save is let go only once the server has nothing of it and the family was read again', async () => {
+    const { model, api, storage, data } = await setup();
     await choose(model);
-    api.draft.mockRejectedValue(new ApiError(0, 'NETWORK', 'Lost'));
+    api.draft.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Lost'));
     await model.save();
     const p = model.pending();
     const next = new NormalArrivalModel(api as unknown as NormalArrivalApi, storage, 'env');
     await next.connect(actor, 'aggregate');
-    api.receipt
-      .mockRejectedValueOnce(new ApiError(403, 'MISSING_ACTION', 'Denied'))
-      .mockRejectedValueOnce(new ApiError(404, 'ARRIVAL_COMMAND_UNRESOLVED', 'Unknown'));
-    await next.recover();
+    // No signal, another answer, a refusal: none of them says what was saved.
+    for (const e of [
+      new ApiError(0, 'NETWORK', 'Offline'),
+      new ApiError(404, 'NOT_FOUND', 'Unknown'),
+      new ApiError(403, 'MISSING_ACTION', 'Denied'),
+    ]) {
+      api.receipt.mockRejectedValueOnce(e);
+      await next.recover();
+      expect(next.pending()).toEqual(p);
+      expect(data.size).toBe(1);
+    }
     expect(next.context()).toBeNull();
+    // The server has nothing of it, but the family can't be read yet.
+    api.receipt.mockRejectedValue(new ApiError(404, 'ARRIVAL_COMMAND_UNRESOLVED', 'Unknown'));
+    api.current.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Offline'));
     await next.recover();
     expect(next.pending()).toEqual(p);
-    await next.save();
+    expect(data.size).toBe(1);
+    await next.recover();
+    expect(next.pending()).toBeNull();
+    expect(data.size).toBe(0);
+    expect(next.error()).toBe('');
+    expect(next.locked()).toBe(false);
+    // Nothing goes out by itself, and the desk can do it again.
     expect(api.draft).toHaveBeenCalledTimes(1);
+    await choose(next);
+    await next.save();
+    expect(api.draft).toHaveBeenCalledTimes(2);
+    expect(next.receipt()?.kind).toBe('draft');
+  });
+  it('CI-1: the check of another family’s lost save never lets it go', async () => {
+    const { model, api, storage, data } = await setup();
+    await choose(model);
+    api.draft.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Lost'));
+    await model.save();
+    const next = new NormalArrivalModel(api as unknown as NormalArrivalApi, storage, 'env');
+    await next.connect(actor, 'another-family');
+    api.receipt.mockRejectedValue(new ApiError(404, 'ARRIVAL_COMMAND_UNRESOLVED', 'Unknown'));
+    await next.recover();
+    expect(next.pending()?.aggregate_id).toBe('aggregate');
+    expect(data.size).toBe(1);
   });
   it('mismatched hash or attempt rejection proof cannot release pending', async () => {
     const { model, api } = await setup();
@@ -358,6 +410,32 @@ describe('normal arrival frozen contract state', () => {
     expect(model.context()?.members[0].state).toBe('present');
     expect(model.receipt()?.kind).toBe('arrive');
   });
+  it('counts the two minutes by the server’s clock: a computer five minutes fast still records the arrival (25 Dec 2026)', async () => {
+    const { model, api } = await setup(() => Date.now() - 300_000);
+    await choose(model);
+    await model.save();
+    const body = api.draft.mock.calls[0][1] as NADraftBody;
+    api.confirm.mockImplementation(async (_id: string, b: { client_uuid: string; attempt_id: string }) => {
+      const o = outcome(body);
+      o.original = {
+        ...o.original,
+        kind: 'confirm',
+        client_uuid: b.client_uuid,
+        attempt_id: b.attempt_id,
+        confirmation_id: 'token',
+        draft_version: 2,
+      };
+      o.current.drafts[0].version = 2;
+      // Two minutes from now there, and already three minutes ago by this computer.
+      o.current.drafts[0].confirmation = { token_id: 'token', expires_at: new Date(Date.now() - 180_000).toISOString() };
+      return o;
+    });
+    await model.attest('Seen at the door');
+    expect(model.confirmation()).not.toBeNull();
+    api.arrive.mockRejectedValue(new Error('offline'));
+    await model.arrive().catch(() => undefined);
+    expect(api.arrive).toHaveBeenCalledTimes(1);
+  });
   it('does not remove changed stored marker after receipt, and ignores late actor outcomes', async () => {
     const { model, api, data } = await setup();
     await choose(model);
@@ -377,6 +455,51 @@ describe('normal arrival frozen contract state', () => {
     expect(model.receipt()).toBeNull();
     expect(model.pending()).toBeNull();
     expect(data.size).toBe(1);
+  });
+});
+
+/** FA-1 (25 Dec 2026): someone checked out of a center and then taken off the family closed the family to every desk. */
+describe('a family whose member left a center and was then taken off it', () => {
+  type Stay = NACurrent['aggregate']['state']['stays'][number]['state'];
+  type Move = NACurrent['aggregate']['state']['transfers'][number]['state'];
+  /** Records that still name "gone", who isn't among the family's members any more. */
+  const naming = (stay: Stay, move: Move): NACurrent => {
+    const c = current();
+    c.aggregate.state = {
+      stays: [{ member_id: 'gone', family_id: 'family', state: stay, placement: stay === 'present' ? selection.placement : null }],
+      transfers: [
+        {
+          id: 'move',
+          family_id: 'family',
+          member_ids: ['gone'],
+          source: { centre_id: 'other-centre', room_id: 'other-room' },
+          destination: selection.placement,
+          state: move,
+          receiver_user_id: null,
+        },
+      ],
+    };
+    return c;
+  };
+  it.each(['received', 'cancelled'] as const)('opens for the people who are in it now, past move %s', async (move) => {
+    const { model, api } = await setup();
+    api.current.mockImplementation(async () => naming('departed', move));
+    await model.refresh();
+    expect(model.error()).toBe('');
+    expect(model.context()?.members.map((m) => [m.id, m.eligible])).toEqual([['member', true]]);
+    await choose(model);
+    expect(model.canSave()).toBe(true);
+  });
+  it.each([
+    ['present', 'received'],
+    ['in_transit', 'received'],
+    ['departed', 'reserved'],
+    ['departed', 'in_transit'],
+  ] as const)('is still refused while that person is %s, or on a move that is %s', async (stay, move) => {
+    const { model, api } = await setup();
+    api.current.mockImplementation(async () => naming(stay, move));
+    await model.refresh();
+    expect(model.error()).not.toBe('');
   });
 });
 

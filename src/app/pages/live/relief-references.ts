@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { DidNote } from '../../core/did-note';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub, visibleBarangays } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
+import { checkAgainState, checkAgainStops } from '../../core/relief-check-again';
 import { reliefLocalTime, reliefNowToMinute, reliefTimeFromPHT } from '../../core/relief-time';
 import { ReliefStockApi, exactDecimalValid, readAllLots } from '../../core/relief-stock-api';
 import {
@@ -32,8 +33,12 @@ import type {
   ReliefWarehouseData,
 } from '../../core/relief-api';
 import { Toasts } from '../../core/toast';
-import { dateTime } from '../../core/dates';
+import { typedWork } from '../../core/typed-work';
+import { dateTime, shownFrom } from '../../core/dates';
+import { isRefused } from '../../core/refused-read';
 import { Icon } from '../../core/ui';
+import { ServerClock } from '../../core/server-clock';
+import { revealAlert, revealPart } from '../reveal-alert';
 import { ConfirmDialog } from './live-bits';
 import { RELIEF_STYLES, officeShortName } from './relief-kit';
 
@@ -135,6 +140,14 @@ function optional(key: 'address' | 'description' | 'category', v: string, was?: 
   if (v.trim()) return { [key]: v.trim() };
   return was && (was as unknown as Record<string, unknown>)[key] ? { [key]: null } : {};
 }
+/**
+ * R2 (25 Dec 2026): what a change to an item does to the packs already approved with it. An older server refuses all of them
+ * after any change, even of the low-stock level; a newer one only when the item is taken out of use. So a change says "may".
+ */
+const itemChangeText = {
+  off: 'This takes the item out of use. Packs already approved with it can’t be handed out after that.',
+  edit: 'Packs already approved with this item may be refused at the hand-out after this change. Those families would have to ask again, and the allowance may have to be published again.',
+};
 const usedByLabel: Record<string, string> = {
   stock_batches: 'stock batches',
   stock_movements: 'stock movements',
@@ -177,7 +190,7 @@ export function referenceData(
     };
   if (checked > now) return { problem: 'The checked time cannot be in the future.', fields: ['checked_at'] };
   if (expires <= now || expires <= checked)
-    return { problem: 'The re-check time must be in the future and after the checked time.', fields: ['expires_at'] };
+    return { problem: '“Check again by” has to be later than now and later than “Details checked”.', fields: ['expires_at'] };
   const provenance = { source: d.source.trim(), checked_at: d.checked_at, expires_at: d.expires_at },
     name = d.name.trim();
   if (kind === 'warehouse') {
@@ -298,7 +311,7 @@ function referenceError(e: unknown): Problem {
   }
   if (is(e, 422, 'RELIEF_SOURCE_NOT_CURRENT'))
     return {
-      problem: 'The checked time must not be in the future, and the re-check time must still be ahead.',
+      problem: '“Details checked” can’t be later than now, and “Check again by” has to be later than now.',
       fields: ['checked_at', 'expires_at'],
     };
   if (is(e, 422, 'RELIEF_CYCLE_WINDOW')) return { problem: 'The operation must close after it opens.', fields: ['closes_at'] };
@@ -360,6 +373,8 @@ export function lockMessage(kind: ReliefReferenceKind, lock: ReferenceLock) {
     .toggle input{appearance:none;width:2.25rem;height:1.25rem;border-radius:var(--r-pill);background:var(--brand-200);position:relative;cursor:pointer;margin:0;border:0}
     .toggle input::after{content:'';position:absolute;top:2px;left:2px;width:1rem;height:1rem;border-radius:50%;background:var(--white);transition:left .15s ease}
     .toggle input:checked{background:var(--brand)}.toggle input:checked::after{left:calc(100% - 1rem - 2px)}
+    /* The unit's note stands beside the decimal places, not on a row of its own that left half of two rows empty. */
+    .rgrid2>.beside{align-self:center;margin:0}
     .rgrid2 .rfield textarea{min-height:var(--ctl-sm)}.sub .rfield input,.sub .rfield select{min-height:var(--ctl-sm);font-size:var(--fs-sm);padding:0 var(--s-2)}.sub .rfield textarea{font-size:var(--fs-sm);padding:var(--s-1) var(--s-2)}.sub .rfield{font-size:var(--fs-xs)}`,
   ],
 })
@@ -368,6 +383,9 @@ export class ReliefReferencesPanel {
   private readonly stock = inject(ReliefStockApi);
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private config = inject(API_CONFIG);
   /** Fires after a record is saved, so the host page can read its lists again. */
   readonly changed = output<{ kind: ReliefReferenceKind; id: string; needsAssignment: boolean }>();
@@ -431,6 +449,8 @@ export class ReliefReferencesPanel {
   readonly writing = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
+  /** The question before a change that can stop packs already approved (R2, 25 Dec 2026); null when none is open. */
+  readonly asking = signal<{ name: string; text: string } | null>(null);
   readonly actual = computed(
     () => !!this.access.signedIn() && this.access.signedIn()?.id === this.access.current().id && !this.access.viewingAs(),
   );
@@ -462,6 +482,22 @@ export class ReliefReferencesPanel {
   readonly shownWarehouses = computed(() => (this.warehouseView() === 'removed' ? this.removedWarehouses() : this.inUseWarehouses()));
   /** Whether each warehouse in use still holds stock, once read; one not read yet is not offered for removal. */
   readonly holding = signal<ReadonlyMap<string, boolean>>(new Map());
+  /** When the lists, and the stock behind Remove, were last read (ISO; '' before that), and why not again since. */
+  private readonly listsAt = signal('');
+  private readonly listsError = signal('');
+  private readonly holdingAt = signal('');
+  private readonly holdingError = signal('');
+  /**
+   * P3-7 (26 Dec 2026): Refresh lists said nothing when it failed, so old rows passed for new ones; the same after a save.
+   * One message for both readings.
+   */
+  readonly listsNote = computed(() => {
+    if (this.listsError()) return 'The list could not be read again. ' + this.listsError() + shownFrom(this.listsAt());
+    if (!this.holdingError()) return '';
+    return this.holdingAt()
+      ? 'Which warehouses still hold stock could not be read again. ' + this.holdingError() + shownFrom(this.holdingAt())
+      : 'Which warehouses still hold stock could not be read, so none can be removed yet. ' + this.holdingError();
+  });
   readonly removing = signal<WarehouseRow | null>(null);
   protected readonly removeText = REMOVE_WAREHOUSE_TEXT;
   /** Move stock, the way to empty a warehouse, for someone who can move stock. */
@@ -484,6 +520,45 @@ export class ReliefReferencesPanel {
       this.invalid().length > 0 ||
       JSON.stringify(this.draft()) !== JSON.stringify(blankReferenceDraft()),
   );
+  /** What was typed on the form: Cancel and leaving the page ask before it is lost (live run L2.18, 25 Dec 2026). */
+  readonly typed = typedWork({
+    read: () => ({ form: this.draft() }),
+    ask: () => 'This ' + this.kindLabel[this.kind()].toLowerCase() + ' isn’t saved. Discard what you typed?',
+  });
+  /** L2.18: a problem with the form is said beside its Save button; the rest (a change by someone else) with its own part. */
+  readonly besideSave = computed(() => this.formShown() && !this.pending() && !this.existing() && !this.conflictWith());
+  /**
+   * L2.18: the server takes no change, not even to the unit, to a record whose "Check again by" has passed (422
+   * RELIEF_SOURCE_NOT_CURRENT). When the record on the form was due: then the form says so and offers it in one press.
+   */
+  recheckDue(): string {
+    const e = this.editing();
+    return e && Date.parse(this.draft().expires_at) <= this.serverClock.now() ? dateTime(this.draft().expires_at) : '';
+  }
+  /** N3 (25 Dec 2026): due within 60 days. Upkeep sends people here before the day comes, so it can be said early too. */
+  recheckSoon(): string {
+    const e = this.editing(),
+      d = this.draft();
+    if (!e || e.kind === 'cycle' || !d.active || checkAgainState(d.expires_at) !== 'soon') return '';
+    return (
+      'These details are to be checked again by ' +
+      dateTime(d.expires_at) +
+      '; after that, ' +
+      checkAgainStops(e.kind) +
+      '. If they are still right, say so here, then save.'
+    );
+  }
+  /** The person says the details are still right: checked now, and again in a year, as a new record starts. */
+  stillRight() {
+    if (this.formLocked()) return;
+    const now = this.serverClock.now();
+    this.draft.update((d) => ({ ...d, checked_at: reliefNowToMinute(0, now), expires_at: reliefNowToMinute(365, now) }));
+    this.error.set('');
+    this.invalid.update((all) => all.filter((f) => f !== 'checked_at' && f !== 'expires_at'));
+  }
+  private reveal() {
+    if (this.error()) revealAlert(this.host, this.injector);
+  }
   count(kind: ReliefReferenceKind) {
     return String(kind === 'warehouse' ? this.inUseWarehouses().length : this.items().length);
   }
@@ -493,13 +568,14 @@ export class ReliefReferencesPanel {
     this.choose(this.list());
   }
   closeForm() {
-    if (this.formLocked()) return;
+    if (this.formLocked() || !this.typed.leave()) return;
     if (this.editing()) this.cancelEdit();
     else {
       this.draft.set(blankReferenceDraft());
       this.invalid.set([]);
       this.error.set('');
     }
+    this.typed.settled();
     this.formOpen.set(false);
   }
   /** The office's short name in a list row: the acronym in brackets if the name has one, else the name. */
@@ -561,7 +637,12 @@ export class ReliefReferencesPanel {
     this.list.set(this.only() ?? 'warehouse');
     this.view.set('in-use');
     this.holding.set(new Map());
+    this.listsAt.set('');
+    this.listsError.set('');
+    this.holdingAt.set('');
+    this.holdingError.set('');
     this.removing.set(null);
+    this.asking.set(null);
     this.formOpen.set(false);
     this.lookupOpen.set(false);
     this.busy.set(false);
@@ -579,9 +660,10 @@ export class ReliefReferencesPanel {
       const [context, barangays] = await Promise.all([this.api.context(signal), this.api.barangays(signal)]);
       if (epoch !== this.epoch) return;
       this.context.set(context);
+      this.listsAt.set(new Date().toISOString());
       this.barangayList.set(barangays);
       this.error.set('');
-      void this.readHolding();
+      void this.readHolding(this.newRead());
       // Older servers send no office names: fall back to the canonical office list, and to IDs if that is refused.
       if (!context.offices) {
         try {
@@ -603,28 +685,53 @@ export class ReliefReferencesPanel {
       else await this.edit(this.only() ?? 'warehouse', o.id);
     }
   }
+  private listRead = 0;
+  /** Says whether a reading of the lists is still the last one: after a save they are read again, and only that answer counts. */
+  private newRead(): () => boolean {
+    const epoch = this.epoch,
+      n = ++this.listRead;
+    return () => epoch === this.epoch && n === this.listRead;
+  }
   private async readContext() {
-    const epoch = this.epoch;
+    const last = this.newRead();
+    this.listsError.set('');
+    this.holdingError.set('');
     try {
       const c = await this.api.context(this.controller?.signal);
-      if (epoch === this.epoch) this.context.set(c);
-    } catch {
-      /* The lists stay as they were; Refresh lists reads again. */
+      if (!last()) return;
+      this.context.set(c);
+      this.listsAt.set(new Date().toISOString());
+    } catch (e) {
+      if (!last()) return;
+      // Refused: the lists aren't this person's to see any more. Anything else leaves them as they were, and says so.
+      if (isRefused(e)) {
+        this.context.set(null);
+        return this.fail(describeError(e));
+      }
+      this.listsError.set(describeError(e));
     }
-    await this.readHolding();
+    await this.readHolding(last);
   }
-  /** Which warehouses in use still hold stock (not on the Items page). Unread or unreadable: none is offered for removal. */
-  private async readHolding() {
-    const epoch = this.epoch,
-      inv = this.context()?.inventory;
+  /**
+   * Which warehouses in use still hold stock (not on the Items page). Never read: none is offered for removal. What was
+   * read before stays when it can't be read again: Remove reads the warehouse's stock once more before it removes anything.
+   */
+  private async readHolding(last: () => boolean) {
+    const inv = this.context()?.inventory;
     if (this.only() === 'item' || !inv?.capabilities?.['view_inventory']) return this.holding.set(new Map());
     try {
       const ids = inv.warehouses.filter(warehouseInUse).map((w) => w.id),
         lots = await Promise.all(ids.map((id) => readAllLots(this.stock, id, undefined, this.controller?.signal)));
-      if (epoch === this.epoch) this.holding.set(new Map(ids.map((id, i) => [id, lots[i]!.some(lotHoldsStock)])));
-    } catch {
-      // Not known: no Remove is offered until Refresh lists reads it.
-      if (epoch === this.epoch) this.holding.set(new Map());
+      if (!last()) return;
+      this.holding.set(new Map(ids.map((id, i) => [id, lots[i]!.some(lotHoldsStock)])));
+      this.holdingAt.set(new Date().toISOString());
+    } catch (e) {
+      if (!last()) return;
+      if (isRefused(e)) {
+        this.holding.set(new Map());
+        this.holdingAt.set('');
+      }
+      this.holdingError.set(describeError(e));
     }
   }
   /**
@@ -697,14 +804,16 @@ export class ReliefReferencesPanel {
   private fillCommon() {
     const offices = this.offices(),
       office = offices.length === 1 ? offices[0]!.id : '',
-      name = this.access.signedIn()?.name || this.access.current().name;
+      name = this.access.signedIn()?.name || this.access.current().name,
+      now = this.serverClock.now();
     this.draft.update((d) => ({
       ...d,
       office_id: d.office_id || office,
       source: d.source || 'Entered in the admin portal by ' + name,
-      checked_at: d.checked_at || reliefNowToMinute(),
-      expires_at: d.expires_at || reliefNowToMinute(365),
+      checked_at: d.checked_at || reliefNowToMinute(0, now),
+      expires_at: d.expires_at || reliefNowToMinute(365, now),
     }));
+    this.typed.settled();
   }
   set<K extends DraftField>(key: K, value: ReferenceDraft[K]) {
     if (this.formLocked() || this.fixed(key)) return;
@@ -737,17 +846,40 @@ export class ReliefReferencesPanel {
     return kind === 'warehouse' ? this.api.warehouse(id, signal) : kind === 'item' ? this.api.item(id, signal) : this.api.cycle(id, signal);
   }
 
-  /** Saves the form: a create, or an edit of the record being edited at its last-read version. */
-  async save() {
+  /**
+   * Whether this change can stop packs already approved: a real change to an item in use. An item out of use or past its
+   * "Check again by" has its packs refused already, so saving it can only help.
+   */
+  private stopsPacks(e: { kind: ReliefReferenceKind; record: ReferenceRecord }, data: ReferenceData): boolean {
+    const r = e.record;
+    return e.kind === 'item' && r.active && Date.parse(r.provenance.expires_at) > Date.now() && !referenceMatches(r, r.id, data);
+  }
+  /**
+   * Saves the form: a create, or an edit of the record being edited at its last-read version. A change that can stop packs
+   * already approved is asked about first; `sure` is the answer.
+   */
+  async save(sure = false) {
     if (this.sample || !this.canManage() || this.busy() || this.formLocked()) return;
+    this.asking.set(null);
     const kind = this.kind(),
       editing = this.editing(),
-      checked = referenceData(kind, this.draft(), Date.now(), editing?.record);
+      checked = referenceData(kind, this.draft(), this.serverClock.now(), editing?.record);
     if ('problem' in checked) {
-      this.fail(join(checked.problem, 'Nothing was sent'), checked.fields);
+      const due = checked.fields.includes('expires_at') && this.recheckDue();
+      this.fail(
+        due
+          ? 'These details were to be checked again by ' +
+              due +
+              '. If they are still right, press “Still right today”, then save. Nothing was sent.'
+          : join(checked.problem, 'Nothing was sent'),
+        checked.fields,
+      );
+      this.reveal();
       return;
     }
     this.invalid.set([]);
+    if (editing && !sure && this.stopsPacks(editing, checked.data))
+      return this.asking.set({ name: editing.record.name, text: this.draft().active ? itemChangeText.edit : itemChangeText.off });
     if (editing) {
       const version = editing.record.version,
         id = editing.record.id;
@@ -765,6 +897,7 @@ export class ReliefReferencesPanel {
       const client_uuid = this.uuidFor('create:' + kind, checked.data);
       await this.dispatch({ kind, op: 'create', id: client_uuid, body: { client_uuid, data: checked.data } });
     }
+    this.reveal();
   }
   /** Kept for callers of the create-only panel. */
   create() {
@@ -774,6 +907,7 @@ export class ReliefReferencesPanel {
   async resend() {
     const p = this.pending();
     if (p && this.canManage() && !this.busy() && !this.writing()) await this.dispatch(p);
+    this.reveal();
   }
   private async dispatch(p: ReferencePending) {
     const epoch = this.epoch;
@@ -889,6 +1023,7 @@ export class ReliefReferencesPanel {
     this.saved.set({ kind, record });
     this.formOpen.set(false);
     this.draft.set(blankReferenceDraft());
+    this.typed.settled();
     this.editing.set(null);
     this.lock.set(null);
     this.conflictWith.set(null);
@@ -967,6 +1102,8 @@ export class ReliefReferencesPanel {
   /** Opens a record for editing from its current server copy. */
   async edit(kind: ReliefReferenceKind, id: string) {
     if (this.sample || !this.canManage() || this.busy() || this.formLocked()) return;
+    // A8 (25 Dec 2026): Edit on another row replaces the open form, so it asks first, as Cancel does.
+    if (!this.typed.leave()) return;
     const epoch = this.epoch;
     this.busy.set(true);
     this.error.set('');
@@ -979,6 +1116,7 @@ export class ReliefReferencesPanel {
       this.list.set(kind);
       this.editing.set({ kind, record });
       this.draft.set(referenceDraftOf(kind, record));
+      this.typed.settled();
       this.lock.set(null);
       this.conflictWith.set(null);
       this.invalid.set([]);
@@ -990,6 +1128,8 @@ export class ReliefReferencesPanel {
           record.name +
           '". Update "Details checked" if you checked the details again.',
       );
+      // The form opens under the list, off a phone's screen (look check, 25 Dec 2026).
+      revealPart(this.host, this.injector, 'form.sub legend');
     } catch (e) {
       if (epoch === this.epoch) this.fail(describeError(e));
     } finally {

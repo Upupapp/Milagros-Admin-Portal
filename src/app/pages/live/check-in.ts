@@ -19,37 +19,83 @@ import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { CentreProfile, CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi, RView } from '../../core/centre-readiness-api';
+import { centreAttentionText, centreStopText, shutReasons } from '../../core/centre-readiness-copy';
+import { admissionReference, rememberAdmission } from '../../core/command-admission-api';
 import { dateTime } from '../../core/dates';
 import { EvacIdentity, EvacuationApi, nameSearchQ } from '../../core/evacuation-api';
 import { parseFamilyRecordLocator } from '../../core/family-record-locator';
 import { validFamilyIdentity } from '../../core/family-record-validation';
-import { NARoom, NormalArrivalApi } from '../../core/normal-arrival-api';
+import { NACentre, NARoom, NormalArrivalApi } from '../../core/normal-arrival-api';
 import { NormalArrivalModel } from '../../core/normal-arrival-model';
 import { plural } from '../../core/overview';
 import { load, save } from '../../core/persist';
-import { canAddResident } from '../../core/registry-api';
+import { reliefReferenceFromTyped, reliefReferenceValid } from '../../core/relief-qr';
+import { holdsAll, markWords, queryWords, textHas } from '../../core/text-match';
+import { typedWork } from '../../core/typed-work';
 import { ApiNeed, VulnerabilityApi, VulnerabilityBundle, vulnerabilityError } from '../../core/vulnerability-api';
+import { ServerClock } from '../../core/server-clock';
+import { DialogKeys } from '../dialog';
 import { FamilyRecordCapture } from '../family-record-capture';
-import { AddFamily } from './add-family';
+import { AddFamily, AddedFamily } from './add-family';
+import { AdmissionReference } from './admission-reference';
 import { SHOWN, familiesInside, givenName, nameList } from './centre-inside';
-import { blockingReasons, checkInReason, matchParts } from './check-in-copy';
-import { OfficeAssignmentHint } from './office-access';
+import {
+  NeedKind,
+  blockingReasons,
+  canLeave,
+  centreTrouble,
+  checkInReason,
+  heldElsewhereText,
+  matchParts,
+  roomLacks,
+  roomUnrecorded,
+  supportGap,
+} from './check-in-copy';
+import { OfficeAssignmentHint } from './office-hint';
 
-const NEED_KINDS = ['medical', 'mobility', 'assisted'] as const;
-type NeedKind = (typeof NEED_KINDS)[number];
+const NEED_KINDS = ['medical', 'mobility', 'assisted'] as const satisfies readonly NeedKind[];
 const NEED_LABELS: Record<NeedKind, string> = { medical: 'Medical support', mobility: 'Help with moving', assisted: 'Help to evacuate' };
 interface NeedAnswer {
   status: ApiNeed;
   help: string;
 }
 type Needs = Record<NeedKind, NeedAnswer>;
+const sameNeed = (a: NeedAnswer, b: NeedAnswer) => a.status === b.status && (a.status !== 'required' || a.help.trim() === b.help.trim());
+/** How the line starts when someone else saved the same need first. */
+const NEED_TAKEN = 'Someone else just changed what help ';
 interface RoomChoice {
   id: string;
   name: string;
   free: number | null;
   why: string[];
   off: boolean;
+  /**
+   * FI-6: why a room can't take them, beside its name: what it lacks for whom ("no medical support for Juan"), "2 places
+   * left, 3 needed", "full", or "can't take them"; for the room with the most free places, "most space".
+   */
+  note: string;
+  /** Some places are left, but too few for everyone ticked (25 Dec 2026: it said "full"). */
+  short: boolean;
+  /**
+   * Test matrix S6.10 (25 Dec 2026): what a room the server would otherwise take them in lacks for the people ticked ("not
+   * accessible for Nestor", "access not recorded (Nestor needs it)"). Review (25 Dec 2026): the server refuses such a room
+   * (ARRIVAL_SUPPORT, a fact not recorded counting as lacking), so the room is off. '' when it gives every help they need.
+   */
+  gap: string;
+  /** Some of what it lacks is only not recorded in the center's readiness. */
+  unrecorded: boolean;
+  /** The help it gives that someone ticked needs ("accessible"), so the desk sees why it is on top. */
+  gives: string;
 }
+/** FI-6: another center that can take the people ticked, when no room here can. */
+interface OtherCentre {
+  id: string;
+  name: string;
+  free: number | null;
+  /** S6.10: its rooms that give the help they need ("Classroom A"); '' when nobody ticked needs help. */
+  suits: string;
+}
+const GIVES: Record<NeedKind, string> = { medical: 'medical support', mobility: 'accessible', assisted: 'assisted-evacuation support' };
 interface Done {
   family: string;
   who: string;
@@ -57,9 +103,17 @@ interface Done {
   at: string;
   inside: string;
   rest: string[];
+  /** FI-24: the family's own page (its registration) and its needs record, one click from the done card. */
+  registration: string;
+  needsFamily: string;
+  /** Live test E2.26: what the incident's admission step asks for, shown with a Copy button. */
+  reference: string;
 }
 /** Pages one search reads at the server's largest page (200 families each): then it says it looked at part of the list. */
 const SEARCH_PAGES = 40;
+/** FI-6: other centers named when no room fits, and how many more pages of ten centers are read to find them. */
+const OTHERS_SHOWN = 5;
+const OTHER_PAGES = 10;
 const SEARCH_WAIT = 300;
 const READ_WAIT = 150;
 /** Said when Record arrival is pressed before a room shows; it goes away once the rooms are read. */
@@ -73,6 +127,12 @@ const ID_CHECKS = [
   OTHER_CHECK,
 ];
 const ROOMS_READING = 'The rooms are still being read. Try again in a moment.';
+/** For staff who can't record needs themselves; taken back once the page reads that a colleague did. */
+const NEEDS_FIRST =
+  'Their needs have to be recorded first. Ask someone who may register evacuees, or the Super Admin. Then press Check again.';
+const CHANGED = 'This family or the center changed just now. Check who is here, then press Record arrival again.';
+/** Another desk was first, or an earlier press was saved after all: there is no one left in this family to check in. */
+const ALL_IN = 'They are checked in already, so nothing was recorded twice. You can go on with the next family.';
 /** An error this page worded itself, shown as it is. */
 const said = (e: unknown) => (e instanceof Error && e.constructor === Error ? e.message : describeError(e));
 
@@ -83,12 +143,13 @@ const said = (e: unknown) => (e instanceof Error && e.constructor === Error ? e.
  */
 @Component({
   selector: 'app-check-in',
-  imports: [AddFamily, FamilyRecordCapture, FormsModule, OfficeAssignmentHint, RouterLink],
+  imports: [AddFamily, AdmissionReference, DialogKeys, FamilyRecordCapture, FormsModule, OfficeAssignmentHint, RouterLink],
   templateUrl: './check-in.html',
   styleUrl: './check-in.css',
 })
 export class CheckInPage {
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private readonly config = inject(API_CONFIG);
   private readonly arrivals = inject(NormalArrivalApi);
   private readonly evacuation = inject(EvacuationApi);
@@ -107,9 +168,15 @@ export class CheckInPage {
       removeItem: (k) => sessionStorage.removeItem(k),
     },
     this.config.baseUrl ?? 'none',
+    () => this.serverClock.now(),
   );
   readonly plural = plural;
-  readonly parts = matchParts;
+  /** A name with what was typed marked: the whole piece, else each word of it ("Rosa Reyes" for Rosa Santos Reyes). */
+  parts(text: string, query: string): { text: string; hit: boolean }[] {
+    const whole = matchParts(text, query);
+    if (whole.some((p) => p.hit) || queryWords(query).length < 2) return whole;
+    return markWords(text, query).map((p) => ({ text: p.t, hit: p.m }));
+  }
   readonly kinds = NEED_KINDS;
   readonly needLabels = NEED_LABELS;
   readonly enabled = this.config.mode === 'api' && !!this.config.baseUrl;
@@ -130,9 +197,14 @@ export class CheckInPage {
   );
   readonly canManage = computed(() => this.canView() && this.may('Manage evacuation'));
   readonly canSearch = computed(() => this.canView() && this.may('Register evacuees'));
-  readonly canAddFamily = computed(() => this.canSearch() && this.canManage() && canAddResident(this.access.current()));
-  /** Needs are recorded on the family's vulnerability record, under that page's own access. */
-  readonly canRecordNeeds = computed(() => {
+  readonly canAddFamily = computed(() => this.canSearch() && this.canManage());
+  /**
+   * S2 (decided 26 Dec 2026): whoever checks families in also records the help they need, and adds a family that isn't on
+   * record (`canAddFamily`). Until then both took rights on Residents, which no role at the desk has.
+   */
+  readonly canRecordNeeds = computed(() => (this.canSearch() && this.canManage()) || this.canOpenNeeds());
+  /** The family's own page in Residents, under that page's own access. */
+  readonly canOpenNeeds = computed(() => {
     const p = this.access.current();
     return canOpenSub(p, 'residents', 'household-vulnerability') && can(p, 'residents', 'Household vulnerability', 'Edit');
   });
@@ -141,10 +213,22 @@ export class CheckInPage {
 
   // ---- The center ----
   readonly centreId = signal('');
-  readonly centres = signal<{ id: string; name: string }[]>([]);
+  readonly centres = signal<{ id: string; name: string; barangay?: string }[]>([]);
   readonly centresRead = signal(false);
   readonly choosing = signal(false);
-  private readonly profile = signal<{ id: string; name: string; status: CentreProfile['reported_status'] } | null>(null);
+  private readonly profile = signal<{
+    id: string;
+    name: string;
+    status: CentreProfile['reported_status'];
+    barangay?: string;
+  } | null>(null);
+  /** The barangays' names by the server's id, read once for Add family. */
+  private readonly barangayNames = signal<ReadonlyMap<string, string>>(new Map());
+  /** FI-25: Add family starts on the center's barangay, where most families at its desk come from. */
+  readonly centreBarangay = computed(() => {
+    const id = this.profile()?.barangay || this.centres().find((c) => c.id === this.centreId())?.barangay || '';
+    return (id && this.barangayNames().get(id)) || '';
+  });
   private readonly readiness = signal<RView | null>(null);
   /** What the last check-in left inside: newer than the readiness record read when the page opened. */
   private readonly after = signal<{ people: number; reserved: number } | null>(null);
@@ -179,8 +263,32 @@ export class CheckInPage {
   readonly notReady = computed(() => {
     const v = this.readiness();
     if (!v || v.applicability.available) return '';
-    return checkInReason(v.declaration?.state === 'approved' ? 'ARRIVAL_SOURCE_CHANGED' : 'ARRIVAL_APPROVAL_REQUIRED');
+    if (v.declaration?.state !== 'approved') return checkInReason('ARRIVAL_APPROVAL_REQUIRED');
+    // EC-4 (25 Dec 2026): one person's need read "Its readiness approval has lapsed", and so did a center whose private
+    // details this person isn't shown.
+    if (this.stopped()) return this.stopped();
+    const why = shutReasons(v);
+    if (!why.length) return '';
+    // Edge check R13 (25 Dec 2026): an approval that simply ran out says so, as the Centers board does.
+    return checkInReason(why.includes('SOURCE_ENDED') ? 'ARRIVAL_SOURCE_ENDED' : 'ARRIVAL_SOURCE_CHANGED');
   });
+  /** EC-4: what stops check-in while the approval still holds: someone inside needs help, not a new approval. */
+  readonly stopped = computed(() => centreStopText(this.readiness()));
+  /** S6 (26 Dec 2026): someone inside who needs another room, or whose needs aren't recorded. Check-in goes on. */
+  readonly attention = computed(() => centreAttentionText(this.readiness()));
+  /** FI-1 (24 Dec 2026): who approves this center's readiness, by name, read from its team when it can't take anyone. */
+  readonly approvers = signal<string[]>([]);
+  readonly approverWords = computed(() => {
+    const a = this.approvers();
+    if (!a.length || this.stopped()) return '';
+    return a.length === 1
+      ? 'Its approver is ' + a[0] + '.'
+      : 'Its approvers are ' + a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] + '.';
+  });
+  /** FI-1: the center's readiness page, where it is sent for approval again; only for someone who may open it. */
+  readonly readinessLink = computed(() =>
+    this.notReady() && !this.stopped() && this.canOpenReadiness() && this.centreId() ? ['/sakuna/centre-readiness', this.centreId()] : null,
+  );
 
   // ---- Who is here already (Kim, 16 Dec 2026) ----
   readonly shown = SHOWN;
@@ -200,6 +308,13 @@ export class CheckInPage {
   readonly offices = signal<{ id: string; name: string }[]>([]);
   readonly office = signal('');
   readonly officesRead = signal(false);
+  /**
+   * CI-7 (25 Dec 2026): why the offices couldn't be read. Without one no family can be searched, and the message went with
+   * the first letter typed: the box stayed empty for good. Now it stays, and a search or Try again reads them again.
+   */
+  readonly officesError = signal('');
+  readonly officesBusy = signal(false);
+  private officesReader: Promise<void> | null = null;
   readonly text = signal('');
   readonly results = signal<EvacIdentity[]>([]);
   /** The text the results answer; '' until a search finished. */
@@ -207,9 +322,13 @@ export class CheckInPage {
   readonly searching = signal(false);
   readonly partly = signal(false);
   readonly leftOut = signal(0);
+  /** Several words typed: the server was asked for one of them, so its count is of everyone with that part of the name. */
+  readonly byPart = computed(() => queryWords(this.searched()).length > 1);
   readonly searchError = signal('');
   readonly opening = signal('');
   readonly adding = signal(false);
+  /** S2.22: "The Villareal family is saved, 4 people (MM-RES-2026-0031). Check them in below." after Add family. */
+  readonly addedNote = signal('');
   /** Changes when the tab is hidden or a family opens, which stops the camera. */
   readonly camera = signal(0);
 
@@ -228,44 +347,230 @@ export class CheckInPage {
   readonly source = computed(() => (this.check() === OTHER_CHECK ? this.checkText().trim() : this.check()));
   readonly inPerson = signal(false);
   readonly noneNeeds = signal(false);
-  readonly answers = signal<Record<string, Needs>>({});
+  /** What was said here about each person's needs: only the ones changed at this desk. */
+  readonly answers = signal<Record<string, Partial<Needs>>>({});
   readonly needsRecord = signal<VulnerabilityBundle | null>(null);
   readonly needsFor = signal('');
   readonly needsForm = signal<Needs | null>(null);
   readonly needsProblem = signal('');
+  /** The need whose "What help?" is still empty, for that message. */
+  readonly needsGap = signal<NeedKind | ''>('');
   readonly recording = signal(false);
   readonly problem = signal('');
   readonly done = signal<Done | null>(null);
+  private readonly addBox = viewChild(AddFamily);
+  /** What was ticked, chosen or typed for this family and isn't recorded yet: leaving the page asks first. */
+  readonly typed = typedWork({
+    read: () => ({
+      people: this.picked(),
+      room: this.roomChoice(),
+      check: this.source(),
+      here: this.inPerson(),
+      needs: [this.noneNeeds(), this.answers(), this.needsTyped()],
+      adding: !!this.addBox()?.hasTyped(),
+    }),
+    ask: 'This check-in isn’t recorded yet. Leave this family and discard what you entered?',
+  });
   readonly pending = computed(() => this.model.pending());
+  /**
+   * Test matrix B3.3: a save is marked before it is sent, so "didn't finish clearly" shows only once nothing is being
+   * sent or read any more; while it is on its way the button says Recording….
+   */
+  readonly stuck = computed(() => (this.recording() || this.model.busy() ? null : this.pending()));
   readonly pendingElsewhere = computed(() => !!this.pending() && this.pending()!.aggregate_id !== this.aggregateId());
   readonly familyName = computed(() => this.model.context()?.family_name ?? '');
   readonly familyTitle = computed(() => (/\bfamily$/i.test(this.familyName()) ? this.familyName() : this.familyName() + ' family'));
   readonly members = computed(() => this.model.context()?.members ?? []);
   readonly canArrive = computed(() => this.members().some((m) => m.eligible));
+  private readonly allIn = computed(() => this.members().length > 0 && !this.canArrive());
   readonly optionCentres = computed(() => this.model.context()?.centres ?? []);
+  /**
+   * FA-2 (25 Dec 2026): a relative is at a center that is not in order, so every center refuses the rest of the family for
+   * that center's reason. It read as this center's own, and a mother and her baby could be sent away for nothing. This
+   * center passed its own check when it has no reasons itself, so such a reason on its rooms is always another center's.
+   */
+  readonly heldElsewhere = computed(() => {
+    const here = this.centreOption(),
+      code = here?.rooms.flatMap((r) => r.reasons).find(centreTrouble);
+    if (!here || !code || blockingReasons(here.reasons).length) return null;
+    const away = this.members().filter((m) => m.centre_id && m.centre_id !== here.id),
+      moves = (this.model.current()?.aggregate.state.transfers ?? [])
+        .filter((t) => t.state === 'reserved' || t.state === 'in_transit')
+        .flatMap((t) => [t.source.centre_id, t.destination.centre_id])
+        .filter((id) => id !== here.id),
+      linked = [...away.map((m) => m.centre_id ?? ''), ...moves],
+      listed = (id: string) => this.optionCentres().find((c) => c.id === id),
+      reasons = (id: string) => blockingReasons(listed(id)?.reasons ?? []),
+      // The one that is not in order; else one that the pages read so far don't list.
+      id = linked.find((x) => reasons(x).length > 0) ?? linked.find((x) => !listed(x)) ?? '',
+      centre = listed(id)?.name ?? this.centres().find((c) => c.id === id)?.name ?? '',
+      people = away.filter((m) => m.centre_id === id).map((m) => this.given(m.id)),
+      why = reasons(id)[0] ?? code;
+    return {
+      text: heldElsewhereText(people, centre, why),
+      /** Who may be checked out there first, when that is still recorded. */
+      leave: centre && canLeave(why) ? nameList(people) : '',
+      readiness: this.canOpenReadiness() ? id : '',
+      centre,
+    };
+  });
   /** The rooms as they were when Record arrival was pressed: each server step puts the read away. */
   private readonly held = signal<RoomChoice[]>([]);
-  readonly rooms = computed<RoomChoice[]>(() =>
-    this.recording()
-      ? this.held()
-      : (this.centreOption()?.rooms ?? []).map((r) => {
-          const why = blockingReasons(r.reasons);
-          return { id: r.id, name: r.name, free: this.roomFree(r), why, off: why.length > 0 };
-        }),
+  /** FI-6: the people ticked, by first name, with the needs recorded or just said for them here. */
+  private readonly tickedNeeds = computed(() =>
+    this.picked().map((id) => ({
+      name: this.given(id),
+      needs: NEED_KINDS.filter((k) => (this.answers()[id]?.[k] ?? this.known(id, k))?.status === 'required'),
+    })),
   );
-  /** The room used: the one chosen while it can take them, else the first that can. */
+  /** The help the people ticked need, each once. */
+  private readonly neededHelp = computed(() => NEED_KINDS.filter((k) => this.tickedNeeds().some((p) => p.needs.includes(k))));
+  readonly rooms = computed<RoomChoice[]>(() => {
+    if (this.recording()) return this.held();
+    const centre = this.centreOption();
+    if (!centre) return [];
+    const people = this.tickedNeeds(),
+      needed = this.neededHelp();
+    const list = centre.rooms.map((r) => {
+      const why = this.roomReasons(centre, r),
+        free = this.roomFree(centre, r),
+        // Places are left, but too few for everyone ticked.
+        left = why.includes('ARRIVAL_CAPACITY') && free !== null && free < people.length ? free : 0,
+        support = why.includes('ARRIVAL_SUPPORT'),
+        lacks = roomLacks(r.support_summary),
+        unknown = roomUnrecorded(r.support_summary),
+        gap = supportGap(lacks, people, unknown),
+        gives = needed
+          .filter((k) => !lacks.includes(k))
+          .map((k) => GIVES[k])
+          .join(', '),
+        // EC-6 (25 Dec 2026): a room with places left isn't full: it is the center's own limit they would pass.
+        centreFull = (r.counts.available ?? 0) >= Math.max(1, people.length),
+        note = !why.length
+          ? gap
+          : (support ? gap : '') ||
+            (support
+              ? 'can’t give the help they need'
+              : left
+                ? plural(left, 'place', 'places') + (centreFull ? ' left in the center, ' : ' left, ') + people.length + ' needed'
+                : why.includes('ARRIVAL_CAPACITY')
+                  ? centreFull
+                    ? 'not enough places left in the center'
+                    : 'full'
+                  : 'can’t take them');
+      // Review (25 Dec 2026): the server refuses a room that lacks help someone needs (ARRIVAL_SUPPORT; a fact not recorded
+      // counts as lacking), so such a room can't be picked; it says what it lacks, and for whom.
+      return {
+        id: r.id,
+        name: r.name,
+        free,
+        why,
+        off: why.length > 0 || !!gap,
+        note,
+        short: left > 0,
+        gap: why.length ? '' : gap,
+        unrecorded: !!gap && note === gap && needed.some((k) => unknown.includes(k)),
+        gives,
+      };
+    });
+    // FI-6: the rooms that can take them come first, the most free places on top, so that one is picked unless staff choose.
+    // S6.10: each gives every help someone ticked needs; the rooms that lack only that come next, then the ones turned away.
+    const open = list.filter((r) => !r.off).sort((a, b) => (b.free ?? -1) - (a.free ?? -1));
+    if (open.length > 1 && open[0].free !== null && open[0].free > (open[1].free ?? -1) && !open[0].gives)
+      open[0] = { ...open[0], note: 'most space' };
+    return [...open, ...list.filter((r) => r.off).sort((a, b) => Number(!a.gap) - Number(!b.gap))];
+  });
+  /**
+   * S6.10, review (25 Dec 2026): the room the desk chose can't take them any more (it lacks help someone ticked needs, or
+   * places for everyone ticked), so another room is used: say which, and why.
+   */
+  readonly roomWarning = computed(() => {
+    const chosen = this.rooms().find((x) => x.id === this.roomChoice()),
+      r = this.room(),
+      why = chosen ? chosen.gap || (chosen.why.includes('ARRIVAL_CAPACITY') ? chosen.note : '') : '';
+    if (!chosen || !why || !r || r.id === chosen.id) return '';
+    return chosen.name + ' can’t take them: ' + why + '. ' + r.name + ' is used instead' + (r.gives ? ' (' + r.gives + ')' : '') + '.';
+  });
+  /** The room used: the one chosen while it can take them, else the one with the most free places. */
   readonly room = computed(() => {
     const open = this.rooms().filter((r) => !r.off);
     return open.find((r) => r.id === this.roomChoice()) ?? open[0] ?? null;
   });
+  /** "Main room · 9 free · most space", "Annex · no medical support for Juan". */
+  roomLabel(r: RoomChoice) {
+    return r.off
+      ? r.name + ' · ' + r.note
+      : r.name + (r.free === null ? '' : ' · ' + r.free + ' free') + (r.gives ? ' · ' + r.gives : '') + (r.note ? ' · ' + r.note : '');
+  }
   /** Why no room of this center can take them, once the rooms are read. */
   readonly noRoom = computed(() => {
-    if (!this.model.context()?.options_complete || !this.centreId() || this.recording() || this.reading() || this.room()) return '';
+    if (
+      !this.model.context()?.options_complete ||
+      !this.centreId() ||
+      !this.picked().length ||
+      this.recording() ||
+      this.reading() ||
+      this.room()
+    )
+      return '';
     const o = this.centreOption();
     if (!o) return 'Your access doesn’t cover this center. Choose another center.';
-    const why = [...blockingReasons(o.reasons), ...o.rooms.flatMap((r) => blockingReasons(r.reasons))];
+    const held = this.heldElsewhere();
+    if (held) return held.text;
+    const rooms = this.rooms();
+    // FI-6: a room that lacks a need says which, and for whom; one that only lacks the record of it says how to fix that. One
+    // with too few places for everyone ticked says how many are left.
+    if (!blockingReasons(o.reasons).length && rooms.some((r) => r.why.includes('ARRIVAL_SUPPORT') || !!r.gap || r.short)) {
+      const notes = [...new Set(rooms.map((r) => r.note))];
+      return (
+        'No room here can take them: ' +
+        (notes.length === 1 ? notes[0] : rooms.map((r) => r.name + ', ' + r.note).join('; ')) +
+        '.' +
+        (rooms.some((r) => r.unrecorded)
+          ? ' If a room does give that help, it has to be recorded in the center’s readiness and approved by the MDRRMO.'
+          : '')
+      );
+    }
+    const why = [...blockingReasons(o.reasons), ...rooms.flatMap((r) => r.why)];
     return checkInReason(why[0] ?? 'READINESS_CONFIGURATION_REQUIRED');
   });
+  /** The rooms couldn't be read for the people ticked (a weak signal, or a refusal), which isn't "No room can take them". */
+  readonly roomsUnread = computed(
+    () => this.picked().length > 0 && !!this.centreId() && !this.reading() && !this.recording() && !this.room() && !this.noRoom(),
+  );
+  /**
+   * FI-6: when no room here can take them, the other centers whose rooms can (approved, with room, and giving the help
+   * they need), most free places first. Each is a center this person may check families in at. S6.10: when someone
+   * ticked needs help, only the centers with a room that gives it, naming those rooms.
+   */
+  readonly otherCentres = computed<OtherCentre[]>(() => {
+    if (!this.noRoom()) return [];
+    const people = this.tickedNeeds(),
+      helped = this.neededHelp().length > 0,
+      // FA-4: by the page's own reasons too, as the server allows no room while someone's needs aren't recorded.
+      open = (c: NACentre) => c.rooms.filter((r) => !this.roomReasons(c, r).length);
+    return this.optionCentres()
+      .filter((c) => c.id !== this.centreId() && open(c).length > 0)
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        free: c.counts.available === null ? null : Math.max(0, c.counts.available),
+        suits: helped
+          ? open(c)
+              .filter((r) => !supportGap(roomLacks(r.support_summary), people))
+              .map((r) => r.name)
+              .join(', ')
+          : '',
+      }))
+      .filter((c) => !helped || !!c.suits)
+      .sort((a, b) => (b.free ?? -1) - (a.free ?? -1))
+      .slice(0, OTHERS_SHOWN);
+  });
+  /** "Classroom A · 7 places free" when that room is why it is listed; else "12 places free" or "Has room for them". */
+  centreLine(c: OtherCentre) {
+    const free = c.free === null ? '' : plural(c.free, 'place', 'places') + ' free';
+    return c.suits ? c.suits + (free ? ' · ' + free : '') : free || 'Has room for them';
+  }
   /** People ticked whose needs are not in the records yet. */
   readonly unknownPeople = computed(() => this.picked().filter((id) => NEED_KINDS.some((k) => this.known(id, k)?.status === 'unknown')));
   /** Of those, the ones nothing was said about on this page either. */
@@ -312,18 +617,35 @@ export class CheckInPage {
     this.clearFamily();
     this.offices.set([]);
     this.officesRead.set(false);
+    this.officesError.set('');
+    this.officesBusy.set(false);
+    this.officesReader = null;
     this.office.set('');
     this.centres.set([]);
     this.centresRead.set(false);
     this.choosing.set(false);
     this.opening.set('');
+    this.linkNote.set('');
     this.useCentre('');
     if (!this.enabled || !allowed) return;
-    this.useCentre(this.query()?.get('center') || load<string>(this.centreKey(), ''));
+    // N16: a center is remembered only once it is known to be one of this person's: a bad link used to replace the one
+    // they last used.
+    this.useCentre(this.query()?.get('center') || load<string>(this.centreKey(), ''), false);
     const family = this.params()?.get('id');
     if (family) void this.openRegistration(family);
     if (this.canSearch()) void this.readOffices();
+    if (this.canAddFamily()) void this.readBarangays();
     await this.readCentres();
+  }
+  /** FI-25: the barangays' names, so Add family can start on the center's. Without them it starts empty, as before. */
+  private async readBarangays() {
+    const epoch = this.epoch;
+    try {
+      const list = await this.injector.get(CentreProfilesApi).barangays();
+      if (epoch === this.epoch) this.barangayNames.set(new Map(list.items.map((b) => [b.id, b.name])));
+    } catch {
+      // Add family still offers every barangay in the person's scope.
+    }
   }
 
   // ---- Center ----
@@ -332,17 +654,17 @@ export class CheckInPage {
   }
   private async readCentres() {
     const epoch = this.epoch,
-      found: { id: string; name: string }[] = [];
+      found: { id: string; name: string; barangay?: string }[] = [];
     try {
       for (let cursor: string | undefined, n = 0; n < 25; n++) {
         let next: string | null = null;
         if (this.canOpenCentre()) {
           const p = await this.injector.get(CentreProfilesApi).list(cursor);
-          found.push(...p.items.map((c) => ({ id: c.id, name: c.state.profile.name })));
+          found.push(...p.items.map((c) => ({ id: c.id, name: c.state.profile.name, barangay: c.state.profile.barangay_id })));
           next = p.next_cursor;
         } else if (this.canOpenReadiness()) {
           const p = await this.injector.get(CentreReadinessApi).centres('', cursor);
-          found.push(...p.items.map((c) => ({ id: c.id, name: c.name })));
+          found.push(...p.items.map((c) => ({ id: c.id, name: c.name, barangay: c.barangay })));
           next = p.next_cursor;
         }
         if (!next || next === cursor) break;
@@ -355,7 +677,13 @@ export class CheckInPage {
     this.centres.set(found.sort((a, b) => a.name.localeCompare(b.name)));
     this.centresRead.set(true);
     // The remembered center may be gone; with one center there is nothing to choose.
-    if (this.centreId() && found.length && !found.some((c) => c.id === this.centreId())) this.useCentre('');
+    if (found.some((c) => c.id === this.centreId())) save(this.centreKey(), this.centreId());
+    else if (this.centreId() && found.length) {
+      this.linkNote.set(
+        this.centreId() === this.query()?.get('center') ? 'The center in that link isn’t one of yours. Choose where you are.' : '',
+      );
+      this.useCentre('');
+    }
     if (!this.centreId() && found.length === 1) this.useCentre(found[0].id);
   }
   chooseCentre(id: string) {
@@ -372,7 +700,9 @@ export class CheckInPage {
     this.continued.set(this.centreId());
     this.focusSearch();
   }
-  private useCentre(id: string) {
+  /** N16: why the page is back at the choice of center when its link named one. */
+  readonly linkNote = signal('');
+  private useCentre(id: string, remember = true) {
     const epoch = ++this.centreEpoch;
     this.centreId.set(id);
     this.profile.set(null);
@@ -381,17 +711,45 @@ export class CheckInPage {
     this.limit.set(null);
     this.hereAll.set(false);
     if (!id) return;
-    save(this.centreKey(), id);
+    this.linkNote.set('');
+    if (remember) save(this.centreKey(), id);
     if (this.canOpenCentre())
       void this.injector
         .get(CentreProfilesApi)
         .get(id)
         .then((c) => {
           if (epoch === this.centreEpoch)
-            this.profile.set({ id: c.id, name: c.state.profile.name, status: c.state.profile.reported_status });
+            this.profile.set({
+              id: c.id,
+              name: c.state.profile.name,
+              status: c.state.profile.reported_status,
+              barangay: c.state.profile.barangay_id,
+            });
         })
         .catch(() => undefined);
     this.readReadiness();
+  }
+  /** FI-1: the approvers' names, only while the center can't take anyone; a team this person may not read names no one. */
+  private readApprovers(v: RView, epoch: number, read: number) {
+    if (v.applicability.available) {
+      this.approvers.set([]);
+      return;
+    }
+    const none = () => {
+      if (epoch === this.centreEpoch && read === this.readinessEpoch) this.approvers.set([]);
+    };
+    try {
+      void this.injector
+        .get(CentreReadinessApi)
+        .team(v.centre.id)
+        .then((t) => {
+          if (epoch === this.centreEpoch && read === this.readinessEpoch)
+            this.approvers.set((t.approvers ?? []).map((a) => a.name).filter(Boolean));
+        })
+        .catch(none);
+    } catch {
+      none();
+    }
   }
   /** The center's approval, count and people inside: when it is chosen, after a check-in, and back at the search. */
   private readReadiness() {
@@ -407,6 +765,7 @@ export class CheckInPage {
         this.readiness.set(v);
         this.after.set(null);
         this.limit.update((n) => n ?? v.declaration?.material?.centre_limit ?? null);
+        this.readApprovers(v, epoch, read);
       })
       .catch(() => {
         // An old list would name people who may have left.
@@ -422,8 +781,21 @@ export class CheckInPage {
   });
 
   // ---- Search ----
-  private async readOffices() {
+  /** One reading at a time: a search and Try again wait for the one under way. */
+  readOffices(): Promise<void> {
+    if (this.officesReader) return this.officesReader;
+    this.officesBusy.set(true);
+    const run: Promise<void> = this.officesNow().finally(() => {
+      if (this.officesReader !== run) return;
+      this.officesReader = null;
+      this.officesBusy.set(false);
+    });
+    this.officesReader = run;
+    return run;
+  }
+  private async officesNow() {
     const epoch = this.epoch,
+      again = !!this.officesError(),
       found: { id: string; name: string }[] = [];
     try {
       for (let cursor: string | undefined, n = 0; n < 10; n++) {
@@ -433,16 +805,20 @@ export class CheckInPage {
         cursor = p.next_cursor;
       }
     } catch (e) {
-      if (epoch === this.epoch) this.searchError.set(describeError(e));
+      if (epoch !== this.epoch) return;
+      this.officesError.set(describeError(e));
+      if (!again && !this.text()) this.focusSearch();
+      return;
     }
     if (epoch !== this.epoch) return;
+    this.officesError.set('');
     this.offices.set(found);
     // The office that registers a family: the person's own, else the MDRRMO, else they choose once.
     const pick = found.length === 1 ? found[0] : found.find((o) => /disaster risk reduction|\bMDRRMO\b/i.test(o.name));
     this.office.set(pick?.id ?? '');
     this.officesRead.set(true);
     if (this.text().trim()) this.searchSoon();
-    else this.focusSearch();
+    else if (!again) this.focusSearch();
   }
   /** Moves focus to the part a press just opened, so a screen reader reads it; the page scrolls only if it is out of view. */
   private focusOn(selector: string) {
@@ -472,6 +848,8 @@ export class CheckInPage {
     clearTimeout(this.searchTimer);
     const q = this.text().trim(),
       office = this.office();
+    // The search itself follows once the offices are read.
+    if (q.length >= 2 && this.canSearch() && this.officesError()) return this.readOffices();
     if (q.length < 2 || !office || !this.canSearch()) return;
     const epoch = ++this.searchEpoch,
       mine = () => epoch === this.searchEpoch;
@@ -488,12 +866,19 @@ export class CheckInPage {
         if (!validFamilyIdentity(f, code.family_id)) throw Error('This family’s details couldn’t be checked. Try again.');
         found.push(f);
       } else if (nameSearchQ(q)) {
-        const seen = new Set<string>();
+        // CI-3 (25 Dec 2026): the server looks for the text as one piece, so "Rosa Reyes" missed Rosa Santos Reyes and the
+        // desk was told to add her again. It is asked for the longest word, and the family needs every word in one name.
+        const seen = new Set<string>(),
+          words = queryWords(q),
+          longest = words.reduce((a, b) => (b.length > a.length ? b : a), ''),
+          ask = words.length > 1 && longest.length > 1 ? longest : q,
+          named = (f: EvacIdentity) =>
+            ask === q || [f.display.family_name, ...f.display.members.map((m) => m.name)].some((n) => textHas(n, q) || holdsAll(n, words));
         // A page can be empty with more to come: the server reads a part of the list at a time.
         for (let cursor: string | undefined, n = 1; ; n++) {
-          const p = await this.evacuation.identities(office, cursor, undefined, 50, q);
+          const p = await this.evacuation.identities(office, cursor, undefined, 50, ask);
           if (!mine()) return;
-          found.push(...p.items);
+          found.push(...p.items.filter(named));
           left += p.unavailable ?? 0;
           if (!p.next_cursor || seen.has(p.next_cursor)) break;
           if (n >= SEARCH_PAGES) {
@@ -503,6 +888,12 @@ export class CheckInPage {
           seen.add(p.next_cursor);
           cursor = p.next_cursor;
         }
+      } else {
+        // Edge check J13 (25 Dec 2026): the server isn't asked, so "No family found" would be wrong.
+        this.results.set([]);
+        this.searched.set('');
+        this.searchError.set('That is too long to search. Type a name of up to 100 characters.');
+        return;
       }
       this.results.set(found);
       this.leftOut.set(left);
@@ -522,13 +913,23 @@ export class CheckInPage {
   scanned(value: string) {
     const code = parseFamilyRecordLocator(value, 'scan');
     this.type(code.ok ? code.readable : '');
-    if (code.ok) void this.search();
-    else this.searchError.set('This QR code isn’t a family’s code. Type a name instead.');
+    if (code.ok) {
+      void this.search();
+      return;
+    }
+    // 25 Dec 2026: a family's other QRs read well too; say which one this is, as the relief scanner does.
+    const other = reliefReferenceValid(reliefReferenceFromTyped(value))
+      ? 'This is the family’s relief QR, not their QR for check-in.'
+      : /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(value)
+        ? 'This is a Resident ID, not the family’s QR for check-in.'
+        : 'This QR code isn’t a family’s code.';
+    this.searchError.set(other + ' Type a name instead.');
   }
   private clearSearch() {
     this.type('');
     this.partly.set(false);
     this.adding.set(false);
+    this.addedNote.set('');
   }
   /** The family's people by first name: the family's name is already the row's heading. */
   people(f: EvacIdentity) {
@@ -554,8 +955,8 @@ export class CheckInPage {
   canOpen(f: EvacIdentity) {
     return this.canManage() && !this.elsewhere(f) && this.inside(f) < f.member_ids.length;
   }
-  /** Opens a family found: its own registration, or a new one under this person's office. */
-  async open(f: EvacIdentity) {
+  /** Opens a family found: its own registration, or a new one under this person's office. `everyone` ticks them all. */
+  async open(f: EvacIdentity, everyone = false) {
     if (this.opening() || !this.canManage()) return;
     const epoch = this.epoch;
     this.opening.set(f.family_id);
@@ -574,27 +975,43 @@ export class CheckInPage {
           if (!id) throw Error('Another office registered this family. Ask that office to check them in.');
         }
       }
-      if (epoch === this.epoch) await this.openRegistration(id);
+      if (epoch === this.epoch) await this.openRegistration(id, everyone);
     } catch (e) {
       if (epoch === this.epoch) this.searchError.set(said(e));
     } finally {
       if (epoch === this.epoch) this.opening.set('');
     }
   }
-  /** Add family finished: the new family opens like one that was found. */
-  async added(familyId: string) {
+  /**
+   * Add family finished: the dialog closes, the page says the family is saved, and the new family opens like one that was
+   * found, with everyone ticked: they came to the desk together (test matrix S2.22, S3.12, S5.7). A family whose record
+   * couldn't be read under this person's access is looked up by the head's name instead.
+   */
+  async added(f: AddedFamily) {
     this.adding.set(false);
+    this.addedNote.set(
+      (f.people === 1 ? f.head + ' is saved' : 'The ' + f.last + ' family is saved, ' + plural(f.people, 'person', 'people')) +
+        (f.residentNo ? ' (' + f.residentNo + ')' : '') +
+        '. ' +
+        (f.family ? 'Check them in below.' : 'Find them below to check them in.') +
+        (f.noBirthDate?.length ? ' Still to add later, in Residents: the date of birth of ' + nameList(f.noBirthDate) + '.' : ''),
+    );
+    if (!f.family) {
+      this.type(f.head);
+      void this.search();
+      return;
+    }
     const epoch = this.epoch;
     try {
-      const f = await this.evacuation.identity(familyId, this.office());
-      if (epoch === this.epoch) await this.open(f);
+      const found = await this.evacuation.identity(f.family, this.office());
+      if (epoch === this.epoch) await this.open(found, true);
     } catch (e) {
-      if (epoch === this.epoch) this.searchError.set('The family was added, but couldn’t be opened. Search for it by name. ' + said(e));
+      if (epoch === this.epoch) this.searchError.set('The family is saved, but couldn’t be opened. Search for it by name. ' + said(e));
     }
   }
 
   // ---- Family ----
-  async openRegistration(id: string) {
+  async openRegistration(id: string, everyone = false) {
     this.clearFamily();
     const epoch = this.epoch,
       mine = () => epoch === this.epoch && this.aggregateId() === id;
@@ -609,7 +1026,7 @@ export class CheckInPage {
       await this.model.connect(c.actor, id);
       if (!mine()) return;
       const here = this.members().filter((m) => m.eligible);
-      if (here.length === 1) this.picked.set([here[0].id]);
+      if (here.length === 1 || everyone) this.picked.set(here.map((m) => m.id));
       await this.readNeeds();
       if (mine()) this.readRooms(0);
     } catch (e) {
@@ -640,6 +1057,7 @@ export class CheckInPage {
     this.closeNeeds();
     this.problem.set('');
     this.done.set(null);
+    this.typed.settled();
   }
   chooseCheck(value: string) {
     this.check.set(value);
@@ -649,7 +1067,7 @@ export class CheckInPage {
   }
   /** Back to the search for the next family. A family opened by its own address leaves that address. */
   async searchAgain() {
-    if (this.recording()) return;
+    if (this.recording() || !this.typed.leave()) return;
     if (this.params()?.get('id')) {
       const queryParams = this.centreId() ? { center: this.centreId() } : {};
       await this.router.navigate(['/sakuna/evacuee-monitoring/checkin'], { queryParams });
@@ -681,9 +1099,32 @@ export class CheckInPage {
     this.inPerson.set(false);
     this.problem.set('');
   }
-  private roomFree(r: NARoom): number | null {
-    const known = [r.counts.available, this.centreOption()?.counts.available].filter((n): n is number => typeof n === 'number');
+  /** An approval may be back, or a place free, since the rooms were read. */
+  checkRooms() {
+    // The family changed and couldn't be read again: no room is read until it is, so the family is read first.
+    if (this.model.conflict()) return void this.readAgain([...this.picked()]);
+    this.inPerson.set(false);
+    this.problem.set('');
+    this.readRooms(0);
+  }
+  /** The free places for the people ticked: the room's, or the whole center's when those are fewer. */
+  private roomFree(c: NACentre, r: NARoom): number | null {
+    const known = [r.counts.available, c.counts.available].filter((n): n is number => typeof n === 'number');
     return known.length ? Math.max(0, Math.min(...known)) : null;
+  }
+  /**
+   * FA-4 (25 Dec 2026): why a room can't take the people ticked; none when it can. While someone's needs aren't recorded the
+   * server says only that, so a new family filled in the whole form and pressed Record arrival before it read "Full". The
+   * approval, the room and its limits come with that answer, so the same checks are made here, in the server's order.
+   */
+  private roomReasons(c: NACentre, r: NARoom): string[] {
+    const own = blockingReasons(r.reasons);
+    if (own.length || r.allowed) return own;
+    const centre = blockingReasons(c.reasons);
+    if (centre.length) return centre;
+    if (r.limit === null || !r.support_summary.split(' · ').includes('Ready for use')) return ['ARRIVAL_ROOM_UNAVAILABLE'];
+    const free = this.roomFree(c, r);
+    return free !== null && free < this.picked().length ? ['ARRIVAL_CAPACITY'] : [];
   }
   /** Reads the rooms for the people ticked: the newest ticks win, one read at a time. */
   private readRooms(wait = READ_WAIT) {
@@ -711,10 +1152,17 @@ export class CheckInPage {
       }
       const limit = this.centreOption()?.limit;
       if (mine() && typeof limit === 'number') this.limit.set(limit);
+      // FI-6: no room here can take them, so read on through the other centers to name those that can.
+      for (let n = 0; n < OTHER_PAGES && mine() && !this.recording() && this.centreOption() && !this.room(); n++) {
+        const before = this.model.context()?.next_cursor;
+        if (!before || this.model.error()) break;
+        await this.model.loadMoreOptions();
+        if (this.model.context()?.next_cursor === before) break;
+      }
     } finally {
       if (mine()) {
         this.reading.set(false);
-        if (this.problem() === ROOMS_READING) this.problem.set('');
+        if (this.problem() === ROOMS_READING || (this.problem() === NEEDS_FIRST && !this.unknownPeople().length)) this.problem.set('');
       }
     }
   }
@@ -748,14 +1196,28 @@ export class CheckInPage {
       return a && a.status !== 'unknown' ? { status: a.status, help: a.help } : { status: 'none', help: '' };
     };
     this.needsProblem.set('');
-    this.needsForm.set({ medical: of('medical'), mobility: of('mobility'), assisted: of('assisted') });
+    this.needsGap.set('');
+    const form = { medical: of('medical'), mobility: of('mobility'), assisted: of('assisted') };
+    this.needsAtOpen = JSON.stringify(form);
+    this.needsForm.set(form);
     this.needsFor.set(id);
-    this.focusOn('#ci-need');
   }
   setNeed(kind: NeedKind, change: Partial<NeedAnswer>) {
+    if (this.needsGap() === kind) this.needsGap.set('');
     this.needsForm.update((f) => f && { ...f, [kind]: { ...f[kind], ...change } });
   }
-  closeNeeds() {
+  /** Escape, Cancel or a press beside the box: what was typed or chosen in it is asked about first. */
+  dismissNeeds() {
+    if (this.needsTyped() && !confirm('Close and discard what you entered about their needs?')) return;
+    this.closeNeeds();
+  }
+  private needsAtOpen = '';
+  /** The open needs box once something in it was changed: it opens filled in with what is known, which nobody typed. */
+  private needsTyped(): Needs | null {
+    const f = this.needsForm();
+    return JSON.stringify(f) === this.needsAtOpen ? null : f;
+  }
+  private closeNeeds() {
     this.needsFor.set('');
     this.needsForm.set(null);
   }
@@ -763,21 +1225,57 @@ export class CheckInPage {
     const f = this.needsForm();
     if (!f) return;
     const gap = NEED_KINDS.find((k) => f[k].status === 'required' && !f[k].help.trim());
+    this.needsGap.set(gap ?? '');
     if (gap) return this.needsProblem.set(NEED_LABELS[gap] + ': say what help is needed.');
-    this.answers.update((a) => ({ ...a, [this.needsFor()]: f }));
+    // 25 Dec 2026: the needs left alone were sent too, so one that someone else had just saved was put back without a word.
+    const id = this.needsFor(),
+      open = JSON.parse(this.needsAtOpen) as Needs,
+      mine = NEED_KINDS.filter((k) => this.answers()[id]?.[k] || !sameNeed(f[k], open[k]));
+    this.answers.update((a) => ({ ...a, [id]: Object.fromEntries(mine.map((k) => [k, f[k]])) as Partial<Needs> }));
     this.problem.set('');
     this.closeNeeds();
+    // Test matrix D3.8: the server checks the rooms against the needs on record, so a changed need is written at once
+    // and the rooms read again. A need saved by mistake can then be taken back here, and the rooms follow it.
+    if (this.needsRecord()) {
+      const before = this.needsWrite;
+      this.needsWrite = this.writeNow(id, before);
+    }
   }
-  /** Saves what was just said about needs to the family's record: only what changed, for the people ticked. */
-  private async writeNeeds(again = false): Promise<void> {
+  /** One person's needs, as just saved in the dialog, written to the record; then the rooms are read for them again. */
+  private async writeNow(id: string, before: Promise<void>) {
+    const epoch = this.epoch,
+      family = this.aggregateId(),
+      mine = () => epoch === this.epoch && this.aggregateId() === family;
+    clearTimeout(this.readTimer);
+    this.readEpoch++;
+    this.reading.set(true);
+    try {
+      await before;
+      if (mine()) await this.writeNeeds(false, [id]);
+    } catch (e) {
+      const why = said(e);
+      if (mine())
+        this.problem.set(
+          why.startsWith(NEED_TAKEN) ? why : why + ' Their needs weren’t saved yet: open them again beside their name and press Save.',
+        );
+    } finally {
+      if (mine() && !this.recording()) this.readRooms(0);
+    }
+  }
+  /** The write of a need changed in the dialog, if one is on its way: Record arrival waits for it. */
+  private needsWrite: Promise<void> = Promise.resolve();
+  /** Saves what was just said about needs to the family's record: only what changed, for the people ticked (or `only`). */
+  private async writeNeeds(again = false, only?: readonly string[]): Promise<void> {
     if (!this.needsRecord() && (this.unknownPeople().length || Object.keys(this.answers()).length)) {
       await this.readNeeds();
       if (!this.needsRecord()) throw Error('Their needs record couldn’t be read. Try again.');
     }
     const b = this.needsRecord();
     if (!b) return;
+    const people = only ?? this.picked(),
+      sent = this.answers();
     const members = b.state.members
-      .filter((m) => this.picked().includes(m.individual_id))
+      .filter((m) => people.includes(m.individual_id))
       .map((m) => {
         const next = structuredClone(m),
           typed = this.answers()[m.individual_id];
@@ -789,15 +1287,50 @@ export class CheckInPage {
       })
       .filter(({ m, next }) => NEED_KINDS.some((k) => m[k].status !== next[k].status || m[k].help !== next[k].help))
       .map(({ next }) => next);
-    if (!members.length) return;
+    if (!members.length) return this.forget(people, sent);
     const api = this.injector.get(VulnerabilityApi);
     try {
       this.needsRecord.set(await api.save(b.state.family_id, { expected_version: b.state.version, members }));
+      this.forget(people, sent);
     } catch (e) {
       if (again || !(e instanceof ApiError) || e.code !== 'VERSION_CONFLICT') throw Error(vulnerabilityError(e));
-      this.needsRecord.set(await api.family(b.state.family_id));
-      await this.writeNeeds(true);
+      const now = await api.family(b.state.family_id);
+      this.needsRecord.set(now);
+      const theirs = this.takeTheirs(b, now);
+      // What nobody else changed is saved all the same, before theirs is shown.
+      try {
+        await this.writeNeeds(true, only);
+      } catch (x) {
+        throw theirs ? Error(said(x) + ' ' + theirs) : x;
+      }
+      if (theirs) throw Error(theirs);
     }
+  }
+  /**
+   * What is on the record now is no longer this desk's answer (25 Dec 2026): kept, it went over a later correction by
+   * someone else. One given again while the save was on its way stays.
+   */
+  private forget(people: readonly string[], sent: Record<string, Partial<Needs>>) {
+    this.answers.update((a) => Object.fromEntries(Object.entries(a).filter(([id, n]) => !people.includes(id) || n !== sent[id])));
+  }
+  /**
+   * The same need changed here and by someone else: this desk's answer goes and theirs is shown, for everyone it happened
+   * to, so nothing goes over it until it was looked at. '' when nobody's was.
+   */
+  private takeTheirs(before: VulnerabilityBundle, now: VulnerabilityBundle): string {
+    const theirs = now.state.members
+      .filter((m) => {
+        const was = before.state.members.find((x) => x.individual_id === m.individual_id),
+          mine = this.answers()[m.individual_id];
+        return !!was && NEED_KINDS.some((k) => !!mine?.[k] && !sameNeed(m[k], was[k]) && !sameNeed(m[k], mine[k]));
+      })
+      .map((m) => m.individual_id);
+    if (!theirs.length) return '';
+    this.answers.update((a) => Object.fromEntries(Object.entries(a).filter(([id]) => !theirs.includes(id))));
+    const needs = (id: string) => this.needLines(id).join('; ') || 'none';
+    return theirs.length === 1
+      ? `${NEED_TAKEN}${this.given(theirs[0])} needs: ${needs(theirs[0])}. Yours wasn’t saved. Look at it beside the name, and change it there if it isn’t right.`
+      : `${NEED_TAKEN}${nameList(theirs.map((id) => this.given(id)))} need. ${theirs.map((id) => this.given(id) + ': ' + needs(id)).join('. ')}. Yours weren’t saved. Look at them beside the names, and change them there if they aren’t right.`;
   }
 
   // ---- Record ----
@@ -813,13 +1346,21 @@ export class CheckInPage {
   async record() {
     if (this.recording() || !this.canManage() || this.pending() || this.model.storageError()) return;
     this.problem.set('');
-    if (this.unknownPeople().length && !this.canRecordNeeds())
-      return this.problem.set('Their needs have to be recorded first, by someone with Household vulnerability access.');
+    if (this.unknownPeople().length && !this.canRecordNeeds()) {
+      // Practice run RG14 (26 Dec 2026): a colleague may have recorded them since, and the page never looked again.
+      this.readRooms(0);
+      return this.problem.set(NEEDS_FIRST);
+    }
     const gap = this.missing();
     if (gap) return this.problem.set(gap);
     if (!this.centreId()) return this.problem.set('Before you record: choose the center.');
     const room = this.room()?.id;
-    if (!room) return this.problem.set(this.noRoom() || ROOMS_READING);
+    if (!room) {
+      const why = this.noRoom();
+      // The last reading failed, so they are read again: "still being read" stayed there for good on a weak signal.
+      if (this.roomsUnread()) this.checkRooms();
+      return this.problem.set(why || ROOMS_READING);
+    }
     const epoch = this.epoch,
       id = this.aggregateId(),
       people = [...this.picked()],
@@ -827,6 +1368,8 @@ export class CheckInPage {
     this.held.set(this.rooms());
     this.recording.set(true);
     try {
+      await this.needsWrite;
+      if (!mine()) return;
       clearTimeout(this.readTimer);
       this.readEpoch++;
       await this.reader;
@@ -840,7 +1383,10 @@ export class CheckInPage {
       const centre = this.centreOption(),
         found = centre?.rooms.find((r) => r.id === room);
       if (!centre?.allowed || !found?.allowed)
-        throw Error(checkInReason([...(centre?.reasons ?? []), ...(found?.reasons ?? []), 'ARRIVAL_ROOM_UNAVAILABLE'][0]));
+        throw Error(
+          this.heldElsewhere()?.text ??
+            checkInReason([...(centre?.reasons ?? []), ...(found?.reasons ?? []), 'ARRIVAL_ROOM_UNAVAILABLE'][0]),
+        );
       this.model.chooseRoom(centre.id, room);
       for (const step of [() => this.model.save(), () => this.model.attest(this.source()), () => this.model.arrive()]) {
         await step();
@@ -851,14 +1397,24 @@ export class CheckInPage {
     } catch (e) {
       if (!mine()) return;
       this.problem.set(said(e));
-      if (!this.pending()) await this.readAgain(people);
+      if (this.pending()) return;
+      await this.readAgain(people);
+      if (mine() && this.allIn()) this.problem.set(this.allInWords());
     } finally {
       if (mine()) this.recording.set(false);
     }
   }
+  /** Two desks at two centers (26 Dec 2026): the late one is told which center has them, and what to do if they are here. */
+  private allInWords() {
+    const inside = this.members().filter((m) => m.state === 'present' && m.centre_id);
+    if (inside.every((m) => m.centre_id === this.centreId())) return ALL_IN;
+    const name = (m: (typeof inside)[number]) =>
+        m.centre_name ?? this.centres().find((c) => c.id === m.centre_id)?.name ?? 'another center',
+      where = nameList([...new Set(inside.map(name))]);
+    return `They are checked in already, at ${where}, so nothing was recorded twice. If they are here now, press Open family, then Review family transfer.`;
+  }
   private stopOnError() {
-    if (this.model.conflict())
-      throw Error('This family or the center changed just now. Check who is here, then press Record arrival again.');
+    if (this.model.conflict()) throw Error(CHANGED);
     if (this.model.error()) throw Error(this.model.error());
   }
   /** After a refusal the family is read again: what was typed stays, and the in-person tick is asked again. */
@@ -875,8 +1431,19 @@ export class CheckInPage {
       c = r.counter_results.find((x) => x.centre_id === s.placement.centre_id)?.counts,
       name = this.familyName();
     if (c && s.placement.centre_id === this.centreId()) this.after.set({ people: c.present, reserved: c.reserved });
+    this.addedNote.set('');
     const free = this.free(),
-      inside = c && 'Now inside: ' + plural(c.present, 'person', 'people') + ', ' + plural(c.present_families, 'family', 'families');
+      inside = c && 'Now inside: ' + plural(c.present, 'person', 'people') + ', ' + plural(c.present_families, 'family', 'families'),
+      reference = admissionReference('arrival', r.client_uuid);
+    // Kept on this computer so the incident's admission step can offer it as a choice (the server has no such list).
+    rememberAdmission(r.acting_person_id, {
+      reference,
+      kind: 'arrival',
+      recorded_at: r.recorded_at,
+      centre_label: s.centre_label,
+      room_label: s.room_label,
+      people: s.member_ids.length,
+    });
     this.done.set({
       family: name.replace(/\s+family$/i, ''),
       who: nameList(
@@ -890,7 +1457,11 @@ export class CheckInPage {
       rest: this.members()
         .filter((m) => m.eligible)
         .map((m) => m.id),
+      registration: r.aggregate_id,
+      needsFamily: r.family_id,
+      reference,
     });
+    this.typed.settled();
     this.focusOn('#ci-done');
   }
   /** "Check in Consolacion", or "Check in the other 2": the family members who are not here. */
@@ -904,13 +1475,31 @@ export class CheckInPage {
   checkInRest() {
     return this.openRegistration(this.aggregateId());
   }
-  /** An earlier press whose answer never came: asks the server what it saved. Nothing is sent again. */
+  /**
+   * An earlier press whose answer never came: asks the server what it saved. Nothing is sent again. CI-1 (25 Dec 2026): one
+   * the server never got stopped every other family at the desk for good; now the desk is free again, the same people ticked.
+   */
   async recover() {
+    const epoch = this.epoch,
+      id = this.aggregateId(),
+      ticked = [...this.picked()];
     this.problem.set('');
     await this.model.recover();
+    if (epoch !== this.epoch || id !== this.aggregateId()) return;
     if (this.pending()) return this.problem.set('We still can’t tell what was saved. Check again in a moment. Nothing is sent twice.');
-    if (this.model.receipt()?.kind === 'arrive') return this.finish();
-    await this.readAgain([...this.model.selected()]);
-    this.problem.set('They are not checked in yet. Fill in the rest, then press Record arrival again.');
+    const saved = this.model.receipt(),
+      people = saved ? [...this.model.selected()] : ticked;
+    if (saved?.kind === 'arrive') return this.finish();
+    await this.readAgain(people);
+    this.problem.set(
+      this.allIn()
+        ? this.allInWords()
+        : people.some((p) => !this.picked().includes(p))
+          ? CHANGED
+          : (saved ? '' : 'It was not saved. ') +
+            'They are not checked in yet. ' +
+            (people.length ? 'Fill in the rest' : 'Tick who is here') +
+            ', then press Record arrival again.',
+    );
   }
 }

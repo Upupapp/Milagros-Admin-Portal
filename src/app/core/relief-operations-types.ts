@@ -112,6 +112,11 @@ export type RuleContext = {
   history: RuleLedger[];
   history_complete: boolean;
   server_time: string;
+  /**
+   * Matrix S S7.11 (25 Dec 2026): a saved draft that differs from the published allowance and was never published (a move
+   * left half done shows here). Only on a server that has POST …/rules/move; left out by an older one.
+   */
+  draft_pending?: { draft_version: number; saved_at: string; cycle_id: string; moves_operation: boolean } | null;
 };
 export type RulePrograms = Page<{ program: ProgramLabel; applicable_assignment: Assignment | null; can_open: Capability }> & {
   contract: 'S07-PROGRAM-RULES-2';
@@ -121,6 +126,8 @@ type RuleExpectation = { expected_record_version: number; expected_draft_version
 export type SaveRuleDraft = Key<'S07-PROGRAM-RULES-2'> & RuleExpectation & { draft_form: RuleDraftForm };
 export type PublishRule = Key<'S07-PROGRAM-RULES-2'> & RuleExpectation & { reviewed_form_hash: string; reviewed_material_hash: string };
 export type RevokeRule = Key<'S07-PROGRAM-RULES-2'> & { expected_record_version: number; expected_active_revision: number; reason: string };
+/** Matrix S S7.11: POST …/rules/move, the published allowance pointed at another operation, saved and published together. */
+export type MoveRule = Key<'S07-PROGRAM-RULES-2'> & RuleExpectation & { cycle_id: string };
 export type RuleOriginal = {
   namespace: 'S07-PROGRAM-RULES-2';
   client_uuid: UUID;
@@ -214,12 +221,14 @@ export type OperationContext = {
    * publication, cycle and items are the program's newest relief operation. operations (Ella, 20 Dec 2026): every
    * relief operation still open that the request can go into, the newest first, each with the family's last pack in
    * it; family_last_pack is the last from any operation of the program. A server from before 20 Dec sends neither.
+   * eligibility (26 Dec 2026) is the program as it is now; an older server doesn't send it.
    */
   programs: {
     program: ProgramLabel;
     publication: PublishedRule;
     cycle: CycleOption;
     items: ItemOption[];
+    eligibility?: EligibilityOption;
     operations?: OperationChoice[];
     family_last_pack?: (FamilyPack & { operation_label: string | null }) | null;
   }[];

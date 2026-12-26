@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
-import { manilaDay } from './dates';
+import { fmtDate, manilaDay } from './dates';
 import { unitFor } from './relief-qty';
 import { warehouseInUse } from './relief-warehouse-remove';
 import type { ReliefApi, ReliefBarangayOption, ReliefSite } from './relief-api';
@@ -33,6 +33,18 @@ export interface PlanRow {
 export const PLAN_MAX_ROWS = 61;
 
 export const planKey = (warehouse: string, item: string) => warehouse + '|' + item;
+/** A plan has a barangay's item once, so a hand-out belongs to a row by its barangay and item. */
+export const siteKey = (r: Pick<PlanRow, 'barangay_id' | 'item_id'>) => r.barangay_id + '|' + r.item_id;
+/** What a running operation has done so far, in the item's smallest unit. */
+export interface PlanSoFar {
+  /** What already left the warehouse, by row. */
+  out: ReadonlyMap<string, bigint>;
+  /** Packs on hold for a family, by `siteKey`: still to hand out, but off the stock free to give already. */
+  held: ReadonlyMap<string, bigint>;
+  /** The same packs by row: such a row stays with its barangay and item, like one whose packs left. */
+  holds: ReadonlyMap<string, bigint>;
+}
+export const NOTHING_YET: PlanSoFar = { out: new Map(), held: new Map(), holds: new Map() };
 
 /** A decimal string as whole units of 10^-precision; null when it is not a plain decimal within the precision. */
 export function toUnits(v: string | null | undefined, precision: number): bigint | null {
@@ -64,32 +76,67 @@ export interface PlanLook {
   barangays: readonly ReliefBarangayOption[];
   warehouses: readonly WarehouseSummary[];
   items: readonly ItemSummary[];
+  /** Every warehouse the server shows this person, removed ones too; not given while it isn't read. */
+  known?: ReadonlySet<string>;
 }
+/**
+ * A saved row from a warehouse that isn't assigned to this person (25 Dec 2026): the server doesn't name it to them, so the
+ * row can't be checked or changed here and goes back as it is. A removed warehouse is named, so it is told apart.
+ */
+export const notAssigned = (r: Pick<PlanRow, 'warehouse_id'>, known: ReadonlySet<string> | undefined): boolean =>
+  !!r.warehouse_id && !!known && !known.has(r.warehouse_id);
 const named = (list: readonly { id: string; name: string }[], id: unknown, fallback: string) =>
   list.find((x) => x.id === id)?.name ?? fallback;
 
-/** The first thing stopping the plan, in plain words; '' when it can be saved. `giveable` null: stock not read. */
-export function planProblem(rows: readonly PlanRow[], giveable: ReadonlyMap<string, bigint> | null, look: PlanLook): string {
+/** What a row still needs of the free stock: what is planned less what already left the warehouse or is on hold there. */
+export function stillToGive(r: PlanRow, precision: number, soFar: PlanSoFar): bigint {
+  const left = (toUnits(r.planned_quantity, precision) ?? 0n) - (soFar.out.get(r.id) ?? 0n) - (soFar.held.get(siteKey(r)) ?? 0n);
+  return left > 0n ? left : 0n;
+}
+
+/**
+ * The first thing stopping the plan, in plain words; '' when it can be saved. `giveable` null: stock not read. `soFar`, for
+ * an operation that is running: what already left the warehouse or is on hold (it needs no free stock any more).
+ */
+export function planProblem(
+  rows: readonly PlanRow[],
+  giveable: ReadonlyMap<string, bigint> | null,
+  look: PlanLook,
+  soFar: PlanSoFar = NOTHING_YET,
+): string {
   if (rows.length > PLAN_MAX_ROWS) return `A plan has at most ${PLAN_MAX_ROWS} rows, one per barangay and item.`;
   const seen = new Set<string>(),
     totals = new Map<string, bigint>();
   for (const [i, r] of rows.entries()) {
     if (!r.barangay_id) return `Row ${i + 1}: choose the barangay.`;
     const b = named(look.barangays, r.barangay_id, 'A barangay');
+    const item = look.items.find((x) => x.id === r.item_id);
+    if (notAssigned(r, look.known)) {
+      // Not theirs to check, but the server takes a barangay's item once, whichever warehouse gives it.
+      const own = siteKey(r);
+      if (seen.has(own)) return `${b} has ${item?.name ?? 'an item'} twice. Keep one row for it.`;
+      seen.add(own);
+      continue;
+    }
     // Remove warehouse (22 Dec 2026): a row still naming a removed warehouse (one the list no longer has) is chosen again.
     if (!r.warehouse_id || (look.warehouses.length && !look.warehouses.some((w) => w.id === r.warehouse_id)))
       return `${b}: choose the warehouse the goods come from.`;
-    const item = look.items.find((x) => x.id === r.item_id);
-    if (!item) return `${b}: choose what is handed out.`;
+    if (!r.item_id) return `${b}: choose what is handed out.`;
+    if (!item)
+      return !giveable
+        ? 'Reading the stock free to give…'
+        : soFar.out.has(r.id)
+          ? `${b}: its item is out of use now. Put it back in use in Inventory, then change the plan.`
+          : `${b}: its item is out of use now. Choose another one, or remove the row.`;
     const q = r.planned_quantity.trim();
     if (!exactDecimalValid(q, item.precision))
-      return `${b}: enter how many ${item.unit_code} to hand out, more than zero${item.precision ? `, up to ${item.precision} decimal places` : ', a whole number'}.`;
+      return `${b}: enter how many ${unitFor(2, item.unit_code)} to hand out, more than zero${item.precision ? `, up to ${item.precision} decimal places` : ', a whole number'}.`;
     if (r.from && r.to && r.to < r.from) return `${b}: the last hand-out day is before the first.`;
-    const pair = r.barangay_id + '|' + r.item_id;
+    const pair = siteKey(r);
     if (seen.has(pair)) return `${b} has ${item.name} twice. Keep one row for it.`;
     seen.add(pair);
     const k = planKey(r.warehouse_id, r.item_id);
-    totals.set(k, (totals.get(k) ?? 0n) + (toUnits(q, item.precision) ?? 0n));
+    totals.set(k, (totals.get(k) ?? 0n) + stillToGive(r, item.precision, soFar));
   }
   if (!giveable) return rows.length ? 'Reading the stock free to give…' : '';
   for (const [k, total] of totals) {
@@ -97,7 +144,7 @@ export function planProblem(rows: readonly PlanRow[], giveable: ReadonlyMap<stri
       item = look.items.find((x) => x.id === i)!,
       free = giveable.get(k) ?? 0n;
     if (total > free)
-      return `${named(look.warehouses, w, 'The warehouse')} has ${fromUnits(free, item.precision)} ${unitFor(fromUnits(free, item.precision), item.unit_code)} of ${item.name} free to give, and the plan asks for ${fromUnits(total, item.precision)}. Lower the quantities or choose another warehouse.`;
+      return `${named(look.warehouses, w, 'The warehouse')} has ${fromUnits(free, item.precision)} ${unitFor(fromUnits(free, item.precision), item.unit_code)} of ${item.name} free to give, and the plan ${soFar.out.size || soFar.held.size ? 'still needs' : 'asks for'} ${fromUnits(total, item.precision)}. Lower the quantities or choose another warehouse.`;
   }
   return '';
 }
@@ -125,6 +172,14 @@ export function fromSites(sites: readonly ReliefSite[] | null | undefined): Plan
     from: s.starts_at ? manilaDay(s.starts_at) : '',
     to: s.ends_at ? manilaDay(s.ends_at) : '',
   }));
+}
+
+/** F3 (25 Dec 2026): the days a barangay's goods are handed out, in words; '' when the plan has none. */
+export function siteDays(s: Pick<ReliefSite, 'starts_at' | 'ends_at'>): string {
+  const from = s.starts_at ? fmtDate(s.starts_at) : '',
+    to = s.ends_at ? fmtDate(s.ends_at) : '';
+  if (from && to) return from === to ? `Hand out on ${from}` : `Hand out ${from} to ${to}`;
+  return from ? `Hand out from ${from}` : to ? `Hand out until ${to}` : '';
 }
 
 /** The server's plan codes in plain words, naming the warehouse and item it can; null for any other error. */
@@ -175,13 +230,16 @@ export class PlanStock {
   readonly giveable = signal<Map<string, bigint> | null>(null);
   readonly error = signal('');
   readonly loading = signal(false);
+  /** This person has no warehouse assigned, so none can be planned from. */
+  readonly unassigned = signal(false);
+  private readonly known = signal<ReadonlySet<string> | undefined>(undefined);
   private office = '';
   constructor(
     private readonly stock: ReliefStockApi,
     private readonly relief: ReliefApi,
   ) {}
   look(): PlanLook {
-    return { barangays: this.barangays(), warehouses: this.warehouses(), items: this.items() };
+    return { barangays: this.barangays(), warehouses: this.warehouses(), items: this.items(), known: this.known() };
   }
   async load(office: string, force = false) {
     if (!office || (!force && office === this.office && (this.loading() || this.giveable()))) return;
@@ -202,6 +260,8 @@ export class PlanStock {
       this.barangays.set([...barangays].sort((a, b) => a.name.localeCompare(b.name)));
       this.warehouses.set(warehouses);
       this.items.set(items);
+      this.known.set(new Set(ctx.warehouses.map((w) => w.id)));
+      this.unassigned.set(!!ctx.unassigned);
       const free = new Map<string, bigint>();
       for (const w of warehouses) {
         for (const l of await readAllLots(this.stock, w.id)) {

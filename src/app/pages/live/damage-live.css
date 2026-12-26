@@ -118,10 +118,15 @@ app-page-frame {
   border-color: var(--rose);
   background-color: var(--rose-50);
 }
+/* One under the other in a narrow box, side by side where the box has the page's width. */
 .ways {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: 0 var(--s-3);
   border-radius: var(--r-md);
+}
+.ways > :is(span, .other:has(input[name='way-text'])) {
+  grid-column: 1 / -1;
 }
 .ways .check {
   min-height: var(--ctl);
@@ -249,6 +254,11 @@ app-page-frame {
   text-align: center;
   cursor: pointer;
 }
+/* Sakuna review (23 Dec 2026): while the form saves, the box is dimmed and cannot take a file. */
+.drop:has(input:disabled) {
+  opacity: 0.6;
+  cursor: progress;
+}
 .drop.over {
   background: var(--brand-100);
 }
@@ -351,6 +361,10 @@ app-page-frame {
 .facts tr:last-child > * {
   border-bottom: 0;
 }
+/* Beside a taller box the rows share the height left. */
+.box > .facts {
+  flex: 1 1 auto;
+}
 .plain {
   margin: 0;
   padding: 0;
@@ -365,28 +379,30 @@ app-page-frame {
   flex-direction: column;
   gap: var(--s-3);
 }
-/* One line, oldest first: a dot for each thing that happened, joined to the next. */
+/* Down the page, oldest first: a dot for each thing that happened, joined to the next (live run L2.4, 25 Dec 2026: side
+   by side, one long note left the others empty under them). Where two or three columns fit it goes on in the next. */
 .moments {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-  gap: var(--s-4) 0;
+  columns: 3 18rem;
+  column-gap: var(--s-6);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .moments li {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: var(--s-6) var(--s-5) 0 0;
+  break-inside: avoid;
+  display: grid;
+  gap: var(--s-0);
+  padding-left: var(--s-6);
   overflow-wrap: anywhere;
+}
+.moments li:not(:last-child) {
+  margin-bottom: var(--s-3);
 }
 .moments li::before {
   content: '';
   position: absolute;
-  top: 2px;
+  top: var(--s-1);
   left: 0;
   width: var(--s-3);
   height: var(--s-3);
@@ -399,10 +415,10 @@ app-page-frame {
 .moments li:not(:last-child)::after {
   content: '';
   position: absolute;
-  top: 7px;
-  left: var(--s-5);
-  right: var(--s-2);
-  height: 2px;
+  top: var(--s-5);
+  bottom: calc(-1 * var(--s-3));
+  left: 5px;
+  width: 2px;
   background: var(--line);
 }
 .moments b {
@@ -413,6 +429,7 @@ app-page-frame {
   font-size: var(--fs-sm);
 }
 .moments .textlink {
+  justify-self: start;
   margin-left: 0;
 }
 .moments q {
@@ -420,10 +437,13 @@ app-page-frame {
   quotes: none;
 }
 /* Review (owner, 18 Dec 2026): the report's cards (damage-report.ts) at the left, the files and the decision beside them,
-   the history as steps. The charts, the note box and the steps take up any height left, so no card ends early. */
+   the barangay's other records and the history under both. The charts and the note box take up any height left (the middle
+   row is the one that grows), so no card ends early. Live run H1.16 (25 Dec 2026): beside the needs, a long history
+   stretched that card and left it mostly empty. */
 .review {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 21.5rem;
+  grid-template-rows: auto 1fr auto;
   gap: var(--s-4);
 }
 .review .card {
@@ -496,6 +516,41 @@ app-page-frame {
 }
 .review .decision {
   flex: 1;
+}
+.review .past,
+.review > app-damage-barangay-records {
+  grid-column: 1 / -1;
+}
+.part > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  cursor: pointer;
+  list-style: none;
+}
+.part > summary::-webkit-details-marker {
+  display: none;
+}
+.part > summary::after {
+  content: 'Show';
+  flex: none;
+  margin-left: auto;
+  color: var(--brand-700);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.part[open] > summary::after {
+  content: 'Hide';
+}
+.part > summary .last {
+  color: var(--slate);
+  font-size: var(--fs-sm);
+}
+.part[open] > summary .last {
+  display: none;
+}
+.part > summary ~ * {
+  margin-top: var(--s-3);
 }
 .decision fieldset {
   flex: 1;
@@ -625,32 +680,32 @@ app-page-frame {
 .result.wait .mark {
   color: var(--brand-700);
 }
+/* Live run L2.4 (25 Dec 2026): one step a row, down the page. Side by side, one long note left the other steps with 155
+   to 272 px of nothing under them. Where two or three columns fit the steps go on in the next, so a long history is short. */
 .steps2 {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
+  columns: 3 18rem;
+  column-gap: var(--s-6);
   margin: 0;
   padding: 0;
   list-style: none;
 }
+.steps2 li:not(:last-child) {
+  margin-bottom: var(--s-3);
+}
 .steps2 li {
   position: relative;
-  flex: 1;
+  break-inside: avoid;
   display: flex;
   gap: var(--s-3);
-  padding-bottom: var(--s-3);
+  min-width: 0;
   overflow-wrap: anywhere;
-}
-.steps2 li:last-child {
-  flex: none;
-  padding-bottom: 0;
 }
 .steps2 li:not(:last-child)::before {
   content: '';
   position: absolute;
-  top: var(--s-8);
-  bottom: 0;
-  left: calc(var(--s-8) / 2 - 1px);
+  top: var(--s-7);
+  bottom: calc(-1 * var(--s-3));
+  left: calc(var(--s-7) / 2 - 1px);
   width: 2px;
   background: var(--brand-200);
 }
@@ -658,8 +713,8 @@ app-page-frame {
   flex: none;
   display: grid;
   place-items: center;
-  width: var(--s-8);
-  height: var(--s-8);
+  width: var(--s-7);
+  height: var(--s-7);
   border-radius: var(--r-pill);
   background: var(--brand);
   color: var(--white);
@@ -667,43 +722,91 @@ app-page-frame {
 .steps2 .returned .dot {
   background: var(--gold-800);
 }
-.steps2 .next {
-  align-items: center;
-}
 .steps2 .next .dot {
   border: 2px dashed var(--brand-300);
   background: var(--white);
   color: var(--brand);
 }
+/* What happened and when, then who did it, with their note under it. */
+.steps2 li > div {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--s-0) var(--s-3);
+  min-width: 0;
+  padding-top: var(--s-1);
+}
 .steps2 b {
   font-weight: 600;
 }
+.steps2 .who {
+  grid-area: 2 / 1 / auto / -1;
+}
+.steps2 .when {
+  grid-area: 1 / 2;
+}
+.steps2 .next b {
+  grid-column: 1 / -1;
+}
 .steps2 q {
-  display: block;
-  margin-top: var(--s-1);
+  grid-column: 1 / -1;
   font-size: var(--fs-sm);
   quotes: none;
 }
 .steps2 .textlink {
-  display: block;
+  grid-column: 1 / -1;
+  justify-self: start;
   min-height: var(--ctl-sm);
   margin-left: 0;
 }
+/* Two columns: the files side by side, then the decision across the page, its boxes beside its note. */
 @media (max-width: 1180px) {
   .review {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: none;
   }
   .side {
     grid-area: auto / 1 / auto / -1;
-    order: 1;
+  }
+  .files ul {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .files li {
+    flex: 1 1 16rem;
+    min-width: 0;
+  }
+  .decision fieldset {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+  .decision fieldset > :not(.ticks, .field) {
+    grid-column: 1 / -1;
+  }
+  .result {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: center;
+    gap: 0 var(--s-4);
+    padding: var(--s-4);
+    text-align: left;
+  }
+  .result > :not(.mark) {
+    grid-column: 2;
+  }
+  .result .mark {
+    grid-row: 1 / span 5;
+    align-self: center;
   }
 }
 @media (max-width: 700px) {
   .review {
     grid-template-columns: minmax(0, 1fr);
   }
-  .side {
-    order: 0;
+  .decision fieldset {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .note {
@@ -721,6 +824,35 @@ app-page-frame {
   background: var(--rose-50);
   color: var(--rose);
 }
+/* Matrix G: the counts that don't fit (they warn, never block), the next step after a decision, and short notes under a box. */
+.warns {
+  margin: 0;
+  padding-left: var(--s-4);
+  display: grid;
+  gap: var(--s-1);
+  color: var(--gold-800);
+  font-size: var(--fs-sm);
+}
+.note.warn .warns {
+  margin-top: var(--s-1);
+  color: inherit;
+}
+.nexts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.endnote {
+  display: block;
+  margin-top: var(--s-1);
+  color: var(--gold-800);
+  font-size: var(--fs-xs);
+}
+.hand {
+  margin: 0;
+  color: var(--slate);
+  font-size: var(--fs-xs);
+}
 section.note {
   display: flex;
   flex-direction: column;
@@ -729,7 +861,7 @@ section.note {
   padding: var(--s-4);
 }
 @media (min-width: 981px) {
-  .line + .line .field > span:first-child {
+  .line ~ .line .field > span:first-child {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -791,19 +923,5 @@ section.note {
   .capture,
   .box {
     padding: var(--s-3);
-  }
-  .moments {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .moments li {
-    padding: 0 0 0 var(--s-6);
-  }
-  .moments li:not(:last-child)::after {
-    top: var(--s-5);
-    bottom: calc(-1 * var(--s-3));
-    left: 5px;
-    right: auto;
-    width: 2px;
-    height: auto;
   }
 }

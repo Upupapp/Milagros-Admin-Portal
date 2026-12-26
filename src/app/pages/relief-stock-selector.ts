@@ -1,11 +1,11 @@
 import { batchName } from '../core/relief-batch-name';
 import { plainQty, qtyUnit, unitFor } from '../core/relief-qty';
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
-import { ManilaPipe } from '../core/dates';
+import { ManilaPipe, fmtDate } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { reasonDetailTexts, reasonText } from '../core/relief-reason-text';
-import { stockChoiceReservable } from '../core/relief-stock-selection';
-import type { PhysicalStockSelectionView } from '../core/relief-stock-selection';
+import { batchExpired, stockChoiceReservable } from '../core/relief-stock-selection';
+import type { PhysicalStockChoice, PhysicalStockSelectionView } from '../core/relief-stock-selection';
 export type StockSelectionIntent =
   | { kind: 'load_more' | 'refresh' | 'compare' }
   | {
@@ -59,7 +59,9 @@ export class ReliefStockSelector {
   readonly locked = computed(
     () => this.busy() || !!this.uncertain() || this.blocked() || this.conflict() || this.changed() || !this.context().reserve.allowed,
   );
-  readonly selectedUsable = computed(() => stockChoiceReservable(this.selected(), this.context().claim));
+  readonly selectedUsable = computed(() => stockChoiceReservable(this.selected(), this.context().claim, this.context().checked_at));
+  readonly expired = (row: PhysicalStockChoice) => batchExpired(row, this.context().checked_at);
+  readonly day = fmtDate;
   readonly valid = computed(
     () =>
       !this.locked() &&
@@ -68,6 +70,19 @@ export class ReliefStockSelector {
       this.reference().length <= 2000 &&
       (!this.context().reference_required || !!this.reference().trim()),
   );
+  /**
+   * What the grey "Hold the approved amount" still waits for, in the form's order (practice run, 26 Dec 2026: with the batch
+   * chosen and the box ticked it stayed grey for the empty note, and nothing said so). A batch that can't be used says why itself.
+   */
+  readonly holdBlocker = computed(() => {
+    if (this.locked() || this.valid()) return '';
+    if (!this.warehouses().length) return 'No warehouse you can use has a batch of this item. Check Inventory.';
+    if (!this.warehouse()) return 'Choose a warehouse.';
+    if (!this.selected()) return 'Choose a batch.';
+    if (!this.selectedUsable()) return '';
+    if (this.context().reference_required && !this.reference().trim()) return 'Write the note, such as the hand-out list or logbook page.';
+    return this.reviewed() ? '' : 'Tick the box to say you checked the quantity, the warehouse and the batch.';
+  });
   private stamp() {
     const c = this.context(),
       selected = c.options.find((x) => x.lot_id === this.lot());

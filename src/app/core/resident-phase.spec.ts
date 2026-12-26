@@ -43,3 +43,31 @@ describe('residentView: a report reviewed as not actionable or a duplicate (E2E 
     expect(residentView('unknown_phase', 'not_actionable')).toBeNull();
   });
 });
+
+describe('residentView: what the app says under Submitted (edge check U4, 25 Dec 2026)', () => {
+  const step = (more: Parameters<typeof residentView>[2], outcome: string | null = null) => residentView('received', outcome, more);
+  const seenAt = '2026-12-14T02:42:00Z';
+  it('says when staff first opened the report, in Manila time, once the server gives the time', () => {
+    expect(step({ updates: ['received'], seenAt, opened: true })).toEqual({
+      status: 'Submitted',
+      step: 'Seen by the MDRRMO on 14 Dec 2026, 10:42 AM. Staff have not checked it yet.',
+    });
+  });
+  it('says it was seen, without a time, on a server that doesn’t give one; not seen when the server says nobody opened it', () => {
+    expect(step({ opened: true })!.step).toBe('Seen by the MDRRMO. Staff have not checked it yet.');
+    expect(step({ seenAt: null, opened: true })!.step).toBe('Report received. Staff have not checked it yet.');
+    expect(step({ opened: false })!.step).toBe('Report received. Staff have not checked it yet.');
+    expect(step({})).toEqual(RESIDENT_PHASE['received']);
+  });
+  it('says a report sent back after it had moved on is back in the queue, seen or not', () => {
+    const back = 'Your report is back in the MDRRMO queue for another look.';
+    expect(step({ updates: ['received', 'validated', 'closed', 'received'], seenAt, opened: true })!.step).toBe(back);
+    expect(step({ updates: ['received', 'legacy_closed', 'received'] })!.step).toBe(back);
+  });
+  it('keeps what staff found in a review, and every later phase’s own line', () => {
+    const more = { updates: ['received', 'validated', 'received'], seenAt, opened: true };
+    expect(step(more, 'duplicate')!.step).toBe(RESIDENT_REVIEW_OUTCOME.duplicate.review);
+    expect(residentView('validated', 'validate', more)).toEqual(RESIDENT_PHASE['validated']);
+    expect(residentView('closed', null, more)).toEqual(RESIDENT_PHASE['closed']);
+  });
+});

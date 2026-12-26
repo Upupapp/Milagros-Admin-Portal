@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import { describe, it, expect, vi } from 'vitest';
 import { AccessService, Person } from '../../core/access';
 import { ApiClient, ApiError } from '../../core/api-client';
+import { NeedsAction, RequestCharts } from '../overview/dashboard-blocks';
 import { LiveWorkQueue, StaffWorkItem, StaffWorkQueue, phaseOf, workDestination } from './work-queue';
 
 const person: Person = {
@@ -34,7 +35,7 @@ function setup(get = vi.fn().mockResolvedValue(queue)) {
     imports: [LiveWorkQueue],
     providers: [
       provideRouter([]),
-      { provide: AccessService, useValue: { current, signedIn: actor } },
+      { provide: AccessService, useValue: { current, signedIn: actor, scopeFilter: signal('ALL') } },
       { provide: ApiClient, useValue: { get } },
     ],
   });
@@ -51,26 +52,50 @@ describe('API work queue currentness and privacy', () => {
   it('loads canonical read-only work and uses the existing request detail route', async () => {
     const s = setup();
     await settled(s);
-    expect(s.get).toHaveBeenCalledWith('/staff/work-queue', expect.objectContaining({ query: { limit: 100 } }));
+    expect(s.get).toHaveBeenCalledWith('/staff/work-queue', expect.objectContaining({ query: { limit: 500 } }));
     expect(s.fixture.nativeElement.textContent).toContain('Synthetic citizen');
     expect(s.fixture.nativeElement.querySelector('a[href="/requests/dokyu/request-1"]')).not.toBeNull();
     expect(s.fixture.nativeElement.textContent).toContain('Next: Approve');
   });
-  it('does not show a fake zero or retained records while a read is loading or failing', async () => {
-    const s = setup();
+  it('P3-7 (26 Dec 2026): Refresh keeps the records while it reads and when it fails, and says from when they are', async () => {
+    const s = setup(),
+      el: HTMLElement = s.fixture.nativeElement;
     await settled(s);
     let reject!: (e: unknown) => void;
     s.get.mockImplementationOnce(() => new Promise((_r, j) => (reject = j)));
     const task = s.page.refresh();
     s.fixture.detectChanges();
-    expect(s.page.result()).toBeNull();
-    expect(s.fixture.nativeElement.textContent).toContain('Loading current work');
+    expect(el.textContent).toContain('Synthetic citizen');
+    expect(el.textContent).not.toContain('Loading current work');
     reject(new ApiError(0, 'NETWORK', 'lost'));
     await task;
+    // A quiet re-read that fails as well adds no second message.
+    s.get.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    await s.page.poll();
     s.fixture.detectChanges();
-    expect(s.fixture.nativeElement.textContent).not.toContain('Synthetic citizen');
-    expect(s.fixture.nativeElement.textContent).toContain('No saved queue');
+    expect(el.textContent).toContain('Synthetic citizen');
+    expect(el.querySelector('.note.bad')!.textContent).toMatch(/What you see is from .+ [AP]M\.$/);
+    expect(el.textContent).not.toMatch(/No saved queue|Could not update automatically/);
+    s.get.mockResolvedValueOnce({ total: 1, counts: { dokyu: 1 }, items: [{ ...item, id: 'request-2', who: 'Synthetic newcomer' }] });
+    await s.page.refresh();
+    s.fixture.detectChanges();
+    expect(el.textContent).toContain('Synthetic newcomer');
+    expect(el.textContent).not.toContain('Synthetic citizen');
+    expect(el.querySelector('.note.bad')).toBeNull();
+  });
+  it('a first read that fails shows no records and no zero', async () => {
+    let reject!: (e: unknown) => void;
+    const s = setup(vi.fn().mockImplementation(() => new Promise((_r, j) => (reject = j)))),
+      el: HTMLElement = s.fixture.nativeElement;
+    s.fixture.detectChanges();
+    expect(el.textContent).toContain('Loading current work');
+    reject(new ApiError(0, 'NETWORK', 'lost'));
+    await settled(s);
+    await settled(s);
     expect(s.page.result()).toBeNull();
+    expect(s.page.waiting()).toBeNull();
+    expect(el.textContent).toContain('No saved queue');
+    expect(el.textContent).not.toContain('What you see is from');
   });
   it('refreshes after an action and shows canonical empty rather than a locally removed row', async () => {
     const s = setup();
@@ -191,10 +216,60 @@ describe('API work queue currentness and privacy', () => {
     expect(a?.textContent).toContain('Open record');
     expect(s.fixture.nativeElement.textContent).not.toContain('This record type cannot be opened here yet');
   });
+  it('opens barangay updates, advisories and support records on the record itself (dash-04, dash-17, IMP-01)', () => {
+    const to = (kind: string) => workDestination({ ...item, kind, id: 'rec-1', link: 'https://example.test' });
+    expect(to('barangay_update')).toEqual({ commands: ['/residents/barangay-updates', 'rec-1'], exact: true });
+    expect(to('advisory_approval')).toEqual({ commands: ['/sakuna/advisories-and-alerts/review', 'rec-1'], exact: true });
+    expect(to('problem_report')).toEqual({ commands: ['/support/problem-reports'], exact: true, query: { open: 'rec-1' } });
+    expect(to('privacy_request')).toEqual({ commands: ['/support/privacy-requests'], exact: true, query: { open: 'rec-1' } });
+    expect(phaseOf('Reply', 'New')).toBe('check'); // dash-27
+    expect(phaseOf('Reply', 'Replied')).not.toBe('check');
+  });
+  it('shows a request sent back to the resident as waiting for them, and does not count it (dash-16)', async () => {
+    const back: StaffWorkItem = { ...item, id: 'request-2', status: 'Waiting Requirements', waiting_for: 'resident' };
+    const s = setup(vi.fn().mockResolvedValue({ total: 2, counts: { dokyu: 2 }, items: [item, back] }));
+    await settled(s);
+    expect(s.page.waiting()).toBe(1);
+    expect(s.fixture.nativeElement.textContent).toContain('Waiting for the resident');
+    expect(s.fixture.nativeElement.querySelector('[role=status].sr-only')?.textContent).toContain('1 waiting');
+  });
+  it('leaves it out of Needs action on the dashboard, and out of its count (dash-16)', async () => {
+    const back: StaffWorkItem = { ...item, id: 'request-2', who: 'Waiting Resident', waiting_for: 'resident' };
+    setup(vi.fn().mockResolvedValue({ total: 2, counts: { dokyu: 2 }, items: [back, item] }));
+    const f = TestBed.createComponent(NeedsAction);
+    await vi.waitFor(() => expect(f.componentInstance.state()).toBe('ok'));
+    expect(f.componentInstance.caption()).toBe('1 for me · oldest first');
+    expect(f.componentInstance.rows().map((r) => r.id)).toEqual(['request-1']);
+  });
+  it('Try again on the dashboard boxes shows that it is reading again, also when that fails too (26 Dec 2026)', async () => {
+    const lost = new ApiError(0, 'NETWORK', 'lost');
+    const s = setup(vi.fn().mockRejectedValue(lost));
+    s.current.set({ ...person, tabs: { ...person.tabs, dokyu: { subs: ['request-queue'], items: {} } } });
+    const boxes = [TestBed.createComponent(NeedsAction), TestBed.createComponent(RequestCharts)];
+    for (const f of boxes) {
+      f.detectChanges();
+      await vi.waitFor(() => expect(f.componentInstance.state()).toBe('error'));
+      let fail!: (e: unknown) => void;
+      s.get.mockImplementationOnce(() => new Promise((_r, j) => (fail = j)));
+      const again = f.componentInstance.load(false);
+      expect(f.componentInstance.state()).toBe('loading');
+      fail(lost);
+      await again;
+      expect(f.componentInstance.state()).toBe('error');
+    }
+  });
+  it('says that the header barangay does not filter the queue (dash-10)', async () => {
+    const s = setup();
+    TestBed.inject(AccessService).scopeFilter.set('Tawad');
+    await settled(s);
+    expect(s.fixture.nativeElement.textContent).toContain(
+      'Header barangay selection: Tawad. This selection does not filter the records shown here.',
+    );
+  });
   it('labels truncated lists and does not treat unknown destinations as connected records', async () => {
     const s = setup(vi.fn().mockResolvedValue({ ...queue, total: 150 }));
     await settled(s);
-    expect(s.fixture.nativeElement.textContent).toContain('Showing the oldest 1 records');
+    expect(s.fixture.nativeElement.textContent).toContain('Showing the oldest 1 of 150 records. The newest are not listed here');
     expect(workDestination({ ...item, kind: 'unknown', link: 'https://example.test' })).toBeNull();
     expect(workDestination({ ...item, kind: 'duplicate', link: 'https://example.test' })).toEqual({
       commands: ['/residents/duplicate-accounts'],
@@ -238,7 +313,23 @@ describe('API work queue currentness and privacy', () => {
     expect(el.querySelector('li.card-item .pill')).toBeNull();
     expect(el.textContent).not.toContain('new since you looked');
   });
-  it('counts new work past the oldest 100 from the total', async () => {
+  it('lists a new SOS when more than a hundred older records wait: the server sends the oldest first and cuts the end off', async () => {
+    const old = Array.from({ length: 130 }, (_, i) => ({ ...item, id: 'request-' + i, ref: 'DOK-2026-' + (1000 + i) }));
+    const sos: StaffWorkItem = { ...item, kind: 'command_incident', id: 'case-9', ref: 'IR-2026-0031', title: 'SOS', action: 'Verify' };
+    const all = [...old, sos];
+    const s = setup(
+      vi.fn().mockImplementation(async (_path: string, o: { query: { limit: number } }) => ({
+        total: all.length,
+        counts: {},
+        items: all.slice(0, o.query.limit),
+      })),
+    );
+    await settled(s);
+    const text = s.fixture.nativeElement.textContent as string;
+    expect(text).toContain('IR-2026-0031');
+    expect(text).not.toContain('Showing the oldest');
+  });
+  it('counts new work past the end of the list from the total', async () => {
     const s = setup(vi.fn().mockResolvedValue({ ...queue, total: 150 }));
     await settled(s);
     s.get.mockResolvedValueOnce({ ...queue, total: 153 });
@@ -266,7 +357,7 @@ describe('API work queue currentness and privacy', () => {
 
 describe('My work queue by phase (Kim, 25 Nov 2026)', () => {
   it('puts each record in the lane of its next action', () => {
-    expect(['Verify', 'Approve', 'Process', 'Dispatch', 'Respond', 'Reply', 'Release', 'Sign'].map(phaseOf)).toEqual([
+    expect(['Verify', 'Approve', 'Process', 'Dispatch', 'Respond', 'Reply', 'Release', 'Sign'].map((a) => phaseOf(a))).toEqual([
       'check',
       'decide',
       'work',
@@ -276,5 +367,42 @@ describe('My work queue by phase (Kim, 25 Nov 2026)', () => {
       'release',
       'other',
     ]);
+  });
+
+  it('puts a new request (next: Start verification) under To check, and a fee at the counter under In progress (E2E 24 Dec 2026)', () => {
+    for (const status of ['Submitted', 'Pending Review', 'Resubmitted']) expect(phaseOf('Process', status), status).toBe('check');
+    for (const status of ['Approved', 'Under Verification', '']) expect(phaseOf('Process', status), status).toBe('work');
+    expect(phaseOf('Mark paid', 'Pending')).toBe('work');
+  });
+
+  it('opens a fee at the counter, or money owed back, on Transactions searched for that payment', () => {
+    const pay = { ...item, kind: 'payment', id: 'pay-1', ref: 'PAY-2026-0001' };
+    expect(workDestination(pay)).toEqual({ commands: ['/payments/transactions'], exact: true, query: { q: 'PAY-2026-0001' } });
+    expect(phaseOf('Refund', 'Paid')).toBe('work');
+    expect(workDestination({ ...pay, action: 'Refund' })?.query).toEqual({ q: 'PAY-2026-0001' });
+    // Without a number: every pending payment, or every one to refund (PAY-12).
+    expect(workDestination({ ...pay, ref: '' })?.query).toEqual({ status: 'pending' });
+    expect(workDestination({ ...pay, ref: '', action: 'Refund' })?.query).toEqual({ status: 'refund_due' });
+  });
+
+  it('says who an advisory is for, and never "No barangay supplied" on one', async () => {
+    const advisory: StaffWorkItem = {
+      ...item,
+      kind: 'advisory_approval',
+      id: 'adv-1',
+      ref: '',
+      who: null,
+      barangay: null,
+      status: 'In review',
+    };
+    const items = [
+      { ...advisory, barangay: 'Whole LGU' },
+      { ...advisory, id: 'adv-2' },
+      { ...item, barangay: null },
+    ];
+    const s = setup(vi.fn().mockResolvedValue({ total: 3, counts: {}, items }));
+    await settled(s);
+    const lines = [...(s.fixture.nativeElement as HTMLElement).querySelectorAll('li.card-item > .muted')].map((x) => x.textContent!.trim());
+    expect(lines).toEqual(['Whole LGU · In review', 'In review', 'No barangay supplied · Under Review']);
   });
 });

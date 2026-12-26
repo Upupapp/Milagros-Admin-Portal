@@ -28,9 +28,7 @@ export function blockNote(b: RegisterSource<unknown> | null | undefined, what: s
   selector: 'app-incident-summary',
   imports: [BarList, TrendColumns, Donut],
   template: `
-    @if (error()) {
-      <p class="note bad" role="alert">{{ error() }}</p>
-    } @else if (loading() && !data()) {
+    @if (loading() && !data()) {
       <p class="muted" role="status">Loading the summary…</p>
     } @else if (data(); as a) {
       <p class="muted">{{ rangeText() }}@if (partialNote()) { · {{ partialNote() }} }</p>
@@ -64,7 +62,7 @@ export function blockNote(b: RegisterSource<unknown> | null | undefined, what: s
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
     .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--s-4); }
     .cap { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
-    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.warn { background: var(--gold-50); color: var(--gold-800); } .note.bad { background: var(--rose-50); color: var(--rose); }
+    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     /* UI review FE-14: figures only; labels keep normal hyphens. */
     td:not(:first-child) { font-variant-numeric: tabular-nums; }
   `,
@@ -72,7 +70,6 @@ export function blockNote(b: RegisterSource<unknown> | null | undefined, what: s
 export class IncidentSummary {
   readonly data = input<IncidentAnalytics | null>(null);
   readonly loading = input(false);
-  readonly error = input('');
   readonly dur = duration;
 
   private readonly cmd = computed(() => usable(this.data()?.command));
@@ -95,9 +92,14 @@ export class IncidentSummary {
   });
   readonly allClosed = computed(() => (!this.cmd() && !this.leg() ? 'Nothing here is in your access.' : ''));
 
+  private readonly decided = computed(() => {
+    const d = this.cmd()?.received_decided;
+    return d ? d.duplicate + d.not_actionable : 0;
+  });
   readonly statusRows = computed(() =>
     [
       ...barRows(this.cmd()?.by_phase, (k) => PHASE_LABELS[k] ?? k),
+      ...barRows({ reviewed: this.decided() }, () => 'Reviewed, ready to close'),
       ...barRows(this.leg()?.by_status, (k) => k + ' (older app)').map((r) => ({ ...r, key: 'legacy:' + r.key })),
     ].sort((a, b) => b.value - a.value),
   );

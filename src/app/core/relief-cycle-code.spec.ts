@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bump, nextBatchCode, nextCycleCode, nextCycleName } from './relief-cycle-code';
+import { bump, nextBatchCode, nextCycleCode, nextCycleName, nextOperationCode, operationWord } from './relief-cycle-code';
 
 const cycle = (code: string, name: string, opens_at: string) => ({ code, name, opens_at });
 
@@ -33,6 +33,31 @@ describe('next relief cycle code and name', () => {
     expect(nextCycleCode([cycle('TYPHOON', 'Typhoon relief', '2026-12-01T00:00:00Z')], new Date('2026-12-16T20:00:00Z'))).toBe(
       'CYCLE-2026-12-01',
     );
+  });
+
+  it('matrix S S2.79, S7.14 (25 Dec 2026): a new operation’s code starts with the disaster’s hazard, numbered within its month', () => {
+    const now = new Date('2026-12-24T18:00:00Z'); // 25 Dec in Manila
+    expect(operationWord('disaster', 'typhoon')).toBe('TYPHOON');
+    expect(operationWord('disaster', 'drought')).toBe('DROUGHT');
+    expect(operationWord('disaster', 'storm_surge')).toBe('SURGE');
+    expect(operationWord('disaster', 'earthquake')).toBe('QUAKE');
+    expect(operationWord('disaster', 'other')).toBe('DISASTER');
+    expect(operationWord('regular', 'flood')).toBe('REGULAR');
+    // The hazard unknown (the disaster register not readable): read from the disaster's name, else DISASTER.
+    expect(operationWord('disaster', null, 'Typhoon Dante')).toBe('TYPHOON');
+    expect(operationWord('disaster', undefined, 'December dry spell')).toBe('DROUGHT');
+    expect(operationWord('disaster', '', 'Sample event')).toBe('DISASTER');
+    const codes = [
+      { code: 'FLOOD-2026-12-R14' },
+      { code: 'DROUGHT-2026-12-R2' },
+      { code: 'drought-2026-12-r5' },
+      { code: 'DROUGHT-2026-11-R9' },
+    ];
+    expect(nextOperationCode(codes, 'TYPHOON', now)).toBe('TYPHOON-2026-12-R1');
+    expect(nextOperationCode(codes, 'DROUGHT', now)).toBe('DROUGHT-2026-12-R6');
+    expect(nextOperationCode(codes, 'FLOOD', now)).toBe('FLOOD-2026-12-R15');
+    // A new month starts again at 1.
+    expect(nextOperationCode(codes, 'FLOOD', new Date('2027-01-05T00:00:00Z'))).toBe('FLOOD-2027-01-R1');
   });
 
   it('fills a new batch code from the item’s newest batch, or its initials and the month', () => {

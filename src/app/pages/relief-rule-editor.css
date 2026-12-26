@@ -286,3 +286,32 @@ details.checked > summary h2 {
   padding-top: var(--s-4);
   border-top: 1px solid var(--line);
 }
+/* FI-12 (24 Dec 2026): common decline reasons, each a start the reviewer can change. */
+.reasons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1);
+}
+.reasons .muted {
+  font-size: var(--fs-sm);
+}
+/* A saved decision's facts use the card's width (25 Dec 2026: they ran down its left edge). */
+dl.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  margin: 0;
+}
+dl.facts > div {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+dl.facts dt {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+dl.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

@@ -55,6 +55,11 @@ export interface EvacBundle {
   dependencies: { admission: 'unavailable' | 'test_only'; relief: 'unavailable' };
   private_needs: unknown | null;
   identity_current: boolean;
+  /**
+   * D8 (25 Dec 2026): in the list only, why the family's household record could not be read. Its members are then left out
+   * (`display.members` is empty), which says nothing about how many there are. An older server never sends it.
+   */
+  family_check?: { code: string; message: string };
 }
 export interface EvacMutation {
   snapshot: EvacAggregate;
@@ -88,6 +93,18 @@ export interface EvacRequest extends EvacRow {
   owner_user_id: string;
   request: string;
   state: 'requested';
+}
+/**
+ * C10 (25 Dec 2026): help a family asked for in the app and nobody answered yet: no assistance was recorded for the family since.
+ * `aggregate_id` is the family's registration; `centre_names` is where its members are checked in now, empty when nobody is.
+ */
+export interface EvacOpenRequest {
+  id: string;
+  aggregate_id: string;
+  family_name: string;
+  centre_names: string[];
+  request: string;
+  created_at: string;
 }
 export interface EvacHistory extends EvacRow {
   aggregate_id: string;
@@ -222,6 +239,13 @@ export class EvacuationApi {
       query: { limit: 25, cursor },
       signal,
     });
+  }
+  /**
+   * The open requests of every family this person can open, oldest first. Answered ones are passed over, so a page can be short
+   * or empty with `next_cursor` still set. A server from before 25 Dec 2026 answers 404.
+   */
+  openRequests(cursor?: string, signal?: AbortSignal) {
+    return this.api.get<EvacPage<EvacOpenRequest>>('/staff/evacuation-assistance-requests', { query: { limit: 50, cursor }, signal });
   }
   command(uuid: string, signal?: AbortSignal) {
     return this.api.get<EvacCommandReceipt>('/staff/evacuation-assistance-commands/' + encodeURIComponent(uuid), { signal });

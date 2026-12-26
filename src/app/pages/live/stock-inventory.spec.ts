@@ -7,6 +7,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { ReliefApi } from '../../core/relief-api';
 import { CurrentRound } from '../../core/relief-current-round';
 import { InventoryContext, LedgerEntry, ReliefStockApi, StockLot, WarehouseSummary } from '../../core/relief-stock-api';
+import { ApiError } from '../../core/api-client';
 import { until } from '../../../testing/until';
 import { ReliefInventoryPage } from './stock-inventory';
 
@@ -56,7 +57,7 @@ async function render(
   actions: string[],
   query: Record<string, string> = {},
   caps: Partial<InventoryContext['capabilities']> = {},
-  more: { warehouses?: WarehouseSummary[]; lots?: Record<string, StockLot[]>; unassigned?: boolean; wait?: boolean } = {},
+  more: { warehouses?: WarehouseSummary[]; lots?: Record<string, StockLot[]>; unassigned?: boolean; wait?: boolean; scope?: string } = {},
 ) {
   const current = signal(person(actions)),
     signedIn = signal({ id: 'staff-person' }),
@@ -99,7 +100,7 @@ async function render(
         : byWarehouse(w)
             .filter((l) => l.item.id === item && l.balance.on_hand !== null)
             .map((l) => move('stock_opening', l, null, l.balance.on_hand!)),
-    next_cursor: null,
+    next_cursor: null as string | null,
     server_time: '',
   }));
   const stock = {
@@ -111,7 +112,7 @@ async function render(
     imports: [ReliefInventoryPage],
     providers: [
       provideRouter([]),
-      { provide: AccessService, useValue: { current, signedIn, viewingAs } },
+      { provide: AccessService, useValue: { current, signedIn, viewingAs, scopeFilter: signal(more.scope ?? 'ALL') } },
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
       { provide: ReliefStockApi, useValue: stock },
       { provide: ReliefApi, useValue: { barangays: vi.fn().mockResolvedValue([{ id: 'b-w1', name: 'Tawad' }]) } },
@@ -222,7 +223,7 @@ describe('Inventory as a plain stock tally (Ella, 22 Dec 2026)', () => {
     x.page.setQuery({ warehouse: '', status: 'low' });
     expect(x.rows().map((r) => r[0])).toEqual(['Water Counted in packs']);
     const status = [...x.el.querySelectorAll<HTMLSelectElement>('.filters select')].at(-1)!;
-    expect([...status.options].map((o) => o.textContent!.trim())).toEqual(['All', 'Low', 'Out', 'Expired', 'Not counted']);
+    expect([...status.options].map((o) => o.textContent!.trim())).toEqual(['All', 'Use first', 'Low', 'Out', 'Expired', 'Not counted']);
     expect(x.el.querySelector<HTMLInputElement>('.srch input')!.placeholder).toBe('Item or warehouse');
     x.page.setQuery({ status: 'all', q: 'nothing like it' });
     expect(x.rows()).toEqual([['Nothing matches these filters.']]);
@@ -262,6 +263,42 @@ describe('Inventory as a plain stock tally (Ella, 22 Dec 2026)', () => {
     const reads = x.stock.context.mock.calls.length;
     x.el.querySelector<HTMLButtonElement>('app-stock-tally-list .tlink')!.click();
     await until(() => x.stock.context.mock.calls.length > reads);
+  });
+
+  it('P3-7 (26 Dec 2026): Refresh without a signal leaves the list and its counts, and says from when they are', async () => {
+    const x = await render(['View']);
+    await x.counted();
+    const before = x.rows(),
+      bad = () => x.el.querySelector('.rnote.bad');
+    x.stock.context.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Synthetic network error'));
+    [...x.el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Refresh')!.click();
+    await until(
+      () => !!bad(),
+      () => x.fixture.detectChanges(),
+    );
+    expect(bad()!.textContent).toMatch(/What you see is from .+ [AP]M\./);
+    expect(x.rows()).toEqual(before);
+    bad()!.querySelector('button')!.click();
+    await until(
+      () => !bad() && !x.page.book.loading(),
+      () => x.fixture.detectChanges(),
+    );
+    await x.counted();
+    expect(x.rows()).toEqual(before);
+  });
+
+  it('says Too many entries, with no Try again, when the stock record is too long to add up (25 Dec 2026)', async () => {
+    const x = await render(['View']);
+    await x.counted();
+    x.page.tally.clear();
+    x.stock.ledger.mockResolvedValue({ items: [], next_cursor: 'more', server_time: '' });
+    x.page.setQuery({ q: 'rice' });
+    await until(
+      () => x.rows()[0]![2] === 'Too many entries to add up here',
+      () => x.fixture.detectChanges(),
+    );
+    expect(x.el.querySelector('app-stock-tally-list .tlink')).toBeNull();
+    expect(x.rows()[0]![3]).toBe('150 15 held for hand-out');
   });
 
   it('leaves out Received and Handed out for someone whose access does not include the stock record', async () => {
@@ -325,7 +362,7 @@ describe('Inventory as a plain stock tally (Ella, 22 Dec 2026)', () => {
   it('tells someone with no warehouse assigned to ask for one, not that there are no warehouses (staging, 22 Dec 2026)', async () => {
     const x = await render(['View', 'Receive stock', 'Manage relief catalogue'], {}, {}, { warehouses: [], unassigned: true, wait: false });
     expect(x.text()).toContain('You aren’t assigned to a warehouse yet');
-    expect(x.text()).toContain('Ask your office head or the Super Admin.');
+    expect(x.text()).toContain('Ask the Super Admin.');
     expect(x.text()).not.toContain('No warehouses yet');
     expect(x.text()).not.toContain('Add one to start');
     // Receive stock would lead only to the same message, so the banner leaves it out.
@@ -367,5 +404,43 @@ describe('Inventory after Remove warehouse (Ella, 22 Dec 2026)', () => {
     x.page.setQuery({ warehouse: 'w3' });
     await x.counted();
     expect(x.rows()).toEqual([['Rice Counted in packs', 'Old store Removed', '7', '0', '7', '31 Mar 2027', 'In stock']]);
+  });
+
+  it('with one barangay chosen at the top, shows only the warehouses there and says so beside the title (matrix G M11)', async () => {
+    const annexStock = { ...lot('n1', 'Blankets'), warehouse: annex };
+    const x = await render(['View'], {}, {}, { lots: { w2: [annexStock] }, scope: 'Tawad' });
+    // North warehouse is in Barangay Tawad (b-w1); the Annex (b-w2) is not.
+    expect(x.page.rows().every((r) => r.warehouse.id === 'w1')).toBe(true);
+    expect(x.text()).toContain('Barangay Tawad only');
+    expect(x.text()).not.toContain('Blankets');
+    const options = [...x.el.querySelectorAll<HTMLSelectElement>('.filters select')[0]!.options].map((o) => o.textContent!.trim());
+    expect(options).toEqual(['All warehouses', 'North warehouse']);
+  });
+
+  it('lists the items with a batch to give first when Use first is chosen (matrix G, DR-54)', async () => {
+    const soon = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    const biscuits = { ...lot('u1', 'Biscuits', { reserved: '0', available: '120' }), warehouse: annex, expires_on: soon };
+    // The North warehouse's batches expire on 31 Mar 2027, within 3 months from 31 Dec 2026: the Annex alone keeps this
+    // test from depending on the day it runs, with a batch far from expiry beside the one to give first.
+    const blankets = { ...lot('u2', 'Blankets', { reserved: '0', available: '120' }), warehouse: annex, expires_on: '2099-12-31' };
+    const x = await render(['View'], { status: 'use_first', warehouse: 'w2' }, {}, { lots: { w2: [biscuits, blankets] } });
+    expect(x.page.query().status).toBe('use_first');
+    expect(x.page.shown().map((r) => (r.kind === 'item' ? r.item.name : ''))).toEqual(['Biscuits']);
+    const status = [...x.el.querySelectorAll<HTMLSelectElement>('.filters select')[1]!.options].map((o) => o.textContent!.trim());
+    expect(status).toContain('Use first');
+  });
+
+  it('says when an address names a filter that does not exist, instead of showing everything silently (matrix G N23.c)', async () => {
+    const x = await render(['View'], { status: 'xx' });
+    expect(x.page.query().status).toBe('all');
+    expect(x.text()).toContain('That filter isn’t available, so every status is shown.');
+    x.page.setQuery({ q: 'Rice' });
+    expect(x.text()).not.toContain('That filter isn’t available');
+  });
+
+  it('says so too when the address names a warehouse the person doesn’t have (matrix G N23.c)', async () => {
+    const y = await render(['View'], { warehouse: 'bogus' });
+    expect(y.page.query().warehouse).toBe('');
+    expect(y.text()).toContain('That filter isn’t available, so every warehouse is shown.');
   });
 });

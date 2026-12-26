@@ -1,8 +1,11 @@
-import { AfterViewInit, Component, ElementRef, input, output, viewChild } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 import { Icon } from '../../core/ui';
 import { barangayName } from '../../core/barangays';
 import type { ApiClient } from '../../core/api-client';
 import { canOpenSub, type Person } from '../../core/access';
+import { Clock } from '../../core/clock';
+import { type When, dateTime, dayTime, manilaDay, timeOfDay } from '../../core/dates';
+import { DialogKeys } from '../dialog';
 
 /** Shared styles of the live (API mode) list pages: the same toolbar, search and filters as the sample pages. */
 export const LIST_STYLES = `
@@ -54,6 +57,50 @@ export class ListState {
   readonly retry = output<void>();
 }
 
+/**
+ * "As of 3:42 PM" with the round button that reads the page again (P3-7, 26 Dec 2026): the one look on every page whose
+ * list or figures change while it stays open, at the end of a row that is already there. Give it the time of the last
+ * good read, so a refresh that fails leaves the old time; what the page shows stays too, and its reason ends with
+ * `shownFrom()` (core/dates.ts). Until something was read there is nothing to refresh, so nothing shows: the page's own
+ * "Loading…" or "Try again" stands there. What is between the tags (an info button) stands between the time and the button.
+ *
+ * The words give way first (26 Dec 2026): in a row with little room they wrap to a second line that is out of sight, and
+ * only the button stays, so nothing beside it moves to a line of its own. A screen reader still reads the time, and
+ * pointing at the button says it.
+ */
+@Component({
+  selector: 'app-as-of',
+  imports: [Icon],
+  host: { '[style.display]': "at() ? null : 'none'" },
+  template: `@if (at()) { <span class="at" [title]="full()"><span class="of">As of </span>{{ clock() }}</span><span class="end"><ng-content /><button type="button" class="again" [attr.aria-label]="label()" [title]="label() + '. As of ' + clock()" [disabled]="busy()" (click)="again.emit()"><app-icon name="rotate" [size]="16" /></button></span> }`,
+  styles: `
+    /* The host asks a row for the button's width only, and takes what is free up to its full words. The last line of its own
+       (the button's) stands at the top; a line that doesn't fit is below it and cut off. */
+    :host { display: inline-flex; flex: 999 0 var(--ctl-sm); flex-wrap: wrap-reverse; align-content: flex-end; align-items: center; justify-content: flex-end; gap: var(--s-2) var(--s-1); min-width: 0; max-width: max-content; height: var(--ctl-sm); overflow: clip; font-size: var(--fs-sm); font-weight: 400; color: var(--slate); }
+    .at { white-space: nowrap; }
+    .end { display: inline-flex; align-items: center; flex: none; gap: var(--s-1); }
+    /* On a phone the time stands beside its button without the two words, so it doesn't need a line of its own. */
+    @media (max-width: 500px) { .of { display: none; } }
+    .again { display: inline-grid; place-items: center; flex: none; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--brand-700); cursor: pointer; }
+    .again:hover { background: var(--brand-50); } .again:disabled { opacity: .5; cursor: default; }
+    /* The ring stands inside the round button: what is outside the host is cut off. */
+    .again:focus-visible { outline-offset: calc(-1 * var(--s-0)); }
+  `,
+})
+export class AsOf {
+  private readonly today = inject(Clock).today;
+  /** When what is shown was last read; nothing while it never was. */
+  readonly at = input<When>(null);
+  /** The page is being read now: the button waits. */
+  readonly busy = input(false);
+  /** What the button says to a screen reader and when pointed at: "Refresh the reports". */
+  readonly label = input('Refresh');
+  readonly again = output<void>();
+  protected readonly full = computed(() => dateTime(this.at()));
+  /** The time alone while it is today's; a page left open since yesterday says the day too. */
+  protected readonly clock = computed(() => (manilaDay(this.at()) === this.today() ? timeOfDay(this.at()) : dayTime(this.at())));
+}
+
 /** Previous and Next over the server's cursors, with the server's total. Hidden when everything fits on one page. */
 @Component({
   selector: 'app-cursor-pager',
@@ -86,36 +133,45 @@ export class CursorPager {
 }
 
 /**
- * A modal confirmation: a dimmed page, a titled box (role="alertdialog"), the first button focused, Escape cancels.
+ * A modal confirmation: a dimmed page, a titled box (role="alertdialog"), the first button focused, Escape cancels, Tab
+ * stays inside and focus goes back to the button that opened it (`pages/dialog.ts`).
  * The content between the tags explains what will happen; the parent runs the change on `confirm`. While `busy` (the
  * change is being sent) it stays open: Escape, the dimmed page and Cancel do nothing, so it never closes on a request
  * that is still running.
+ *
+ * A box that is higher than the window (a role's preview on a phone, 26 Dec 2026) scrolls between its title and its
+ * buttons, so both always stay in sight.
  */
 @Component({
   selector: 'app-confirm-dialog',
-  host: { '(document:keydown.escape)': 'close()' },
+  imports: [DialogKeys],
+  // Focus starts on Cancel, so Enter does not confirm by accident.
   template: `
     <div class="scrim" (click)="close()"></div>
-    <div class="box" role="alertdialog" aria-modal="true" [attr.aria-labelledby]="id + '-t'" [attr.aria-describedby]="id + '-d'" [attr.aria-busy]="busy()">
+    <div class="box" role="alertdialog" aria-modal="true" appDialog (dismiss)="close()" [attr.aria-labelledby]="id + '-t'" [attr.aria-describedby]="id + '-d'" [attr.aria-busy]="busy()">
       <h2 [id]="id + '-t'">{{ title() }}</h2>
-      <div [id]="id + '-d'" class="stack" style="gap: var(--s-2)"><ng-content /></div>
+      <div class="what"><div [id]="id + '-d'" class="stack" style="gap: var(--s-2)"><ng-content /></div></div>
       <div class="wrap" style="gap: var(--s-2); justify-content: flex-end">
-        <button type="button" class="btn" [disabled]="busy()" (click)="close()" #cancelBtn>{{ cancelLabel() }}</button>
-        <button type="button" class="btn" [class.primary]="!danger()" [class.danger]="danger()" [class.solid]="danger()" [disabled]="busy() || disabled()" (click)="confirm.emit()">{{ busy() ? 'Saving…' : confirmLabel() }}</button>
+        <button type="button" class="btn" [class.primary]="!confirmLabel()" [disabled]="busy()" (click)="close()" data-dialog-start>{{ cancelLabel() }}</button>
+        @if (confirmLabel()) { <button type="button" class="btn" [class.primary]="!danger()" [class.danger]="danger()" [class.solid]="danger()" [disabled]="busy() || disabled()" (click)="confirm.emit()">{{ busy() ? 'Saving…' : confirmLabel() }}</button> }
       </div>
     </div>
   `,
   styles: `
     :host { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: var(--s-3); }
     .scrim { position: absolute; inset: 0; background: rgb(15 23 42 / 0.45); }
-    .box { position: relative; display: flex; flex-direction: column; gap: var(--s-3); width: min(480px, 100%); padding: var(--s-4); border-radius: var(--r-lg); background: var(--white); box-shadow: 0 20px 50px rgb(15 23 42 / 0.25); font-size: var(--fs-md); }
+    .box { position: relative; display: flex; flex-direction: column; gap: var(--s-3); width: min(480px, 100%); max-height: 100%; padding: var(--s-4); border-radius: var(--r-lg); background: var(--white); box-shadow: 0 20px 50px rgb(15 23 42 / 0.25); font-size: var(--fs-md); }
     .box h2 { font-size: var(--fs-lg); font-weight: 600; }
+    .box h2, .box > .wrap { flex: none; }
+    /* Only this part scrolls. The room around it is for the ring of a field at its edge, which would be cut off. */
+    .what { min-height: 0; margin: calc(-1 * var(--s-1)); padding: var(--s-1); overflow-y: auto; overscroll-behavior: contain; }
   `,
 })
-export class ConfirmDialog implements AfterViewInit {
+export class ConfirmDialog {
   private static n = 0;
   protected readonly id = 'confirm-' + ++ConfirmDialog.n;
   readonly title = input.required<string>();
+  /** Empty when there is nothing to confirm: the box only tells, and Cancel (named by `cancelLabel`) is its one button. */
   readonly confirmLabel = input('Confirm');
   readonly cancelLabel = input('Cancel');
   readonly busy = input(false);
@@ -125,14 +181,9 @@ export class ConfirmDialog implements AfterViewInit {
   readonly danger = input(false);
   readonly confirm = output<void>();
   readonly cancel = output<void>();
-  private readonly cancelBtn = viewChild<ElementRef<HTMLButtonElement>>('cancelBtn');
   /** Cancel, Escape or the dimmed page: closes, unless the change is being sent. */
   protected close() {
     if (!this.busy()) this.cancel.emit();
-  }
-  ngAfterViewInit() {
-    // Focus starts on Cancel, so Enter does not confirm by accident.
-    this.cancelBtn()?.nativeElement.focus();
   }
 }
 

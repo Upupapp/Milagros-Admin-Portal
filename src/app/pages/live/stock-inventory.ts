@@ -5,11 +5,13 @@ import { API_CONFIG } from '../../core/api-config';
 import { ReliefApi } from '../../core/relief-api';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 import { ReliefStockApi } from '../../core/relief-stock-api';
-import { STOCK_FILTERS, StockBook, stockFilterOf, type StockQuery } from '../../core/relief-stock-table';
+import { STOCK_FILTERS, StockBook, stockFilterOf, unknownStockFilter, type StockQuery } from '../../core/relief-stock-table';
+import { barangayName, bareBarangay } from '../../core/barangays';
 import { TallyBook, matchesTally, tallyRows, warehousesHolding, type ItemRow } from '../../core/relief-stock-tally';
 import { warehouseInUse } from '../../core/relief-warehouse-remove';
+import { ServerClock } from '../../core/server-clock';
 import { Icon } from '../../core/ui';
-import { OfficeAssignmentHint } from './office-access';
+import { OfficeAssignmentHint } from './office-hint';
 import { ActionMenu } from './report-kit';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { STOCK_BASE } from './stock-list';
@@ -30,7 +32,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
   imports: [RouterLink, Icon, ReliefTabs, StockTallyList, OfficeAssignmentHint, ActionMenu],
   template: `
     @if (canView()) {
-      <app-relief-tabs active="stock">
+      <app-relief-tabs active="stock" [scope]="scoped() ? 'applied' : 'whole'">
         <!-- With no warehouse to receive into (none assigned, or none yet), Receive stock would lead nowhere. -->
         @if (ctx()?.capabilities?.receive_stock && places().length) {
           <a inBanner class="btn light" [routerLink]="[base, 'stock-receive']" [queryParams]="whereQuery()"
@@ -61,7 +63,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
         <h2>Stock access unavailable</h2>
         <p>You need Relief &amp; logistics access (View) and this warehouse’s barangay. Ask the Super Admin.</p>
       </section>
-    } @else if (book.error()) {
+    } @else if (book.error() && !book.readAt()) {
       <div class="rnote bad racts" role="alert">
         <span>{{ book.error() }}</span><span class="sp"></span
         ><button type="button" class="btn small" [disabled]="book.loading()" (click)="refresh()">Try again</button>
@@ -83,7 +85,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
       <!-- Found with an office head on staging (22 Dec 2026): warehouses exist, but none is assigned to this person. -->
       <section class="rcard">
         <h2>You aren’t assigned to a warehouse yet</h2>
-        <p>Ask your office head or the Super Admin.</p>
+        <p>Ask the Super Admin.</p>
       </section>
     } @else if (!places().length) {
       <section class="rcard">
@@ -95,10 +97,21 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
         <app-office-assignment-hint domain="relief" />
       </section>
     } @else {
+      <!-- P3-7 (26 Dec 2026): a refresh that failed leaves the last list, and says from when it is. -->
+      @if (book.error()) {
+        <div class="rnote bad racts" role="alert">
+          <span>{{ book.failure() }}</span><span class="sp"></span
+          ><button type="button" class="btn small" [disabled]="book.loading()" (click)="refresh()">Try again</button>
+        </div>
+      }
       <section class="rcard tcard" aria-labelledby="stock-h">
         <div class="thead">
           <h2 id="stock-h">{{ countLine() }}</h2>
         </div>
+        <!-- Matrix G N23.c: an address with a filter that doesn't exist says so instead of showing everything silently. -->
+        @if (unknownFilter()) {
+          <p class="rhint" role="status">That filter isn’t available, so every {{ unknownFilter() }} is shown.</p>
+        }
         <div class="filters">
           <label class="srch"
             ><app-icon name="search" [size]="16" /><input
@@ -114,7 +127,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
             >Warehouse
             <select [value]="query().warehouse" (change)="setQuery({ warehouse: $any($event.target).value })">
               <option value="">All warehouses</option>
-              @for (w of places(); track w.id) {
+              @for (w of scopedPlaces(); track w.id) {
                 <option [value]="w.id" [selected]="w.id === query().warehouse">{{ w.name }}{{ w.active === false ? ' (removed)' : '' }}</option>
               }
             </select></label
@@ -139,7 +152,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
           [ledger]="ledger()"
           [receiveInto]="!!ctx()?.capabilities?.receive_stock && catalogue()"
           caption="Stock by item and warehouse"
-          [empty]="filtered() ? 'Nothing matches these filters.' : 'No stock yet.'"
+          [empty]="emptyWords()"
           (retry)="retry($event)"
         />
       </section>
@@ -170,6 +183,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
 export class ReliefInventoryPage {
   private readonly access = inject(AccessService);
   private readonly config = inject(API_CONFIG);
+  private readonly serverClock = inject(ServerClock);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly stockApi = inject(ReliefStockApi);
@@ -194,22 +208,49 @@ export class ReliefInventoryPage {
   );
   /** Move stock shows when the server lets this account move stock, on their own account. */
   readonly canMove = computed(() => !this.access.viewingAs() && !!this.ctx()?.capabilities.transfer_stock);
-  readonly rows = computed(() => tallyRows(this.ctx()?.warehouses ?? [], this.book.lots()));
+  /**
+   * Matrix G M11: the barangay chosen at the top, while the barangays' names are known (a warehouse's barangay is read by
+   * name); '' for every barangay, or when the names could not be read (the page then says it shows the whole town).
+   */
+  readonly scoped = computed(() => {
+    const f = this.access.scopeFilter();
+    return f !== 'ALL' && this.book.barangays().size ? bareBarangay(f).toLowerCase() : '';
+  });
+  private readonly inScope = (w: { barangay_id: string }) => {
+    const b = this.scoped();
+    return !b || bareBarangay(this.book.barangays().get(w.barangay_id) ?? '').toLowerCase() === b;
+  };
+  readonly rows = computed(() => this.allRows().filter((r) => this.inScope(r.warehouse)));
+  /** Rows of every warehouse, whatever barangay is chosen: what tells "no warehouses yet" from "none in this barangay". */
+  private readonly allRows = computed(() => tallyRows(this.ctx()?.warehouses ?? [], this.book.lots(), this.serverClock.near()));
   /** Received and Handed out need the stock record (the ledger). */
   readonly ledger = computed(() => !!this.ctx()?.capabilities.view_ledger);
   /** Remove warehouse (22 Dec 2026): the warehouses in use, which the full list's main view counts. */
   readonly inUse = computed(() => (this.ctx()?.warehouses ?? []).filter(warehouseInUse));
   /** The table's warehouses: those in use, and a removed one only while a batch of it still holds stock. */
   readonly places = computed(() => {
-    const shown = new Set(this.rows().map((r) => r.warehouse.id));
+    const shown = new Set(this.allRows().map((r) => r.warehouse.id));
     return (this.ctx()?.warehouses ?? []).filter((w) => warehouseInUse(w) || shown.has(w.id));
+  });
+  /** The Warehouse filter's choices: the warehouses in the barangay chosen at the top. */
+  readonly scopedPlaces = computed(() => this.places().filter((w) => this.inScope(w)));
+  /** What an address asked for that doesn't exist: "status" or "warehouse"; '' when nothing (matrix G N23.c). */
+  readonly unknownFilter = signal(
+    unknownStockFilter(this.route.snapshot.queryParamMap?.get('status') ?? this.route.snapshot.queryParamMap?.get('level')) ? 'status' : '',
+  );
+  readonly emptyWords = computed(() => {
+    const f = this.access.scopeFilter();
+    if (this.filtered()) return 'Nothing matches these filters.';
+    if (this.scoped() && !this.scopedPlaces().length)
+      return 'No warehouse in ' + barangayName(f) + '. Choose every barangay at the top to see them all.';
+    return 'No stock yet.';
   });
   readonly barangayOf = (id: string) => this.book.barangay(id);
   readonly shown = computed(() => {
     const q = this.query();
     // Reads the names so a search by barangay updates once they arrive.
     this.book.barangays();
-    return this.rows().filter((r) => matchesTally(r, q, this.barangayOf));
+    return this.rows().filter((r) => matchesTally(r, q, this.barangayOf, this.serverClock.near()));
   });
   /** The rows on the page shown: only these are counted from the stock record. */
   readonly onPage = computed(() => pageOf([...this.shown()], this.page()).rows);
@@ -269,11 +310,17 @@ export class ReliefInventoryPage {
   async refresh() {
     this.controller?.abort();
     this.controller = new AbortController();
-    this.tally.clear();
-    await this.book.load({}, this.controller.signal);
+    // The counts go with the list they were made from: a read that failed leaves both as they were.
+    if (await this.book.load({}, this.controller.signal)) {
+      this.tally.clear();
+      if (this.ledger()) this.tally.want(this.onPage());
+    }
     // A warehouse the person no longer has is not kept as a filter.
     const w = this.query().warehouse;
-    if (w && this.ctx() && !this.places().some((x) => x.id === w)) this.setQuery({ warehouse: '' });
+    if (w && this.ctx() && !this.places().some((x) => x.id === w)) {
+      this.setQuery({ warehouse: '' });
+      this.unknownFilter.set('warehouse');
+    }
   }
   /**
    * Try again on a row that could not be counted: a read that failed is read again; a record that did not add up (stock
@@ -286,6 +333,7 @@ export class ReliefInventoryPage {
   }
   /** Changes the filters, starts at the first page and keeps them in the address (Back from a row returns to them). */
   setQuery(change: Partial<StockQuery>) {
+    this.unknownFilter.set('');
     const next = { ...this.query(), ...change };
     next.status = stockFilterOf(next.status);
     this.query.set(next);

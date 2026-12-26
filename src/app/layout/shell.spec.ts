@@ -58,7 +58,7 @@ describe('the portal shell', () => {
     await go('/');
     harness.detectChanges();
     const body = harness.routeNativeElement!.ownerDocument.body;
-    expect(tabs(body)).toEqual(['Dashboard', 'Residents', 'Dokyu', 'Tulong']);
+    expect(tabs(body)).toEqual(['Dashboard', 'Residents', 'Tulong']);
     // Staff land on what is waiting for them.
     expect(router.url).toBe('/dashboard/my-work-queue');
     await go('/tulong/applications');
@@ -78,6 +78,11 @@ describe('the portal shell', () => {
     const dokyu = Array.from(body.querySelectorAll('nav.side a')).find((a) => a.getAttribute('href') === '/dokyu/services-catalogue')!;
     expect(dokyu.textContent!.trim()).toBe('Services');
     expect(dokyu.closest('ul')!.textContent).not.toContain('Requirements & forms');
+    // Kim, 25 Dec 2026: Fees is gone too; Services shows each fee.
+    expect(dokyu.closest('ul')!.textContent).not.toContain('Fees');
+    await go('/dokyu/fees?service=x');
+    expect(router.url).toBe('/dokyu/services-catalogue?service=x');
+    harness.detectChanges();
     expect(body.querySelector('main h1')!.textContent!.trim()).toBe('Services');
   });
 
@@ -114,15 +119,15 @@ describe('the portal shell', () => {
     expect(body.querySelectorAll('main tbody tr').length).toBeGreaterThan(0);
     expect(body.querySelectorAll('main tbody .btn')).toHaveLength(0);
     expect(body.querySelector('.banner .btn')).toBeNull();
-    // The queue never moves a record by itself: it leads to the record's own page, where every step is disabled for them.
+    // The queue never moves a record by itself: it leads to the record's own page, where only the steps they can take are shown.
     expect(body.querySelectorAll('[aria-labelledby="d-h"] button.btn')).toHaveLength(0);
     const full = body.querySelector<HTMLAnchorElement>('[aria-labelledby="d-h"] a.btn')!;
     expect(full.textContent).toContain('Open the full record');
     await go(full.getAttribute('href')!);
     harness.detectChanges();
     const steps = Array.from(body.querySelectorAll<HTMLButtonElement>('[aria-labelledby="n-h"] button.btn'));
-    expect(steps.length).toBeGreaterThan(0);
-    expect(steps.every((b) => b.disabled)).toBe(true);
+    expect(steps).toHaveLength(0);
+    expect(body.querySelector('[aria-labelledby="n-h"]')!.textContent).toMatch(/ is done by (an approver|staff|the Municipal)/);
   });
 
   it('gives every staff member the bell, and the work queue in it only to those who can open My work queue (live test, 19 Dec 2026)', async () => {
@@ -207,14 +212,15 @@ describe('working a request', () => {
     harness.detectChanges();
     press('Mark to release');
     // Release is not in their access.
-    const release = buttons().find((b) => b.textContent!.trim() === 'Release')!;
-    expect(release.disabled).toBe(true);
-    expect(body.querySelector('[aria-labelledby="n-h"]')!.textContent).toContain('does not include: Release');
+    expect(buttons().some((b) => b.textContent!.trim() === 'Release')).toBe(false);
+    expect(body.querySelector('[aria-labelledby="n-h"]')!.textContent).toContain(
+      'Releasing is done by staff at the Municipal Social Welfare and Development Office.',
+    );
     // The queue shows the same status.
     await go('/tulong/applications');
     harness.detectChanges();
     expect(Array.from(body.querySelectorAll('main tbody tr')).find((r) => r.textContent!.includes('TUL-2026-0236'))!.textContent).toContain(
-      'Mark to Release',
+      'Ready for pickup',
     );
   });
 

@@ -2,11 +2,31 @@ import { Component, computed, inject, input, model } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { batchName } from '../../core/relief-batch-name';
 import { qtyUnit } from '../../core/relief-qty';
-import { STOCK_STATUS } from '../../core/relief-stock-status';
+import { STOCK_STATUS, useFirst } from '../../core/relief-stock-status';
+import { ServerClock } from '../../core/server-clock';
 import { expiryText, heldNote, type StockRow } from '../../core/relief-stock-table';
+import type { StockLot } from '../../core/relief-stock-api';
 import { Pager, pageOf } from '../pager';
 
 export const STOCK_BASE = '/sakuna/relief-and-logistics';
+
+/**
+ * Inventory's two lists on a phone (live test X2, 25 Dec 2026): each row is a short block, not a table squeezed until its
+ * numbers can't be read. The name and the status share the first line, where it is comes next, and the figures stand
+ * side by side under their own small labels.
+ */
+export const STOCK_BLOCK_CSS = `
+  @container fit (max-width: 520px) {
+    tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: var(--s-2) var(--s-3); padding: var(--s-3) var(--s-4); }
+    tbody td, tbody td.fit { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: var(--s-0); min-width: 0; padding: 0; white-space: normal; }
+    tbody td::before { margin: 0; }
+    tbody td:first-child, tbody td[data-label='Where'], tbody tr.none td[data-label='Warehouse'] { grid-column: span 2; }
+    tbody td[data-label='Status'] { grid-area: 1 / 3; align-items: flex-end; }
+    tbody td[data-label='Status']::before, tbody td[data-label='']::before { content: none; }
+    tbody td[data-label='Warehouse'], tbody tr.none td:first-child, tbody td[colspan]:first-child { grid-column: 1 / -1; }
+    tbody td .two small { min-width: 0; }
+  }
+`;
 
 /**
  * Inventory's stock table (master table, Ella, 22 Dec 2026), also on a warehouse's and an item's page: one row per batch,
@@ -85,7 +105,15 @@ export const STOCK_BASE = '/sakuna/relief-and-logistics';
                     }
                   </span>
                 </td>
-                <td data-label="Expires" class="fit">{{ expires(l) }}</td>
+                <!-- DR-54 (24 Dec 2026): goods that expire within 3 months say "Use first" under their date. -->
+                <td data-label="Expires" class="fit">
+                  <span class="two"
+                    >{{ expires(l) }}
+                    @if (useFirst(l)) {
+                      <small class="usefirst" title="Expires within 3 months: give it before newer stock.">Use first</small>
+                    }
+                  </span>
+                </td>
                 <td data-label="Status" class="fit">
                   <span class="pill plain {{ st.tone }}" [attr.title]="st.title">{{ st.label }}</span>
                 </td>
@@ -127,7 +155,8 @@ export const STOCK_BASE = '/sakuna/relief-and-logistics';
       <div class="foot"><app-pager [total]="rows().length" [(page)]="page" [label]="'Pages of ' + caption().toLowerCase()" /></div>
     }
   `,
-  styles: `
+  styles: [
+    `
     :host { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
     /* The table reaches the card's edges; its first and last cells keep the card's inner padding. */
     .scroll-x { margin: 0 calc(-1 * var(--s-4)); }
@@ -143,6 +172,7 @@ export const STOCK_BASE = '/sakuna/relief-and-logistics';
     .num { font-variant-numeric: tabular-nums; color: var(--ink); }
     .two { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; overflow-wrap: anywhere; }
     .two small { font-size: var(--fs-xs); color: var(--muted); font-weight: 400; }
+    .two small.usefirst { color: var(--gold-800); font-weight: 500; }
     tr.go { cursor: pointer; }
     tr.go:hover { background: var(--paper); }
     td a { color: var(--ink); font-weight: 500; text-decoration: none; }
@@ -151,6 +181,8 @@ export const STOCK_BASE = '/sakuna/relief-and-logistics';
     .muted { color: var(--muted); }
     .foot { display: flex; }
   `,
+    STOCK_BLOCK_CSS,
+  ],
 })
 export class StockList {
   readonly rows = input.required<readonly StockRow[]>();
@@ -166,6 +198,8 @@ export class StockList {
   protected readonly base = STOCK_BASE;
   protected readonly batchName = batchName;
   protected readonly expires = expiryText;
+  private readonly serverClock = inject(ServerClock);
+  protected readonly useFirst = (l: StockLot) => useFirst(l, this.serverClock.near());
   protected readonly held = heldNote;
   protected readonly shown = computed(() => pageOf([...this.rows()], this.page()).rows);
   private readonly router = inject(Router);

@@ -18,7 +18,7 @@ import {
   MAX_RANGE_DAYS_OF,
 } from '../../core/overview';
 import { PageFrame } from '../page-frame';
-import { Icon } from '../../core/ui';
+import { ChipRow, Icon } from '../../core/ui';
 import { KpiCard, KpiDelta } from '../kpi-card';
 import { duration } from '../../core/sakuna-analytics-api';
 import { SectionCard, SectionCards } from './section-cards';
@@ -127,7 +127,7 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
 
 @Component({
   selector: 'app-overview-frame',
-  imports: [PageFrame, OverviewExport, Icon, KpiCard, SectionCards, NgTemplateOutlet],
+  imports: [PageFrame, OverviewExport, ChipRow, Icon, KpiCard, SectionCards, NgTemplateOutlet],
   template: `
     <app-page-frame [tab]="tab()" active="overview" [title]="title()" [desc]="desc()" [live]="true" [pill]="pill()" [chip]="chip()"
       [action]="canExport() ? 'Export summary' : ''" [actionExpanded]="canExport() ? exporting() : null" actionControls="ov-export" (act)="toggleExport()">
@@ -180,7 +180,7 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     <div class="fbar" [class.has-parts]="parts().length > 0">
       @if (parts().length) {
         <!-- Owner-approved boards (30 Nov 2026): a long overview in parts, each with its own four figures and blocks. -->
-        <div class="parts segbar" role="group" aria-label="Overview parts">
+        <div class="parts segbar" appChipRow role="group" aria-label="Overview parts">
           @for (p of parts(); track p.key) {
             <button type="button" [class.on]="p.key === part()" [attr.aria-pressed]="p.key === part()" (click)="partChange.emit(p.key)">{{ p.label }}</button>
           }
@@ -209,6 +209,8 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
 
     <!-- GF-03: "Open a section" as the boards' section cards, each with its figure and mini chart, only for pages the person can open. -->
     @if (sections().length && !sectionsFolded()) { <app-section-cards [cards]="sections()" [look]="sectionLook()" /> }
+    <!-- Sakuna review (23 Dec 2026): an overview may put one line above its blocks (Sakuna: the open disasters). -->
+    <ng-content select="[lead]" />
     <div class="blocks"><ng-content /></div>
     <!-- Sakuna (owner, 1 Dec 2026): the section cards fold into one row under the blocks, so the page stays about one scroll. -->
     @if (sections().length && sectionsFolded()) {
@@ -358,7 +360,7 @@ export class OverviewFrame {
   readonly section = input.required<OverviewSection>();
   readonly ctl = input.required<OverviewController>();
   readonly kpis = input<Kpi[]>([]);
-  /** "Test data" when every reply on the page says so; otherwise "Live data". */
+  /** "Test data" when every reply on the page says so; otherwise nothing. */
   readonly allTest = input(false);
   readonly chip = input('');
   readonly sectionFilter = input<SectionFilter | null>(null);
@@ -381,7 +383,7 @@ export class OverviewFrame {
   protected readonly tab = computed(() => tabByKey(this.section())!);
   protected readonly title = computed(() => OVERVIEW_TITLE[this.section()]);
   protected readonly desc = computed(() => OVERVIEW_DESC[this.section()]);
-  protected readonly pill = computed(() => (this.allTest() ? 'Test data' : 'Live data'));
+  protected readonly pill = computed(() => (this.allTest() ? 'Test data' : ''));
   protected readonly canExport = computed(() => {
     const s = this.serverExport();
     return typeof s === 'boolean' ? s : canExportOverview(this.access.current(), this.section());

@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AccessService, canOpenSub } from '../../core/access';
+import { AccessService, can, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
@@ -9,7 +9,7 @@ import { RequestRow, ServicesApi } from '../../core/services-api';
 import { PageFrame } from '../page-frame';
 import { LIST_STYLES, ListState } from './live-bits';
 import { fmtDate } from '../../core/dates';
-import { toneOf } from '../../core/status';
+import { statusText, toneOf } from '../../core/status';
 
 /** Rows read per list for the request part (the server filters by appeal since v1.1.2). */
 const SCAN = 200;
@@ -53,7 +53,7 @@ type Lane = 'requests' | 'rejected' | 'info';
             <ul [attr.aria-label]="requestsTitle()">
               @for (r of shown('requests', rows()); track r.id) {
                 <li class="row">
-                  <div class="r1"><span class="who">{{ r.applicant_name }}</span><span [class]="'pill tone-' + tone(r.status)">{{ r.status }}</span></div>
+                  <div class="r1"><span class="who">{{ r.applicant_name }}</span><span [class]="'pill tone-' + tone(r.status)">{{ statusText(r.status) }}</span></div>
                   <span class="what">{{ r.reference_no }} · {{ r.type_name }} · Brgy. {{ r.barangay }}@if (r.appeal_state && r.appeal_state !== 'open') { · {{ appealLabel(r.appeal_state) }} }</span>
                   <div class="r3">
                     <span class="muted">Submitted {{ date(r.submitted_at) }}</span>
@@ -129,8 +129,9 @@ type Lane = 'requests' | 'rejected' | 'info';
     .seg button { min-height: calc(var(--ctl-sm) - 2 * var(--s-0) - 2px); padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--slate); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
     .seg button:hover { color: var(--brand-700); }
     .seg button.on { background: var(--brand); color: var(--white); }
-    .lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--s-3); align-items: start; }
-    .lane { --edge: var(--line); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--white); box-shadow: inset 0 3px 0 var(--edge), var(--shadow-sm); }
+    /* Look check (25 Dec 2026): the cards of a row share one height, and one left alone in the last row takes all of it. */
+    .lanes { display: flex; flex-wrap: wrap; gap: var(--s-3); }
+    .lane { --edge: var(--line); flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--white); box-shadow: inset 0 3px 0 var(--edge), var(--shadow-sm); }
     .lane.appeals { --edge: var(--gold); } .lane.rejected { --edge: var(--rose); } .lane.info { --edge: var(--processing); }
     .lane header { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-3) var(--s-3) var(--s-1); }
     .lane h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
@@ -143,13 +144,14 @@ type Lane = 'requests' | 'rejected' | 'info';
     .who { flex: 1; min-width: 0; color: var(--ink); font-size: var(--fs-sm); font-weight: 500; }
     .what { color: var(--muted); font-size: var(--fs-2xs); }
     .r3 .btn { margin-left: auto; }
-    .more { align-self: flex-start; min-height: var(--ctl-sm); margin: var(--s-1) var(--s-2); padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--brand-700); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
+    .more { align-self: flex-start; min-height: var(--ctl-sm); margin: auto var(--s-2) var(--s-1); padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--brand-700); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
     .more:hover { background: var(--brand-50); }
     .foot { margin: 0; padding: var(--s-2) var(--s-3); }
     `,
   ],
 })
 export class LiveAppeals {
+  protected readonly statusText = statusText;
   private readonly access = inject(AccessService);
   private readonly api = inject(ServicesApi);
   private readonly residents = inject(ResidentsApi);
@@ -285,9 +287,9 @@ export class LiveAppeals {
   protected toggle(lane: Lane) {
     this.open.update((o) => ({ ...o, [lane]: !o[lane] }));
   }
-  /** Decide is the main action on an appeal this person may work on; everything else opens the request. */
+  /** Decide is the main action on an appeal this person may decide (Approve on its item); everything else opens the request. */
   protected decide(r: RequestRow) {
-    return r.appeal_state === 'open' && r.can_work;
+    return r.appeal_state === 'open' && r.can_work && can(this.access.current(), r.kind, r.item, 'Approve');
   }
   protected date = fmtDate;
   protected tone = toneOf;

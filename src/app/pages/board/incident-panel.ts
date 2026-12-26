@@ -37,6 +37,8 @@ export interface IncidentPanelView {
   app?: string | null;
   /** An older-app report moves through its own statuses instead of the six steps. */
   legacy?: { statuses: readonly string[]; status: string | null } | null;
+  /** What the report says, in the reporter's own lines; left out when the list the panel reads doesn't carry it. */
+  said?: string | null;
   facts: IncidentPanelFact[];
   location: { text: string; unverified: boolean } | null;
   primary: IncidentPanelLink | null;
@@ -59,14 +61,18 @@ export function incidentSeverity(reviewed?: string | null, reported?: string | n
   imports: [RouterLink, Icon, IncidentProgress, StepProgress],
   template: `
     @let v = view();
-    <div class="top"><span class="ref">{{ v.ref }}</span><span [class]="'tag dot tone-' + v.status.tone">{{ v.status.label }}</span>
+    <div class="head"><div class="top"><span class="ref">{{ v.ref }}</span><span [class]="'tag dot tone-' + v.status.tone">{{ v.status.label }}</span>
       @for (t of v.tags; track t.label) { <span [class]="'tag tone-' + t.tone">{{ t.label }}</span> }</div>
     <h2>{{ v.title }}</h2>
-    <p class="line">{{ v.line }}</p>
+    <p class="line">{{ v.line }}</p></div>
     @if (v.legacy; as l) {
       <app-step-progress label="Status of this older-app report" [steps]="l.statuses" [states]="legacyStates(l)" [app]="v.app" doneLabel="Closed" />
     } @else {
       <app-incident-progress [phase]="v.phase" [decision]="v.decision" [app]="v.app" />
+    }
+    <!-- Edge check K3 (25 Dec 2026): the report's own words, the first lines of a long one; Open report has them all. -->
+    @if (v.said; as said) {
+      <div class="said"><span class="lt">What was reported</span><p>{{ said }}</p></div>
     }
     <dl class="kvs">
       @for (f of v.facts; track f.label) {
@@ -85,23 +91,34 @@ export function incidentSeverity(reviewed?: string | null, reported?: string | n
     </div>
   `,
   styles: `
-    :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; container: panel / inline-size; }
+    .head { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    /* As wide as the page (under a short list), the reference and the tags stand at the end of the title's line. */
+    @container panel (min-width: 640px) {
+      .head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-1) var(--s-4); }
+      .head h2 { grid-area: 1 / 1; } .head .top { grid-area: 1 / 2; } .head .line { grid-column: 1 / -1; }
+    }
     .top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .ref { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
     .tag { display: inline-flex; align-items: center; gap: var(--s-1); padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
     .tag.dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
     h2 { margin: 0; font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.3px; color: var(--ink); overflow-wrap: anywhere; }
     .line { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
-    .kvs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); margin: 0; }
+    /* Two beside each other in a side panel; all in a row when the panel has a page's width. */
+    .kvs { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: var(--s-2); margin: 0; }
     .kvs > div { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
     .kvs dt { font-size: var(--fs-xs); color: var(--muted); }
     .kvs dd { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
     .loc { display: flex; gap: var(--s-2); align-items: flex-start; padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); color: var(--muted); }
+    .said { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); }
+    .said p { margin: 0; font-size: var(--fs-sm); color: var(--text); white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+    /* What a resident wrote is for the screen only: the browser's own Print leaves it out, as every export does. */
+    @media print { .said { display: none; } }
     .loc > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); min-width: 0; }
     .lt { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     .loc p { flex: 1 1 100%; margin: 0; font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere; }
     /* Owner (16 Dec 2026): the panel's buttons sit in one row; a long label wraps inside its button. */
-    .foot { display: flex; gap: var(--s-2); align-items: stretch; padding-top: var(--s-3); border-top: 1px solid var(--line); }
+    .foot { display: flex; gap: var(--s-2); align-items: stretch; margin-top: auto; padding-top: var(--s-3); border-top: 1px solid var(--line); }
     .foot > .btn { flex: 1 1 auto; min-width: 0; min-height: var(--ctl); justify-content: center; text-align: center; white-space: normal; }
     .foot > .btn:not(.primary) { flex: 0 1 auto; }
   `,

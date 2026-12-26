@@ -75,7 +75,7 @@ const detail = (status = 'Under Verification', version = 3, over: Record<string,
     ...over,
   }) as unknown as RequestDetail;
 
-/** Four requirements in each state: received, missing, flagged with its reason, replaced after a flag. */
+/** Four requirements: received, to check, flagged with its reason, and flagged before but with no file now. */
 const states = (status = 'Under Verification') =>
   detail(status, 5, {
     requirements: [
@@ -247,6 +247,19 @@ describe('FE-15 request page, API build', () => {
     expect(t.rows().length).toBe(0);
   });
 
+  it('names the office that can take a step on a Tulong application, not the one written on the program (review, 25 Dec 2026)', async () => {
+    const t = setup(
+      detail('Mark to Release', 5, {
+        steps: [{ ...step('Release', 'Release', 'Released'), allowed: false }],
+        request: { office: 'Office of the Mayor' },
+      }),
+    );
+    await until(() => !!t.el.querySelector('h1'), t.tick);
+    const next = t.norm(t.el.querySelector('[aria-labelledby="n-h"]'));
+    expect(next).toContain('Releasing is done by staff at the Municipal Social Welfare and Development Office.');
+    expect(next).not.toContain('Office of the Mayor');
+  });
+
   it('leads a Dokyu request back to the request queue, with its Payment tab', async () => {
     const t = setup(
       detail('Approved', 2, {
@@ -275,11 +288,12 @@ describe('FE-15 request page, API build', () => {
     expect(t.norm(t.el.querySelector('.sum .got'))).toBe('2 of 4 received');
     expect(t.el.querySelector('.sum .how')).toBeNull(); // FE-16: no link-lifetime note
     const rows = t.rows();
-    expect(rows.map((r) => t.norm(r.querySelector('.pill.state')))).toEqual(['Received', 'Missing', 'Flagged', 'Replaced']);
+    expect(rows.map((r) => t.norm(r.querySelector('.pill.state')))).toEqual(['Received', 'To check', 'Flagged', 'Received']);
     expect(t.norm(rows[0].querySelector('.file'))).toBe('Synthetic sample ID.jpg · JPEG image · 40 KB');
     expect(t.norm(rows[2].querySelector('.file'))).toBe('Synthetic bill page 2.png · PNG image · 30 KB · 1 more file');
     expect(t.norm(rows[2].querySelector('.why'))).toBe('Flagged: The bill is cut off at the bottom.');
     expect(t.norm(rows[3].querySelector('.name'))).toBe('Certificate of Indigency (Optional)');
+    // Never Replaced beside "No file uploaded" (25 Dec 2026).
     expect(t.norm(rows[3].querySelector('.file'))).toBe('No file uploaded for this requirement.');
     // A checkbox on every row that can be ticked now; the flagged one shows its state without a control.
     expect(
@@ -294,7 +308,7 @@ describe('FE-15 request page, API build', () => {
       ['Flag Certificate of Indigency'],
     ]);
     expect(t.norm(t.el.querySelector('app-request-requirements > p.muted'))).toBe(
-      'Open each file before you tick it. Requirements are ticked while the request is under verification.',
+      'Open each file before you tick it. They can be ticked until the request is approved.',
     );
     // Thumbnails: small images only, each through FilesApi; the PDF and the 5 MB scan keep an icon.
     await until(() => rows[0].querySelector('.thumb img') !== null && rows[2].querySelector('.thumb img') !== null, t.tick);

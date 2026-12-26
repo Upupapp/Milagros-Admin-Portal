@@ -131,7 +131,7 @@ const MAIN_PAGES: PageConfig[] = [
       ['Open requests', '373', 'doc', 'blue'],
       ['Pending Review', '75', 'clock', 'gold'],
       ['Under Review', '45', 'alert', 'gold'],
-      ['Mark to Release', '52', 'box', 'green'],
+      ['Ready for pickup', '52', 'box', 'green'],
     ],
     title: 'Document requests',
     hint: 'Oldest first',
@@ -567,7 +567,7 @@ const MAIN_PAGES: PageConfig[] = [
     stats: [
       ['Barangays', '27', 'pin', 'blue'],
       ['People, 2020 census', '57,538', 'users', 'green'],
-      ['Status labels', '18', 'tag', 'gold'],
+      ['People per km²', '102', 'layers', 'gold'],
       ['Land area', '565.30 km²', 'layout', 'slate'],
     ],
     title: 'The 27 barangays',
