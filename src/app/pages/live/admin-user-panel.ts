@@ -12,6 +12,7 @@ import { noAnswer } from '../../core/lost-answer';
 import { tabByKey } from '../../core/nav';
 import { DOMAINS, OfficeAccessApi, hasFunction, type DomainSpec } from '../../core/office-access-api';
 import {
+  comesAlone,
   fillContactsFromRole,
   givesContacts,
   givesEveryContact,
@@ -783,21 +784,25 @@ export class AdminUserPanel {
       kept = new Map<string, string[]>(),
       then = { ...u, disabled_at: null, person: { tabs: to.grant ?? {} } },
       none: string[] = [],
-      byRole: string[] = [];
+      byRole: string[] = [],
+      put = (where: Map<string, string[]>, name: string, d: DomainSpec) => where.set(name, [...(where.get(name) ?? []), d.label]);
     for (const { d, offices, holdings } of lists.filter((l) => opens(l.d))) {
       const { ids, asRole } = officesAfter(to, from, d, offices, holdings.get(u.person_id)?.office_ids ?? []),
         gives = roleGives(to, d, offices) ?? [];
       if (!ids.length) (officeState(then, d, undefined, to) === 'by-role' ? byRole : none).push(d.label);
       else {
         const all = offices.length > 1 && ids.length === offices.length,
-          name = all ? 'every office' : listed(offices.filter((o) => ids.includes(o.id)).map((o) => officeShortName(o.name))),
-          where = asRole || ids.every((id) => gives.includes(id)) ? by : kept;
-        where.set(name, [...(where.get(name) ?? []), d.label]);
+          name = all ? 'every office' : listed(offices.filter((o) => ids.includes(o.id)).map((o) => officeShortName(o.name)));
+        put(asRole || ids.every((id) => gives.includes(id)) ? by : kept, name, d);
       }
     }
-    const hidden = DOMAINS.filter((d) => !this.book.sections().includes(d) && opens(d)).map((d) => d.label),
-      words = (m: Map<string, string[]>) =>
-        [...m].map(([name, where]) => (name || 'an office no longer listed') + ' for ' + listed(where)).join('; ');
+    const hidden: string[] = [];
+    for (const d of DOMAINS.filter((d) => !this.book.sections().includes(d) && opens(d)))
+      // The two MDRRMO roles bring their office there too, whoever gives them: nobody is sent to the Super Admin for it.
+      if (comesAlone(to, d, from)) put(by, officeShortName(to.office ?? ''), d);
+      else hidden.push(d.label);
+    const words = (m: Map<string, string[]>) =>
+      [...m].map(([name, where]) => (name || 'an office no longer listed') + ' for ' + listed(where)).join('; ');
     return [
       capital(words(by)),
       kept.size ? 'Kept, set for them only: ' + words(kept) : '',
