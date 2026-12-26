@@ -10,6 +10,8 @@ function render() {
   f.detectChanges();
   return { f, el: f.nativeElement as HTMLElement, toasts: TestBed.inject(Toasts) };
 }
+/** The pointer on a message: moved there, or only resting where the message appeared. */
+const pointer = (moved: number) => Object.defineProperty(new MouseEvent('mousemove'), 'movementX', { value: moved });
 const texts = (el: HTMLElement) => [...el.querySelectorAll('.toast p')].map((p) => p.textContent?.trim());
 
 describe('toasts', () => {
@@ -96,7 +98,7 @@ describe('toasts', () => {
     f.detectChanges();
     vi.advanceTimersByTime(1000);
     const card = el.querySelector('.toast')!;
-    card.dispatchEvent(new MouseEvent('mouseenter'));
+    card.dispatchEvent(pointer(3));
     vi.advanceTimersByTime(TOAST_MS.success * 3);
     f.detectChanges();
     expect(texts(el)).toEqual(['Saved.']);
@@ -112,6 +114,17 @@ describe('toasts', () => {
     vi.advanceTimersByTime(1);
     f.detectChanges();
     expect(texts(el)).toEqual(['Sent.']);
+  });
+
+  it('a pointer that only rests where the message appeared, as after a press on Save, holds nothing', () => {
+    const { f, el, toasts } = render();
+    toasts.success('Saved.');
+    f.detectChanges();
+    el.querySelector('.toast')!.dispatchEvent(pointer(0));
+    expect(toasts.held).toBe(false);
+    vi.advanceTimersByTime(TOAST_MS.success);
+    f.detectChanges();
+    expect(texts(el)).toEqual([]);
   });
 
   it('waits while the keyboard is on it', () => {
@@ -179,6 +192,9 @@ describe('toasts', () => {
       vi.advanceTimersByTime(10);
       f.detectChanges();
       expect(el.style.getPropertyValue('--up')).toBe('');
+      // Any time while it stands: the panel that opens may bring the button seconds later.
+      vi.advanceTimersByTime(TOAST_MS.success - 1000);
+      f.detectChanges();
       document.body.append(bar);
       vi.advanceTimersByTime(500);
       f.detectChanges();

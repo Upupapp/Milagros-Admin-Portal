@@ -914,6 +914,8 @@ describe("one staff member's page", () => {
     await settle(() => text().includes('In Sakuna, they see only the records of the offices set here.'));
     await router.navigateByUrl('/access/permissions/operational?person=rosa');
     await settle(() => router.url === PERSON + '&tab=contacts');
-    await settle(() => text().includes('They see no contacts yet.'));
+    await settle(() => text().includes("They can't open Emergency contacts yet, so what is set here doesn't count until then."));
+    // One line about that, not a second one below it that asks to choose contacts now.
+    expect(text()).not.toContain('They see no contacts yet.');
   });
 });
