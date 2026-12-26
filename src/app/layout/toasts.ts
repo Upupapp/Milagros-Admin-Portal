@@ -1,17 +1,40 @@
-import { Component, OnDestroy, computed, inject } from '@angular/core';
+import { Component, ElementRef, OnDestroy, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Toast, Toasts } from '../core/toast';
 import { Icon } from '../core/ui';
+
+/** Where something stands on the screen. */
+type Box = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
+/** Free space under the stack once it stands above a button. */
+const GAP = 8;
+/** When to look for buttons under it: the one that comes next may appear a moment after the message. */
+const LOOKS_MS = [0, 400, 1200];
+
+/**
+ * How far up the stack goes so that it covers no button (practice run, 26 Dec 2026: "Saved." lay over the button that comes
+ * next). 0 is its usual place, also when the lower half of the screen has no room for it.
+ */
+export function wayUp(stack: Box, buttons: readonly Box[], screen: number): number {
+  for (let up = 0; stack.top - up >= screen / 2;) {
+    const under = buttons.filter(
+      (b) => b.left < stack.right && b.right > stack.left && b.top < stack.bottom - up && b.bottom > stack.top - up,
+    );
+    if (!under.length) return up;
+    up = stack.bottom + GAP - Math.min(...under.map((b) => b.top));
+  }
+  return 0;
+}
 
 /**
  * The toast stack (owner, 26 Nov 2026), mounted once in the shell: lower right, newest at the bottom; on a phone, along
  * the bottom inside the gutter. Two live regions that are always on the page, so a screen reader hears each new toast:
  * `role="status"` (polite) for done and info, `role="alert"` for errors, which sit below them. Nothing here takes focus.
  * While the pointer or the keyboard is on a toast, none counts down. With reduced motion, they appear without sliding.
+ * A button that stands in that corner, such as Save in a bar at the bottom, stays free: the stack goes above it.
  */
 @Component({
   selector: 'app-toasts',
   imports: [Icon],
-  host: { '[class.still]': 'still' },
+  host: { '[class.still]': 'still', '[style.--up]': "up() ? up() + 'px' : null" },
   template: `
     <div class="stack" role="status" aria-live="polite">
       @for (t of polite(); track t.id) {
@@ -38,6 +61,8 @@ import { Icon } from '../core/ui';
       position: fixed;
       right: var(--s-5);
       bottom: var(--s-5);
+      margin-bottom: var(--up, 0);
+      transition: margin-bottom 160ms cubic-bezier(0.23, 1, 0.32, 1);
       z-index: 80;
       width: min(380px, calc(100vw - 2 * var(--s-5)));
       display: flex;
@@ -78,11 +103,13 @@ import { Icon } from '../core/ui';
       from { opacity: 0; transform: translateY(var(--s-3)); }
       to { opacity: 1; transform: none; }
     }
+    :host(.still) { transition: none; }
     :host(.still) .toast { animation: none; }
     /* Reduced motion: no slide and no collapse, only the fade. */
     :host(.still) .tw { transition: opacity 160ms ease-out; }
     :host(.still) .tw.leaving > .toast { transform: none; }
     @media (prefers-reduced-motion: reduce) {
+      :host { transition: none; }
       .toast { animation: none; }
       .tw { transition: opacity 160ms ease-out; }
       .tw.leaving > .toast { transform: none; }
@@ -102,6 +129,45 @@ export class ToastHost implements OnDestroy {
   protected readonly alerts = computed(() => this.toasts.list().filter((t) => t.tone === 'error'));
   /** Reduced motion, as the browser reports it (the media query in the styles says the same). */
   protected readonly still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** How far the stack stands above its usual place now. */
+  protected readonly up = signal(0);
+  private readonly el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private looks: ReturnType<typeof setTimeout>[] = [];
+  private empty = true;
+
+  constructor() {
+    effect(() => {
+      const some = this.toasts.list().length > 0;
+      untracked(() => {
+        this.looks.forEach(clearTimeout);
+        // The last one fades where it stands. The next one starts from the usual place.
+        if (some && this.empty) this.up.set(0);
+        this.empty = !some;
+        this.looks = some ? LOOKS_MS.map((ms) => setTimeout(() => this.makeWay(), ms)) : [];
+      });
+    });
+  }
+
+  /** Above the buttons in its corner. Never while somebody is on it, and not down again before the last one is gone. */
+  private makeWay() {
+    if (this.toasts.held || typeof document.elementsFromPoint !== 'function') return;
+    const screen = document.documentElement.clientHeight,
+      { left, right, height } = this.el.getBoundingClientRect(),
+      bottom = screen - (parseFloat(getComputedStyle(this.el).bottom) || 0);
+    if (!height) return;
+    const buttons = [...document.querySelectorAll<HTMLElement>('.btn')]
+      .map((b) => ({ b, at: b.getBoundingClientRect() }))
+      .filter(({ at }) => at.width && at.right > left && at.left < right && at.bottom > screen / 2 && at.top < screen)
+      .filter(({ b, at }) => this.inFront(b, at))
+      .map(({ b, at }) => b.closest('.bar, .offer')?.getBoundingClientRect() ?? at);
+    this.up.update((up) => Math.max(up, wayUp({ left, right, top: bottom - height, bottom }, buttons, screen)));
+  }
+  /** Whether the person sees it: not behind a panel or cut off. The stack itself doesn't count. */
+  private inFront(b: HTMLElement, at: Box) {
+    const there = document.elementsFromPoint((at.left + at.right) / 2, (at.top + at.bottom) / 2);
+    const first = there.find((e) => !this.el.contains(e));
+    return !!first && b.contains(first);
+  }
 
   protected icon(t: Toast) {
     return t.tone === 'success' ? 'check' : t.tone === 'error' ? 'alert' : 'info';
@@ -121,6 +187,7 @@ export class ToastHost implements OnDestroy {
   }
 
   ngOnDestroy() {
+    this.looks.forEach(clearTimeout);
     this.toasts.clear();
   }
 }

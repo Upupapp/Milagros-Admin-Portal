@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TOAST_MAX, TOAST_MS, Toasts } from '../core/toast';
-import { ToastHost } from './toasts';
+import { ToastHost, wayUp } from './toasts';
 
 // Toasts (owner, 26 Nov 2026): lower right, newest at the bottom, at most three, gone after a few seconds unless the
 // person is on them. The clock is Vitest's fake one, moved by hand: no test waits real time.
@@ -143,6 +143,63 @@ describe('toasts', () => {
     vi.advanceTimersByTime(TOAST_MS.success);
     f.detectChanges();
     expect(texts(el)).toEqual([]);
+  });
+
+  // Practice run, 26 Dec 2026: "Saved." lay over the button that comes next.
+  it('goes above the buttons in its corner, as far as the lower half of the screen has room', () => {
+    const at = (left: number, top: number, width = 100, height = 40) => ({ left, top, right: left + width, bottom: top + height }),
+      stack = at(960, 690, 380, 58);
+    expect(wayUp(stack, [], 768)).toBe(0);
+    // Beside it, or higher up, a button is free anyway.
+    expect(wayUp(stack, [at(700, 700), at(1000, 600)], 768)).toBe(0);
+    expect(stack.bottom - wayUp(stack, [at(1000, 700)], 768)).toBe(692);
+    // Two rows of buttons: above both. What is free between them is too low for it.
+    expect(stack.bottom - wayUp(stack, [at(1000, 700), at(1200, 650)], 768)).toBe(642);
+    // No room below the middle of the screen: its usual place.
+    expect(wayUp(stack, [at(1000, 700), at(1000, 640), at(1000, 580), at(1000, 520), at(1000, 460), at(1000, 400)], 768)).toBe(0);
+  });
+
+  it('a bar with the next button stays free, also when it appears a moment after the message', () => {
+    const { f, el, toasts } = render();
+    const box = (left: number, top: number, width: number, height: number) => () =>
+      ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect;
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    bar.innerHTML = '<button class="btn">Save</button>';
+    const save = bar.firstElementChild as HTMLElement;
+    bar.getBoundingClientRect = box(300, 700, 1040, 56);
+    save.getBoundingClientRect = box(1200, 708, 120, 40);
+    el.getBoundingClientRect = box(960, 690, 380, 58);
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(768);
+    const were = document.elementsFromPoint;
+    document.elementsFromPoint = () => [save, bar];
+    try {
+      toasts.success('Saved.');
+      f.detectChanges();
+      vi.advanceTimersByTime(10);
+      f.detectChanges();
+      expect(el.style.getPropertyValue('--up')).toBe('');
+      document.body.append(bar);
+      vi.advanceTimersByTime(500);
+      f.detectChanges();
+      // From the lower edge of the screen to the top of the bar, and a little space.
+      expect(el.style.getPropertyValue('--up')).toBe('76px');
+      // It fades where it stands, and the next one starts from the usual place.
+      vi.advanceTimersByTime(TOAST_MS.success);
+      f.detectChanges();
+      expect(texts(el)).toEqual([]);
+      expect(el.style.getPropertyValue('--up')).toBe('76px');
+      bar.remove();
+      toasts.success('Sent.');
+      f.detectChanges();
+      vi.advanceTimersByTime(2000);
+      f.detectChanges();
+      expect(el.style.getPropertyValue('--up')).toBe('');
+    } finally {
+      document.elementsFromPoint = were;
+      bar.remove();
+      vi.restoreAllMocks();
+    }
   });
 
   it('shows nothing for empty words', () => {
