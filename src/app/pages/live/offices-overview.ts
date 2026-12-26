@@ -208,9 +208,15 @@ const isShown = (p: PersonRow, show: Show, office = '') =>
       .ov tr.acts > :is(.has, .sees) { grid-column: 1; }
       .ov tr.acts > .act { grid-column: 2; }
     }
+    /* A row with a button in it has less room: with one fixed width the sections still begin at the same place in every row. */
+    @media (min-width: 640px) and (max-width: 960px) { .ov:not(.offs) .ol { grid-template-columns: 14rem minmax(0, 1fr); } }
     /* The search gives way, so that Clear stays beside the choices. */
     @media (min-width: 640px) { .ttools app-table-search { flex-basis: 12rem; } }
-    @media (max-width: 700px) { .quick { order: 1; } }
+    /* Where the two choices don't fit beside the rest they share a line of their own, not one above the other in the middle. */
+    @media (max-width: 900px), (min-width: 1001px) and (max-width: 1200px) {
+      .quick { order: 1; flex-basis: 100%; }
+      .quick ~ .segbar { margin-right: auto; }
+    }
     @media (max-width: 639px) {
       .ttools > .vfield { flex: 1 1 9.5rem; }
       .vfield select { flex: 1; max-width: none; }

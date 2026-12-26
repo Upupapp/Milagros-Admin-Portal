@@ -416,7 +416,7 @@ describe('residents from the server (API mode, A2)', () => {
     expect(dialog.textContent).toContain('Neither account is deleted. Requests sent from a second sign-up stay with it.');
     expect(dialog.textContent).toContain('the family listed on it joins the account that is kept.');
     expect(document.activeElement!.textContent!.trim()).toBe('Cancel');
-    click('Confirm same');
+    click('Yes, same person');
     await settle(() => db.duplicates[0].status === 'settled');
     expect(calls('/staff/duplicates/1265e250-65a2-4677-bbc6-bf875ef0708e/resolve')[0].body).toEqual({
       decision: 'same',
@@ -435,7 +435,7 @@ describe('residents from the server (API mode, A2)', () => {
     why.value = 'Wrong pair, checked again';
     why.dispatchEvent(new Event('input'));
     harness.detectChanges();
-    click('Confirm reopen');
+    click('Yes, reopen it');
     await settle(() => db.duplicates[0].status === 'open');
     expect(calls('/staff/duplicates/1265e250-65a2-4677-bbc6-bf875ef0708e/reopen')[0].body).toEqual({ reason: 'Wrong pair, checked again' });
   });
