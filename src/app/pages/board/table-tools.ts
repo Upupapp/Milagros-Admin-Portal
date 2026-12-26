@@ -14,8 +14,7 @@ import { Icon } from '../../core/ui';
   host: { class: 'tsearch', '(document:keydown)': 'jump($event)' },
   template: `
     <app-icon name="search" [size]="16" />
-    <span class="sr-only">{{ label() }}</span>
-    <input #box class="tq" type="search" [placeholder]="placeholder()" [value]="value()" (input)="value.set($any($event.target).value)" />
+    <input #box class="tq" type="search" [attr.aria-label]="label()" [placeholder]="placeholder()" [value]="value()" (input)="value.set($any($event.target).value)" />
     <kbd aria-hidden="true" title="Press / to search">/</kbd>
   `,
   styles: `

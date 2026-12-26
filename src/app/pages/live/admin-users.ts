@@ -159,6 +159,8 @@ interface Row {
     app-page-frame ::ng-deep app-access-tabs:empty { display: none; }
     .quick { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--s-2); } .quick b { font-weight: 500; font-variant-numeric: tabular-nums; }
     app-as-of { align-self: flex-start; }
+    /* On a phone the choices and the time share their lines, so no choice stands alone beside a gap. */
+    @media (max-width: 700px) { .quick { display: contents; } app-as-of { margin-left: auto; } }
     .tcard { padding: 0; overflow: visible; }
     .ttools { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-3) var(--s-5); border-bottom: 1px solid var(--line); }
     .chosen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-5); border-bottom: 1px solid var(--line); font-size: var(--fs-sm); color: var(--slate); }
