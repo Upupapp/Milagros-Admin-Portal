@@ -769,6 +769,21 @@ const AUDIT: CoordinationAudit[] = [
 const VERSIONS = [version(1, { phone: '09170000000' }), version(2, { phone: '09171111111' })];
 
 describe('Board 31 A: the contact history as a timeline', () => {
+  it('says when the history could not be read, and reads it on Try again', async () => {
+    const { el, api, settle } = await setup('verify');
+    api.audit.mockRejectedValueOnce(new Error('no connection'));
+    api.history.mockResolvedValue({ items: VERSIONS, next_cursor: null });
+    await settle(() => !!el.querySelector('.hist .lnk'));
+    el.querySelector<HTMLButtonElement>('.hist .lnk')!.click();
+    const said = () => el.querySelector('app-contact-timeline')?.textContent ?? '';
+    await settle(() => said().includes('The history could not be read.'));
+    expect(said()).not.toContain('Nothing recorded yet.');
+    api.audit.mockResolvedValueOnce({ items: AUDIT, next_cursor: null });
+    el.querySelector<HTMLButtonElement>('app-contact-timeline .btn')!.click();
+    await settle(() => el.querySelectorAll('app-contact-timeline li.ev').length > 0);
+    expect(said()).not.toContain('could not be read');
+  });
+
   it('reads when History opens, newest first, with plain verbs, who and their role then, and edits before → after', async () => {
     const { el, api, settle } = await setup('verify');
     api.audit.mockResolvedValueOnce({ items: AUDIT, next_cursor: 'n2' });

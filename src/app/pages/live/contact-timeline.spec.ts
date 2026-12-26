@@ -36,6 +36,29 @@ const edit = (id: string, at: string, v: number): CoordinationAudit => ({
   revision: { version: v },
 });
 
+describe('Emergency contacts history: a read that failed', () => {
+  it('says so and offers Try again, and never reads as an empty history', async () => {
+    const f = TestBed.createComponent(ContactTimeline);
+    const el = f.nativeElement as HTMLElement;
+    const shows = async (failed: boolean, busy: boolean) => {
+      f.componentRef.setInput('failed', failed);
+      f.componentRef.setInput('busy', busy);
+      f.detectChanges();
+      await f.whenStable();
+      return el.textContent!.replace(/\s+/g, ' ').trim();
+    };
+    expect(await shows(false, false)).toBe('Nothing recorded yet.');
+    expect(await shows(true, false)).toContain('The history could not be read.');
+    expect(el.textContent).not.toContain('Nothing recorded yet.');
+    let again = 0;
+    f.componentInstance.retry.subscribe(() => again++);
+    el.querySelector('button')!.click();
+    expect(again).toBe(1);
+    // While it reads again, only that is said.
+    expect(await shows(true, true)).toBe('Reading the history…');
+  });
+});
+
 describe('Emergency contacts history: Put back', () => {
   it('offers Put back only on the newest change of a field', async () => {
     const f = TestBed.createComponent(ContactTimeline);
