@@ -301,8 +301,9 @@ describe('FI-29 Waiting for me', () => {
       tabs: { sakuna: { subs: ['reports-and-executive'], items: { 'Reports & executive': ['View', 'Check dead and injured'] } } },
     };
     const { items, hrefs, el } = await renderList(doctor, a);
-    expect(items()).toEqual(['Sample Typhoon', 'Sample Typhoon', 'Sample Flood']);
-    expect(hrefs()[0]).toBe('/sakuna/disasters/d1/casualties');
+    // None of them has a time it waits since, so they stand by name.
+    expect(items()).toEqual(['Sample Flood', 'Sample Typhoon', 'Sample Typhoon']);
+    expect(hrefs()).toEqual(['d2', 'd1', 'd1'].map((id) => '/sakuna/disasters/' + id + '/casualties'));
     expect(el.textContent).toContain('2 people to check on the list of dead, injured and missing');
     expect(el.textContent).toContain('1 entry returned to you: correct and save again');
     // Barangay staff add their own people; the checks are for the whole town.
