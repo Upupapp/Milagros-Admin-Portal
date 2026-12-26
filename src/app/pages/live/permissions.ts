@@ -274,13 +274,25 @@ export class LivePermissionsPage {
     if (this.mayPart(p, on)) this.draft.set(this.withoutOrBack(p, on));
   }
 
-  /** Sections of the Super Admin's that are opened with these ticks, for anyone else who gives them (P21). */
+  /** The sections whose offices only the Super Admin sees and sets, that open between these two; none for the Super Admin. */
+  private superSections(from: Tabs, to: Tabs): string[] {
+    const opens = (tabs: Tabs, d: DomainSpec) => hasFunction({ superAdmin: false, tabs }, d);
+    return this.offices
+      .hidden()
+      .filter((d) => opens(to, d) && !opens(from, d))
+      .map((d) => d.label);
+  }
+  /** Such a section is given (P21). */
   private readonly superOnly = computed(() => {
-    const opens = (tabs: Tabs, d: DomainSpec) => hasFunction({ superAdmin: false, tabs }, d),
-      rows = this.offices.hidden().filter((d) => opens(this.draft().tabs, d) && !opens(this.saved().tabs, d));
-    return rows.length
-      ? `Only the Super Admin sets the offices for ${listed(rows.map((d) => d.label))}. Ask them to, or ${rows.length === 1 ? 'its list stays' : 'their lists stay'} empty.`
+    const names = this.superSections(this.saved().tabs, this.draft().tabs);
+    return names.length
+      ? `Only the Super Admin sets the offices for ${listed(names)}. Ask them to, or ${names.length === 1 ? 'its list stays' : 'their lists stay'} empty.`
       : '';
+  });
+  /** Such a section is taken away: its offices stay, and count again on the day it is given back. */
+  private readonly superKeeps = computed(() => {
+    const names = this.superSections(this.draft().tabs, this.saved().tabs);
+    return names.length ? `Any offices they have for ${listed(names)} stay set until the Super Admin takes them off.` : '';
   });
   protected readonly needs = computed<Need[]>(() => {
     const t = this.target();
@@ -673,7 +685,7 @@ export class LivePermissionsPage {
       base = this.saved(),
       sent = structuredClone(this.draft()),
       opened = seesContacts(sent.tabs) && !seesContacts(base.tabs) && !this.contacts.changed(),
-      also = this.superOnly(),
+      also = sentences(this.superOnly(), this.superKeeps()),
       along = this.offices.changed(),
       reviewsGo = this.reviewsGo(),
       epoch = this.epoch,

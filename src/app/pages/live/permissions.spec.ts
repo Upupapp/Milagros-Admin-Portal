@@ -678,6 +678,19 @@ describe("one staff member's page", () => {
     expect(reads('/staff/relief-access')).toBe(0);
   });
 
+  it('tells anyone but the Super Admin that the offices for relief stay, when they take that page away', async () => {
+    gives({
+      sakuna: { subs: ['hotlines', 'relief-and-logistics'], items: { Hotlines: ['View'], 'Relief & logistics': ['View'] } },
+    });
+    const { ready, section, page, tick, press, settle, router, said } = await open(PERSON, 'editor1');
+    await ready();
+    section('Sakuna');
+    tick(page('relief-and-logistics'));
+    press('Save');
+    await settle(() => router.url.startsWith('/access/admin-users'));
+    expect(said.mock.calls.at(-1)![0]).toContain('Any offices they have for Relief & logistics stay set until the Super Admin takes them off.');
+  });
+
   it('Offices: every section they can open at once, saved exactly as chosen, a warehouse only under its office', async () => {
     gives({
       sakuna: {
