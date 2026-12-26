@@ -213,8 +213,8 @@ describe('Who has which offices (API mode)', () => {
     expect(api.calls.some((c) => c.path === '/staff/users' && c.search.includes('limit=500'))).toBe(true);
 
     await harness.navigateByUrl(URL + '?person=rosa&domain=relief');
-    await settle(() => !body.querySelector('app-offices-overview'));
-    expect(url()).toContain('person=rosa');
+    await settle(() => !!body.querySelector('app-live-permissions'));
+    expect(body.querySelector('app-offices-overview')).toBeNull();
   });
 
   it('gives everyone their role’s office: a preview first, then an answer for each person', async () => {
