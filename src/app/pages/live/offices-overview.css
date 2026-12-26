@@ -1,0 +1,169 @@
+/* The notes, and the preview with its answers. The list's look stands in the component, after the shared looks. */
+h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+p {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.muted {
+  color: var(--muted);
+}
+.aside {
+  color: var(--slate);
+}
+.gate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.msg {
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--brand-50);
+  color: var(--brand-700);
+}
+.msg.warn {
+  background: var(--gold-50);
+  color: var(--gold-800);
+}
+.msg.bad {
+  background: var(--rose-50);
+  color: var(--rose);
+}
+
+/* The preview and its answers. */
+.rv {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding-bottom: 0;
+  container: review / inline-size;
+}
+.rv .intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.rvlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rvlist > li {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
+  gap: var(--s-1) var(--s-5);
+  padding: var(--s-3) 0;
+  border-top: 1px solid var(--line);
+}
+.rvlist .off .gets {
+  opacity: 0.55;
+}
+.name {
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.name b {
+  font-weight: 500;
+}
+.tick {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  min-height: var(--ctl-sm);
+  cursor: pointer;
+}
+.tick input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--brand);
+}
+.gets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.get {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s-1) var(--s-3);
+}
+.get p:first-child {
+  flex: 1 1 14rem;
+}
+.get b {
+  font-weight: 500;
+}
+.in {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.why {
+  color: var(--slate);
+  font-size: var(--fs-xs);
+}
+.get .why {
+  flex: 1 1 100%;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-1);
+}
+.field select {
+  width: min(28rem, 100%);
+  min-height: var(--ctl);
+  border: 1px solid var(--muted);
+  border-radius: var(--r-md);
+}
+.foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  margin: 0 calc(-1 * var(--s-4));
+  padding: var(--s-3) var(--s-4);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  background: var(--white);
+}
+.foot .says {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-left: auto;
+}
+@container review (max-width: 40rem) {
+  .rvlist > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .btns {
+    flex: 1 1 100%;
+  }
+  .btns .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}

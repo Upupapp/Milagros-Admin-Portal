@@ -45,7 +45,7 @@ import { ServerClock } from '../../core/server-clock';
 import { revealRefusals } from '../reveal-alert';
 import { PlainRecord } from '../plain-record';
 import { AsOf } from './live-bits';
-import { OfficeAssignmentHint } from './office-access';
+import { OfficeAssignmentHint } from './office-hint';
 import { ActionMenu, REPORTS_LIBRARY, ReportPop, ReportsHead, Squares, Steps } from './report-kit';
 
 /** What the library shows: one disaster, and some of the person's offices and barangays. */

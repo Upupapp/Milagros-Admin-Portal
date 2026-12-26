@@ -51,7 +51,7 @@ import {
   wroteHow,
 } from '../../core/alerts-api';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
-import { OfficeAssignmentHint } from './office-access';
+import { OfficeAssignmentHint } from './office-hint';
 import { ComposeStash } from '../../core/audiences';
 import { typedWork } from '../../core/typed-work';
 import { PageParts } from '../page-parts';

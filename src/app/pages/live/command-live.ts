@@ -72,7 +72,8 @@ import {
   CLOSURE_STAGE_REASONS,
   reviewReasonWords,
 } from '../../core/command-admission-api';
-import { OFFICE_ACCESS_PATH, OfficeAssignmentHint } from './office-access';
+import { OFFICE_ACCESS_PATH } from './office-access';
+import { OfficeAssignmentHint } from './office-hint';
 import { TypedKeep, typedWork } from '../../core/typed-work';
 import { PageParts } from '../page-parts';
 import {

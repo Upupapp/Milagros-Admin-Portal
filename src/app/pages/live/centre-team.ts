@@ -1,8 +1,10 @@
 import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { AccessService } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { CentreReadinessApi, RTeam, RTeamCandidate } from '../../core/centre-readiness-api';
 import { isRefused } from '../../core/refused-read';
+import { actualSuperAdmin } from '../../core/super-admin-receiving';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { DialogKeys } from '../dialog';
@@ -12,6 +14,14 @@ export function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   return ((words[0]?.[0] ?? '') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase();
 }
+
+/**
+ * 26 Dec 2026: the two people chosen when the box was left for someone's Offices page, by center and by who chose them. The box
+ * opens with them again on the way back; they were lost, and had to be looked up once more.
+ */
+const left = new Map<string, { manager: string | null; approver: string | null; at: number }>();
+/** Someone who comes back later than this starts from the two saved now. */
+const COMES_BACK_WITHIN = 30 * 60_000;
 
 /**
  * Who sends a center for approval and who approves it, chosen together on the center's page (Kim, 16 Dec 2026). It was
@@ -52,7 +62,7 @@ export function initialsOf(name: string): string {
               <label [class.on]="manager() === p.person_id" [class.off]="p.self || !p.sees_inside">
                 <input type="radio" name="ct-manager" [checked]="manager() === p.person_id" [disabled]="p.self || !p.sees_inside" (change)="pickManager(p.person_id)" />
                 <span class="t"><b>{{ p.name }}</b><span>{{ p.role }}</span></span>
-                @if (p.self) { <span class="fine">You can’t choose yourself</span> } @else if (!p.sees_inside) { <span class="fine">Can’t see the families inside</span> }
+                @if (p.self) { <span class="fine">You can’t choose yourself</span> } @else if (!p.sees_inside) { <span class="fine cant">Can’t see the families inside @if (setsOffices()) { <a [routerLink]="officesPath" [queryParams]="{ person: p.person_id, domain: 'evacuation' }" [attr.aria-label]="'Set their office: ' + p.name" (click)="leaving($event)">Set their office</a> }</span> }
               </label>
             } @empty { <p class="fine">No one can do this yet. Give someone Prepare and Submit on Center readiness in Access control.</p> }
           </div>
@@ -64,12 +74,12 @@ export function initialsOf(name: string): string {
               <label [class.on]="approver() === p.person_id" [class.off]="p.self || !p.sees_inside || manager() === p.person_id">
                 <input type="radio" name="ct-approver" [checked]="approver() === p.person_id" [disabled]="p.self || !p.sees_inside || manager() === p.person_id" (change)="approver.set(p.person_id)" />
                 <span class="t"><b>{{ p.name }}</b><span>{{ p.role }}</span></span>
-                @if (p.self) { <span class="fine">You can’t choose yourself</span> } @else if (manager() === p.person_id) { <span class="fine">Already the manager</span> } @else if (!p.sees_inside) { <span class="fine">Can’t see the families inside</span> }
+                @if (p.self) { <span class="fine">You can’t choose yourself</span> } @else if (manager() === p.person_id) { <span class="fine">Already the manager</span> } @else if (!p.sees_inside) { <span class="fine cant">Can’t see the families inside @if (setsOffices()) { <a [routerLink]="officesPath" [queryParams]="{ person: p.person_id, domain: 'evacuation' }" [attr.aria-label]="'Set their office: ' + p.name" (click)="leaving($event)">Set their office</a> }</span> }
               </label>
             } @empty { <p class="fine">No one can do this yet. Give someone Approve on Center readiness in Access control.</p> }
           </div>
         </fieldset>
-        @if (someBlind()) { <p class="fine">Someone who can’t see the families inside can’t send or approve. Give them the office that registered the families in <a routerLink="/access/permissions/office-access">Office assignments</a>.</p> }
+        @if (someBlind()) { <p class="fine">{{ blindText() }}</p> }
         <p class="fine">Saving also gives them what they need, if they don’t have it: the manager can view Center configuration, and the approver gets the notification bell (My work queue).</p>
         <p class="fine">Both get a notification. The approver gets another one when there is something to approve.</p>
         <div class="foot">
@@ -104,6 +114,8 @@ export function initialsOf(name: string): string {
     .opts label.on { border-color: var(--brand); background: var(--brand-50); }
     .opts label.off { cursor: default; }
     .opts label.off .t { opacity: 0.6; }
+    .cant { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+    .cant a { color: var(--brand-700); font-weight: 500; }
     .opts input { flex: none; width: 1.2rem; height: 1.2rem; margin: 0; accent-color: var(--brand); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); background: var(--rose-50); color: var(--rose); }
     .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
@@ -120,6 +132,17 @@ export class CentreTeam {
   readonly reread = output<string>();
   private readonly api = inject(CentreReadinessApi);
   private readonly toasts = inject(Toasts);
+  private readonly access = inject(AccessService);
+  /** Offices for Evacuees are set by the Super Admin alone; anyone else who chooses the two is told whom to ask. */
+  protected readonly setsOffices = computed(() => actualSuperAdmin(this.access));
+  protected readonly officesPath = '/access/permissions/office-access';
+  protected readonly blindText = computed(
+    () =>
+      'Someone who can’t see the families inside can’t send or approve: they need the office that registered the families. ' +
+      (this.setsOffices()
+        ? 'Press Set their office beside their name. The two you chose here stay chosen.'
+        : 'Ask the Super Admin to set it for them for Evacuees, in Admin users under Offices.'),
+  );
   readonly team = signal<RTeam | null>(null);
   readonly error = signal('');
   readonly picking = signal(false);
@@ -189,6 +212,7 @@ export class CentreTeam {
       this.team.set(t);
       this.error.set('');
       this.reread.emit('');
+      if (!box) this.comeBack();
     } catch (e) {
       if (g !== this.generation) return;
       if (this.team() && !isRefused(e)) {
@@ -201,6 +225,26 @@ export class CentreTeam {
     }
   }
   private teamOf = '';
+  private leftKey() {
+    return this.centre() + ' ' + this.access.current().id;
+  }
+  /** Off to someone's Offices page: the two chosen so far are kept. A link opened in another tab leaves the box as it is. */
+  protected leaving(event: MouseEvent) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    left.set(this.leftKey(), { manager: this.manager(), approver: this.approver(), at: Date.now() });
+  }
+  /** Back from there: the box opens with the two again, except someone who can't be chosen any more. */
+  private comeBack() {
+    const key = this.leftKey(),
+      kept = left.get(key);
+    left.delete(key);
+    if (!kept || Date.now() - kept.at > COMES_BACK_WITHIN) return;
+    this.open();
+    if (!this.picking()) return;
+    const free = (list: RTeamCandidate[], id: string | null) => list.some((p) => p.person_id === id && !p.self && p.sees_inside);
+    if (free(this.managers(), kept.manager)) this.pickManager(kept.manager!);
+    if (free(this.approvers(), kept.approver) && kept.approver !== this.manager()) this.approver.set(kept.approver);
+  }
   open() {
     const t = this.team();
     if (!t?.can_assign) return;

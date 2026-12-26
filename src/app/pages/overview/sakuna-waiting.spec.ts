@@ -313,6 +313,23 @@ describe('FI-29 Waiting for me', () => {
     for (const gone of ['Sample Center B', 'IR-2026-0104', 'Sample Lopez family']) expect(text).not.toContain(gone);
   });
 
+  it('26 Dec 2026: a family on its way to the thirtieth of one’s centers is listed too, and nothing says that more are coming', async () => {
+    const a = apis(),
+      ids = Array.from({ length: 30 }, (_, i) => 'c' + (i + 1)),
+      coming = await a.transfers.inbox();
+    a.transfers.context.mockResolvedValue({
+      receiving_centre_ids: ids,
+      receiving_centres: ids.map((id) => ({ id, label: 'Sample receiving ' + id })),
+      capabilities: { receive: { allowed: true, reasons: [] } },
+    });
+    a.transfers.inbox.mockImplementation((async (q: { centre_id: string }) =>
+      q.centre_id === 'c30' ? coming : { items: [], next_cursor: null }) as never);
+    const { items, el } = await renderList(ADMIN, a);
+    expect(items()).toContain('Sample Cruz family');
+    expect(el.textContent).toContain('Sample receiving c30');
+    expect(el.textContent).not.toContain('more are coming');
+  });
+
   it('DMG-4 (25 Dec 2026): a damage report returned for correction waits for the staff who edit it, apart from the approvals', async () => {
     const a = apis();
     a.damage.list.mockImplementation(async () => ({

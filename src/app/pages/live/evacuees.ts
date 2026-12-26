@@ -11,6 +11,7 @@ import { barangayShort } from '../../core/barangays';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { AccessService, can, canOpenSub } from '../../core/access';
+import { checkInStart } from '../../core/check-in-access';
 import { keepInAddress } from '../../core/address-filters';
 import { keepSearch } from '../../core/list-search';
 import { BarangayIds } from '../../core/incident-register-api';
@@ -62,7 +63,7 @@ import {
   EvacKey,
 } from '../../core/evacuation-api';
 import { givenName } from './centre-inside';
-import { OfficeAssignmentHint } from './office-access';
+import { OfficeAssignmentHint } from './office-hint';
 import { tabByKey } from '../../core/nav';
 import { Icon, ROW_FILTER_CSS } from '../../core/ui';
 import { NotHere } from '../not-here';
@@ -919,6 +920,10 @@ export class LiveEvacuees {
   }
   can(action: string) {
     return can(this.access.current(), 'sakuna', 'Evacuee monitoring', action);
+  }
+  /** Check in a family opens the family search: only for someone who can also record the arrival there. */
+  maySearch() {
+    return checkInStart(this.access).endsWith('/checkin');
   }
   canWrite(action: string) {
     return (

@@ -36,7 +36,7 @@
             @for(r of s.items;track r.reference){<label class="check" [class.muted]="!r.usable"><input type="radio" name="admission-recent" [disabled]="!r.usable" [checked]="reference().trim()===r.reference" (change)="pick(r.reference)" />{{r.kind==='arrive'?'Check-in':'Arrival from a transfer'}} · {{r.family_reference}} · {{r.centre_label}} / {{r.room_label}} · {{people(r.selected_count)}} · {{when(r.recorded_at)}}@if(r.linked_here){ · linked to this report}@if(!r.usable){ · {{sourceWhy(r)}}}</label>}
           </div>@if(!s.complete){<p class="muted">Only the newest 50 are listed. For an older one, paste its reference below.</p>}}
           @else{<p class="note">You haven’t recorded a check-in or a transfer arrival since this trip. Check the family in at the center first, then come back here.</p>}
-          @if(canOpenEvacuees()){<div class="wrap"><a class="btn" routerLink="/sakuna/evacuee-monitoring/checkin">Check in a family</a><a class="btn" routerLink="/sakuna/evacuee-monitoring/receiving">Receiving inbox</a></div>}
+          @if(checkIn()||receives()){<div class="wrap">@if(checkIn();as to){<a class="btn" [routerLink]="to">Check in a family</a>}@if(receives()){<a class="btn" routerLink="/sakuna/evacuee-monitoring/receiving">Receiving inbox</a>}</div>}
           <details class="pasteref"><summary>Paste a reference instead</summary><div class="stack">
             <label class="field">Admission reference<input class="reference" maxlength="80" autocomplete="off" [ngModel]="reference()" (ngModelChange)="setReference($event)" placeholder="Paste ARRIVAL:… or TRANSFER:…" /></label>
             <button class="btn" type="button" (click)="load(true)">Show the check-in</button>
@@ -46,7 +46,7 @@
           @for(r of choices();track r.reference){<label class="check"><input type="radio" name="admission-recent" [checked]="reference().trim()===r.reference" (change)="pick(r.reference)" />{{r.kind==='arrival'?'Check-in':'Arrival from a transfer'}} · {{r.centre_label}} / {{r.room_label}} · {{people(r.people)}} · {{when(r.recorded_at)}}</label>}
         </div>}
         <p>The admission reference starts with ARRIVAL: or TRANSFER:. It shows, with a Copy button, on the “checked in” card right after Check-in, and on the family’s Transfer page right after you record their arrival at the destination.</p>
-        @if(canOpenEvacuees()){<div class="wrap"><a class="btn" routerLink="/sakuna/evacuee-monitoring/checkin">Check in a family</a><a class="btn" routerLink="/sakuna/evacuee-monitoring/receiving">Receiving inbox</a></div>}
+        @if(checkIn()||receives()){<div class="wrap">@if(checkIn();as to){<a class="btn" [routerLink]="to">Check in a family</a>}@if(receives()){<a class="btn" routerLink="/sakuna/evacuee-monitoring/receiving">Receiving inbox</a>}</div>}
         <label class="field">Admission reference<span class="req-mark" aria-hidden="true">*</span><input class="reference" aria-required="true" maxlength="80" autocomplete="off" [ngModel]="reference()" (ngModelChange)="setReference($event)" placeholder="Paste ARRIVAL:… or TRANSFER:…" /></label>
         <button class="btn" type="button" (click)="load(true)">Show the check-in</button>
         }

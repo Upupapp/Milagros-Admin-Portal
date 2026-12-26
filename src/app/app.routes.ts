@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { API_CONFIG } from './core/api-config';
-import { Router, Routes } from '@angular/router';
+import { CanMatchFn, Router, Routes } from '@angular/router';
 import { DISASTER_SUBS } from './core/disasters-api';
 import {
   anySubGuard,
@@ -53,6 +53,9 @@ const oldReportAddress = (old: string) => {
   const queryParams = snapshot ? { snapshot } : old === 'afteraction' ? { open: old } : { make: old, event, from };
   return router.createUrlTree([base + '/library'], { queryParams });
 };
+
+/** Everybody's offices open here; with `?person=` the same address is the page of that person's offices (26 Dec 2026). */
+const noPerson: CanMatchFn = (_route, _segments, at) => !at.queryParamMap.get('person');
 
 export const routes: Routes = [
   {
@@ -1648,6 +1651,15 @@ export const routes: Routes = [
         data: { tab: 'access', sub: 'permissions' },
         title: 'Permissions · Milagros Admin',
         loadComponent: () => import('./pages/live/permissions').then((m) => m.LivePermissionsPage),
+      },
+      {
+        path: 'access/permissions/office-access',
+        canMatch: [noPerson],
+        canActivate: [subGuard],
+        canDeactivate: [leaveTyped],
+        data: { tab: 'access', sub: 'permissions' },
+        title: 'Who has which offices · Milagros Admin',
+        loadComponent: () => import('./pages/live/offices-overview').then((m) => m.OfficesOverviewPage),
       },
       {
         path: 'access/permissions/office-access',
