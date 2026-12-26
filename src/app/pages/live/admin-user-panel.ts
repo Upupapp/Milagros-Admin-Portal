@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, effect, inject, input, output, signal,
 import { Router, RouterLink } from '@angular/router';
 import { ACCESS_CHANGE_SHOWS, AccessService, canOpenSub, scopeAfterRole, scopeChange, type Scope } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
-import { auditSentence, isView, type AuditEntry } from '../../core/audit-labels';
+import { auditSentence, type AuditEntry } from '../../core/audit-labels';
 import { BARANGAYS } from '../../core/barangays';
 import { contactActionWords, contactActions, withContactAction } from '../../core/contacts-access';
 import { CoordinationApi, scopeWords, type CoordinationScope } from '../../core/coordination-api';
@@ -55,6 +55,7 @@ import { Toasts } from '../../core/toast';
 import { typedPart } from '../../core/typed-work';
 import { Icon } from '../../core/ui';
 import { DialogKeys } from '../dialog';
+import { beginRead, readOn } from './audit-read';
 import { AsOf, ConfirmDialog, FIELD_STYLES } from './live-bits';
 import { officeShortName } from './relief-kit';
 import { roleContactsText } from './role-gives';
@@ -177,7 +178,7 @@ const emptyLists = (needs: readonly DomainSpec[]) =>
               <div class="lh"><h3 id="au-did">What they did last</h3>@if (did()?.length) { <a class="word" routerLink="/access/audit-log" [queryParams]="{ who: u.person_id }" [attr.aria-label]="'See all that ' + u.name + ' did'">See all</a> }</div>
               @if (did(); as list) {
                 @if (list.length) { <ul>@for (d of list; track d.id) { <li><span>{{ d.text }}</span><time>{{ d.when }}</time></li> }</ul> }
-                @else { <p class="quiet">Nothing lately.</p> }
+                @else { <p class="quiet">{{ onlyLooked() ? 'They opened pages and records lately, and changed nothing.' : 'Nothing yet.' }}</p> }
               } @else if (did() === null) { <p class="quiet">This couldn't be read now. <button type="button" class="word in" (click)="readLog()">Try again</button></p> }
               @else { <p class="quiet">Reading…</p> }
               <a class="word hist" routerLink="/access/audit-log/history" [queryParams]="{ entity: 'staff_user', id: u.person_id }">History of this account</a>
@@ -358,6 +359,7 @@ export class AdminUserPanel {
   private readonly reviewing = signal<string | null | undefined>(undefined);
   protected readonly reviews = computed(() => (this.reviewing() === undefined ? 'Reading…' : this.reviewing()));
   protected readonly did = signal<{ id: string; text: string; when: string }[] | null | undefined>(undefined);
+  protected readonly onlyLooked = signal(false);
   private readonly log = signal<readonly RoleEntry[] | null>(null);
   protected readonly started = signal<RequestRow[] | null | undefined>(undefined);
   protected readonly showPages = signal(false);
@@ -651,12 +653,20 @@ export class AdminUserPanel {
     if (!u || !this.book.mayReadLog()) return;
     const read = <T>(query: Record<string, string | number>) => this.api.get<{ items: T[] }>('/staff/audit-log', { query });
     try {
-      const { items } = await read<AuditEntry>({ actor_person_id: u.person_id, limit: 50 });
+      // Asked as the Audit log asks: the newest 50 entries of a busy person can be looks only (the look, 26 Dec 2026).
+      let reads = 0;
+      const own = (e: AuditEntry) => !e.action.startsWith('view_as'),
+        log = await readOn(
+          this.api,
+          beginRead({ show: 'changes', who: u.person_id, kinds: [], from: '', to: '' }),
+          (rows) => rows.filter(own).length >= 5 || reads++ >= 2,
+        );
       if (turn !== this.turnLog) return;
+      this.onlyLooked.set(log.looks);
       const people = new Map((this.book.people() ?? []).map((p) => [p.person_id, p.name] as const));
       this.did.set(
-        items
-          .filter((e) => !isView(e.action) && !e.action.startsWith('view_as'))
+        log.rows
+          .filter(own)
           .slice(0, 5)
           .map((e) => ({ id: e.id, text: auditSentence(e, { people, contacts: new Map() }), when: dayTime(e.at) })),
       );

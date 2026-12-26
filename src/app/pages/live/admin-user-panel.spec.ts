@@ -212,6 +212,39 @@ describe('Admin users: one person (API mode)', () => {
    * Put back of a barangay role after a whole-LGU one, against this server (backend 1f26626: the barangays go with the
    * role), an older one that drops them, and one that refuses them as an unknown field. Returns what was sent.
    */
+  it('What they did last goes past a page full of looks (the look, 26 Dec 2026)', async () => {
+    const entry = (id: string, action: string) => ({
+      id,
+      at: '2026-12-26T03:00:00Z',
+      action,
+      entity: 'relief_intake',
+      entity_id: 'r1',
+      actor_person_id: 'mswdo2',
+      actor_user_id: 'u-m2',
+    });
+    let changed = true;
+    api.on((c) => {
+      if (c.method !== 'GET' || c.path !== '/staff/audit-log' || !c.search.includes('actor_person_id=mswdo2')) return undefined;
+      const older = c.search.includes('cursor=more');
+      const items = older
+        ? changed
+          ? [entry('c1', 'relief_decision.make_up_approved')]
+          : []
+        : Array.from({ length: 100 }, (_, n) => entry('l' + n, 'file.url_issue'));
+      return { status: 200, body: { items, next_cursor: older ? null : 'more' } };
+    }, true);
+    const x = await open();
+    const last = () => x.words(x.panel()!.querySelector('.last'));
+    await x.settle(() => last().includes('Approved a make-up pack'));
+    // Someone who only looked lately: said as that, not as "nothing".
+    changed = false;
+    await TestBed.inject(Router).navigateByUrl('/access/admin-users');
+    await x.settle(() => !x.panel());
+    await TestBed.inject(Router).navigateByUrl('/access/admin-users?person=mswdo2');
+    await x.settle(
+      () => !!x.panel()?.querySelector('.last') && last().includes('They opened pages and records lately, and changed nothing.'),
+    );
+  });
   async function putBackAgainst(server: 'new' | 'older' | 'strict') {
     change({ role_key: 'desk-clerk', role: 'Desk clerk', scope: 'lgu' });
     const was = { roleKey: 'mswdo-staff', role: 'MSWDO staff', scope: ['Tawad', 'Bacolod'], tabs: TULONG };
