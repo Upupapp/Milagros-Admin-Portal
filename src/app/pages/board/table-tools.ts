@@ -23,6 +23,7 @@ import { Icon } from '../../core/ui';
     .tq { flex: 1; min-width: 0; min-height: calc(var(--ctl-sm) - var(--s-1)); border: 0; padding: 0; background: transparent; color: var(--ink); font-size: var(--fs-sm); box-shadow: none; }
     .tq:focus { outline: none; }
     kbd { padding: 0 var(--s-1); border: 1px solid var(--line); border-radius: var(--r-sm); font: inherit; font-size: var(--fs-2xs); color: var(--muted); }
+    @media (pointer: coarse) { kbd { display: none; } }
   `,
 })
 export class TableSearch {

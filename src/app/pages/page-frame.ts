@@ -68,7 +68,7 @@ export interface BannerFigure {
         <path class="wave" d="M0 214 C 120 176, 230 240, 350 204 S 520 192, 600 218 L 600 240 L 0 240 Z" />
       </svg>
       <span class="chip"><app-icon [name]="tab().icon" [size]="24" /></span>
-      <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
+      <div class="stack" style="flex: 1 1 var(--title, 320px); gap: var(--s-1)">
         <div class="ttl"><h1>{{ title() }}</h1><ng-container [ngTemplateOutlet]="infoBtn" /></div>
         <p>{{ desc() }}</p>
       </div>
@@ -158,6 +158,8 @@ export interface BannerFigure {
        ones were out of sight and nothing showed it. */
     @media (max-width: 600px) {
       .board .btext p:not(.asks), .banner .stack > p { display: none; }
+      /* The title stands beside its icon here too; the icon had a line of its own on every phone. */
+      .banner { --title: 12rem; }
       .bfigs { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .bfig { min-width: 0; min-height: calc(var(--s-8) + var(--s-4)); justify-content: center; } .bfig:last-child:nth-child(odd) { grid-column: 1 / -1; }
       .bfig dd { font-size: var(--fs-lg); }
