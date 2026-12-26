@@ -1,523 +1,741 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { DidNote } from '../../core/did-note';
-import { displayLabel } from '../../core/display-text';
-import { FormsModule } from '@angular/forms';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ACCESS_CHANGE_SHOWS, AccessService, can, canOpenSub } from '../../core/access';
-import { API_CONFIG } from '../../core/api-config';
-import { opensFromPerson } from '../../core/guards';
+import { AdminPermissionsApi, PermissionCatalog, PermissionUserDetail } from '../../core/admin-permissions-api';
 import { ApiError, describeError } from '../../core/api-client';
-import {
-  AdminPermissionsApi,
-  PermissionCatalog,
-  PermissionUser,
-  PermissionUserDetail,
-  SavePermissionGrants,
-} from '../../core/admin-permissions-api';
-import { GrantDraft, permissionDiff, catalogueUnknowns, withoutUnknowns } from '../../core/permission-draft';
-import { plainKey } from '../../core/plain-words';
-import { dateTime } from '../../core/dates';
-import { Toasts } from '../../core/toast';
+import { contactActions } from '../../core/contacts-access';
+import { isVersionConflict } from '../../core/content-api';
+import { CoordinationApi } from '../../core/coordination-api';
+import { DidNote } from '../../core/did-note';
 import { tabByKey } from '../../core/nav';
+import { NavHistory } from '../../core/nav-history';
+import { DomainSpec, OfficeDomain, domainSpec, hasFunction } from '../../core/office-access-api';
+import { fillContactsFromRole } from '../../core/office-fill';
+import { listed } from '../../core/office-needs';
+import { AccessPart, accessParts, accessSections, partText } from '../../core/page-actions';
+import {
+  GrantDraft,
+  catalogueUnknowns,
+  permissionDiff,
+  rebased,
+  staysWithin,
+  withPart,
+  withoutUnknowns,
+} from '../../core/permission-draft';
+import { RoleRecord, RolesApi } from '../../core/roles-api';
+import { Toasts } from '../../core/toast';
+import { typedWork } from '../../core/typed-work';
 import { PageFrame } from '../page-frame';
 import { GrantEditor, accessLines, withoutRepeats } from './grant-editor';
+import { ConfirmDialog, ListState } from './live-bits';
+import { PersonContacts, PersonContactsView } from './person-contacts';
+import { OfficeRow, PersonOffices, PersonOfficesView } from './person-offices';
+import { PersonReviews } from './person-reviews';
+import { SaveEnd, SavePart, lookUp, savePart } from './person-save';
+import { PERSON_PATH, PersonTab, PersonTabs } from './person-tabs';
+import { SaveBar, WaitingPart } from './save-bar';
 
-type Pending = { schema: 1; actor: string; target_id: string; person_id: string; body: SavePermissionGrants };
-const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
-function validPermissionPending(v: unknown, actor: string): v is Pending {
-  if (
-    !object(v) ||
-    v['schema'] !== 1 ||
-    v['actor'] !== actor ||
-    typeof v['target_id'] !== 'string' ||
-    !v['target_id'] ||
-    typeof v['person_id'] !== 'string' ||
-    !v['person_id'] ||
-    !object(v['body'])
-  )
-    return false;
-  const b = v['body'];
-  if (
-    !Number.isSafeInteger(b['expected_version']) ||
-    Number(b['expected_version']) < 1 ||
-    !(b['scope'] === 'lgu' || strings(b['scope'])) ||
-    !object(b['tabs'])
-  )
-    return false;
-  return Object.values(b['tabs']).every(
-    (g) => object(g) && strings(g['subs']) && object(g['items']) && Object.values(g['items']).every(strings),
-  );
+type Tabs = GrantDraft['tabs'];
+const NOTHING: GrantDraft = { scope: [], tabs: {} };
+/** Working on relief needs more than the tick: a program, a warehouse and a relief review (P12). */
+const RELIEF_WORK = ['Approve relief', 'Release relief', 'Distribute relief', 'Receive relief'];
+const worksOnRelief = (tabs: Tabs) =>
+  !!tabs['sakuna']?.subs.includes('relief-and-logistics') &&
+  !!tabs['sakuna'].items['Relief & logistics']?.some((a) => RELIEF_WORK.includes(a));
+const lists = (rows: readonly OfficeRow[]) => (rows.length === 1 ? 'its list stays empty' : 'their lists stay empty');
+const labels = (rows: readonly OfficeRow[]) => listed(rows.map((r) => r.d.label));
+const few = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/** Something a tick needs before it works, and the button that does it. */
+interface Need {
+  key: string;
+  text: string;
+  button?: string;
+  run?: () => void;
+  /** Reading it again: also for someone who may only look. */
+  again?: boolean;
+  /** Good to know, but nothing to do about it here: a save doesn't wait on the page for it. */
+  info?: boolean;
 }
-const empty = (): GrantDraft => ({ scope: [], tabs: {} });
 
+/**
+ * One staff member: one page, one Save (owner's polish of Administration, 26 Dec 2026). What they can do, their offices and
+ * their emergency contacts are tabs of it, so what belongs together is ticked together, and nothing of it is lost on the
+ * way: the bar at the bottom says what isn't saved, and the page asks before it is left.
+ */
 @Component({
   selector: 'app-live-permissions',
-  imports: [DidNote, FormsModule, RouterLink, PageFrame, GrantEditor],
-  templateUrl: './permissions.html',
-  styleUrls: ['../vulnerability.css', '../centres.css'],
-  styles: [
-    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:var(--s-2)}fieldset{min-width:0}input,select{max-width:100%;min-width:0}.scroll-x{overflow-x:auto}th,td{white-space:nowrap;vertical-align:top}table{min-width:720px;width:100%}.row-name{min-width:150px}.row-name,thead th:first-child{position:sticky;left:0;background:#fff;z-index:1}#permission-functions{scroll-margin-top:calc(var(--ctl-xl) + var(--s-8))}code,li{overflow-wrap:anywhere}small{display:block}.change-list{max-height:20rem;overflow:auto}.change-list h3{margin:var(--s-2) 0 var(--s-1);font-size:var(--fs-sm);font-weight:500;color:var(--muted)}.change-list ul{margin:0;padding-left:var(--s-5)}.hint{margin:0;font-size:var(--fs-sm);color:var(--muted)}.hint a{color:var(--brand-700);font-weight:500}`,
+  imports: [
+    ConfirmDialog,
+    DidNote,
+    GrantEditor,
+    ListState,
+    PageFrame,
+    PersonContactsView,
+    PersonOfficesView,
+    PersonTabs,
+    RouterLink,
+    SaveBar,
   ],
+  templateUrl: './permissions.html',
+  styles: `
+    :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    p { margin: 0; }
+    a { color: var(--brand-700); font-weight: 500; }
+    .who { display: none; color: var(--white); font-size: var(--fs-sm); }
+    .needs { display: flex; flex-direction: column; padding-top: var(--s-2); padding-bottom: var(--s-2); }
+    .needs h2 { margin: 0; padding: var(--s-1) 0; font-size: var(--fs-md); font-weight: 600; }
+    .rw { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); min-height: var(--ctl); padding: var(--s-1) 0; }
+    .rw + .rw { border-top: 1px solid var(--line); }
+    .rw > span, .rw > label { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+    .rw > label { display: flex; align-items: flex-start; gap: var(--s-2); cursor: pointer; }
+    .rw input { flex: none; width: 18px; height: 18px; min-height: 0; margin: var(--s-0) 0 0; accent-color: var(--brand); }
+    .rw b { font-weight: 500; }
+    .rw.one { padding-left: var(--s-4); font-size: var(--fs-sm); }
+    .bad { color: var(--rose); }
+    @media (max-width: 600px) { .who { display: block; } }
+  `,
 })
 export class LivePermissionsPage {
-  /** Access control, for the shared banner and its tab row (owner, 17 Dec 2026). */
   protected readonly accessTab = tabByKey('access')!;
-  readonly w = plainKey;
-  /** A tab, sub function, item or action as shown; grants keep the catalog's key. */
-  readonly label = displayLabel;
-  readonly when = dateTime;
-  /** When the person sees a saved change (B26). */
-  protected readonly changeShows = ACCESS_CHANGE_SHOWS;
-  readonly api = inject(AdminPermissionsApi);
+  private readonly api = inject(AdminPermissionsApi);
+  private readonly rolesApi = inject(RolesApi);
+  private readonly coord = inject(CoordinationApi);
+  private readonly access = inject(AccessService);
   private readonly toasts = inject(Toasts);
-  readonly access = inject(AccessService);
-  private config = inject(API_CONFIG);
-  private route = inject(ActivatedRoute);
-  readonly catalog = signal<PermissionCatalog | null>(null);
-  readonly users = signal<PermissionUser[]>([]);
-  readonly cursor = signal<string | null>(null);
-  readonly target = signal<PermissionUserDetail | null>(null);
-  /** One person page (owner, 18 Dec 2026): opened from a person in Admin users, that person is never chosen again here. */
-  readonly fromPerson = opensFromPerson(this.access, this.route.snapshot.queryParamMap?.get('person'));
-  /** The way back to the person in Admin users, above the page. */
+  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  readonly personBack = computed(() => {
-    const t = this.target();
-    return this.fromPerson && t ? { label: t.name, link: '/access/admin-users', query: { person: t.person_id } } : null;
+  private readonly history = inject(NavHistory);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  // The address: whose page, which tab, and the Sakuna section someone came for.
+  private readonly asked = toSignal(this.route.queryParamMap, { requireSync: true });
+  protected readonly person = computed(() => this.asked().get('person')?.trim() ?? '');
+  protected readonly tab = computed<PersonTab>(() => {
+    const t = this.asked().get('tab');
+    return t === 'offices' || t === 'contacts' ? t : 'access';
   });
-  readonly draft = signal<GrantDraft>(empty());
-  readonly latest = signal<PermissionUserDetail | null>(null);
-  readonly selectedTab = signal('');
-  readonly pending = signal<Pending | null>(null);
-  readonly busy = signal(false);
-  readonly writing = signal(false);
-  readonly conflict = signal(false);
-  readonly requiresReadback = signal(false);
-  readonly storageError = signal(false);
-  readonly error = signal('');
-  readonly notice = signal('');
-  readonly savedVersion = signal<number | null>(null);
-  readonly actor = computed(() => JSON.stringify([this.access.signedIn()?.id, this.access.current().id, this.access.viewingAs()]));
-  readonly canView = computed(
-    () => canOpenSub(this.access.current(), 'access', 'permissions') && can(this.access.current(), 'access', 'Permissions', 'View'),
-  );
-  readonly canDiscover = computed(
-    () => canOpenSub(this.access.current(), 'access', 'admin-users') && can(this.access.current(), 'access', 'Admin users', 'View'),
-  );
-  readonly editable = computed(() =>
-    this.users().filter((u) => !u.super_admin && u.person_id !== this.access.signedIn()?.id && u.person_id !== this.access.current().id),
-  );
-  readonly changes = computed(() => {
-    const t = this.target();
-    return t ? permissionDiff({ scope: t.scope, tabs: t.person.tabs }, this.draft()) : { added: [], removed: [] };
-  });
-  readonly dirty = computed(() => !!(this.changes().added.length || this.changes().removed.length));
-  /** The review's lines in words, each once (a removed program's actions read as one line). */
-  readonly addedLines = computed(() => accessLines(this.changes().added, this.catalog(), (a) => this.knownAtom(a)));
-  readonly removedLines = computed(() => accessLines(this.changes().removed, this.catalog(), (a) => this.knownAtom(a)));
-  protected lines(atoms: readonly string[]) {
-    return accessLines(atoms, this.catalog(), (a) => this.knownAtom(a));
-  }
-  readonly comparison = computed(() => {
-    const current = this.latest();
-    return current ? permissionDiff({ scope: current.scope, tabs: current.person.tabs }, this.draft()) : { added: [], removed: [] };
-  });
-  readonly unknowns = computed(() => (this.catalog() ? catalogueUnknowns(this.draft(), this.catalog()!) : []));
-  /**
-   * Owner, 18 Dec 2026: access to something the portal no longer lists (a program removed or renamed) is taken off by
-   * itself, not left for staff to decide; it is named once and listed under "to take away", and goes when they save.
-   */
-  readonly gone = signal<string[]>([]);
-  /** For the shared editor: whether a box may be ticked (false) or unticked (true) now. */
-  readonly toggleCheck = (on: boolean) => this.canToggle(on);
-  readonly locked = computed(
-    () => this.busy() || this.writing() || !!this.pending() || this.conflict() || this.requiresReadback() || this.access.viewingAs(),
-  );
-  readonly saveAllowed = computed(() => {
-    const c = this.catalog(),
-      d = this.changes();
-    return (
-      !!this.target() &&
-      !!c &&
-      this.canView() &&
-      this.canDiscover() &&
-      !this.locked() &&
-      !this.storageError() &&
-      !this.unknowns().length &&
-      this.dirty() &&
-      (!d.added.length || (c.capabilities.grant && can(this.access.current(), 'access', 'Permissions', 'Grant'))) &&
-      (!d.removed.length || (c.capabilities.revoke && can(this.access.current(), 'access', 'Permissions', 'Revoke')))
-    );
-  });
+  protected readonly domain = computed<OfficeDomain | ''>(() => domainSpec(this.asked().get('domain') as OfficeDomain)?.key ?? '');
+
+  // What was read.
+  protected readonly state = signal<'reading' | 'ok' | 'gone' | 'failed'>('reading');
+  /** Why this person couldn't be read. */
+  protected readonly error = signal('');
+  protected readonly catalog = signal<PermissionCatalog | null>(null);
+  protected readonly target = signal<PermissionUserDetail | null>(null);
+  protected readonly role = signal<RoleRecord | null>(null);
+  protected readonly roleState = signal<'none' | 'reading' | 'ok' | 'gone' | 'closed' | 'failed'>('none');
+  private shown = { viewer: '', person: '' };
   private epoch = 0;
-  private controller: AbortController | null = null;
+  private controller = new AbortController();
+
+  // What is changed here.
+  protected readonly draft = signal<GrantDraft>(NOTHING);
+  /** The section of the tick list that is open. */
+  protected readonly section = signal('');
+  protected readonly sections = computed(() => {
+    const c = this.catalog();
+    return c ? accessSections(c) : [];
+  });
+  /** As it is saved, without what the portal no longer has: that goes off by itself with the next save. */
+  protected readonly saved = computed<GrantDraft>(() => {
+    const t = this.target(),
+      c = this.catalog();
+    return t && c ? withoutUnknowns({ scope: t.scope, tabs: t.person.tabs }, c) : NOTHING;
+  });
+  private readonly gone = computed(() => {
+    const t = this.target(),
+      c = this.catalog();
+    if (!t || !c) return [];
+    const lost = catalogueUnknowns({ scope: t.scope, tabs: t.person.tabs }, c);
+    return withoutRepeats(accessLines(lost, c, () => false)).map((l) => l.replace(/ \(no longer in the portal\)$/, ''));
+  });
+  private readonly diff = computed(() => permissionDiff(this.saved(), this.draft()));
+  private readonly given = computed(() => accessParts(this.sections(), this.diff().added));
+  private readonly taken = computed(() => accessParts(this.sections(), this.diff().removed));
+  private readonly ticked = computed(() => this.diff().added.length + this.diff().removed.length > 0);
+
+  // Who may do what here.
+  /** The list of staff comes from Admin users; someone with Permissions only is told so once. */
+  protected readonly gate = computed(() => {
+    const p = this.access.current();
+    return canOpenSub(p, 'access', 'admin-users') && can(p, 'access', 'Admin users', 'View')
+      ? ''
+      : 'You can\'t open this page yet. It needs "Admin users" among what you can do: the list of staff comes from there. Ask the Super Admin if you need it.';
+  });
+  protected readonly self = computed(() => {
+    const id = this.target()?.person_id;
+    return !!id && (id === this.access.signedIn()?.id || id === this.access.current().id);
+  });
+  /** Why nothing can be changed here; '' when it can. */
+  protected readonly why = computed(() => {
+    const t = this.target(),
+      may = this.catalog()?.capabilities;
+    if (!t || !may) return '';
+    if (t.super_admin) return 'The Super Admin can do everything; there is nothing to set.';
+    if (this.access.viewingAs()) return 'You are seeing the portal as someone else. Go back to your own view to change people.';
+    if (this.self()) return 'This is your own account. Another administrator changes it.';
+    return may.grant || may.revoke ? '' : 'You can look only. Ask the Super Admin if you need to change this.';
+  });
+  private readonly mayChange = computed(() => !!this.target() && !this.why());
+  /** Grant gives, Revoke takes away. */
+  protected readonly canToggle = (on: boolean) => {
+    const may = this.catalog()?.capabilities;
+    return !!may && (on ? may.revoke : may.grant);
+  };
+  /** Relief reviews are managed by the same people; the Super Admin has a review of their own. */
+  protected readonly mayReview = computed(() => {
+    const t = this.target(),
+      me = this.access.signedIn(),
+      may = this.catalog()?.capabilities;
+    if (!t || !me || !may || this.access.viewingAs() || !(may.grant || may.revoke)) return false;
+    return t.super_admin ? !!me.superAdmin && this.self() : !this.self();
+  });
+
+  protected readonly offices = new PersonOffices({
+    who: () => this.target(),
+    saved: () => this.saved().tabs,
+    ticked: () => this.draft().tabs,
+    role: () => this.role(),
+    mayChange: () => this.mayChange(),
+  });
+  protected readonly contacts = new PersonContacts({ who: () => this.target(), ticked: () => this.draft().tabs });
+  protected readonly reviews = new PersonReviews();
+
+  // The green top.
+  protected readonly title = computed(() => this.target()?.name ?? 'What they can do');
+  /** "MSWDO Staff · Whole LGU". */
+  protected readonly about = computed(() => {
+    const t = this.target();
+    if (!t) return '';
+    const places = t.scope === 'lgu' ? 'Whole LGU' : t.scope.length > 3 ? few(t.scope.length, 'barangay') : listed(t.scope);
+    return [t.role, places || 'No barangay yet', ...(t.disabled_at ? ['Account turned off'] : [])].join(' · ');
+  });
+  /** Back to where they came from: the page of everybody's offices, a relief request; else the person in Admin users. */
+  protected readonly back = computed(() => {
+    const page = this.elsewhere();
+    if (page) return page;
+    const person = this.target()?.person_id ?? this.person();
+    return this.gate()
+      ? null
+      : { label: 'Admin users', link: '/access/admin-users', query: (person ? { person } : {}) as Record<string, string> };
+  });
+  private readonly elsewhere = computed(() => {
+    const p = this.history.previous(),
+      [path, asked = ''] = (p?.url ?? '/').split('#')[0].split('?'),
+      query: Record<string, string> = {};
+    if (!p || path === '/' || path.startsWith('/access/admin-users') || path === PERSON_PATH) return null;
+    new URLSearchParams(asked).forEach((v, k) => (query[k] = v));
+    return { label: p.title, link: path, query };
+  });
+
+  // What differs from the role, and what is still missing.
+  protected readonly base = computed<GrantDraft | null>(() => {
+    const r = this.role(),
+      c = this.catalog();
+    return r && c ? withoutUnknowns({ scope: 'lgu', tabs: r.grant }, c) : null;
+  });
+  private readonly differs = computed(() => {
+    const base = this.base();
+    return base ? permissionDiff({ ...base, scope: 'lgu' }, { ...this.draft(), scope: 'lgu' }) : { added: [], removed: [] };
+  });
+  protected readonly extra = computed(() => accessParts(this.sections(), this.differs().added));
+  protected readonly less = computed(() => accessParts(this.sections(), this.differs().removed));
+  protected readonly differText = computed(() =>
+    [this.extra().length ? this.extra().length + ' extra' : '', this.less().length ? this.less().length + ' taken away' : '']
+      .filter(Boolean)
+      .join(', '),
+  );
+  protected readonly differOpen = signal(false);
+  protected readonly part = partText;
+  private withoutOrBack(p: AccessPart, on: boolean): GrantDraft {
+    return withPart(this.draft(), p, on, on ? this.base() : this.saved());
+  }
+  protected readonly mayPart = (p: AccessPart, on: boolean) =>
+    this.mayChange() &&
+    staysWithin(this.saved(), this.draft(), this.withoutOrBack(p, on), { give: this.canToggle(false), take: this.canToggle(true) });
+  protected putPart(p: AccessPart, on: boolean) {
+    if (this.mayPart(p, on)) this.draft.set(this.withoutOrBack(p, on));
+  }
+
+  /** Sections of the Super Admin's that are opened with these ticks, for anyone else who gives them (P21). */
+  private readonly superOnly = computed(() => {
+    const opens = (tabs: Tabs, d: DomainSpec) => hasFunction({ superAdmin: false, tabs }, d),
+      rows = this.offices.hidden().filter((d) => opens(this.draft().tabs, d) && !opens(this.saved().tabs, d));
+    return rows.length
+      ? `Only the Super Admin sets the offices for ${listed(rows.map((d) => d.label))}. Ask them to, or ${rows.length === 1 ? 'its list stays' : 'their lists stay'} empty.`
+      : '';
+  });
+  protected readonly needs = computed<Need[]>(() => {
+    const t = this.target();
+    if (!t || t.super_admin || this.state() !== 'ok') return [];
+    return [...(t.disabled_at ? [] : this.officeNeeds()), ...this.reliefNeeds(), ...this.otherNeeds()];
+  });
+  private officeNeeds(): Need[] {
+    const may = this.offices.may(),
+      empty = this.offices.empty(),
+      fill = may ? empty.filter((r) => r.role.length) : [],
+      rest = empty.filter((r) => !fill.includes(r)),
+      byOffice = new Map<string, OfficeRow[]>(),
+      unread = this.offices.rows().filter((r) => r.opens && r.state === 'failed'),
+      out: Need[] = [];
+    for (const r of fill) {
+      const office = this.offices.officeWords(r, r.role);
+      byOffice.set(office, [...(byOffice.get(office) ?? []), r]);
+    }
+    for (const [office, rows] of byOffice)
+      out.push({
+        key: 'office ' + office,
+        text: `${labels(rows)}: no office yet, so ${lists(rows)}.`,
+        button: 'Give them ' + office,
+        run: () => rows.forEach((r) => this.offices.choose(r, 'role')),
+      });
+    if (rest.length)
+      out.push({
+        key: 'offices',
+        text: `${labels(rest)}: no office yet, so ${lists(rest)}.`,
+        ...(may ? { button: 'Choose an office', run: () => this.go('offices', rest[0].d.key) } : {}),
+      });
+    if (this.superOnly()) out.push({ key: 'super', text: this.superOnly() });
+    if (unread.length)
+      out.push({
+        key: 'unread',
+        text: `Their offices for ${labels(unread)} couldn't be read.`,
+        button: 'Try again',
+        again: true,
+        run: () => unread.forEach((r) => void this.offices.readOne(r.d.key)),
+      });
+    return out;
+  }
+  private reliefNeeds(): Need[] {
+    const tabs = this.draft().tabs,
+      out: Need[] = [];
+    if (!worksOnRelief(tabs)) return out;
+    const programs = Object.values(tabs['tulong']?.items ?? {}),
+      row = this.offices.row('relief');
+    if (!programs.some((a) => a.includes('View') && a.includes('Approve')))
+      out.push({
+        key: 'program',
+        text: 'To decide or hand out relief they also need View and Approve on a program, under Tulong.',
+        button: 'Show Tulong',
+        run: () => this.showSection('tulong'),
+      });
+    if (row?.state === 'ok' && row.want.office_ids.length && !row.want.extra?.length)
+      out.push({
+        key: 'warehouse',
+        text: 'No warehouse is chosen for them, so they have no goods to hand out.',
+        ...(this.offices.may() ? { button: 'Choose a warehouse', run: () => this.go('offices', 'relief') } : {}),
+      });
+    if (this.reviews.state() === 'ok' && !this.reviews.active().length)
+      out.push({
+        key: 'review',
+        text: "No relief review is set for them, so they can't work on any request.",
+        button: 'Set one',
+        run: () => void this.router.navigate(['/access/admin-users', this.target()!.person_id, 'relief-intake-assignments']),
+      });
+    return out;
+  }
+  private otherNeeds(): Need[] {
+    const out: Need[] = [],
+      gone = this.gone();
+    if (this.contacts.empty() && this.tab() !== 'contacts')
+      out.push({
+        key: 'contacts',
+        text: 'No emergency contacts are chosen for them, so that list stays empty.',
+        ...(this.contacts.may() ? { button: 'Choose contacts', run: () => this.go('contacts') } : {}),
+      });
+    if (this.roleState() === 'failed')
+      out.push({
+        key: 'role',
+        text: "What their role gives couldn't be read, so nothing is marked as extra.",
+        button: 'Try again',
+        again: true,
+        info: true,
+        run: () => void this.readRole(),
+      });
+    if (this.roleState() === 'gone')
+      out.push({
+        key: 'role',
+        text: 'Their role is no longer in the list. Give them another one on their page in Admin users.',
+        info: true,
+      });
+    if (gone.length)
+      out.push({
+        key: 'gone',
+        text: `No longer in the portal: ${gone.join('; ')}. ${gone.length === 1 ? 'It goes' : 'They go'} off with the next save.`,
+        info: true,
+      });
+    return out;
+  }
+
+  // P25: what would stay behind when a section goes.
+  private readonly reviewsStay = computed(
+    () =>
+      this.reviews.active().length > 0 &&
+      this.reviews.mayTake() &&
+      (this.reviews.leaving() || (worksOnRelief(this.saved().tabs) && !worksOnRelief(this.draft().tabs))),
+  );
+  protected readonly along = computed(() => {
+    const rows = this.offices.along(),
+      n = this.reviewsStay() ? this.reviews.active().length : 0;
+    return listed([...(rows.length ? [`their offices for ${labels(rows)}`] : []), ...(n ? [few(n, 'relief review')] : [])]);
+  });
+  private readonly reviewsGo = computed(() => this.offices.takeAlong() && this.reviewsStay());
+
+  // The bar.
+  protected readonly saving = signal(false);
+  protected readonly note = signal('');
+  /** No answer came to this part, and what is saved couldn't be read either: "Check now" looks again. */
+  protected readonly lost = signal<SavePart | null>(null);
+  protected readonly waits = computed(() =>
+    [
+      this.given().length ? this.given().length + ' to give' : '',
+      this.taken().length ? this.taken().length + ' to take away' : '',
+      this.offices.waits(),
+      this.contacts.waits(),
+      this.reviewsGo() ? few(this.reviews.active().length, 'relief review') + ' to take off' : '',
+    ]
+      .filter(Boolean)
+      .join(', '),
+  );
+  /** Why the last save stopped; gone as soon as nothing waits any more. */
+  protected readonly problem = linkedSignal({ source: () => !!this.waits(), computation: () => '' });
+  protected readonly parts = computed<WaitingPart[]>(() =>
+    [
+      { title: 'To give', lines: this.given().map(partText) },
+      { title: 'To take away', lines: this.taken().map(partText) },
+      { title: 'Offices', lines: this.offices.lines() },
+      { title: 'Emergency contacts', lines: this.contacts.lines() },
+      { title: 'Relief reviews to take off', lines: this.reviewsGo() ? this.reviews.active().map((a) => this.reviewName(a)) : [] },
+    ].filter((p) => p.lines.length),
+  );
+  protected readonly unsaved = computed<PersonTab[]>(() => [
+    ...(this.ticked() ? (['access'] as const) : []),
+    ...(this.offices.changed().length ? (['offices'] as const) : []),
+    ...(this.contacts.changed() ? (['contacts'] as const) : []),
+  ]);
+  protected readonly off = computed(() => (this.lost() ? 'First see whether the last save arrived.' : this.contacts.off()));
+  private reviewName = (a: { scope: { kind: 'program'; program: { label: string } } | { kind: 'tulong_overall' } }) =>
+    a.scope.kind === 'program' ? a.scope.program.label : 'All programs';
+
+  /** The one question before this page is left: it covers the ticks, the offices and the emergency contacts. */
+  readonly typed = typedWork({
+    read: () => ({ tabs: this.draft().tabs, offices: this.offices.touched(), contacts: this.contacts.mine() }),
+    ask: () => `Leave without saving? For ${this.target()?.name ?? 'this person'} ${this.waits()} would be lost.`,
+    saved: () => !this.waits(),
+    key: () => 'person:' + (this.target()?.person_id ?? ''),
+    write: (all) => {
+      this.draft.update((d) => ({ ...d, tabs: all.tabs }));
+      this.offices.touched.set(all.offices);
+      this.contacts.mine.set(all.contacts);
+      if (all.contacts) void this.contacts.read();
+    },
+  });
+
   constructor() {
-    effect(() => {
-      this.actor();
-      this.canView();
-      this.canDiscover();
-      untracked(() => this.reset());
-    });
     inject(DestroyRef).onDestroy(() => {
       this.epoch++;
-      this.controller?.abort();
+      this.controller.abort();
+    });
+    // Someone else in the address, another account signed in, or "see the portal as": read for that.
+    const viewer = computed(() =>
+      JSON.stringify([this.access.signedIn()?.id, this.access.current().id, !!this.access.viewingAs(), this.gate()]),
+    );
+    effect(() => {
+      const who = viewer(),
+        person = this.person();
+      untracked(() => this.arrive(who, person));
+    });
+    effect(() => {
+      if (this.state() !== 'ok') return;
+      const tab = this.tab(),
+        keys = this.offices.toRead(tab === 'offices'),
+        relief = this.mayReview() && (worksOnRelief(this.saved().tabs) || worksOnRelief(this.draft().tabs)),
+        person = this.target()?.person_id ?? '';
+      untracked(() => {
+        this.offices.read(keys);
+        if (tab === 'offices' && keys.length) void this.offices.readPlaces();
+        if (tab === 'contacts') void this.contacts.read();
+        if (relief) void this.reviews.read(person);
+      });
     });
   }
-  private key() {
-    return (
-      'milagros.permissions.pending.v1:' +
-      encodeURIComponent(this.config.baseUrl ?? 'unconfigured') +
-      ':' +
-      encodeURIComponent(this.actor())
-    );
-  }
-  private reset() {
-    this.epoch++;
-    this.controller?.abort();
-    this.controller = new AbortController();
-    this.catalog.set(null);
-    this.users.set([]);
-    this.cursor.set(null);
-    this.target.set(null);
-    this.draft.set(empty());
-    this.latest.set(null);
-    this.pending.set(null);
-    this.error.set('');
-    this.notice.set('');
-    this.conflict.set(false);
-    this.requiresReadback.set(false);
-    this.storageError.set(false);
-    this.busy.set(false);
-    this.writing.set(false);
-    this.savedVersion.set(null);
-    if (!this.canView()) return;
-    try {
-      const raw = sessionStorage.getItem(this.key());
-      if (raw) {
-        const p: unknown = JSON.parse(raw);
-        if (!validPermissionPending(p, this.actor())) throw Error('Invalid recovery data');
-        this.pending.set(p);
-        this.notice.set('An earlier save was not confirmed. Reload the current access to check it. The save will not be repeated.');
-      }
-    } catch {
-      this.storageError.set(true);
-      this.error.set('The last save could not be checked. Saving is turned off until you reload and check the current access.');
-    }
-    void this.load();
-  }
-  private handle(e: unknown) {
-    this.error.set(describeError(e));
-    this.notice.set('');
-    if (e instanceof ApiError && [401, 403].includes(e.status)) {
-      this.catalog.set(null);
-      this.users.set([]);
-      this.target.set(null);
-      this.latest.set(null);
-      this.draft.set(empty());
-    }
-  }
-  private apply(user: PermissionUserDetail) {
-    if (user.super_admin || user.person_id === this.access.signedIn()?.id || user.person_id === this.access.current().id)
-      throw new ApiError(403, 'SELF_EDIT', 'Your own account and the Super Admin are protected');
-    this.target.set(structuredClone(user));
-    this.draft.set({ scope: structuredClone(user.scope), tabs: structuredClone(user.person.tabs) });
-    const c = this.catalog(),
-      stale = c ? catalogueUnknowns(this.draft(), c) : [];
-    this.gone.set(withoutRepeats(stale.map((a) => this.unknownText(a))));
-    if (c && stale.length) this.draft.set(withoutUnknowns(this.draft(), c));
-    this.latest.set(null);
-    this.conflict.set(false);
-    this.requiresReadback.set(false);
-  }
-  async load() {
-    if (this.busy() || this.writing()) return;
-    const epoch = this.epoch;
-    this.busy.set(true);
-    try {
-      const c = await this.api.catalog(this.controller?.signal);
-      if (epoch !== this.epoch) return;
-      this.catalog.set(c);
-      if (!this.canDiscover()) return;
-      const page = await this.api.users(undefined, this.controller?.signal);
-      if (epoch !== this.epoch) return;
-      this.users.set(page.items);
-      this.cursor.set(page.next_cursor);
-      const p = this.pending(),
-        id = p?.target_id ?? this.route.snapshot.queryParamMap?.get('person');
-      if (id) {
-        const user = await this.api.user(id, this.controller?.signal);
-        if (epoch !== this.epoch) return;
-        if ((p && (user.id !== p.target_id || user.person_id !== p.person_id)) || (!p && user.id !== id && user.person_id !== id))
-          throw new ApiError(409, 'TARGET_MISMATCH', 'Returned account does not match the selected staff member');
-        this.apply(user);
-        if (p) {
-          if (user.id !== p.target_id || user.person_id !== p.person_id)
-            throw new ApiError(409, 'RECOVERY_MISMATCH', 'The unsaved draft belongs to a different staff account');
-          this.draft.set({ scope: structuredClone(p.body.scope), tabs: structuredClone(p.body.tabs) });
-          this.latest.set(user);
-        }
-      }
-    } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
-    } finally {
-      if (epoch === this.epoch) this.busy.set(false);
-    }
-  }
-  async refreshCatalogue() {
-    if (!this.target()) return this.load();
-    if (this.busy() || this.writing()) return;
-    const epoch = this.epoch;
-    this.busy.set(true);
-    this.catalog.set(null);
-    try {
-      const catalog = await this.api.catalog(this.controller?.signal);
-      if (epoch === this.epoch) {
-        this.catalog.set(catalog);
-        this.error.set('');
-      }
-    } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
-    } finally {
-      if (epoch === this.epoch) this.busy.set(false);
-    }
-  }
-  async moreUsers() {
-    if (this.busy() || this.writing() || !this.cursor()) return;
-    const epoch = this.epoch;
-    this.busy.set(true);
-    try {
-      const page = await this.api.users(this.cursor()!, this.controller?.signal);
-      if (epoch !== this.epoch) return;
-      this.users.set([...new Map([...this.users(), ...page.items].map((u) => [u.id, u])).values()]);
-      this.cursor.set(page.next_cursor);
-    } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
-    } finally {
-      if (epoch === this.epoch) this.busy.set(false);
-    }
-  }
-  async select(id: string) {
-    if (this.locked() || this.dirty()) return;
-    this.notice.set('');
-    this.error.set('');
-    this.savedVersion.set(null);
-    this.target.set(null);
-    this.draft.set(empty());
-    if (!id) return;
-    const epoch = this.epoch;
-    this.busy.set(true);
-    try {
-      const user = await this.api.user(id, this.controller?.signal);
-      if (epoch === this.epoch) {
-        if (user.id !== id && user.person_id !== id)
-          throw new ApiError(409, 'TARGET_MISMATCH', 'Returned account does not match the selected staff member');
-        this.apply(user);
-      }
-    } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
-    } finally {
-      if (epoch === this.epoch) this.busy.set(false);
-    }
-  }
-  private edit(update: (d: GrantDraft) => GrantDraft) {
-    if (this.locked() || !this.target()) return;
-    this.notice.set('');
-    this.savedVersion.set(null);
-    this.draft.update(update);
-  }
-  canToggle(on: boolean) {
-    return (
-      !this.locked() &&
-      !!this.catalog()?.capabilities[on ? 'revoke' : 'grant'] &&
-      can(this.access.current(), 'access', 'Permissions', on ? 'Revoke' : 'Grant')
-    );
-  }
-  /** The access as it is saved now, for the tick list. */
-  protected readonly savedAccess = computed<GrantDraft | null>(() => {
-    const t = this.target();
-    return t ? { scope: t.scope, tabs: t.person.tabs } : null;
-  });
-  scopeLGU(whole: boolean) {
-    if (this.canToggle(this.draft().scope === 'lgu')) this.edit((d) => ({ ...structuredClone(d), scope: whole ? 'lgu' : [] }));
-  }
-  scopeHas(id: string, name: string) {
-    const scope = this.draft().scope;
-    return scope !== 'lgu' && (scope.includes(id) || scope.includes(name));
-  }
-  toggleBarangay(id: string, name: string) {
-    if (this.canToggle(this.scopeHas(id, name)))
-      this.edit((d) => {
-        const next = structuredClone(d);
-        if (next.scope === 'lgu') return next;
-        next.scope = this.scopeHas(id, name) ? next.scope.filter((s) => s !== id && s !== name) : [...next.scope, name];
-        return next;
-      });
-  }
-  /** Whether an access line names a section, page and action the portal still lists. */
-  protected knownAtom(atom: string) {
-    const [kind, key = '', ...rest] = atom.split(':'),
-      tab = this.catalog()?.tabs.find((t) => t.key === key);
-    if (kind === 'scope') return true;
-    if (!tab) return false;
-    if (kind === 'tab') return true;
-    if (kind === 'sub') return tab.subs.some((s) => s.slug === rest.join(':'));
-    const items = tab.item_groups.length ? tab.item_groups.flatMap((g) => g.items) : tab.subs.map((s) => s.label);
-    rest.pop();
-    return items.includes(rest.join(':'));
-  }
-  /** Saved access the list no longer has, in words: "Tulong › SYNTHETIC Relief Rehearsal 20261103 R2", never its key. */
-  unknownText(atom: string) {
-    const [kind, key = '', ...rest] = atom.split(':'),
-      tab = this.catalog()?.tabs.find((t) => t.key === key),
-      tabLabel = displayLabel(tab?.label ?? key);
-    if (kind === 'scope') return 'Barangay ' + [key, ...rest].join(':');
-    if (kind === 'tab') return tabLabel + ' (a whole tab)';
-    if (kind === 'sub' || kind === 'item') return tabLabel + ' › ' + displayLabel(rest.join(':'));
-    if (kind === 'action') {
-      const action = rest.pop() ?? '';
-      return tabLabel + ' › ' + displayLabel(rest.join(':')) + ' › ' + displayLabel(action);
-    }
-    return atom;
-  }
-  discard() {
-    const user = this.target();
-    if (!user || this.locked()) return;
-    this.apply(user);
-    this.error.set('');
-    this.notice.set('Unsaved changes discarded. The saved access is shown.');
-  }
-  private retained(p: Pending) {
-    try {
-      if (!validPermissionPending(p, this.actor()) || sessionStorage.getItem(this.key()) !== JSON.stringify(p))
-        throw Error('Changed save status');
-      return true;
-    } catch {
-      this.storageError.set(true);
-      this.error.set('The last save could not be checked. Do not save again; reload and check the current access.');
-      return false;
-    }
-  }
-  private clearPending(p: Pending) {
-    if (!this.retained(p)) return false;
-    try {
-      sessionStorage.removeItem(this.key());
-      this.pending.set(null);
-      return true;
-    } catch {
-      this.storageError.set(true);
-      this.error.set('Cannot clear the previous save status safely. Another save is disabled.');
-      return false;
-    }
-  }
-  async save() {
-    const t = this.target();
-    if (!t || !this.saveAllowed()) return;
-    this.error.set('');
-    this.notice.set('');
-    const p: Pending = {
-      schema: 1,
-      actor: this.actor(),
-      target_id: t.id,
-      person_id: t.person_id,
-      body: { scope: structuredClone(this.draft().scope), tabs: structuredClone(this.draft().tabs), expected_version: t.version },
-    };
-    try {
-      if (sessionStorage.getItem(this.key()) !== null) throw Error('Earlier status exists');
-      sessionStorage.setItem(this.key(), JSON.stringify(p));
-    } catch {
-      this.storageError.set(true);
-      this.error.set('Cannot retain this save status safely. No save was sent.');
+
+  private arrive(viewer: string, person: string) {
+    const was = this.shown,
+      same = viewer === was.viewer;
+    if (same && was.person && (person === was.person || person === this.target()?.person_id)) return;
+    if (same && was.person && !this.typed.leave()) {
+      // They stay: the address goes back to the person whose page this is.
+      const queryParams = { person: was.person, ...(this.tab() === 'access' ? {} : { tab: this.tab() }) };
+      void this.router.navigate([], { relativeTo: this.route, queryParams, replaceUrl: true });
       return;
     }
-    this.pending.set(p);
-    const epoch = this.epoch;
-    this.writing.set(true);
+    // Signed out, or another account: what was ticked is held for whoever ticked it (`typed` brings it back to them).
+    if (!same) this.typed.keep();
+    this.shown = { viewer, person };
+    void this.load();
+  }
+  protected async load(): Promise<void> {
+    const epoch = ++this.epoch,
+      person = this.shown.person;
+    this.controller.abort();
+    this.controller = new AbortController();
+    this.target.set(null);
+    this.draft.set(NOTHING);
+    this.role.set(null);
+    this.roleState.set('none');
+    this.section.set('');
+    this.differOpen.set(false);
+    for (const s of [this.note, this.problem, this.question]) s.set('');
+    this.lost.set(null);
+    this.saving.set(false);
+    for (const s of [this.offices, this.contacts, this.reviews]) s.start();
+    this.typed.settled();
+    if (this.gate() || !person) return;
+    this.state.set('reading');
     try {
-      const saved = await this.api.save(t.id, p.body);
+      const [catalog, user] = await Promise.all([this.api.catalog(this.controller.signal), this.api.user(person, this.controller.signal)]);
       if (epoch !== this.epoch) return;
-      if (!this.retained(p)) return;
-      if (saved.id !== p.target_id || saved.person_id !== p.person_id || saved.version < p.body.expected_version)
-        throw new ApiError(0, 'UNRESOLVED_SAVE', 'Returned access does not match the selected account/revision');
-      if (!this.clearPending(p)) return;
-      this.apply(saved);
-      this.savedVersion.set(saved.version);
-      this.requiresReadback.set(true);
-      this.notice.set('Saved. Checking their access…');
-      if (!this.personBack()) this.toasts.success('Access saved.');
-      try {
-        const current = await this.api.user(t.id, this.controller?.signal);
-        if (epoch !== this.epoch) return;
-        if (current.id !== t.id || current.person_id !== t.person_id)
-          throw new ApiError(409, 'TARGET_MISMATCH', 'Current access belongs to another account');
-        this.apply(current);
-        // The portal reads a person's access again every 5 minutes and when its tab comes back into view (ACCESS_MODEL A2).
-        this.notice.set(
-          saved.version === p.body.expected_version
-            ? 'Nothing changed: they already had this access.'
-            : `Access saved and checked. They see the change ${ACCESS_CHANGE_SHOWS}.`,
-        );
-        // Opened from their page in Admin users: back there, as an edit form does after Save (owner, 18 Dec 2026),
-        // where "Different from the role" shows what changed.
-        const back = this.personBack();
-        if (back && saved.version !== p.body.expected_version) {
-          this.toasts.success(`Saved. ${current.name} sees the change ${ACCESS_CHANGE_SHOWS}.`);
-          void this.router.navigate([back.link], { queryParams: back.query });
-        }
-      } catch (e) {
-        if (epoch === this.epoch) {
-          this.error.set('Saved, but their access could not be read back. Choose them again before making another change.');
-          this.requiresReadback.set(true);
-          if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
-        }
-      }
+      this.catalog.set(catalog);
+      this.take(user);
+      this.state.set('ok');
     } catch (e) {
-      if (epoch === this.epoch) {
-        if (e instanceof ApiError && [400, 409, 422].includes(e.status)) {
-          this.clearPending(p);
-          this.conflict.set(e.status === 409);
-          this.error.set(describeError(e) + ' This save was not applied. Your edits are kept.');
-        } else {
-          this.handle(e);
-          this.notice.set(
-            'It is not clear whether the save went through. Reload the current access to check; the save will not be repeated.',
-          );
-        }
-      }
-    } finally {
-      if (epoch === this.epoch) this.writing.set(false);
+      if (epoch !== this.epoch) return;
+      const code = e instanceof ApiError ? e.code : '';
+      this.error.set(code === 'PERMISSION_CATALOG_UNAVAILABLE' ? "The list of what can be given couldn't be read." : describeError(e));
+      this.state.set(e instanceof ApiError && e.status === 404 ? 'gone' : 'failed');
+      return;
+    }
+    this.typed.settled();
+    if (this.typed.bringBack()) this.note.set('What you ticked before is back. It is not saved yet.');
+    // An address with the account's own number still works; the tabs go on with the person's.
+    const id = this.target()!.person_id;
+    if (id !== person) {
+      this.shown = { ...this.shown, person: id };
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { person: id },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
     }
   }
-  async compare() {
-    const p = this.pending(),
-      id = p?.target_id ?? this.target()?.id;
-    if (!id || this.busy() || this.writing() || (p && !this.retained(p))) return;
-    this.notice.set('');
-    this.error.set('');
-    this.latest.set(null);
-    const epoch = this.epoch;
-    this.busy.set(true);
+  /** What the server says about this person now; the ticks start from there. */
+  private take(user: PermissionUserDetail) {
+    const role = this.target()?.role_key;
+    this.target.set(user);
+    this.draft.set(structuredClone(this.saved()));
+    if (role === undefined || role !== user.role_key) void this.readRole();
+  }
+  private async readRole(): Promise<void> {
+    const key = this.target()?.role_key,
+      me = this.access.current(),
+      epoch = this.epoch;
+    this.role.set(null);
+    if (!key) return this.roleState.set('none');
+    if (!canOpenSub(me, 'access', 'roles') || !can(me, 'access', 'Roles', 'View')) return this.roleState.set('closed');
+    this.roleState.set('reading');
     try {
-      const current = await this.api.user(id, this.controller?.signal);
-      if (epoch !== this.epoch) return;
-      if (
-        (p && (current.id !== p.target_id || current.person_id !== p.person_id)) ||
-        (!p && (current.id !== id || current.person_id !== this.target()?.person_id))
-      )
-        throw new ApiError(409, 'RECOVERY_MISMATCH', 'This account does not match the unsaved draft');
-      this.latest.set(current);
+      const role = await this.rolesApi.get(key, this.controller.signal);
+      if (epoch !== this.epoch || this.target()?.role_key !== key) return;
+      this.role.set(role);
+      this.roleState.set('ok');
     } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
-    } finally {
-      if (epoch === this.epoch) this.busy.set(false);
+      if (epoch !== this.epoch || this.target()?.role_key !== key) return;
+      const status = e instanceof ApiError ? e.status : 0;
+      this.roleState.set(status === 404 ? 'gone' : status === 403 ? 'closed' : 'failed');
     }
   }
-  adopt() {
-    const current = this.latest(),
-      p = this.pending();
-    if (!current || this.busy() || this.writing() || (p && !this.clearPending(p))) return;
-    this.apply(current);
-    this.error.set('');
-    this.notice.set('Current access loaded. Your draft was discarded and nothing was saved again.');
+
+  // Around the page.
+  private go(tab: PersonTab, domain?: OfficeDomain) {
+    const queryParams = { person: this.target()!.person_id, ...(tab === 'access' ? {} : { tab }), ...(domain ? { domain } : {}) };
+    return this.router.navigate([PERSON_PATH], { queryParams, replaceUrl: true });
+  }
+  private async showSection(key: string) {
+    if (this.tab() !== 'access') await this.go('access');
+    this.section.set(key);
+    afterNextRender(
+      () => {
+        const at = this.host.nativeElement.querySelector<HTMLElement>('#grant-' + key);
+        at?.focus({ preventScroll: true });
+        at?.parentElement?.scrollIntoView?.({ block: 'nearest' });
+      },
+      { injector: this.injector },
+    );
+  }
+
+  // Saving.
+  /** What the question box says before a save that leaves someone with nothing; '' while it is closed. */
+  protected readonly question = signal('');
+  private asksFirst(): string {
+    const name = this.target()!.name,
+      none = this.offices.changed().filter((r) => r.opens && r.saved.office_ids.length && !r.want.office_ids.length);
+    if (this.taken().length && !this.sections().some((s) => this.draft().tabs[s.key]?.subs.length))
+      return `${name} keeps no page: they can still sign in, but see nothing.`;
+    return none.length ? `${name} keeps no office for ${labels(none)}, so ${lists(none)}.` : '';
+  }
+  protected async save(sure = false): Promise<void> {
+    if (this.saving() || this.off() || !this.waits()) return;
+    const ask = sure ? '' : this.asksFirst();
+    this.question.set(ask);
+    if (ask) return;
+    const epoch = this.epoch,
+      sees = (tabs: Tabs) => contactActions(tabs).includes('View'),
+      opened = sees(this.draft().tabs) && !sees(this.saved().tabs) && !this.contacts.changed(),
+      gave = this.given().length > 0 || this.offices.changed().length > 0,
+      also = this.superOnly();
+    this.saving.set(true);
+    this.problem.set('');
+    this.note.set('');
+    await this.offices.settled();
+    if (epoch !== this.epoch) return;
+    // Once the ticks are saved, neither the offices nor the reviews would know any more that they belong to this change.
+    this.offices.hold();
+    if (this.reviewsGo()) this.reviews.leaving.set(true);
+    const person = this.target()!.person_id,
+      steps: { name: string; part: () => SavePart }[] = [
+        ...(this.ticked() ? [{ name: 'what they can do', part: () => this.ticks() }] : []),
+        ...this.offices.changed().map((r) => ({ name: 'the offices for ' + r.d.label, part: () => this.offices.part(r.d.key) })),
+        ...(this.contacts.changed() ? [{ name: 'the emergency contacts', part: () => this.contacts.part() }] : []),
+        ...(this.reviewsGo()
+          ? this.reviews
+              .active()
+              .map((a) => ({ name: 'the relief review of ' + this.reviewName(a), part: () => this.reviews.part(person, a) }))
+          : []),
+      ],
+      done: string[] = [];
+    for (const step of steps) {
+      const part = step.part(),
+        r = await savePart(part);
+      if (epoch !== this.epoch) return;
+      if (r.end === 'saved') {
+        done.push(step.name);
+        continue;
+      }
+      this.saving.set(false);
+      this.stopped(r, part, `${done.length ? `Saved: ${listed(done)}. ` : ''}${steps.length > 1 ? `Not saved: ${step.name}. ` : ''}`);
+      return;
+    }
+    await this.finish(epoch, { opened, gave, also });
+  }
+  private stopped(r: Exclude<SaveEnd, { end: 'saved' }>, part: SavePart, before = '') {
+    this.lost.set(r.end === 'unknown' ? part : null);
+    this.problem.set(before + r.text);
+  }
+  /** "Check now", after no answer came. */
+  protected async check(): Promise<void> {
+    const part = this.lost(),
+      epoch = this.epoch;
+    if (!part || this.saving()) return;
+    this.saving.set(true);
+    const r = await lookUp(part);
+    if (epoch !== this.epoch) return;
+    this.saving.set(false);
+    if (r.end !== 'saved') return this.stopped(r, part);
+    this.lost.set(null);
+    this.problem.set('');
+    if (this.waits()) this.problem.set('That was saved after all. The rest still waits: press Save.');
+    else await this.finish(epoch, { opened: false, gave: true, also: '' });
+  }
+  private ticks(): SavePart {
+    const t = this.target()!,
+      base = this.saved(),
+      sent = structuredClone(this.draft()),
+      body = (expected_version: number) => ({ scope: base.scope, tabs: sent.tabs, expected_version }),
+      differ = (a: GrantDraft, b: GrantDraft) => {
+        const d = permissionDiff(a, b);
+        return d.added.length + d.removed.length > 0;
+      },
+      access = (u: PermissionUserDetail) => withoutUnknowns({ scope: u.scope, tabs: u.person.tabs }, this.catalog()!);
+    return {
+      send: async () => {
+        const saved = await this.api.save(t.id, body(t.version)).catch(async (e: unknown) => {
+          if (e instanceof ApiError && e.code === 'INVALID_GRANT' && this.gone().length)
+            throw new ApiError(e.status, 'STILL_GONE', this.wayOut());
+          if (!isVersionConflict(e)) throw e;
+          // The number also moves with their name or their relief offices. Only other ticks, barangays or another role are a conflict.
+          const now = await this.api.user(t.id);
+          if (differ(base, access(now)) || now.role_key !== t.role_key) throw e;
+          return this.api.save(t.id, body(now.version));
+        });
+        this.take(saved);
+      },
+      look: async () => {
+        const now = await this.api.user(t.id);
+        if (!differ(access(now), { ...sent, scope: access(now).scope })) {
+          this.take(now);
+          return 'saved';
+        }
+        if (now.version === t.version) return 'same';
+        this.take(now);
+        this.draft.set(rebased(this.saved(), base, sent, this.sections()));
+        return 'other';
+      },
+      others: () => {
+        const { added, removed } = permissionDiff(base, this.saved()),
+          say = (atoms: string[]) => listed(accessParts(this.sections(), atoms).map(partText)),
+          what = [
+            say(added) && 'gave ' + say(added),
+            say(removed) && 'took away ' + say(removed),
+            [...added, ...removed].some((a) => a.startsWith('scope:')) && 'changed their barangays',
+            this.target()!.role_key !== t.role_key && 'gave them the role ' + this.target()!.role,
+          ].filter((x): x is string => !!x);
+        return `Someone else saved this staff member meanwhile${what.length ? ' and ' + listed(what) : ''}. What you changed is still here, on top of that. Look at it, then press Save again.`;
+      },
+    };
+  }
+  /** Today's server refuses every save while something is stored that the portal no longer has. */
+  private wayOut() {
+    return `They still have something that is no longer in the portal (${this.gone().join('; ')}), and the server takes no change until it is off. Go to their page in Admin users and press Back to the role's access, then tick here again what is extra.`;
+  }
+  /** `opened`: Emergency contacts was given just now, so their role's contacts come along (as when the role is given). */
+  private async finish(epoch: number, { opened, gave, also }: { opened: boolean; gave: boolean; also: string }) {
+    const t = this.target()!,
+      role = this.role(),
+      who = { personId: t.person_id, tabs: this.saved().tabs, scope: t.scope },
+      superAdmin = !!this.access.signedIn()?.superAdmin && !this.access.viewingAs(),
+      said = [also];
+    if (opened && role) {
+      said.push(
+        await fillContactsFromRole(this.coord, who, role.office, role.contacts ?? null, false, superAdmin, { key: role.key }).catch(
+          () => "Which emergency contacts they see couldn't be set. Choose them under Emergency contacts.",
+        ),
+      );
+      if (epoch !== this.epoch) return;
+    } else if (opened) said.push('Check which emergency contacts they see, under Emergency contacts.');
+    this.saving.set(false);
+    this.typed.settled();
+    const text = [`Saved. ${t.name} sees the change ${ACCESS_CHANGE_SHOWS}.`, ...said].filter(Boolean).join(' ');
+    // Something given just now that doesn't work yet: the page stays, with what is missing right under the message.
+    if (gave && this.needs().some((n) => !n.info)) return this.note.set(text);
+    this.toasts.success(text);
+    // Owner, 18 Dec 2026: after a good save, back to where they came from, as a rule the person in Admin users.
+    if (this.elsewhere() && this.history.back()) return;
+    void this.router.navigate(['/access/admin-users'], { queryParams: { person: t.person_id }, replaceUrl: true });
+  }
+  protected discard() {
+    this.draft.set(structuredClone(this.saved()));
+    this.offices.discard();
+    this.contacts.discard();
+    this.reviews.leaving.set(false);
+    this.problem.set('');
+    this.typed.settled();
+    this.toasts.success('Put back as it was saved.');
   }
 }
