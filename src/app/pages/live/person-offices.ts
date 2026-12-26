@@ -412,7 +412,14 @@ export class PersonOffices {
     const r = this.row(key)!,
       sent = r.want,
       base = r.saved,
-      version = this.reads()[key]?.held?.version ?? 0;
+      version = this.reads()[key]?.held?.version ?? 0,
+      // "No office", "Every office" or their role's, in place of what was there: one choice for the whole section, which stays
+      // as it was made. Only offices ticked one by one, or given where there were none, go on top of a colleague's.
+      whole = !this.byList()[key] && base.office_ids.length > 0 && !sameIds(base.office_ids, sent.office_ids),
+      is = () => {
+        const { offices, saved } = this.row(key)!;
+        return [this.officeWords({ offices }, saved.office_ids), ...(r.d.extra ? [this.placeWords(r.d, saved.extra)] : [])].join('; ');
+      };
     return {
       send: async () => {
         const who = this.src.who()!,
@@ -434,23 +441,21 @@ export class PersonOffices {
         }
         if (now.held.version === version) return 'same';
         const place = now.held.extra,
-          both: AssignmentDraft = {
-            office_ids: onTop(now.held.office_ids, base.office_ids, sent.office_ids),
-            // "Every disaster" has no list to put something on top of: what was chosen here counts.
-            extra: sameIds(base.extra, sent.extra)
-              ? place
-              : place === null || sent.extra === null || base.extra === null
-                ? sent.extra
-                : onTop(place, base.extra, sent.extra),
-          };
-        this.touched.update((t) => withOne(t, key, both));
+          // "Every disaster" has no list to put something on top of: what was chosen here counts.
+          extra = sameIds(base.extra, sent.extra)
+            ? place
+            : place === null || sent.extra === null || base.extra === null
+              ? sent.extra
+              : onTop(place, base.extra, sent.extra),
+          mine: AssignmentDraft = whole
+            ? this.withOffices({ ...r, want: { office_ids: sent.office_ids, extra } }, sent.office_ids)
+            : { office_ids: onTop(now.held.office_ids, base.office_ids, sent.office_ids), extra };
+        this.touched.update((t) => withOne(t, key, mine));
         return 'other';
       },
-      others: () => {
-        const now = this.row(key)!,
-          is = [this.officeWords(now, now.saved.office_ids), ...(r.d.extra ? [this.placeWords(r.d, now.saved.extra)] : [])].join('; ');
-        return `Someone else changed the offices for ${r.d.label} meanwhile (now ${is}). What you changed is on top of that. Look at it, then press Save again.`;
-      },
+      others: () =>
+        `Someone else changed the offices for ${r.d.label} meanwhile (now ${is()}). ${whole ? 'What you chose is still here.' : 'What you changed is on top of that.'} Look at it, then press Save again.`,
+      now: () => `The offices for ${r.d.label} are now: ${is()}.`,
     };
   }
   /** Why a section couldn't be read, in one sentence. */

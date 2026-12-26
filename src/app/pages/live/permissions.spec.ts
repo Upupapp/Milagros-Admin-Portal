@@ -407,6 +407,54 @@ describe("one staff member's page", () => {
     expect(puts(GRANTS)).toHaveLength(1);
   });
 
+  it('"No office" stays chosen when a colleague set another office meanwhile; theirs is named, and Save goes on', async () => {
+    const { ready, press, settle, bar, list, choose } = await open();
+    await ready();
+    press('Offices', 'app-person-tabs a');
+    await settle(() => !!list('Offices for Relief & logistics'));
+    choose('Offices for Relief & logistics', 'none');
+    // Since the page was opened a second Super Admin put the MSWDO there, with its warehouse.
+    held.relief = { version: 2, office_ids: [MSWDO.id], extra: [OTHER_WAREHOUSE.id] };
+    press('Save');
+    press('Save anyway', '[role=alertdialog] button');
+    await settle(() => bar().includes('Someone else changed the offices for Relief & logistics meanwhile (now MSWDO'));
+    expect(bar()).toContain('What you chose is still here. Look at it, then press Save again.');
+    expect(list('Offices for Relief & logistics')!.value).toBe('none');
+    press('Save');
+    press('Save anyway', '[role=alertdialog] button');
+    await settle(() => puts('/staff/relief-access/profile-rosa').length === 2);
+    expect(puts('/staff/relief-access/profile-rosa').at(-1)).toEqual({ expected_version: 2, office_ids: [], warehouse_ids: [] });
+  });
+
+  it('who only changed the disasters leaves the office alone that a colleague set meanwhile', async () => {
+    gives({ sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View'] } } });
+    held = { command: { version: 1, office_ids: [MDRRMO.id], extra: null } };
+    const { press, settle, bar, list, choose } = await open(PERSON + '&tab=offices');
+    await settle(() => !!list('Disasters for Incident reports'));
+    choose('Disasters for Incident reports', 'list');
+    held.command = { version: 2, office_ids: [MSWDO.id], extra: null };
+    press('Save');
+    await settle(() => bar().includes('Someone else changed the offices for Incident reports meanwhile (now MSWDO'));
+    expect(bar()).toContain('What you changed is on top of that.');
+    press('Save');
+    await settle(() => puts('/staff/command-office-access/rosa').length === 2);
+    expect(puts('/staff/command-office-access/rosa').at(-1)).toEqual({ expected_version: 2, office_ids: [MSWDO.id], event_ids: [] });
+  });
+
+  it('an office ticked off that a colleague exchanged meanwhile: nothing is left to save, and the page says what is set now', async () => {
+    const { ready, press, settle, bar, list, choose, box, tick, text } = await open();
+    await ready();
+    press('Offices', 'app-person-tabs a');
+    await settle(() => !!list('Offices for Relief & logistics'));
+    choose('Offices for Relief & logistics', 'list');
+    tick(box('MDRRMO'));
+    held.relief = { version: 2, office_ids: [MSWDO.id], extra: [OTHER_WAREHOUSE.id] };
+    press('Save');
+    press('Save anyway', '[role=alertdialog] button');
+    await settle(() => text().includes('so nothing is left to save. The offices for Relief & logistics are now: MSWDO'));
+    expect(bar()).toBe('');
+  });
+
   it('only their number moved on (their name was changed): saved without a word about it', async () => {
     const { ready, section, page, tick, press, settle, router } = await open();
     await ready();

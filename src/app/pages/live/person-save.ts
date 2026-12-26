@@ -13,6 +13,8 @@ export interface SavePart {
   look(): Promise<'saved' | 'same' | 'other'>;
   /** Someone else saved meanwhile: what they changed, in words, once `look` has read it. */
   others(): string;
+  /** What is saved there now, in words, for when nothing of what was changed here is left to save. */
+  now?(): string;
   /** What goes with it as soon as it is saved, also when only "Check now" finds that it is; it answers what to say about it. */
   after?(): Promise<string>;
 }

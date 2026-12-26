@@ -657,7 +657,8 @@ export class LivePermissionsPage {
     const unknown = r.end === 'unknown';
     this.lost.set(unknown ? part : null);
     // The bar goes with the last thing that waits, and what it says goes with it.
-    if (!this.waits()) return this.note.set(sentences(before, 'Someone else saved the same meanwhile, so nothing is left to save.'));
+    if (!this.waits())
+      return this.note.set(sentences(before, 'Someone else saved the same meanwhile, so nothing is left to save.', part.now?.() ?? ''));
     this.problem.set(sentences(before, name && `${unknown ? 'Not known yet' : 'Not saved'}: ${name}.`, r.text));
   }
   /** "Check now", after no answer came. */

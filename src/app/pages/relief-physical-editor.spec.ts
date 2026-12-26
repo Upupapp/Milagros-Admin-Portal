@@ -650,7 +650,7 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
     expect(page.handRows()).toEqual([]);
     expect(page.canHandOver()).toBe(false);
     expect((fixture.nativeElement as HTMLElement).querySelector('section.handover')?.textContent).toContain(
-      'No batch that can be given out has 1 kg free. Check Inventory.',
+      'None of your warehouses has 1 kg free in a batch that can be given out. Check Inventory. If no warehouse is assigned to you, ask the Super Admin.',
     );
   });
 
