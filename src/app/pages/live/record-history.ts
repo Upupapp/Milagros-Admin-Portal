@@ -140,9 +140,11 @@ const asEntry = (r: AuditRef): AuditEntry => ({
   template: `
     <app-page-frame [tab]="tab" active="audit-log" [title]="title()" [live]="true" desc="Every change, who made it and when, newest first." [backTo]="back">
       <div besideTabs class="vfields">
-        <label class="switch"><input type="checkbox" role="switch" [checked]="hideViews()" (change)="setHide($any($event.target).checked)" /><span class="track" aria-hidden="true"></span>Hide views</label>
-        @if (open(); as o) { <a class="btn small" [routerLink]="o.link" [queryParams]="o.query">{{ o.label }}</a> }
-        <app-as-of [at]="log.readAt()" [busy]="log.loading()" label="Refresh the history" (again)="refresh()" />
+        @if (asked()) {
+          <label class="switch"><input type="checkbox" role="switch" [checked]="hideViews()" (change)="setHide($any($event.target).checked)" /><span class="track" aria-hidden="true"></span>Hide views</label>
+          @if (open(); as o) { <a class="btn small" [routerLink]="o.link" [queryParams]="o.query">{{ o.label }}</a> }
+          <app-as-of [at]="log.readAt()" [busy]="log.loading()" label="Refresh the history" (again)="refresh()" />
+        }
       </div>
     </app-page-frame>
     <section class="card stack" style="gap: var(--s-2)" aria-label="What was done" [attr.aria-busy]="log.loading()">

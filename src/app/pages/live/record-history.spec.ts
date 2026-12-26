@@ -295,6 +295,10 @@ describe('Record history page: one record', () => {
     await s.settle(() => s.text().includes('Open a record from the Audit log to see its history.'));
     expect(asked(get)).toEqual([]);
     expect(s.text()).not.toContain('Nothing recorded yet.');
+    // Nothing to hide or to read again; the way back is there (L36).
+    expect(s.el().querySelector('[role=switch]')).toBeNull();
+    expect(s.text()).not.toContain('Refresh');
+    expect(s.href('a.pback')).toBe('/access/audit-log');
   });
 
   it('leads back to the log as it was, when it was opened from there', async () => {
