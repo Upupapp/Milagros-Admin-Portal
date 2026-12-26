@@ -60,7 +60,7 @@
               <div class="row"><div class="t grow"><b>No family found for “{{ searched() }}”</b><span>{{ partly() ? 'Looked at part of the list. Type more of the name.' : 'Looked at every member’s name. Try another name, or ' + (canAddFamily() ? 'add them now.' : 'ask the Super Admin to add them. Until then, write their names on paper.') }}</span></div>
               @if (canAddFamily()) { <button type="button" class="btn primary" (click)="adding.set(true)">Add family</button> }</div>
             }
-            @if (leftOut()) { <p class="fine">{{ plural(leftOut(), 'family', 'families') }} with {{ byPart() ? 'part of this name' : 'this name' }} can’t be checked in: the household record needs correcting first.</p> }
+            @if (leftOut()) { <p class="fine">{{ plural(leftOut(), 'family', 'families') }} with {{ byPart() ? 'part of this name' : 'this name' }} can’t be checked in: {{ results().length || !canAddFamily() ? 'the household record needs correcting first.' : 'their account was closed, or the household record needs correcting. Add them as a new family, so that nobody waits at the door.' }}</p> }
           </div>
           }
           @if (!canManage()) { <p class="fine">You can look families up. Recording an arrival needs Manage evacuation.</p> }
