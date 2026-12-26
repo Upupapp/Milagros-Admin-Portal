@@ -474,7 +474,7 @@ describe("one staff member's page", () => {
     expect(puts(GRANTS)[0]).toMatchObject({ tabs: {} });
   });
 
-  it('says once why nothing can be changed: their own account, the Super Admin, and someone who may only look', async () => {
+  it('someone who may only look reads one line why, and a plain list without one box', async () => {
     may = { grant: false, revoke: false };
     me = administrator(['View']);
     const look = await open(PERSON, 'editor1');
@@ -547,6 +547,20 @@ describe("one staff member's page", () => {
     expect(bar()).toContain('1 to give');
     expect(page('hotlines').disabled).toBe(false);
     tick(page('hotlines'));
+    expect(bar()).toBe('');
+  });
+
+  it('Revoke alone takes away but gives nothing; what was just taken away can be put back', async () => {
+    may = { grant: false, revoke: true };
+    me = administrator(['View', 'Revoke']);
+    const { ready, section, page, tick, bar } = await open(PERSON, 'editor1');
+    await ready();
+    section('Sakuna');
+    expect(page('hotlines').disabled).toBe(true);
+    tick(page('relief-and-logistics'));
+    expect(bar()).toContain('1 to take away');
+    expect(page('relief-and-logistics').disabled).toBe(false);
+    tick(page('relief-and-logistics'));
     expect(bar()).toBe('');
   });
 
