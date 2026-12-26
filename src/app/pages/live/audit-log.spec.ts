@@ -626,7 +626,8 @@ describe('Audit log page: days, pages, the way there and back', () => {
     s.choose('Who', 'resident');
     await s.settle(() => says() === 'Reading…');
     expect(s.rows()).toHaveLength(2);
-    answer({ items: many(1), next_cursor: null });
+    // One by a resident: the page keeps no other when Residents is chosen, whatever an older server sends.
+    answer({ items: [{ ...many(1)[0], actor_person_id: null }], next_cursor: null });
     await s.settle(() => s.rows().length === 1);
     expect(says()).toBe('');
   });

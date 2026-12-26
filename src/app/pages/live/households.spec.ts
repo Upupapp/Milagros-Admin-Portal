@@ -182,7 +182,7 @@ describe('Households as a split page', () => {
     };
     try {
       const s = setup(person(['View', 'Edit']));
-      await s.settle(() => s.panelText().includes('Villanueva household'));
+      await s.settle(() => s.panelText().includes('Villanueva household') && !!s.el.querySelector('.panel-head button.primary:enabled'));
       s.el.querySelector<HTMLButtonElement>('.panel-head button.primary')!.click();
       await s.settle(() => seen.includes('mf-h'));
     } finally {
