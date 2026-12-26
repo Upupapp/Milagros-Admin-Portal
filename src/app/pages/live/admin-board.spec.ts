@@ -332,7 +332,7 @@ describe('A5 admin lists from the server (API mode)', () => {
     expect(text()).toContain('Payments (2): Kept until 1 Jan 2030 under the retention rule');
     expect(text()).toContain('Relief records (1): Kept: the LGU has no deletion rule for it yet');
     // What the server keeps without naming it, until it does (26 Dec 2026).
-    const unnamed = 'Family, household and problem reports, if any: Kept';
+    const unnamed = 'Family, household and problem reports, if any: kept, because the LGU has no deletion rule for them yet';
     expect(text()).toContain(unnamed);
     const kept = A5_AREAS['privacy'].facts.find((f) => f.label === 'Kept, and why')!;
     const lines = (record: string) => kept.value({ id: 'e', erasure: { kept: [{ record, reason: 'What the family asked for' }] } });

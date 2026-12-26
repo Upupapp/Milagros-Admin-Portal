@@ -103,7 +103,7 @@ const erasedText = (x: ContentItem) => {
   );
 };
 /** What a deletion never touches (support/erasure.ts) and the server doesn't name: the page says it, so nobody promises more. */
-const UNNAMED = 'Family, household and problem reports, if any: Kept: the LGU has no deletion rule for them yet';
+const UNNAMED = 'Family, household and problem reports, if any: kept, because the LGU has no deletion rule for them yet';
 const keptText = (x: ContentItem) => {
   const e = erasureOf(x);
   if (!e) return WAIT;

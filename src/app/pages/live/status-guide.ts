@@ -201,7 +201,7 @@ export const STATUS_KINDS: StatusKind[] = [
       }),
       // An account that waits for an answer is Rejected on the server (verification/service.ts); only the ID page says more.
       row('Info requested', 'Staff need something more before they decide.', 'The resident', 'answers in the app.', {
-        app: 'More info needed, but Rejected in the Menu, Profile and Settings',
+        app: 'More info needed. An app that isn’t updated yet says Rejected in the Menu, Profile and Settings',
       }),
       row('Resubmitted', 'They sent the ID again, or answered the question.', 'Staff', 'check it again.', {
         app: 'Resubmitted, but Unverified in the Menu',
