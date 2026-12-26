@@ -32,6 +32,8 @@ describe('Giving a role to several people', () => {
   let sent: string[];
   /** What goes wrong when this person is given the role: before or after it was saved. */
   let fault: Record<string, (save: () => Staff) => Staff>;
+  /** Whose account isn't there any more. */
+  let gone: string[];
   let giving: RoleGiving;
 
   beforeEach(() => {
@@ -48,6 +50,7 @@ describe('Giving a role to several people', () => {
     staff = { a: person('a', 'Ana Cruz'), b: person('b', 'Ben Reyes'), c: person('c', 'Carla Diaz') };
     sent = [];
     fault = {};
+    gone = [];
     TestBed.configureTestingModule({
       providers: [
         RoleGiving,
@@ -60,7 +63,10 @@ describe('Giving a role to several people', () => {
         {
           provide: StaffCreateApi,
           useValue: {
-            current: async (id: string) => structuredClone(staff[id]),
+            current: async (id: string) => {
+              if (gone.includes(id)) throw new ApiError(404, 'NOT_FOUND', 'No account');
+              return structuredClone(staff[id]);
+            },
             applyRole: async (id: string, key: string) => {
               sent.push(id);
               const save = () => {
@@ -116,9 +122,28 @@ describe('Giving a role to several people', () => {
     expect(states()).toEqual(['done', 'no', 'done']);
     expect(giving.rows()[1].words).toContain('This is your own account');
     delete fault['b'];
+    expect(giving.rounds()).toBe(1);
     await giving.goOn();
     expect(sent).toEqual(['a', 'b', 'c', 'b']);
     expect(states()).toEqual(['done', 'done', 'done']);
+    // The page reads again who has it after each round.
+    expect(giving.rounds()).toBe(2);
+  });
+  it('a role that was deleted meanwhile is said once, and nobody is told that their account is gone', async () => {
+    fault['b'] = fault['c'] = () => {
+      throw new ApiError(404, 'NOT_FOUND', 'No role');
+    };
+    await giving.start(role, all());
+    expect(states()).toEqual(['done', 'waiting', 'waiting']);
+    expect(giving.stopped()).toContain('The role Records clerk was deleted meanwhile, so nobody can get it any more.');
+    expect(giving.rows().map((r) => r.words)).toEqual(['', '', '']);
+  });
+  it('an account that was deleted meanwhile is said, and the others still get it', async () => {
+    const people = all();
+    gone.push('b');
+    await giving.start(role, people);
+    expect(states()).toEqual(['done', 'other', 'done']);
+    expect(giving.rows()[1].words).toBe('This account was deleted meanwhile.');
   });
   it('without a connection it stops and says who is left, so nobody is told a wrong thing', async () => {
     fault['b'] = () => {
