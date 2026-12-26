@@ -8,6 +8,7 @@ import {
   moneyWords,
   officesOnto,
   opensLike,
+  opensWithPages,
   plainNote,
   roleSlug,
   sameTicks,
@@ -64,6 +65,13 @@ describe('Rules about roles', () => {
     expect(opensLike(tabs, 'release relief')).toBe('Sakuna › Relief & logistics: Release relief');
     expect(opensLike(tabs, 'relief')).toContain('Relief & logistics');
     expect(opensLike(tabs, 'passport')).toBe('');
+  });
+
+  it('counts the pages as the tick list does, also those inside another page, and no practice page', () => {
+    const subs = ['hotlines', 'coordination-directory', 'evacuation-centres', 'centre-readiness', 'synthetic-arrival'];
+    expect(opensWithPages({ sakuna: { subs, items: {} } })).toBe('Sakuna (4 pages)');
+    expect(opensWithPages({ sakuna: { subs: ['evacuee-monitoring'], items: {} } })).toBe('Sakuna (1 page)');
+    expect(opensWithPages({})).toBe('Nothing yet');
   });
 
   it("my ticks go on top of a colleague's, and theirs stay where I touched nothing (R31)", () => {

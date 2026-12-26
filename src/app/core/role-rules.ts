@@ -1,4 +1,4 @@
-import { scopeAfterRole, type Scope, type TabGrant } from './access';
+import { API_SAKUNA_SUBS, scopeAfterRole, type Scope, type TabGrant } from './access';
 import { displayLabel } from './display-text';
 import { TABS, TAB_ITEMS, tabByKey } from './nav';
 import { UNUSED_ACTIONS, actionName, isOffered, pageName } from './page-actions';
@@ -121,10 +121,20 @@ export function opensLike(tabs: Tabs | null | undefined, query: string): string 
   return '';
 }
 
-/** "Sakuna (9 pages), Payments (1 page)": the same with the number of pages, for the role's own page. */
+/** Pages of Sakuna that stand inside another page of the side menu: Hotlines › Coordination directory. */
+const pagesInside = (tabs: Tabs | null | undefined, tab: string): string[] =>
+  tab !== 'sakuna'
+    ? []
+    : (tabs?.[tab]?.subs ?? []).filter((s) => API_SAKUNA_SUBS.includes(s) && isOffered(tab, s) && !pagesHere(tabs, tab).includes(s));
+
+/**
+ * "Sakuna (9 pages), Payments (1 page)": the same with the number of pages, for the role's own page. As many as the tick list
+ * says: the review said "10 pages" of a role that had "All 14 pages" one step before (26 Dec 2026).
+ */
 export const opensWithPages = (tabs: Tabs | null | undefined): string =>
   opensSections(tabs)
-    .map((s) => `${s.label} (${s.pages} ${s.pages === 1 ? 'page' : 'pages'})`)
+    .map((s) => ({ label: s.label, n: s.pages + pagesInside(tabs, s.key).length }))
+    .map(({ label, n }) => `${label} (${n} ${n === 1 ? 'page' : 'pages'})`)
     .join(', ') || 'Nothing yet';
 
 /** "Ana", "Ana and Ben", "Ana, Ben and Carla". */

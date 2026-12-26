@@ -63,8 +63,10 @@ const LABELS = {
             }
             @if (draft.taken(); as t) {
               <p class="hint" role="status">Everything but the title is filled in from {{ t.title }}.</p>
-              <button type="button" class="btn small" (click)="undo()">Undo</button>
-              <button type="button" class="btn small" [disabled]="!!detailsNeed()" (click)="toStep('Review')">Go straight to Review</button>
+              <span class="two">
+                <button type="button" class="btn small" (click)="undo()">Undo</button>
+                <button type="button" class="btn small" [disabled]="!!detailsNeed()" (click)="toStep('Review')">Go straight to Review</button>
+              </span>
             }
           </div>
           <app-role-details [value]="draft.details()" (valueChange)="draft.details.set($event)" [locked]="saving()" [officeNames]="officeNames()" [officesRead]="draft.officesRead()" (again)="readPlaces()" [groupNames]="groupNames()" [titleProblem]="titleWrong()" />
@@ -106,12 +108,15 @@ const LABELS = {
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    .stack { gap: var(--s-3); }
     p { margin: 0; overflow-wrap: anywhere; }
     .hint { color: var(--muted); font-size: var(--fs-sm); }
     .hint.warn, .watch { color: var(--gold-800); }
     .from { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-2) var(--s-3); padding-bottom: var(--s-3); border-bottom: 1px solid var(--line); }
+    .two { display: inline-flex; flex-wrap: wrap; gap: var(--s-2); }
     .from .hint { align-self: center; }
     .from:has(.hint) { align-items: center; }
+    .from .note { flex: 1 1 100%; }
     .start { flex: 1 1 20rem; max-width: 36rem; display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     .start select { min-height: var(--ctl); width: 100%; min-width: 0; padding: 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); color: var(--ink); font: inherit; font-size: var(--fs-md); text-overflow: ellipsis; }
     dl.sum { display: flex; flex-direction: column; gap: var(--s-2); margin: 0; }

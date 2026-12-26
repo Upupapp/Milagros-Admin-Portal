@@ -182,7 +182,7 @@ export class RoleDetails {
     </section>
   `,
   styles: [
-    `:host{display:flex;flex-direction:column;gap:var(--s-5);min-width:0}
+    `:host{display:flex;flex-direction:column;gap:var(--s-5);min-width:0;container-type:inline-size}
     .part{display:flex;flex-direction:column;gap:var(--s-2)}
     h3{margin:0;font-size:var(--fs-md)}
     .muted,.hint{margin:0;color:var(--muted);font-size:var(--fs-sm)}
@@ -202,7 +202,9 @@ export class RoleDetails {
     .opt{display:flex;align-items:center;gap:var(--s-2);min-height:var(--ctl-sm);padding:var(--s-1) var(--s-2);border:1px solid var(--line);border-radius:var(--r-sm);font-size:var(--fs-sm);cursor:pointer;background:var(--white);min-width:0;overflow-wrap:anywhere}
     .opt.on{border-color:var(--brand-200);background:var(--brand-wash)}
     .opt input{margin:0;accent-color:var(--brand)}
-    @media (max-width:900px){.acts,.radios{grid-template-columns:minmax(0,1fr)}}`,
+    /* A tablet: two of these short lines beside each other, the three long ones under each other. A phone: one a line. */
+    @container (max-width:45rem){.radios{grid-template-columns:minmax(0,1fr)}}
+    @container (max-width:36rem){.acts{grid-template-columns:minmax(0,1fr)}}`,
   ],
 })
 export class RoleContactsEditor {
@@ -311,7 +313,7 @@ export function roleOfficeSections(tabs: Record<string, TabGrant>): { key: RoleO
   template: `
     @if (!sections().length) {
       <div class="none">
-        <p class="muted">This role opens no Sakuna page yet, so its people see no office's records. Offices are set here once it has Sakuna pages, given in What this role can do.</p>
+        <p class="muted">@if (opensSakuna()) { The Sakuna pages of this role don't go by office, so there is nothing to choose here. } @else { This role opens no Sakuna page yet, so its people see no office's records. Offices are set here once it has Sakuna pages, given in What this role can do. }</p>
         @if (accessLink()) { <button type="button" class="btn small" (click)="toAccess.emit()">Open What this role can do</button> }
       </div>
     } @else {
@@ -406,6 +408,7 @@ export class RoleOfficesEditor {
   readonly superAdminOnly = input(false);
   readonly toAccess = output<void>();
   protected readonly sections = computed(() => roleOfficeSections(this.tabs()));
+  protected readonly opensSakuna = computed(() => !!this.tabs()['sakuna']?.subs.length);
   /** "Its own office" gives an office: the one rule for the choice, its words, the check and what is saved (R8). */
   protected readonly ownKnown = computed(() => ownOfficeKnown(this.roleOffice(), this.offices()));
   protected readonly onlySuperAdmin = computed(() =>
@@ -494,7 +497,8 @@ export function roleOfficesText(
   offices: readonly { id: string; name: string }[] = [],
 ): string {
   const shown = roleOfficeSections(tabs);
-  if (!shown.length) return 'None: it opens no Sakuna page';
+  // A Punong Barangay opens Sakuna › Incident reports, which goes by barangay: "it opens no Sakuna page" stood beside "Sakuna".
+  if (!shown.length) return tabs['sakuna']?.subs.length ? "None: its Sakuna pages don't go by office" : 'None: it opens no Sakuna page';
   const known = ownOfficeKnown(roleOffice, offices),
     office = roleOffice.trim();
   const words = (k: RoleOfficeKey) => {
