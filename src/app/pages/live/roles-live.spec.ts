@@ -229,6 +229,11 @@ describe('Roles (API mode)', () => {
       'Saved. Whoever gets the role MSWDO staff from now on gets this. MSWDO Staff 2 still has what this role gave before.',
     );
     expect(corner()).toEqual([]);
+    // A note that is saved after it reaches nobody: what was asked here still waits for an answer.
+    p.put('textarea[name=role-note]', 'For whoever starts in January');
+    await p.settle(() => !p.body.querySelector('.offer'));
+    p.press('Save role');
+    await p.settle(() => !!p.button('Give it to MSWDO Staff 2 now'));
     // Only saving the role gives nobody anything.
     expect(calls('/staff/users/mswdo2/apply-role', 'POST').length).toBe(0);
     p.press('Give it to MSWDO Staff 2 now');

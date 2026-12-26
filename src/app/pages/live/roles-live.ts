@@ -787,7 +787,8 @@ export class RolesLive {
     this.unsure = false;
     const said = `Saved. Whoever gets the role ${now.title} from now on gets this.`;
     // Under People it stands already who has something else, with the button to give it: nothing is left for the next tab.
-    this.after.set(reaches && n > 0 && this.tab() !== 'people' ? said : '');
+    // A save that reaches nobody (only the note) leaves what an earlier one asked and nobody answered yet.
+    this.after.set((reaches ? n > 0 && this.tab() !== 'people' : !!this.after()) ? said : '');
     // The offer says it itself: a message in the corner would lie over the button that comes next (practice run, 26 Dec 2026).
     if (!this.offer()) this.toasts.success(`${said}${reaches && n ? ` ${this.keepText(n)}.` : ''}`);
     // A new title may reach the people who hold it (a newer server).
