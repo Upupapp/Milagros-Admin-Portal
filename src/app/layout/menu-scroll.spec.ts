@@ -72,6 +72,9 @@ describe('a link brought into view in the menu’s list', () => {
     expect(moved(50)).toEqual({ above: true, below: true });
     // The last line shows: whatever is left to scroll is blank.
     expect([moved(99.4), moved(100), moved(116)]).toEqual(Array(3).fill({ above: true, below: false }));
+    // Only its lower edge is hidden: its words can be read. Half of it hidden cuts them.
+    expect([moved(90), moved(92)]).toEqual(Array(2).fill({ above: true, below: false }));
+    expect([moved(80), moved(60)]).toEqual(Array(2).fill({ above: true, below: true }));
     expect(cutOff(document.createElement('div'))).toEqual({ above: false, below: false });
   });
 });

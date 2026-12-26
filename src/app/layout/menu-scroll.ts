@@ -37,14 +37,17 @@ export function bringSection(list: HTMLElement, name: HTMLElement, last: HTMLEle
 
 /**
  * Whether the list has lines above and below what shows. A pixel of rounding is not more to see, nor is the blank room after
- * the last line: "More below" stood under Data retention, the last page of all (W1, 26 Dec 2026).
+ * the last line: "More below" stood under Data retention, the last page of all (W1, 26 Dec 2026). Nor is the lower edge of the
+ * last line: its words stand in the middle and can be read, so a press on "More below" in the folded menu showed nothing new.
  */
 export function cutOff(list: HTMLElement): { above: boolean; below: boolean } {
   const box = list.getBoundingClientRect(),
     lines = list.querySelectorAll('a, button');
   if (!lines.length) return { above: false, below: false };
+  const last = lines[lines.length - 1].getBoundingClientRect(),
+    edge = (last.bottom - last.top) / 4;
   return {
     above: lines[0].getBoundingClientRect().top < box.top - 1,
-    below: lines[lines.length - 1].getBoundingClientRect().bottom > box.bottom + 1,
+    below: last.bottom - edge > box.bottom + 1,
   };
 }
