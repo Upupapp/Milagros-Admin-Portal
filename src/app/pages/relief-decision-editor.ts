@@ -214,12 +214,35 @@ export class ReliefDecisionEditor {
       return [
         `Its relief operation opens on ${this.opensOn()}. Decide the request from then, or choose another operation on the What to give step.`,
       ];
+    // An appeal has no waiting list beside it to say the date that stops the pack (26 Dec 2026: Approve was grey without a word).
+    if (this.appealing() && this.notYet()) {
+      const al = this.context().allowance,
+        next = this.day(al?.next_pack_date);
+      return [
+        (next ? `Approve on appeal opens on ${next}, this family’s next pack date.` : 'It isn’t time yet for this family’s next pack.') +
+          (this.mayMakeUp()
+            ? ' Can’t wait? Choose Make-up pack below.'
+            : (al?.make_up_this_period ?? 0) > 0
+              ? ' It already had its make-up pack for this period, so another one isn’t open.'
+              : ''),
+      ];
+    }
     const notes = this.context()
       .capabilities.approve.reasons.filter((r) => !(this.notYet() && r.code === 'MANUAL_DECISION_UNAVAILABLE'))
       .flatMap((r) => (r.code === 'MANUAL_DECISION_UNAVAILABLE' ? reasonDetailTexts(r) : [this.text(r.code)]))
       .map((t) => (t === GENERIC_APPROVE ? t : `To approve: ${t}`));
     return [...new Set(notes)];
   }
+  /** What the appeal can be answered with as things stand; nothing more once it was answered (26 Dec 2026). */
+  protected readonly appealNext = computed(() =>
+    !this.appealing() || !this.isOpen()
+      ? ''
+      : this.operationEnded() && this.mayDecline()
+        ? 'Its relief operation has ended, so keep the decline below, with a reason.'
+        : this.mayMakeUp()
+          ? 'Decide again below: send a make-up pack for a second approval, or keep the decline with a reason.'
+          : 'Decide again below: approve on appeal, or keep the decline with a reason.',
+  );
   /** Why Decline is not open, in the same way (never the approve line: matrix G G2.8). */
   protected declineNotes(): string[] {
     if (this.operationEnded() || this.giveChanged() || this.opensOn()) return [];
@@ -257,12 +280,14 @@ export class ReliefDecisionEditor {
   /** The second person's refusal reason, for a make-up pack waiting for approval. */
   protected readonly refuseReason = signal('');
   protected readonly refusing = signal(false);
-  /** Relief plan 4.6 (D6): a make-up pack is offered when the allowance is all that stops the pack. */
+  /**
+   * Relief plan 4.6 (D6): a make-up pack is offered when the allowance is all that stops the pack. In an appeal too (26 Dec
+   * 2026): the server takes it, and a family whose next pack date hasn't come could only be refused a second time.
+   */
   readonly mayMakeUp = computed(() => {
     const c = this.context(),
       e = c.make_up_evaluation;
     return (
-      !this.appealing() &&
       !!c.mapping &&
       e?.status === 'eligible' &&
       !!e.binding &&

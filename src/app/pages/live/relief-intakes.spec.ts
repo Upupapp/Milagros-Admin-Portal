@@ -610,6 +610,12 @@ describe('ReliefIntakesPage', () => {
       title: 'On the waiting list',
       line: "It comes back to To review on 30 Dec 2026. The family's app shows Waiting.",
     });
+    // Practice run (26 Dec 2026): a make-up pack is the turn of whoever may give the second yes, so nothing there says that
+    // someone else does it; anyone without that right is told who does.
+    x.page.model.detail.update((d) => ({ ...d!, intake: { ...d!.intake, stage: 'make_up_pending' } }) as never);
+    expect(x.page.decidedCard()?.title).toBe('Waiting for a second approval');
+    x.current.set(person(['View', 'Approve relief', 'Approve make-up packs']));
+    expect(x.page.decidedCard()).toBeNull();
     // While a fresh copy loads after a save, the steps wait rather than show the old state.
     x.page.decisionFor.set('');
     expect(x.page.steps()).toEqual([]);
@@ -916,11 +922,17 @@ describe('ReliefIntakesPage', () => {
     expect(states(cancelled)).toBe('done done done done skip');
     expect(cancelled[4].line).toBe('Cancelled: the approved relief was not handed out.');
     // Edge matrix L21: a make-up pack waits for a second person; the one who asked is not told it is their turn.
-    const makeUp = (asker: string) =>
-      requestSteps(detail('make_up_pending'), {
-        ...(decision(true, { kind: 'approve', actor: { person_id: asker }, make_up: { approval: null } }) as object),
-        actor: { person_id: 'me' },
-      } as never);
+    const makeUp = (asker: string, secondYes?: boolean) =>
+      requestSteps(
+        detail('make_up_pending'),
+        {
+          ...(decision(true, { kind: 'approve', actor: { person_id: asker }, make_up: { approval: null } }) as object),
+          actor: { person_id: 'me' },
+        } as never,
+        undefined,
+        undefined,
+        secondYes,
+      );
     const mine = makeUp('me');
     expect(states(mine)).toBe('done done done now later');
     expect(mine[3].others).toBe(true);
@@ -929,6 +941,10 @@ describe('ReliefIntakesPage', () => {
     const theirs = makeUp('someone else');
     expect(theirs[3].others).toBeUndefined();
     expect(theirs[3].line).toContain('A make-up pack waits for a second approval.');
+    // Practice run (26 Dec 2026): nor is it the turn of somebody who has no right to give the second yes.
+    const nobodys = makeUp('someone else', false);
+    expect(nobodys[3].others).toBe(true);
+    expect(nobodys[3].line).toContain('from someone with Approve make-up packs');
     // Matrix G G1.7: a waiting request is not "Your turn": it says until when, and comes back by itself.
     const waiting = requestSteps(
       { ...(detail('waiting') as object), intake: { ...(detail('waiting').intake as object), eligible_from: '2026-12-30' } } as never,
@@ -1241,6 +1257,20 @@ describe('ReliefIntakesPage', () => {
     // An older server says neither: the line is as before.
     expect(requestSteps(detail('appeal_under_review'), decision({ kind: 'decline' }))[3].line).toBe(
       'The family appealed the decline. Look at the request again, then approve or decline it.',
+    );
+    // Practice run MU.8a (26 Dec 2026): before the family's next pack date only these answers are open.
+    const early = (makeUpOpen: boolean) =>
+      requestSteps(detail('appeal_under_review'), {
+        ...(decision({ kind: 'decline' }) as object),
+        evaluation: { status: 'ineligible' },
+        allowance: { reason_code: 'RELIEF_NOT_YET_ELIGIBLE', next_pack_date: '2027-01-02' },
+        make_up_evaluation: makeUpOpen ? { status: 'eligible' } : null,
+      } as never)[3].line;
+    expect(early(true)).toBe(
+      'The family appealed the decline. Its next pack date (2 Jan 2027) hasn’t come: send a make-up pack for a second approval, or keep the decline with a reason.',
+    );
+    expect(early(false)).toBe(
+      'The family appealed the decline. Its next pack date (2 Jan 2027) hasn’t come: keep the decline with a reason, or approve it from that day.',
     );
     expect(requestSteps(detail('declined', ended), decision({ kind: 'decline', citizen_reason: 'Sample reason.' }))[3].line).toBe(
       'Declined: Sample reason. Its relief operation has ended: an appeal can keep the decline; approving needs a new request in an open operation.',

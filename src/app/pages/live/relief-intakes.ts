@@ -137,13 +137,15 @@ const withEnded = (line: string, ended: boolean) =>
  * The five steps of one request, each with its state and one plain line (redesign A, 16 Dec 2026). The program staff
  * chose, past relief and the decision come from the decision read; without it (no program chosen yet) step 2 is next.
  * `handout` is the hand-out step's own read, once it is open. `read` is the page's own decision read: that one alone says
- * which step is next, so nothing the decision step learns closes it while someone types there.
+ * which step is next, so nothing the decision step learns closes it while someone types there. `secondYes`: whether the
+ * person may approve a make-up pack that somebody else asked for.
  */
 export function requestSteps(
   detail: StaffDetail,
   decision: DecisionDetailR2 | null,
   handout: { approved: { reasons: readonly { code: string }[] } } | null = null,
   read: DecisionDetailR2 | null = decision,
+  secondYes = true,
 ): StepView[] {
   const stage: string = detail.intake.stage,
     mapped = !!decision?.mapping,
@@ -173,6 +175,8 @@ export function requestSteps(
     opensOn = lapse === 'early' ? openingTime(decision!.mapping!.cycle.opens_at) : '',
     noHandout = handout?.approved.reasons.length ? programStopped(handout.approved.reasons) || 'changed' : '',
     unsettled = !!decision?.evaluation && decision.evaluation.status !== 'eligible',
+    notYet = decision?.allowance?.reason_code === 'RELIEF_NOT_YET_ELIGIBLE',
+    makeUpOpen = decision?.make_up_evaluation?.status === 'eligible',
     nextPack = decision?.allowance?.next_pack_date ? fmtDate(decision.allowance.next_pack_date + 'T00:00:00+08:00') : '';
   const done: Record<RequestStep, string> = {
     request: started ? 'Review started ' + dateTime(started.recorded_at) : 'Review started',
@@ -210,7 +214,9 @@ export function requestSteps(
         : askedByMe
           ? 'You asked for this make-up pack, so another staff member with Approve make-up packs approves it. It can’t be handed out until then.'
           : stage === 'make_up_pending'
-            ? 'A make-up pack waits for a second approval. Approve or refuse it; the person who asked for it can’t.'
+            ? secondYes
+              ? 'A make-up pack waits for a second approval. Approve or refuse it; the person who asked for it can’t.'
+              : 'A make-up pack waits for a second approval, from someone with Approve make-up packs. It can’t be handed out until then.'
             : stage === 'appeal_under_review'
               ? ended
                 ? 'The family appealed the decline. ' + ENDED_OPERATION_LINE
@@ -224,7 +230,12 @@ export function requestSteps(
                         ? 'The family appealed the decline. Nothing can be given from the choice in step 2 yet: what may be in the way is said below.'
                         : staleAppeal
                           ? 'The family appealed the decline. To approve on appeal, check past relief again first; to keep the decline, give the reason.'
-                          : 'The family appealed the decline. Look at the request again, then approve or decline it.'
+                          : notYet
+                            ? `The family appealed the decline. Its next pack date${nextPack ? ' (' + nextPack + ')' : ''} hasn’t come: ` +
+                              (makeUpOpen
+                                ? 'send a make-up pack for a second approval, or keep the decline with a reason.'
+                                : 'keep the decline with a reason, or approve it from that day.')
+                            : 'The family appealed the decline. Look at the request again, then approve or decline it.'
               : // Matrix G G1.5n: one instruction. The next pack date alone stops the pack: the waiting list, not "not eligible".
                 ended
                 ? 'Its relief operation has ended. Choose one that is running now in step 2, or decline the request if there is none.'
@@ -238,8 +249,8 @@ export function requestSteps(
                         ? `Its relief operation opens on ${opensOn}. Decide it from then, or choose another operation in step 2.`
                         : stuck
                           ? 'Nothing can be given from the choice in step 2 yet. What may be in the way is said below.'
-                          : decision?.allowance?.reason_code === 'RELIEF_NOT_YET_ELIGIBLE'
-                            ? `Not yet: the family's next pack date${nextPack ? ' (' + nextPack + ')' : ''} hasn't come. Put it on the waiting list${decision.make_up_evaluation?.status === 'eligible' ? ', give a make-up pack' : ''}, or decline it.`
+                          : notYet
+                            ? `Not yet: the family's next pack date${nextPack ? ' (' + nextPack + ')' : ''} hasn't come. Put it on the waiting list${makeUpOpen ? ', give a make-up pack' : ''}, or decline it.`
                             : decision?.evaluation?.status === 'ineligible'
                               ? 'Not eligible in this operation. Decline it, or choose another operation in step 2.'
                               : unsettled
@@ -292,7 +303,7 @@ export function requestSteps(
                   ? done.handout
                   : 'Not needed: the request was declined.'
               : wait[key],
-      ...(state === 'now' && key === 'decision' && askedByMe ? { others: true } : {}),
+      ...(state === 'now' && key === 'decision' && (askedByMe || (stage === 'make_up_pending' && !secondYes)) ? { others: true } : {}),
       ...(state === 'now' && key === 'decision' && stage === 'waiting' ? { waiting: true } : {}),
     };
   });
@@ -382,6 +393,10 @@ export class ReliefIntakesPage {
       (can(this.access.current(), 'access', 'Permissions', 'Grant') || can(this.access.current(), 'access', 'Permissions', 'Revoke')),
   );
   readonly canReview = computed(() => this.canView() && can(this.access.current(), 'sakuna', 'Relief & logistics', 'Approve relief'));
+  /** The second yes for a make-up pack asks for both rights, as the server does. */
+  private readonly secondYes = computed(
+    () => this.canReview() && can(this.access.current(), 'sakuna', 'Relief & logistics', 'Approve make-up packs'),
+  );
   /** The review assignment check comes from whichever read finished first: the list or the open request. */
   readonly context = computed(() => this.list.context() ?? this.model.context());
   readonly hasOverall = computed(
@@ -558,7 +573,7 @@ export class ReliefIntakesPage {
       // Only while the hand-out goes on: once it has ended, the step stays open until this page is read again.
       at = stage && stage !== d.intake.stage && HANDING_OUT.includes(stage) ? { ...d, intake: { ...d.intake, stage } } : d;
     const read = this.decision();
-    return requestSteps(at, this.decisionNow(), this.handoutRead(), read?.intake.id === d.intake.id ? read : null);
+    return requestSteps(at, this.decisionNow(), this.handoutRead(), read?.intake.id === d.intake.id ? read : null, this.secondYes());
   });
   /** Why What to give is chosen again ('' while it stands): step 2 then opens on its form, with the reason above it. */
   readonly lapsed = computed(() => {
@@ -618,7 +633,8 @@ export class ReliefIntakesPage {
       const on = d.intake.eligible_from ? fmtDate(d.intake.eligible_from + 'T00:00:00+08:00') : 'its next pack date';
       return { title: 'On the waiting list', line: `It comes back to To review on ${on}. The family's app shows Waiting.` };
     }
-    if (stage === 'make_up_pending')
+    // The second person's own turn: the step above says "Your turn", so nothing here says that someone else does it.
+    if (stage === 'make_up_pending' && this.steps().some((s) => s.state === 'now' && s.others))
       return {
         title: 'Waiting for a second approval',
         line: 'Someone with Approve make-up packs approves it. The family sees Under review.',

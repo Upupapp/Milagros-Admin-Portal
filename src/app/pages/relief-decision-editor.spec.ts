@@ -480,6 +480,85 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
     expect(el.textContent).toContain('Approve on appeal');
     expect(el.textContent).toContain('Keep the decline');
   });
+  it('practice run MU.8a (26 Dec 2026): an appeal before the next pack date says why Approve is grey, and can get a make-up pack', async () => {
+    const { fixture } = await setup(),
+      c = context(),
+      closed = { ...evaluation('make-up'), status: 'ineligible' as const, binding: null, valid_until: null },
+      appeal = (makeUpOpen: boolean): DecisionDetailR2 => ({
+        ...c,
+        intake: { ...c.intake, stage: 'appeal_under_review' as never },
+        coverage: { ...c.coverage, status: 'current' },
+        manual_decision: declined,
+        appeal: { reason: 'SYNTHETIC: the pack got wet', sent_at: time, declined_at: time },
+        evaluation: { ...evaluation('normal'), status: 'ineligible', binding: null, valid_until: null },
+        make_up_evaluation: makeUpOpen ? evaluation('make-up') : closed,
+        capabilities: {
+          approve: { allowed: false, reasons: [{ code: 'MANUAL_DECISION_UNAVAILABLE', detail: 'SYNTHETIC' }] },
+          decline: { allowed: true, reasons: [] },
+        },
+        allowance: {
+          can_get_now: false,
+          next_pack_date: '2027-01-02',
+          last_pack: null,
+          pending: null,
+          used_in_operation: 1,
+          cap: null,
+          reason_code: 'RELIEF_NOT_YET_ELIGIBLE',
+          allowance_text: 'Each family gets 1 pack of Sample family food pack every 7 days',
+          period: 'rolling_days',
+          period_days: 7,
+          in_evacuation_centre: false,
+          extra_amount: null,
+          make_up_this_period: makeUpOpen ? 0 : 1,
+        },
+      }),
+      intents: { kind: string; fields?: { evaluation_binding: string; make_up?: unknown } }[] = [];
+    fixture.componentInstance.action.subscribe((i) => intents.push(i as never));
+    const el = fixture.nativeElement as HTMLElement,
+      page = fixture.componentInstance,
+      pick = (value: string) => el.querySelector<HTMLInputElement>(`input[name=decision][value=${value}]`);
+    fixture.componentRef.setInput('context', appeal(false));
+    fixture.detectChanges();
+    expect(pick('approve')!.disabled).toBe(true);
+    expect(pick('make_up')).toBeNull();
+    expect(el.textContent).toContain(
+      'Approve on appeal opens on 2 Jan 2027, this family’s next pack date. It already had its make-up pack for this period, so another one isn’t open.',
+    );
+    fixture.componentRef.setInput('context', appeal(true));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Can’t wait? Choose Make-up pack below.');
+    expect(el.querySelector('.appeal')!.textContent).toContain(
+      'send a make-up pack for a second approval, or keep the decline with a reason.',
+    );
+    if (page.changed()) page.adopt();
+    fixture.detectChanges();
+    pick('make_up')!.click();
+    page.update('makeUpReason', 'other');
+    page.update('makeUpNote', 'SYNTHETIC: the pack got wet');
+    page.reviewed.set(true);
+    expect(page.decideBlocker()).toBe('');
+    page.decide();
+    expect(intents[0]!.fields!.evaluation_binding).toBe('make-up');
+    expect(intents[0]!.fields!.make_up).toEqual({ reason_code: 'other', note: 'SYNTHETIC: the pack got wet' });
+    // Answered: the appeal still says what the family wrote, not that it is to be decided below.
+    fixture.componentRef.setInput('context', { ...appeal(true), intake: { ...c.intake, stage: 'approved' as never } });
+    fixture.detectChanges();
+    expect(el.querySelector('.appeal')!.textContent).toContain('SYNTHETIC: the pack got wet');
+    expect(el.querySelector('.appeal')!.textContent).not.toContain('Decide again below');
+  });
+  it('practice run MU.6a (26 Dec 2026): a make-up pack that the second person refused reads Refused, not Waiting', async () => {
+    const { fixture } = await setup(),
+      c = context();
+    fixture.componentRef.setInput('context', {
+      ...c,
+      intake: { ...c.intake, stage: 'declined' },
+      manual_decision: { ...declined, make_up: { reason_code: 'other', note: 'SYNTHETIC: the pack got wet', approval: null } },
+    });
+    fixture.detectChanges();
+    const facts = (fixture.nativeElement as HTMLElement).querySelector('.saved-decision dl')!.textContent!;
+    expect(facts).toContain('Second approvalRefused');
+    expect(facts).not.toContain('Waiting');
+  });
   it('a make-up pack waiting for its second approval can be approved or refused with a reason', async () => {
     TestBed.configureTestingModule({ providers: [TypedParts] });
     const { fixture } = await setup(),
