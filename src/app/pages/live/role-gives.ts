@@ -82,7 +82,7 @@ export function roleContactsText(r: RoleGivesRole, names: ReadonlyMap<string, st
     :host { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
     .for { margin: 0; font-size: var(--fs-sm); color: var(--slate); overflow-wrap: anywhere; }
     .for.warn { color: var(--gold-800); }
-    .gives { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--s-2); }
+    .gives { flex: 1; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--s-2); }
     .gives div { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); min-width: 0; }
     .gives dt { font-size: var(--fs-xs); color: var(--muted); }
     .gives dd { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
