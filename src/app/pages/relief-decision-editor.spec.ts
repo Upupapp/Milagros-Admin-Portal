@@ -424,10 +424,12 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
       label: 'Message to the family (Optional)',
       how: 'Say when and where to collect, and to bring the relief QR. They read it in the app.',
     });
-    // The family can read it while the make-up pack still waits for its second approval.
+    // Nothing of the decision is shown to the family while the make-up pack waits for its second approval (26 Dec 2026).
     const makeUp = choose('make_up');
     expect(makeUp.label).toBe('Message to the family (Optional)');
-    expect(makeUp.how).toContain('before the second approval, so ask them to come once the app says Approved');
+    expect(makeUp.how).toBe(
+      'Say when and where to collect, and to bring the relief QR. They read it in the app once the second person approves.',
+    );
     expect(choose('decline')).toEqual({ label: 'Reason shown to resident*', how: '' });
     expect(el.textContent).not.toContain('Say when and where to collect');
   });

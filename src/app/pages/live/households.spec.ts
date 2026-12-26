@@ -3,7 +3,9 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import { AccessService, Person } from '../../core/access';
+import { ApiError } from '../../core/api-client';
 import { API_CONFIG } from '../../core/api-config';
+import { Toasts } from '../../core/toast';
 import { RegistryApi } from '../../core/registry-api';
 import { HouseholdDetail, HouseholdRow, ResidentsApi } from '../../core/residents-api';
 import { until } from '../../../testing/until';
@@ -117,6 +119,75 @@ describe('Households as a split page', () => {
     (s.el.querySelector('.panel-head button.primary') as HTMLButtonElement).click();
     s.fixture.detectChanges();
     expect(s.el.querySelector('.panel form.mform h3')!.textContent).toBe('Add a member');
+  });
+
+  /** Opens "Add a member" in the panel, fills it in and presses "Add the member". */
+  function addMember(s: ReturnType<typeof setup>) {
+    s.el.querySelector<HTMLButtonElement>('.panel-head button.primary')!.click();
+    s.fixture.detectChanges();
+    const form = s.el.querySelector('.panel form.mform')!;
+    const field = (label: string) => Array.from(form.querySelectorAll('label')).find((l) => l.textContent!.startsWith(label))!;
+    const name = field('Full name').querySelector('input')!;
+    name.value = 'Sample New Member';
+    name.dispatchEvent(new Event('input'));
+    const rel = field('Relationship').querySelector('select')!;
+    rel.value = 'Sibling';
+    rel.dispatchEvent(new Event('change'));
+    form.querySelector<HTMLInputElement>('input[value="walk_in"]')!.dispatchEvent(new Event('change'));
+    s.fixture.detectChanges();
+    Array.from(form.querySelectorAll('button'))
+      .find((b) => b.textContent!.trim() === 'Add the member')!
+      .click();
+  }
+
+  it('says how a save ended when another household was chosen before the answer came (26 Dec 2026)', async () => {
+    const s = setup(person(['View', 'Edit']));
+    const said = () =>
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text)
+        .join(' ');
+    let refuse!: (e: unknown) => void;
+    s.api.addMember.mockImplementation(() => new Promise((_ok, no) => (refuse = no)));
+    await s.settle(() => s.panelText().includes('Villanueva household'));
+    addMember(s);
+    s.cards()[1].click();
+    await s.settle(() => s.panelText().includes('Manalo household'));
+    refuse(new ApiError(409, 'MEMBER_EXISTS', 'already listed'));
+    await s.settle(() => said().includes('Villanueva household: your change was not saved.'));
+    expect(said()).toContain('already listed in this family');
+    // Not on the household now shown: it had no change.
+    expect(s.panelText()).not.toContain('already listed in this family');
+    // A lost answer is never called "not saved".
+    s.cards()[0].click();
+    await s.settle(() => s.panelText().includes('Villanueva household') && !!s.el.querySelector('.panel-head button.primary:enabled'));
+    addMember(s);
+    s.cards()[1].click();
+    await s.settle(() => s.panelText().includes('Manalo household'));
+    refuse(new ApiError(0, 'NETWORK', 'lost'));
+    await s.settle(() => said().includes('Villanueva household: we don’t know if your change was saved.'));
+    // The same when the page itself was left.
+    await s.settle(() => !!s.el.querySelector('.panel-head button.primary:enabled'));
+    addMember(s);
+    s.fixture.destroy();
+    refuse(new ApiError(409, 'MEMBER_LIMIT', 'full'));
+    await vi.waitFor(() => expect(said()).toContain('Manalo household: your change was not saved. A family can list up to 30 members.'));
+  });
+
+  it('brings the form to add a member into view: it opens under the members (26 Dec 2026)', async () => {
+    const seen: string[] = [];
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this.id);
+    };
+    try {
+      const s = setup(person(['View', 'Edit']));
+      await s.settle(() => s.panelText().includes('Villanueva household'));
+      s.el.querySelector<HTMLButtonElement>('.panel-head button.primary')!.click();
+      await s.settle(() => seen.includes('mf-h'));
+    } finally {
+      Element.prototype.scrollIntoView = was;
+    }
   });
 
   it('on a phone each member is a card: the shared card table, every value with its label, the buttons in the card (live check, 26 Dec 2026)', async () => {

@@ -538,9 +538,26 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     page.type('Tina');
     await shows('2 families with this name can’t be checked in: the household record needs correcting first.');
     expect(evacuation['identities'].mock.calls[1][4]).toBe('Tina');
-    // Nobody else found (26 Dec 2026): somebody whose account was deleted stands at the door, and only a new record helps them.
+    // Whoever can’t add a family is told whom to ask, so the line below doesn’t tell them to add one.
     page.type('Bumalik');
     await shows('No family found for “Bumalik”');
+    expect(text()).toContain('the household record needs correcting first.');
+    expect(text()).not.toContain('Add them as a new family');
+  });
+
+  it('a closed account is all the search left out (26 Dec 2026): whoever can add a family is told to add them again', async () => {
+    const p = person();
+    p.tabs['residents']!.items['Resident registry'] = ['View', 'Edit'];
+    current.set(p);
+    signedIn.set(p);
+    evacuation['identities'].mockResolvedValue({ items: [], next_cursor: null, unavailable: 1 });
+    await open();
+    await until(() => page.officesRead(), tick);
+    page.type('Bumalik');
+    await shows('No family found for “Bumalik”');
+    expect(text()).toContain(
+      '1 family with this name can’t be checked in: their account was closed, or the household record needs correcting.',
+    );
     expect(text()).toContain('Add them as a new family, so that nobody waits at the door.');
     expect(button('Add family')).toBeDefined();
   });

@@ -108,6 +108,8 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
   let api: ReturnType<typeof fakeBackend>;
   let register: (c: Call) => { status: number; body: unknown; after?: Promise<unknown> };
   let legacy = legacyRecord();
+  /** The server fails on Acknowledge and Close. */
+  let failing = false;
   let counts: (c: Call) => { status: number; body: unknown } = () => envelope(404, 'NOT_FOUND') as { status: number; body: unknown };
   let analytics: (c: Call) => { status: number; body: unknown } = () => envelope(404, 'NOT_FOUND') as { status: number; body: unknown };
 
@@ -116,6 +118,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     localStorage.clear();
     api = fakeBackend();
     legacy = legacyRecord();
+    failing = false;
     counts = () => envelope(404, 'NOT_FOUND') as { status: number; body: unknown };
     analytics = () => envelope(404, 'NOT_FOUND') as { status: number; body: unknown };
     register = () => ({
@@ -142,6 +145,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
         return { status: 200, body: 'synthetic-bytes', headers: { 'content-type': 'image/png' } };
       if (c.method === 'POST' && c.path === '/staff/incidents/i1/transition') {
         const b = c.body as { to: string; version: number; remarks?: string };
+        if (failing) return envelope(500, 'INTERNAL');
         if (b.version !== legacy.version) return envelope(409, 'STALE', 'Someone else changed this report');
         legacy = {
           ...legacy,
@@ -1007,6 +1011,29 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
       remarks: 'Synthetic: pumped out; road open again.',
       version: 2,
     });
+  });
+
+  it('says in its window why the report could not be closed, and brings the reason for Acknowledge into view (26 Dec 2026)', async () => {
+    const t = await open('tawad1', '/sakuna/incident-reports/i1');
+    await t.settle(() => !!t.button('Acknowledge'));
+    failing = true;
+    const reason = () => t.body.querySelector<HTMLElement>('app-live-incident-legacy [role=alert]');
+    t.button('Acknowledge')!.click();
+    await t.settle(() => !!reason() && document.activeElement === reason());
+    t.button('Close', t.body.querySelector('main')!)!.click();
+    t.harness.detectChanges();
+    expect(reason()).toBeNull(); // it was about the press before
+    const dialog = t.body.querySelector('[role=alertdialog]')!;
+    const box = dialog.querySelector('textarea')!;
+    box.value = 'Synthetic: pumped out; road open again.';
+    box.dispatchEvent(new Event('input'));
+    t.harness.detectChanges();
+    t.button('Close', dialog)!.click();
+    await t.settle(() => !!dialog.querySelector('[role=alert]')?.textContent?.trim());
+    expect(t.body.querySelectorAll('app-live-incident-legacy [role=alert]')).toHaveLength(1);
+    failing = false;
+    t.button('Close', dialog)!.click();
+    await t.settle(() => t.text().includes('The report is closed.'));
   });
 
   it('reloads instead of overwriting when someone else changed the report', async () => {

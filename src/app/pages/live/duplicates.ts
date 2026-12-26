@@ -129,6 +129,15 @@ export class LiveDuplicates {
     return !!p.details_changed && !p.match_now;
   }
   readonly foundWords = foundWords;
+  /** The first account's own answer in the app (26 Dec 2026: the page showed the bare word "confirmed"). */
+  answerWords(p: StaffDuplicate): string {
+    const answer = {
+      confirmed: '“Yes, this is me”: the second account is theirs too.',
+      reported: '“No, this is not me”: the second account is not theirs.',
+    };
+    if (!p.citizen_response) return 'No answer yet.';
+    return answer[p.citizen_response as keyof typeof answer] ?? plainKey(p.citizen_response);
+  }
   /**
    * E2E round 9 (11 Dec 2026): "(matches)" stayed beside both dates of birth of a pair that no longer matches, read from the
    * server's `same` list. A detail now reads "(matches)" only when every account has it recorded and the same now (the

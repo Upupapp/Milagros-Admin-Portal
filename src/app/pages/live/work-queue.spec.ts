@@ -4,7 +4,7 @@ import { provideRouter } from '@angular/router';
 import { describe, it, expect, vi } from 'vitest';
 import { AccessService, Person } from '../../core/access';
 import { ApiClient, ApiError } from '../../core/api-client';
-import { NeedsAction } from '../overview/dashboard-blocks';
+import { NeedsAction, RequestCharts } from '../overview/dashboard-blocks';
 import { LiveWorkQueue, StaffWorkItem, StaffWorkQueue, phaseOf, workDestination } from './work-queue';
 
 const person: Person = {
@@ -240,6 +240,23 @@ describe('API work queue currentness and privacy', () => {
     await vi.waitFor(() => expect(f.componentInstance.state()).toBe('ok'));
     expect(f.componentInstance.caption()).toBe('1 for me · oldest first');
     expect(f.componentInstance.rows().map((r) => r.id)).toEqual(['request-1']);
+  });
+  it('Try again on the dashboard boxes shows that it is reading again, also when that fails too (26 Dec 2026)', async () => {
+    const lost = new ApiError(0, 'NETWORK', 'lost');
+    const s = setup(vi.fn().mockRejectedValue(lost));
+    s.current.set({ ...person, tabs: { ...person.tabs, dokyu: { subs: ['request-queue'], items: {} } } });
+    const boxes = [TestBed.createComponent(NeedsAction), TestBed.createComponent(RequestCharts)];
+    for (const f of boxes) {
+      f.detectChanges();
+      await vi.waitFor(() => expect(f.componentInstance.state()).toBe('error'));
+      let fail!: (e: unknown) => void;
+      s.get.mockImplementationOnce(() => new Promise((_r, j) => (fail = j)));
+      const again = f.componentInstance.load(false);
+      expect(f.componentInstance.state()).toBe('loading');
+      fail(lost);
+      await again;
+      expect(f.componentInstance.state()).toBe('error');
+    }
   });
   it('says that the header barangay does not filter the queue (dash-10)', async () => {
     const s = setup();

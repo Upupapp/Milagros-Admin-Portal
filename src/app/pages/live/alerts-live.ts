@@ -1168,12 +1168,24 @@ export class LiveAlertsPage {
       .sort((a, b) => (a.status === 'Open' ? 0 : 1) - (b.status === 'Open' ? 0 : 1) || (b.left ?? 0) - (a.left ?? 0))
       .slice(0, 6);
   });
-  /** FI-35: a picked center adds "Go to <center>, <barangay>." to What to do, once. */
+  /** Why the center just pressed was not added; gone once What to do is changed. */
+  private readonly centreAsked = signal<{ why: string; text: string } | null>(null);
+  readonly centreNote = computed(() => {
+    const asked = this.centreAsked();
+    return asked && asked.text === (this.draft().protective_action ?? '').trim() ? asked.why : '';
+  });
+  /** FI-35: a picked center adds "Go to <center>, <barangay>." to What to do, once; a press that adds nothing says why. */
   addCentre(c: { name: string; barangay: string }) {
     const line = `Go to ${c.name}${c.barangay ? ', ' + c.barangay : ''}.`,
-      now = (this.draft().protective_action ?? '').trim();
-    if (now.includes(line)) return;
-    this.setField('protective_action', ((now ? now + '\n' : '') + line).slice(0, 2000));
+      now = (this.draft().protective_action ?? '').trim(),
+      next = (now ? now + '\n' : '') + line;
+    const why = now.includes(line)
+      ? c.name + ' is already in What to do.'
+      : next.length > 2000
+        ? 'What to do has no room left. Shorten it, then press the center again.'
+        : '';
+    this.centreAsked.set(why ? { why, text: now } : null);
+    if (!why) this.setField('protective_action', next);
   }
   /**
    * Sakuna review (23 Dec 2026): "Draft advisory" on a barangay's preparedness page opens Compose with

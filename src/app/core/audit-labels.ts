@@ -997,6 +997,13 @@ export function auditSentence(e: AuditEntry, n?: AuditNames): string {
       const what = fieldsSaid(changedKeys(e)) || 'details';
       return byResident(e) ? `Resident changed their household’s ${what} in the app` : `Changed a household’s ${what}`;
     }
+    // The app calls them family members (Family information); it sends the whole form, so which detail changed isn't said.
+    case 'household.member_add':
+      return byResident(e) ? 'Resident added a family member in the app' : actionLabel(e.action, e.entity);
+    case 'household.member_update':
+      return byResident(e) ? 'Resident changed a family member’s details in the app' : actionLabel(e.action, e.entity);
+    case 'household.member_remove':
+      return byResident(e) ? 'Resident removed a family member in the app' : actionLabel(e.action, e.entity);
     // The server's own updates of a role's access, once each (access/role-rulings.ts).
     case 'staff_user.grants.ruling':
       return `Gave ${subjectName(e, n) || 'a staff member'} the access that now comes with their role`;

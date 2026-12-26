@@ -83,7 +83,7 @@
                 @if (canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident',side.account_id]">Open this account</a> }
               </section>
             }</div>
-            <section class="part" aria-labelledby="pair-response"><h3 id="pair-response">Resident response</h3><p class="muted">{{ d.citizen_response || 'No response recorded' }}</p></section>
+            <section class="part" aria-labelledby="pair-response"><h3 id="pair-response">What the resident answered in the app</h3><p class="muted">{{ answerWords(d) }}</p></section>
             <p class="muted">Neither account is deleted. This screen does not move requests or automatically verify either account.</p>
             @if (d.merged_request_ids.length) { <p>Earlier request moves recorded: {{ d.merged_request_ids.length }}. These earlier moves are not reversed here.</p> }
             @if (d.status === 'settled' || d.history.length) {

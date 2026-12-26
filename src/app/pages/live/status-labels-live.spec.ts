@@ -99,6 +99,12 @@ describe('What each status means', () => {
     expect(found('claim code')).toEqual(['dokyu Ready for pickup', 'tulong Ready for pickup']);
     expect([...new Set(findStatuses('under review').map((x) => x.kind.key))]).toEqual(['dokyu', 'tulong', 'relief', 'incidents']);
     expect(found('no such status')).toEqual([]);
+    // What a resident reads out on the phone (26 Dec 2026): the app's Menu says Unverified also while an ID waits for its check.
+    expect(found('unverified')).toEqual(['id Unverified', 'id Pending Review', 'id Resubmitted']);
+    expect(found('more info needed')).toEqual(['id Info requested']);
+    expect(found('handa nang kunin')).toEqual(['dokyu Ready for pickup', 'tulong Ready for pickup']);
+    expect(found('not paid yet')).toEqual(['payments Pending']);
+    expect(found('to be refunded')).toEqual(['payments Refund due']);
   });
 });
 
@@ -179,11 +185,17 @@ describe('Settings › Status labels (API mode)', () => {
     press('Privacy requests');
     await settle(() => url().endsWith('?kind=privacy'));
     expect(words(rows()[3])).toContain('Rejected In the app: Cancelled');
+    press('ID checks');
+    await settle(() => url().endsWith('?kind=id'));
+    expect(words(rows()[1])).toContain('Pending Review In the app: Pending Review, but Unverified in the Menu');
+    expect(page()).toContain('Look in the verification queue before you ask for an ID again.');
   });
 
   it('shows each thing a word can mean, with where, and leads there', async () => {
     const { find, heads, rows, words, press, settle, page } = await open('sa', '/settings/status-labels?kind=payments');
     expect(page()).toContain('Money that arrives late is still counted.');
+    expect(page()).toContain('The app doesn’t list an online payment that failed or expired.');
+    expect(words(rows()[0])).toContain('Pending In the app: Not paid yet The fee is not paid yet.');
     find('under review');
     expect(heads()).toEqual(['Status', 'Where', 'What it means', 'Who acts next', 'Can still cancel']);
     const where = rows().map((tr) => words(tr.querySelector('[data-label="Where"]')));

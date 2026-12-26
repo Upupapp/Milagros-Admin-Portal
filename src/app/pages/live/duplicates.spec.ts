@@ -112,6 +112,15 @@ describe('canonical duplicate review and write recovery', () => {
     expect(s.fixture.nativeElement.textContent).toContain('(matches)');
     expect(s.fixture.nativeElement.textContent).not.toContain('verified account kept');
   });
+  it('says in plain words what the resident answered in the app (26 Dec 2026)', async () => {
+    const s = setup();
+    await review(s);
+    expect(s.fixture.nativeElement.textContent).toContain('What the resident answered in the app');
+    expect(s.fixture.nativeElement.textContent).toContain('No answer yet.');
+    const answer = (citizen_response: string) => s.page.answerWords({ ...pair(), citizen_response });
+    expect(answer('confirmed')).toBe('“Yes, this is me”: the second account is theirs too.');
+    expect(answer('reported')).toBe('“No, this is not me”: the second account is not theirs.');
+  });
   it('sends one confirmed resolve using the reviewed current version and rereads after successful response', async () => {
     const s = setup();
     await review(s);

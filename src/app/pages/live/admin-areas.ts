@@ -102,16 +102,17 @@ const erasedText = (x: ContentItem) => {
       .join('\n') || 'Nothing'
   );
 };
+/** What a deletion never touches (support/erasure.ts) and the server doesn't name: the page says it, so nobody promises more. */
+const UNNAMED = 'Family, household and problem reports, if any: kept, because the LGU has no deletion rule for them yet';
 const keptText = (x: ContentItem) => {
   const e = erasureOf(x);
   if (!e) return WAIT;
-  return (
-    (e.kept ?? [])
-      .map(
-        (k) => erasedLabel(k.record, k.label) + (k.count ? ' (' + num(k.count) + ')' : '') + (k.reason ? ': ' + keptReason(k.reason) : ''),
-      )
-      .join('\n') || 'Nothing'
+  const kept = e.kept ?? [];
+  const lines = kept.map(
+    (k) => erasedLabel(k.record, k.label) + (k.count ? ' (' + num(k.count) + ')' : '') + (k.reason ? ': ' + keptReason(k.reason) : ''),
   );
+  // A server that names them itself needs no line from here.
+  return [...lines, ...(kept.some((k) => /famil|household|problem/i.test(k.record)) ? [] : [UNNAMED])].join('\n');
 };
 
 /**
@@ -304,14 +305,14 @@ export const A5_AREAS: Record<string, Area> = {
     columns: [
       { label: 'Hall', keys: ['hall_name'], value: (x) => s(x['hall_name']) || barangayHall(s(x['barangay'])) },
       { label: 'Barangay', keys: ['barangay'], value: (x) => s(x['barangay']), nowrap: true },
-      { label: 'Captain', keys: ['captain'], value: (x) => orNot(x['captain']) },
+      { label: 'Punong barangay', keys: ['captain'], value: (x) => orNot(x['captain']) },
       { label: 'Contact', keys: ['contact'], value: (x) => orNot(x['contact']), nowrap: true },
       { label: 'In the app', keys: ['shown'], value: shownText, pill: shownPill, nowrap: true },
     ],
     facts: [
       { label: 'Barangay', keys: ['barangay'], value: (x) => s(x['barangay']) },
       { label: 'Address', keys: ['address'], value: (x) => orNot(x['address']) },
-      { label: 'Captain', keys: ['captain'], value: (x) => orNot(x['captain']) },
+      { label: 'Punong barangay', keys: ['captain'], value: (x) => orNot(x['captain']) },
       { label: 'Contact', keys: ['contact'], value: (x) => orNot(x['contact']) },
       { label: 'Hours', keys: ['hours_note'], value: (x) => orNot(x['hours_note'], 'Not yet available') },
     ],
@@ -639,7 +640,7 @@ export const A5_AREAS: Record<string, Area> = {
             access: 'Complete this request? The app prepares a copy of the resident’s data and tells them when they can download it.',
             correct: 'Complete this request? Correct the details in the resident’s record first. The resident reads your note in the app.',
             delete:
-              'Complete this request? The account is closed for good. The resident can no longer sign in and gets no alert, so tell them before you continue. Records that must be kept are kept, and this request lists them.',
+              'Complete this request? The account is closed for good. The resident can no longer sign in and gets no alert, so tell them before you continue. Records that must be kept are kept, and this request lists them. The family, the household and the problem reports stay too.',
           })[s(x['type'])] ?? 'Complete this request? The resident reads your note in the app.',
         ask: [{ key: 'note', label: 'What was done', type: 'textarea', required: true, min: 10, max: 1000 }],
         body: (_x, v) => ({ note: s(v['note']).trim() }),
