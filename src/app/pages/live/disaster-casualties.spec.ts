@@ -135,6 +135,9 @@ describe('the dead, injured and missing people of a disaster', () => {
     expect(s.el().querySelector('[role="alert"]')!.textContent).toContain('Choose dead, injured or missing.');
     expect(s.box('Where they are treated')).toBeNull();
     s.box('Injured')!.click();
+    // This box comes with that choice, and answers to typing just after it is drawn.
+    await until(() => !!s.box('Where they are treated'));
+    await new Promise((r) => setTimeout(r));
     s.type('Last name', 'Dumating');
     s.type('First name', 'Rosenda');
     s.type('Age', '42');
