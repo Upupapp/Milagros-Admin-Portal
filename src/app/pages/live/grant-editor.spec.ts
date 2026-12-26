@@ -104,6 +104,18 @@ describe('the tick list', () => {
     expect(e.tabs()['sakuna']!.items['Evacuee monitoring']).toEqual(['View']);
     expect(e.text()).toContain('Unticked too, because it only works with View evacuee needs: Register evacuees.');
   });
+  it('one page of a long section is open at a time, so the list stays short', () => {
+    const e = editor({});
+    e.open('Sakuna');
+    e.tick('Relief & logistics');
+    expect(e.el.querySelectorAll('.acts').length).toBe(1);
+    expect(e.box('Relief & logistics: Release relief')).toBeTruthy();
+    e.tick('Hotlines');
+    expect(e.el.querySelectorAll('.acts').length).toBe(1);
+    expect(e.box('Hotlines: Publish')).toBeTruthy();
+    // Closed, not unticked.
+    expect(e.tabs()['sakuna']!.subs).toEqual(['relief-and-logistics', 'hotlines']);
+  });
   it('a page unticked by mistake comes back as it was, with the ticks not saved yet too', () => {
     const saved = relief('Release relief');
     const e = editor(saved, { saved: { scope: 'lgu', tabs: saved } });

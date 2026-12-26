@@ -104,7 +104,7 @@ interface SectionView {
                     <fieldset [disabled]="locked()" [class.tiles]="tiles(v.s)">
                       <legend class="sr-only">Pages of {{ v.s.label }}</legend>
                       @for (p of v.pages; track p.slug) {
-                        <div class="pg" role="group" [attr.aria-label]="p.name">
+                        <div class="pg" role="group" [attr.aria-label]="p.name" [attr.data-page]="v.s.key + '/' + p.slug">
                           <div class="ph">
                             <label class="tk">
                               <input type="checkbox" [attr.aria-label]="p.name" [checked]="has(v.s, p)" [disabled]="pageOff(v.s, p)" (change)="tickPage(v, p)" />
@@ -490,7 +490,7 @@ export class GrantEditor {
     if (!on) this.remember(v.s, [p]);
     this.also.set(null);
     this.write(next);
-    if (on && v.folds) this.unfolded.update((x) => new Set(x).add(v.s.key + '/' + p.slug));
+    if (on && v.folds) this.unfold(v.s.key + '/' + p.slug);
   }
   protected tickAction(s: AccessSection, p: AccessPage, a: PageAction) {
     if (this.actionOff(s, p.item!, a.key)) return;
@@ -535,12 +535,25 @@ export class GrantEditor {
     this.goTo(s.key);
   }
 
-  /** The pages of a long section that are opened to show their actions. */
-  private readonly unfolded = signal<ReadonlySet<string>>(new Set());
-  protected shows = (v: SectionView, p: AccessPage) => !v.folds || this.words().length > 0 || this.unfolded().has(v.s.key + '/' + p.slug);
+  /** The page of a long section that is open to show its actions: one at a time, so the list stays short (W24). */
+  private readonly unfolded = signal('');
+  protected shows = (v: SectionView, p: AccessPage) => !v.folds || this.words().length > 0 || this.unfolded() === v.s.key + '/' + p.slug;
   protected flip(s: AccessSection, p: AccessPage) {
     const id = s.key + '/' + p.slug;
-    this.unfolded.update((x) => new Set(x.has(id) ? [...x].filter((y) => y !== id) : [...x, id]));
+    this.unfold(id, this.unfolded() !== id);
+  }
+  /** Opens a page and closes the one before. The row that was pressed stays where it is, so nothing moves under the finger. */
+  private unfold(id: string, on = true) {
+    const top = () => this.host.nativeElement.querySelector(`[data-page="${id}"]`)?.getBoundingClientRect().top ?? 0,
+      was = top();
+    this.unfolded.set(on ? id : '');
+    afterNextRender(
+      () => {
+        const moved = Math.round(top() - was);
+        if (moved) window.scrollBy(0, moved);
+      },
+      { injector: this.injector },
+    );
   }
   /** Opens a section in place, or closes it when it is the open one. From a search it goes on to the whole section. */
   protected toggle(key: string) {
