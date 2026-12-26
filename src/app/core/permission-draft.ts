@@ -1,6 +1,6 @@
 import type { Scope, TabGrant } from './access';
 import type { PermissionCatalog, PermissionCatalogTab } from './admin-permissions-api';
-import { AccessSection, hasPage } from './page-actions';
+import { AccessPart, AccessSection, hasPage } from './page-actions';
 
 export interface GrantDraft {
   scope: Scope;
@@ -190,4 +190,58 @@ export function setSection(draft: GrantDraft, section: AccessSection, grant: Tab
   else if (was && !hasAnyPage(section, saved.tabs)) next.tabs[section.key] = structuredClone(was);
   else delete next.tabs[section.key];
   return next;
+}
+
+/** Gives or takes what one line of a review stands for (`accessParts`): its pages or documents, with the actions named there. */
+export function withPart(
+  draft: GrantDraft,
+  part: Pick<AccessPart, 'section' | 'slugs' | 'items' | 'actions'>,
+  on: boolean,
+  saved: Saved = null,
+): GrantDraft {
+  const { section, slugs, items, actions } = part,
+    whole = actions.includes('View'),
+    // Without its page nothing of it is left, so only the page is unticked.
+    each = whole && !on ? ['View'] : actions;
+  let next = draft;
+  for (const p of section.pages.filter((x) => slugs.includes(x.slug))) {
+    if (whole) next = setPage(next, section, p.slug, on, saved);
+    if (p.item) for (const a of each) if (a !== 'View') next = setAction(next, section, p.item, a, on, saved);
+  }
+  for (const item of items) for (const a of each) next = setAction(next, section, item, a, on, saved);
+  return next;
+}
+
+/**
+ * What one person changed (`mine`, starting from `base`) on top of what is saved now, when someone else saved first (26 Dec
+ * 2026): what they ticked is ticked, what they unticked is gone, and the rest is as the other one left it. The barangays are
+ * the newest ones, as the tick list doesn't change them.
+ */
+export function rebased(latest: GrantDraft, base: GrantDraft, mine: GrantDraft, sections: readonly AccessSection[]): GrantDraft {
+  const { added, removed } = permissionDiff(base, mine),
+    read = (atom: string) => {
+      const [kind, key = '', ...rest] = atom.split(':'),
+        action = kind === 'act' ? (rest.pop() ?? '') : '';
+      return { kind, name: rest.join(':'), action, section: sections.find((s) => s.key === key) };
+    };
+  let next = structuredClone(latest);
+  for (const { kind, name, action, section } of added.map(read)) {
+    if (section && kind === 'sub') next = setPage(next, section, name, true);
+    if (section && kind === 'act') next = setAction(next, section, name, action, true);
+  }
+  const off = removed.map(read);
+  for (const { kind, name, action, section } of off) if (section && kind === 'act') next = setAction(next, section, name, action, false);
+  for (const { kind, name, section } of off) if (section && kind === 'sub') next = setPage(next, section, name, false);
+  return next;
+}
+
+/**
+ * Whether the next step stays inside what someone may change who has only Grant, or only Revoke, compared with what is saved:
+ * a wrong tick of one's own can always be taken back (P49). With both of them everything goes.
+ */
+export function staysWithin(saved: GrantDraft, now: GrantDraft, next: GrantDraft, may: { give: boolean; take: boolean }): boolean {
+  if (may.give === may.take) return may.give;
+  const was = permissionDiff(saved, now),
+    then = permissionDiff(saved, next);
+  return may.give ? then.removed.every((a) => was.removed.includes(a)) : then.added.every((a) => was.added.includes(a));
 }

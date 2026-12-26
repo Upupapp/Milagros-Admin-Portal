@@ -1,15 +1,18 @@
 import { permissionCatalog } from '../../testing/permission-catalog';
 import { PermissionCatalog, PermissionCatalogTab } from './admin-permissions-api';
-import { AccessSection, accessSections } from './page-actions';
+import { AccessSection, accessParts, accessSections } from './page-actions';
 import {
   GrantDraft,
   catalogueUnknowns,
   withoutUnknowns,
   permissionDiff,
+  rebased,
   setAction,
   setActions,
   setPage,
   setSection,
+  staysWithin,
+  withPart,
 } from './permission-draft';
 
 const tab: PermissionCatalogTab = {
@@ -261,5 +264,94 @@ describe('a whole section', () => {
       tabs: { 'other-extension': before.tabs['other-extension'], sakuna: before.tabs['sakuna'] },
     });
     expect(before).toEqual(original);
+  });
+});
+
+/** Someone's Sakuna pages, each with what they may do there beside View. */
+const pages = (items: Record<string, string[]>): GrantDraft => {
+  const slug: Record<string, string> = { 'Relief & logistics': 'relief-and-logistics', 'Damage & needs': 'damage-and-needs' };
+  return {
+    scope: 'lgu',
+    tabs: {
+      sakuna: {
+        subs: Object.keys(items).map((i) => slug[i]!),
+        items: Object.fromEntries(Object.entries(items).map(([i, a]) => [i, ['View', ...a]])),
+      },
+    },
+  };
+};
+const same = (a: GrantDraft, b: GrantDraft) => expect(permissionDiff(a, b)).toEqual({ added: [], removed: [] });
+
+describe('one line of a review, taken off or given back', () => {
+  const role = pages({ 'Relief & logistics': ['Release relief', 'Receive stock'] });
+  it('takes off what is extra: a whole page, or only the action on a page the role has', () => {
+    const now = pages({
+        'Relief & logistics': ['Release relief', 'Receive stock', 'Approve relief'],
+        'Damage & needs': ['Edit assessment'],
+      }),
+      extra = accessParts(sections, permissionDiff(role, now).added);
+    expect(extra).toHaveLength(2);
+    same(
+      extra.reduce((d, part) => withPart(d, part, false, now), now),
+      role,
+    );
+    const page = extra.find((p) => p.slugs.includes('damage-and-needs'))!;
+    same(withPart(now, page, false, now), pages({ 'Relief & logistics': ['Release relief', 'Receive stock', 'Approve relief'] }));
+  });
+  it('gives back what the role gives and they don’t have: an action, a page with its actions, and documents', () => {
+    const now: GrantDraft = { scope: 'lgu', tabs: { dokyu: { subs: ['request-queue'], items: { Cedula: ['View'] } } } },
+      wanted: GrantDraft = {
+        scope: 'lgu',
+        tabs: { ...role.tabs, dokyu: { subs: ['request-queue'], items: { Cedula: ['View', 'Process'], Residency: ['View'] } } },
+      },
+      gone = accessParts(sections, permissionDiff(wanted, now).removed);
+    same(
+      gone.reduce((d, part) => withPart(d, part, true, now), now),
+      wanted,
+    );
+  });
+});
+
+describe('someone else saved first', () => {
+  const base = pages({ 'Relief & logistics': ['Release relief'] });
+  it('puts one’s own ticks on top of theirs, and leaves theirs as they are', () => {
+    const mine = pages({ 'Relief & logistics': ['Release relief', 'Approve relief'] }),
+      latest: GrantDraft = {
+        scope: ['Tawad'],
+        tabs: { ...base.tabs, payments: { subs: ['transactions'], items: { Transactions: ['View'] } } },
+      },
+      merged = rebased(latest, base, mine, sections);
+    expect(merged.scope).toEqual(['Tawad']);
+    expect(permissionDiff(latest, merged)).toEqual({ added: ['act:sakuna:Relief & logistics:Approve relief'], removed: [] });
+  });
+  it('a page they took off comes back with the action ticked on it; a page unticked here goes with what they added on it', () => {
+    const latest = pages({ 'Damage & needs': ['Edit assessment'] }),
+      mine = pages({ 'Relief & logistics': ['Release relief', 'Approve relief'] });
+    same(rebased(latest, base, mine, sections), pages({ 'Relief & logistics': ['Approve relief'], 'Damage & needs': ['Edit assessment'] }));
+    const added = pages({ 'Relief & logistics': ['Release relief', 'Approve relief'], 'Damage & needs': [] });
+    same(rebased(added, base, { scope: 'lgu', tabs: {} }, sections), pages({ 'Damage & needs': [] }));
+  });
+  it('the same change made by both is no change any more', () => {
+    const both = pages({ 'Relief & logistics': ['Release relief', 'Approve relief'] });
+    same(rebased(both, base, both, sections), both);
+    same(rebased({ scope: 'lgu', tabs: {} }, base, { scope: 'lgu', tabs: {} }, sections), { scope: 'lgu', tabs: {} });
+  });
+});
+
+describe('with only one of Grant and Revoke', () => {
+  const saved = pages({ 'Relief & logistics': ['Release relief'] }),
+    more = pages({ 'Relief & logistics': ['Release relief', 'Approve relief'] }),
+    less = pages({ 'Relief & logistics': [] });
+  it('Grant only: gives and takes its own wrong tick back, nothing that is saved', () => {
+    const may = { give: true, take: false };
+    expect(staysWithin(saved, saved, more, may)).toBe(true);
+    expect(staysWithin(saved, more, saved, may)).toBe(true);
+    expect(staysWithin(saved, saved, less, may)).toBe(false);
+  });
+  it('Revoke only: the other way round; both of them: everything; neither: nothing', () => {
+    expect(staysWithin(saved, saved, less, { give: false, take: true })).toBe(true);
+    expect(staysWithin(saved, saved, more, { give: false, take: true })).toBe(false);
+    expect(staysWithin(saved, saved, less, { give: true, take: true })).toBe(true);
+    expect(staysWithin(saved, saved, more, { give: false, take: false })).toBe(false);
   });
 });

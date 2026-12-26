@@ -20,7 +20,7 @@ import {
   partText,
   rowsGiven,
 } from '../../core/page-actions';
-import { GrantDraft, permissionDiff, setAction, setActions, setPage, setSection } from '../../core/permission-draft';
+import { GrantDraft, permissionDiff, setAction, setActions, setPage, setSection, staysWithin } from '../../core/permission-draft';
 import { Icon } from '../../core/ui';
 import { TableSearch } from '../board/table-tools';
 
@@ -413,12 +413,8 @@ export class GrantEditor {
     take: !this.locked() && this.canToggle()(true),
   }));
   private allowed(next: () => GrantDraft) {
-    const { give, take } = this.may();
-    if (give === take) return give;
-    const from = this.saved() ?? this.draft(),
-      now = permissionDiff(from, this.draft()),
-      then = permissionDiff(from, next());
-    return give ? then.removed.every((a) => now.removed.includes(a)) : then.added.every((a) => now.added.includes(a));
+    const may = this.may();
+    return may.give === may.take ? may.give : staysWithin(this.saved() ?? this.draft(), this.draft(), next(), may);
   }
   protected pageOff = (s: AccessSection, p: AccessPage) => !this.allowed(() => this.withPage(s, p));
   protected actionOff = (s: AccessSection, item: string, action: string) => !this.allowed(() => this.withAction(s, item, action));
