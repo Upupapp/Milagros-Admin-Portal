@@ -200,6 +200,19 @@ describe('the tick list', () => {
       // Only what is found is on the screen, so nothing is ticked for "all" from here.
       expect(e.el.querySelector('input[aria-label^="All "]')).toBeNull();
     });
+    it('finds a renamed program by its new and by its old name, and ticks it under the name its access is kept by', () => {
+      const catalog = permissionCatalog(),
+        tulong = catalog.tabs.find((t) => t.key === 'tulong')!;
+      tulong.item_groups[0]!.items.push('Boat Repair Help');
+      tulong.item_labels = { 'Boat Repair Help': 'Boat and Net Repair Help' };
+      const e = editor({}, { catalog });
+      for (const words of ['net repair', 'boat repair']) {
+        e.find(words);
+        expect(e.box('Boat and Net Repair Help: Approve'), words).not.toBeNull();
+      }
+      e.tick('Boat and Net Repair Help: Approve');
+      expect(e.tabs()['tulong']!.items).toEqual({ 'Boat Repair Help': ['View', 'Approve'] });
+    });
     it('says when nothing is found, and a section opened from the results shows all its pages again', () => {
       const e = editor({});
       e.find('zzz');

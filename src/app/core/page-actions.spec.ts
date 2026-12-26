@@ -141,6 +141,30 @@ describe('what may be ticked', () => {
     expect(tulong.pages.every((p) => p.item === null && !p.actions.length)).toBe(true);
     expect(tulong.rowActions.map((a) => a.key)).toEqual(['View', 'Process', 'Approve', 'Release', 'Import past records']);
   });
+  it('names a program made here as it is called now, and keeps its ticks under the name it was made with', () => {
+    const more: PermissionCatalog = structuredClone(catalog),
+      tulong = more.tabs.find((t) => t.key === 'tulong')!,
+      rows = () =>
+        accessSections(more)
+          .find((s) => s.key === 'tulong')!
+          .rows[0]!.items.slice(-2);
+    tulong.item_groups[0]!.items.push('Boat Repair Help', 'Seed Help');
+    // A server that sends no names, or none for these two: the names they were made with.
+    const made = [
+      { key: 'Boat Repair Help', name: 'Boat Repair Help' },
+      { key: 'Seed Help', name: 'Seed Help' },
+    ];
+    expect(rows()).toEqual(made);
+    tulong.item_labels = {};
+    expect(rows()).toEqual(made);
+    tulong.item_labels = { 'Boat Repair Help': 'Boat and Net Repair Help', 'Seed Help': 'Seed Help (archived)' };
+    expect(rows()).toEqual([
+      { key: 'Boat Repair Help', name: 'Boat and Net Repair Help' },
+      { key: 'Seed Help', name: 'Seed Help (archived)' },
+    ]);
+    const given = { tulong: { subs: ['applications'], items: { 'Boat Repair Help': ['View', 'Approve'] } } };
+    expect(accessParts(accessSections(more), ticks(given)).map(partText)).toContain('Tulong › Boat and Net Repair Help: View, Approve');
+  });
 });
 
 describe('how much of a section is given', () => {

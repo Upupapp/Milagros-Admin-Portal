@@ -461,6 +461,9 @@ function pageOf(tab: PermissionCatalogTab, slug: string, label: string, line: Pa
   };
 }
 
+/** A document or a program by the name it has now. Its access stays under the name it was made with. */
+export const itemName = (tab: PermissionCatalogTab | undefined, key: string): string => tab?.item_labels?.[key] || displayLabel(key);
+
 /** One section as it is offered: its pages in the side menu's order, then any page this list doesn't know yet. */
 export function accessSection(tab: PermissionCatalogTab): AccessSection {
   const known = PAGES[tab.key] ?? {},
@@ -477,7 +480,7 @@ export function accessSection(tab: PermissionCatalogTab): AccessSection {
     cluster: tab.cluster,
     wholeTown: tab.lgu_only,
     pages,
-    rows: rows ? tab.item_groups.map((g) => ({ group: g.group, items: g.items.map((key) => ({ key, name: displayLabel(key) })) })) : [],
+    rows: rows ? tab.item_groups.map((g) => ({ group: g.group, items: g.items.map((key) => ({ key, name: itemName(tab, key) })) })) : [],
     rowActions: rows ? rows.does.filter((d) => tab.actions.includes(d[0])).map(toAction) : [],
     rowWord: rows?.word ?? '',
     tab,

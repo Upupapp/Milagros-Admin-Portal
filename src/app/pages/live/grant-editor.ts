@@ -14,6 +14,7 @@ import {
   actionName,
   allRows,
   hasPage,
+  itemName,
   pagesGiven,
   pagesText,
   partText,
@@ -619,7 +620,7 @@ function savedLines(atoms: readonly string[], catalog: PermissionCatalog | null,
       item = rest.join(':'),
       tab = tabOf(key),
       sub = kind === 'sub' ? tab?.subs.find((s) => s.slug === item) : undefined,
-      name = tabName(key) + ' › ' + displayLabel(sub?.label ?? item),
+      name = tabName(key) + ' › ' + (sub ? displayLabel(sub.label) : itemName(tab, item)),
       listed = tab?.subs.some((s) => s.label === item) || tab?.item_groups.some((g) => g.items.includes(item)),
       p = pages.get(sameWords(name)) ?? { name, actions: [], gone: false };
     if (/[A-Z]/.test(name.split(' › ').pop() ?? '')) p.name = name;
