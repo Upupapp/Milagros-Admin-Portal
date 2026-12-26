@@ -1649,7 +1649,7 @@ export const routes: Routes = [
         canActivate: [subGuard, personPageGuard],
         canDeactivate: [leaveTyped],
         data: { tab: 'access', sub: 'permissions' },
-        title: 'Permissions · Milagros Admin',
+        title: 'What they can do · Milagros Admin',
         loadComponent: () => import('./pages/live/permissions').then((m) => m.LivePermissionsPage),
       },
       {
@@ -1673,7 +1673,7 @@ export const routes: Routes = [
         path: 'access/permissions',
         canActivate: [subGuard],
         data: { tab: 'access', sub: 'permissions' },
-        title: 'Permissions · Milagros Admin',
+        title: 'What they can do · Milagros Admin',
         loadComponent: () => import('./pages/access-editor').then((m) => m.AccessEditor),
       },
       {
