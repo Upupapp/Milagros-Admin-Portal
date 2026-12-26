@@ -79,6 +79,17 @@ describe('residents from the server (API mode, A2)', () => {
     await settle(() => text().includes('No one matches these filters.'));
   });
 
+  it('opens on the barangay of the link, for this page only, and leaves out one that doesn’t exist', async () => {
+    const { access, settle, text } = await open('sa', '/residents/resident-registry?barangay=Matanglad');
+    await settle(() => query('/staff/registry/people').get('barangay') === 'Matanglad');
+    expect(access.scopeFilter()).toBe('Matanglad');
+    await settle(() => text().includes('No one matches these filters.'));
+    TestBed.resetTestingModule();
+    const other = await open('sa', '/residents/resident-registry?barangay=Nowhere');
+    await other.settle(() => other.text().includes('Sample Resident 20'));
+    expect(query('/staff/registry/people').get('barangay')).toBeNull();
+  });
+
   it('shows loading, then an error with Try again, then the rows', async () => {
     let fail = true;
     api.on((c) => (fail && c.path.startsWith('/staff/registry/people') ? envelope(500, 'INTERNAL', 'Boom') : undefined), true);
