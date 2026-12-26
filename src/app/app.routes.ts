@@ -1654,7 +1654,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         canDeactivate: [leaveTyped],
         data: { tab: 'access', sub: 'permissions' },
-        title: 'Office assignments · Milagros Admin',
+        title: 'Offices · Milagros Admin',
         loadComponent: () => import('./pages/live/office-access').then((m) => m.OfficeAccessPage),
       },
       {

@@ -800,6 +800,10 @@ label.field > .req-mark {
 .viewrow:has(> app-access-tabs:only-child:empty) {
   display: none;
 }
+/* The green top without a label or a button: no empty box that takes room on a phone. */
+.banner > .wrap:empty {
+  display: none;
+}
 .viewrow > .vfields {
   display: flex;
   flex-wrap: nowrap;

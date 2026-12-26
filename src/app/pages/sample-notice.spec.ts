@@ -151,12 +151,12 @@ describe('the sample-data notice', () => {
       () => body.textContent!.includes('Sample Resident 20'),
       () => harness.detectChanges(),
     );
-    expect(body.textContent).toContain('Live data');
+    expect(body.textContent).not.toMatch(/(Live|Sample) data/);
     expect(notice()).toBeNull();
     // FE-24: Advisories › Audiences reads and writes the server's communities.
     await go('/sakuna/advisories-and-alerts/audiences');
     expect(body.querySelector('main h1')?.textContent).toContain('Advisory audiences');
-    expect(body.textContent).toContain('Live data');
+    expect(body.textContent).not.toMatch(/(Live|Sample) data/);
     expect(notice()).toBeNull();
   });
 

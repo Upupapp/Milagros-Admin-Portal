@@ -72,7 +72,8 @@ describe('A5 admin lists from the server (API mode)', () => {
     const banner = body.querySelector('main .banner')!;
     expect(banner.querySelector('p')?.textContent?.trim()).toBe('Questions residents read in the app, under Help & Support.');
     const pills = [...banner.querySelectorAll('.pill')].map((p) => p.textContent?.trim());
-    expect(pills.slice(0, 2)).toEqual(['In the app', 'Live data']);
+    expect(pills[0]).toBe('In the app');
+    expect(pills).not.toContain('Live data');
   });
 
   it('narrows Help & FAQ in the portal: search and Draft tab, questions first, the answer line (owner, 18 Dec 2026)', async () => {

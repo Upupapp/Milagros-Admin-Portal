@@ -100,7 +100,7 @@ export interface Area {
   listOnly?: boolean;
   /** Edits are `PUT path/:id` instead of PATCH (retention). */
   editMethod?: 'put';
-  /** A label in the banner, before Live data (Help & FAQ: "In the app", owner 18 Dec 2026). */
+  /** A label in the banner (Help & FAQ: "In the app", owner 18 Dec 2026). */
   bannerPill?: string;
   /** Shown above the list (the server's own note, e.g. "fixed reference data"). */
   note?: string;

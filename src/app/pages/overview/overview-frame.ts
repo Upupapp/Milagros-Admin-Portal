@@ -360,7 +360,7 @@ export class OverviewFrame {
   readonly section = input.required<OverviewSection>();
   readonly ctl = input.required<OverviewController>();
   readonly kpis = input<Kpi[]>([]);
-  /** "Test data" when every reply on the page says so; otherwise "Live data". */
+  /** "Test data" when every reply on the page says so; otherwise nothing. */
   readonly allTest = input(false);
   readonly chip = input('');
   readonly sectionFilter = input<SectionFilter | null>(null);
@@ -383,7 +383,7 @@ export class OverviewFrame {
   protected readonly tab = computed(() => tabByKey(this.section())!);
   protected readonly title = computed(() => OVERVIEW_TITLE[this.section()]);
   protected readonly desc = computed(() => OVERVIEW_DESC[this.section()]);
-  protected readonly pill = computed(() => (this.allTest() ? 'Test data' : 'Live data'));
+  protected readonly pill = computed(() => (this.allTest() ? 'Test data' : ''));
   protected readonly canExport = computed(() => {
     const s = this.serverExport();
     return typeof s === 'boolean' ? s : canExportOverview(this.access.current(), this.section());

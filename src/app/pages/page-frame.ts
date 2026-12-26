@@ -33,7 +33,7 @@ export interface BannerFigure {
     <ng-template #infoBtn let-dark="dark">@if (hasGuide()) {<button type="button" class="info" [class.dark]="dark" (click)="guide.show($event.currentTarget)" [attr.aria-label]="'About ' + title()" title="About this page"><app-icon name="info" [size]="20" /></button>}</ng-template>
     @if (plain()) {
       <!-- UX-10: the Dashboard opens with its urgent task, so its head is a plain row, not a second green banner. -->
-      <div class="plainhead"><h1>{{ title() }}</h1><ng-container [ngTemplateOutlet]="infoBtn" [ngTemplateOutletContext]="{ dark: true }" /><span class="pill plain tone-brand-soft">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span>@if (desc()) { <p class="muted">{{ desc() }}</p> }</div>
+      <div class="plainhead"><h1>{{ title() }}</h1><ng-container [ngTemplateOutlet]="infoBtn" [ngTemplateOutletContext]="{ dark: true }" />@if (label()) { <span class="pill plain tone-brand-soft">{{ label() }}</span> }@if (desc()) { <p class="muted">{{ desc() }}</p> }</div>
     } @else if (board()) {
     <!-- FE-01, the sub-tab boards: text, then chips and actions under it; the key figures are white cards in the banner. -->
     <section class="banner board rise" [class.steady]="steady()">
@@ -48,9 +48,9 @@ export interface BannerFigure {
         @if (asks()) { <p class="asks">{{ asks() }}</p> }
         <div class="bact">
           @if (chip()) { <span class="pill plain alert">{{ chip() }}</span> }
-          @if (!pillAfter()) { <span class="pill plain on-brand">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span> }
+          @if (label() && !pillAfter()) { <span class="pill plain on-brand">{{ label() }}</span> }
           <ng-container [ngTemplateOutlet]="inBannerSlot" />
-          @if (pillAfter()) { <span class="pill plain on-brand">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span> }
+          @if (label() && pillAfter()) { <span class="pill plain on-brand">{{ label() }}</span> }
         </div>
       </div>
       @if (figures().length) {
@@ -74,9 +74,9 @@ export interface BannerFigure {
       </div>
       <div class="wrap" style="gap: var(--s-2); align-items: center">
         @if (chip()) { <span class="pill plain on-brand">{{ chip() }}</span> }
-        @if (!pillAfter()) { <span class="pill plain on-brand">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span> }
+        @if (label() && !pillAfter()) { <span class="pill plain on-brand">{{ label() }}</span> }
         <ng-container [ngTemplateOutlet]="inBannerSlot" />
-        @if (pillAfter()) { <span class="pill plain on-brand">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span> }
+        @if (label() && pillAfter()) { <span class="pill plain on-brand">{{ label() }}</span> }
         @if (action()) {
           <button type="button" class="btn gold" (click)="act.emit()" [attr.aria-expanded]="actionExpanded()" [attr.aria-controls]="actionControls() || null">{{ action() }}</button>
         }
@@ -139,6 +139,7 @@ export interface BannerFigure {
     .board .bact { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-2); }
     /* Pages that share one banner (the relief tabs) keep its height whether or not the page puts a button in it, so the tabs under it never move. */
     .board.steady .bact { min-height: var(--ctl); }
+    .board:not(.steady) .bact:empty { display: none; }
     .board .pill.alert { background: var(--gold); color: var(--ink); font-weight: 500; }
     .bfigs { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; }
     .bfig { min-width: 120px; padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); background: var(--white); color: var(--ink); box-shadow: var(--shadow-card-on-brand); display: flex; flex-direction: column-reverse; }
@@ -199,6 +200,8 @@ export class PageFrame implements OnInit, OnDestroy {
   readonly act = output<void>();
   /** Overrides the data pill ("Test data" when every reply on an overview is test data). */
   readonly pill = input('');
+  /** The data pill. A page with the server's records says nothing (26 Dec 2026: "Live data" told staff nothing); sample pages say so. */
+  protected readonly label = computed(() => this.pill() || (this.live() ? '' : 'Sample data'));
   /** A plain heading row instead of the green banner (the Dashboard, whose first banner is the urgent task). */
   readonly plain = input(false);
   /** An extra pill before the data pill, e.g. "Active event: …". */
@@ -208,7 +211,7 @@ export class PageFrame implements OnInit, OnDestroy {
   readonly actionControls = input('');
   /** FE-01: the sub-tab board banner (figures inside, no sub-pill row: the boards use the side navigation). */
   readonly board = input(false);
-  /** The Live/Sample pill after the page's own pills: the risk profile (risk, validation, then data) and Help & FAQ (In the app, then data). */
+  /** The data pill after the page's own pills: the risk profile (risk, validation, then data) and Help & FAQ (In the app, then data). */
   readonly pillAfter = input(false);
   /** Board banner figures: white cards, value over label. `tone` tints the card (danger, warning, info). */
   readonly figures = input<BannerFigure[]>([]);

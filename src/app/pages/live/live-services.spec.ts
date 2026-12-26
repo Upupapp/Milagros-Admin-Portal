@@ -88,7 +88,7 @@ describe('services from the server (API mode, A3)', () => {
   it('lists the request queue with the status filter, Claimed by me and the barangay filter sent to the server', async () => {
     const { access, settle, text, click } = await open('sa', '/dokyu/request-queue');
     await settle(() => text().includes('DOK-2026-0001'));
-    expect(text()).toContain('Live data');
+    expect(text()).not.toMatch(/(Live|Sample) data/);
     expect(query('/staff/requests').get('kind')).toBe('dokyu');
     expect(query('/staff/requests').get('status')).toBe('open');
     expect(text()).not.toContain('DOK-2026-0003'); // rejected is not open

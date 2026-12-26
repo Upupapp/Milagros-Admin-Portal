@@ -222,7 +222,7 @@ describe('the request chat inbox against the API', () => {
     const tick = () => f.detectChanges();
     await until(() => el.querySelectorAll('a.row').length === 2, tick);
     expect(get).toHaveBeenCalledWith('/staff/request-chats', { query: { filter: 'all', kind: undefined, office: undefined } });
-    expect(text(el)).toContain('Live data');
+    expect(text(el)).not.toMatch(/(Live|Sample) data/);
     expect(el.querySelector('a.row')!.getAttribute('href')).toBe('/requests/tulong/TUL-2026-0011?panel=chat');
     Array.from(el.querySelectorAll<HTMLButtonElement>('button.filter'))
       .find((b) => text(b).startsWith('Unread'))!
