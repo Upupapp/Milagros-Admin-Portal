@@ -779,7 +779,13 @@ export const A5_AREAS: Record<string, Area> = {
         showWhen: deletionDone,
       },
       { label: 'Removed', keys: ['erasure'], value: erasedText, showWhen: deletionDone },
-      { label: 'Kept, and why', keys: ['erasure'], value: keptText, showWhen: deletionDone },
+      {
+        label: 'Kept, and why',
+        keys: ['erasure'],
+        value: keptText,
+        showWhen: deletionDone,
+        link: { label: 'How long records are kept', tab: 'settings', sub: 'data-retention' },
+      },
     ],
     createNeed: null,
     actions: [

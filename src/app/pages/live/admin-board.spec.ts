@@ -211,6 +211,29 @@ describe('A5 admin lists from the server (API mode)', () => {
     expect(head().textContent).not.toContain('Elected officials');
   });
 
+  it('tells a person who may only look so, in place of "Nothing to do" (S29)', async () => {
+    const { settle, text, click } = await open('viewer', '/notifications/templates');
+    await settle(() => text().includes('Request released'));
+    click('Request released');
+    expect(text()).toContain('You can look only. Ask the Super Admin if you need to change this.');
+    expect(text()).not.toContain('Nothing to do on this');
+  });
+
+  it('shows no link to Data retention to someone who can’t open it (S22)', async () => {
+    const only = { ...STAFF_ME.viewer, sidebar: STAFF_ME.viewer.sidebar.filter((t) => t.key === 'support') };
+    api.on((c) => (c.method === 'GET' && c.path === '/staff/me' ? { status: 200, body: only } : undefined), true);
+    Object.assign(fa.db['privacy'][0], {
+      type: 'delete',
+      status: 'Released',
+      erasure: { erased: {}, kept: [{ record: 'payments', label: 'Payments', count: 2, reason: 'retention period not set yet' }] },
+    });
+    const { body, settle, text, click } = await open('viewer', '/support/privacy-requests');
+    await settle(() => text().includes('DP-2026-0001'));
+    click('DP-2026-0001');
+    expect(text()).toContain('Kept, and why');
+    expect(body.querySelector('.side a')).toBeNull();
+  });
+
   it('marks a privacy request verified with a note, then shows it after the reload', async () => {
     const { body, settle, text, click, type } = await open('sa', '/support/privacy-requests');
     await settle(() => text().includes('DP-2026-0001'));
@@ -307,6 +330,8 @@ describe('A5 admin lists from the server (API mode)', () => {
     expect(text()).toContain('Notifications: 3');
     expect(text()).toContain('Payments (2): Kept until 1 Jan 2030 under the retention rule');
     expect(text()).toContain('Relief records (1): Kept: the LGU has no deletion rule for it yet');
+    // Where that is decided, for who may open it (S22).
+    expect(body.querySelector('.side a[href="/settings/data-retention"]')!.textContent).toContain('How long records are kept');
     const complete = A5_AREAS['privacy'].actions.find((a) => a.verb === 'complete')!;
     const say = complete.confirm as (x: ContentItem) => string;
     expect(say({ id: 'a', type: 'access' })).toContain('prepares a copy');

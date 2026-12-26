@@ -78,6 +78,8 @@ export interface Column {
   lookup?: 'categories';
   /** A fact shown only on the records it says something about. */
   showWhen?: (x: ContentItem) => boolean;
+  /** The page where a fact is decided, under it in the panel, for who may open that page. */
+  link?: { label: string; tab: string; sub: string };
 }
 
 export interface Area {
@@ -94,12 +96,10 @@ export interface Area {
   hasOne?: boolean;
   /** The write carries its own `version` (incident moves); no `expected_version` is added. */
   ownVersion?: boolean;
-  /** The field that identifies a row when it has no `id` (templates: `key`, retention: `record`). */
+  /** The field that identifies a row when it has no `id` (templates: `key`). */
   idKey?: string;
   /** No single GET (roles): after a 409 the record is found again in the list. */
   listOnly?: boolean;
-  /** Edits are `PUT path/:id` instead of PATCH (retention). */
-  editMethod?: 'put';
   /** A label in the banner, before Live data (Help & FAQ: "In the app", owner 18 Dec 2026). */
   bannerPill?: string;
   /** Shown above the list (the server's own note, e.g. "fixed reference data"). */
