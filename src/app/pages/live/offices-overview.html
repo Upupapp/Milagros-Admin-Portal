@@ -183,21 +183,21 @@
   @if (!cols().length) { @if (cantRead()) {
   <app-list-state [error]="cantRead()" (retry)="load()" />
   } @else {
-  <app-list-state icon="building" [empty]="(here()?.label ?? 'This') + ' isn’t in your access.'" hint="Ask the Super Admin if you need it." />
+  <app-list-state icon="building" [empty]="(chosen()?.label ?? 'This') + ' isn’t in your access.'" hint="Ask the Super Admin if you need it." />
   } } @else {
   <p class="sr-only" role="status">{{ totalWords() }}</p>
   @if (!total()) {
   <app-list-state [icon]="view() === 'people' ? 'search' : 'building'" [empty]="nothing().empty" [hint]="nothing().hint" />
   } @else if (view() === 'people') {
-  <table class="blist tlist as-cards wide ov" [class.one]="!!here()">
+  <table class="blist tlist as-cards wide ov" [class.one]="!!chosen()">
     <caption class="sr-only">
-      Which offices each staff member has{{ here() ? ' in ' + here()!.label : ', by Sakuna section' }}
+      Which offices each staff member has{{ chosen() ? ' in ' + chosen()!.label : ', by Sakuna section' }}
     </caption>
     <thead>
       <tr>
         <th scope="col">Staff member</th>
         <th scope="col">Offices</th>
-        @if (here()) { @if (beside()) {
+        @if (chosen()) { @if (beside()) {
         <th scope="col">{{ beside() }}</th>
         }
         <th scope="col">What they see</th>
@@ -211,14 +211,14 @@
       @for (r of rows(); track r.id) {
       <tr class="go" [class.acts]="r.give || r.me" (click)="openRow($event)">
         <td>
-          <a class="rowpick" routerLink="/access/permissions/office-access" [queryParams]="{ person: r.id, domain: here()?.key }"
+          <a class="rowpick" routerLink="/access/permissions/office-access" [queryParams]="{ person: r.id, domain: chosen()?.key }"
             ><span class="t">{{ r.name }}</span></a
           >
           @if (r.off) {<span class="pill plain tone-slate">Turned off</span>}
           <span class="s">{{ r.role }}</span>
         </td>
         @if (r.every) {
-        <td class="every" [attr.colspan]="here() ? (beside() ? 3 : 2) : null">Sees every office</td>
+        <td class="every" [attr.colspan]="chosen() ? (beside() ? 3 : 2) : null">Sees every office</td>
         } @else if (r.one; as c) {
         <td data-label="Offices" [class.nil]="c.none" [attr.title]="c.full"><span [class.quiet]="!c.full">{{ c.offices }}</span></td>
         @if (beside()) {
@@ -252,7 +252,7 @@
   <!-- A row leads to several people, each by their own name, so a double click on it opens none of them. -->
   <table class="blist tlist as-cards wide ov offs" (dblclick)="$event.stopPropagation()">
     <caption class="sr-only">
-      Who sees the records of each office{{ here() ? ' in ' + here()!.label : ', by Sakuna section' }}
+      Who sees the records of each office{{ chosen() ? ' in ' + chosen()!.label : ', by Sakuna section' }}
     </caption>
     <thead>
       <tr>
