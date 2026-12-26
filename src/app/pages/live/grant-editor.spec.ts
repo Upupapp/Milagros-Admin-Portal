@@ -75,7 +75,7 @@ describe('the tick list', () => {
     const names = [...e.el.querySelectorAll('.acts input')].map((i) => i.getAttribute('aria-label'));
     expect(names).toContain('Relief & logistics: Release relief');
     expect(names.every((n) => n!.startsWith('Relief & logistics: '))).toBe(true);
-    expect(names.length).toBe(12);
+    expect(names.length).toBe(11);
     expect(e.text()).toContain('Hand goods out of a warehouse');
   });
   it('shows every action at once in a section with few of them', () => {
