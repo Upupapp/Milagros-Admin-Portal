@@ -43,7 +43,7 @@ import { SearchService } from '../core/search-service';
 import { ASKING_PORTAL } from '../core/stale-build';
 import { ChipRow, Icon } from '../core/ui';
 import { AccountMenu } from './account-menu';
-import { bringInto, cutOff } from './menu-scroll';
+import { bringSection, cutOff } from './menu-scroll';
 import { NotificationBell } from './notification-bell';
 import { returnTo } from './return-place';
 import { ToastHost } from './toasts';
@@ -598,14 +598,16 @@ export class Shell {
     if (list.firstElementChild) seen.observe(list.firstElementChild);
     this.injector.get(DestroyRef).onDestroy(() => seen.disconnect());
   }
-  /** Brings the open page's own link into view in the menu; a link already in view moves nothing. */
+  /** Brings the open page's section into view in the menu, its own link always; what is in view already moves nothing. */
   private showOwnLink() {
     const list = this.sideList()?.nativeElement;
     // Folded away, the menu has no height: it is asked again when it opens.
     if (!list?.clientHeight) return;
-    const own =
-      list.querySelector<HTMLElement>('ul a[aria-current="page"]') ?? list.querySelector<HTMLElement>('a.tab[aria-current="page"]');
-    if (own) bringInto(list, own);
+    const name = list.querySelector<HTMLElement>('a.tab[aria-current]');
+    if (name) {
+      const pages = [...(name.nextElementSibling?.querySelectorAll<HTMLElement>('a') ?? [])];
+      bringSection(list, name, pages.at(-1) ?? name, pages.find((a) => a.getAttribute('aria-current') === 'page') ?? name);
+    }
     this.cut.set(cutOff(list));
   }
   /** "More below" under the menu's list: most of a list further down. */
@@ -691,9 +693,8 @@ export class Shell {
     try {
       const { RequestChats } = await import('../core/chat-api');
       if (this.gone) return;
-      const r = await this.injector.get(RequestChats).list('unread');
-      if (this.gone) return;
-      this.serverUnread.set(r.unread_total ?? 0);
+      const unread = await this.injector.get(RequestChats).unread();
+      if (!this.gone) this.serverUnread.set(unread);
     } catch {
       // No count is shown rather than a wrong one.
     }
