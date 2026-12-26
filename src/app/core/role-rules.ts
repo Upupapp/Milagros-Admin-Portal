@@ -287,6 +287,17 @@ export function accessLost(
   }
   return lost;
 }
+/**
+ * Something that every one of these gives and somebody doesn't have: taken off for this person by hand, or it never reached them.
+ * With the role as it is now and as it was before a change, giving the role would bring it back.
+ */
+export function accessShort(have: Tabs | null | undefined, gives: readonly (Tabs | null | undefined)[]): boolean {
+  return opensSections(gives[0]).some((s) => {
+    const mine = atoms(have ?? {}, s.key),
+      given = gives.map((g) => atoms(g ?? {}, s.key));
+    return [...given[0]].some((x) => !mine.has(x) && given.every((g) => g.has(x)));
+  });
+}
 /** "Payments, and some pages or actions in Tulong"; '' when nothing goes. */
 export const lostWords = ({ sections, inside }: ReturnType<typeof accessLost>): string =>
   [listWords(sections), inside.length ? 'some pages or actions in ' + listWords(inside) : ''].filter(Boolean).join(', and ');

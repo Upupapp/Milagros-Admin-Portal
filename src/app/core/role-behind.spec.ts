@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { AccessService } from './access';
+import { ApiError } from './api-client';
 import { CoordinationApi } from './coordination-api';
 import { type DomainSpec, OfficeAccessApi } from './office-access-api';
 import { RoleBehind } from './role-behind';
@@ -57,13 +58,17 @@ describe('What is somebody’s own, beside their role', () => {
   const area = (office_id: string) => ({ lgu: false, office_ids: [office_id], barangay_ids: ['b1'], event_ids: [], centre_ids: [] });
   let contacts: Record<string, ReturnType<typeof area>>;
   let damage: Record<string, string[]>;
+  let everyone: ReturnType<typeof person>[];
+  /** What the read of the offices answers instead of the list. */
+  let refused: ApiError | null;
   let behind: RoleBehind;
 
   beforeEach(async () => {
+    refused = null;
     // Everybody has what the role gave before; Ben has a second office, Carla the contacts of another one.
     damage = { ana: ['o1'], ben: ['o1', 'o3'], carla: ['o1'], dan: ['o1'], eva: ['o1'] };
     contacts = { ana: area('o1'), ben: area('o1'), carla: area('o3'), dan: area('o1'), eva: area('o1') };
-    const everyone = [
+    everyone = [
       person('ana', 'Ana Cruz'),
       person('ben', 'Ben Reyes'),
       person('carla', 'Carla Diaz'),
@@ -82,10 +87,15 @@ describe('What is somebody’s own, beside their role', () => {
         {
           provide: OfficeAccessApi,
           useValue: {
-            holdings: async (d: DomainSpec) => ({
-              holdings: new Map(d.key === 'damage' ? Object.entries(damage).map(([id, office_ids]) => [id, { office_ids }] as const) : []),
-              offices,
-            }),
+            holdings: async (d: DomainSpec) => {
+              if (refused) throw refused;
+              return {
+                holdings: new Map(
+                  d.key === 'damage' ? Object.entries(damage).map(([id, office_ids]) => [id, { office_ids }] as const) : [],
+                ),
+                offices,
+              };
+            },
           },
         },
         {
@@ -122,5 +132,46 @@ describe('What is somebody’s own, beside their role', () => {
     expect(names([before, now])).toEqual(['Dan Lim', 'Eva Santos']);
     // Changed on another day: nobody knows any more where it came from, so it is asked on purpose.
     expect(names([])).toEqual(['Ana Cruz', 'Ben Reyes', 'Carla Diaz', 'Dan Lim', 'Eva Santos']);
+  });
+  it('somebody with less than the role gave all along gets it back only on purpose: a tick, an office or barangays', async () => {
+    // It lets them validate and shows two offices, before and now; only its name is new.
+    const grant = { sakuna: { ...tabs.sakuna, items: { ...tabs.sakuna.items, 'Damage & needs': ['View', 'Validate assessment'] } } },
+      was = {
+        ...before,
+        grant,
+        holders: ['ana', 'dan', 'gina'],
+        offices: { damage: { mode: 'list', office_ids: ['o1', 'o3'] } },
+      } as unknown as RoleRecord,
+      role = { ...was, version: 2, title: 'Damage officer' } as unknown as RoleRecord,
+      less = async () => {
+        await behind.readSetup(role);
+        const all = behind.holders(role, offices, [was]);
+        expect(all.filter((h) => h.less).every((h) => h.own && h.behind!.words.includes('Less than the role gave before'))).toBe(true);
+        return all.filter((h) => h.less).map((h) => h.name);
+      };
+    everyone.push(person('gina', 'Gina Tan', { scope: ['Tawad'], person: { tabs: grant } }));
+    await behind.readEveryone();
+    damage = { ana: ['o1', 'o3'], dan: ['o1', 'o3'], gina: ['o1', 'o3'] };
+    // Ana can't validate, and Gina works for one barangay only; Dan has all of it.
+    expect(await less()).toEqual(['Ana Cruz', 'Gina Tan']);
+    damage['dan'] = ['o1'];
+    expect(await less()).toEqual(['Ana Cruz', 'Dan Lim', 'Gina Tan']);
+    // No office at all was never filled in: nobody chose that for them.
+    damage['dan'] = [];
+    expect(await less()).toEqual(['Ana Cruz', 'Gina Tan']);
+  });
+  it('offices that could not be read are said; a list that is refused is not, since nothing there can change either', async () => {
+    for (const [status, unread] of [
+      [503, true],
+      [403, false],
+      [0, true],
+    ] as const) {
+      refused = new ApiError(status, 'NO_LIST', 'No list');
+      await behind.readSetup(now);
+      expect([status, behind.unread(), behind.comparing()]).toEqual([status, unread, false]);
+    }
+    refused = null;
+    await behind.readSetup(now);
+    expect(behind.unread()).toBe(false);
   });
 });

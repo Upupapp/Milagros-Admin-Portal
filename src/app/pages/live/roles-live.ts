@@ -174,11 +174,13 @@ const canScroll = () => typeof window !== 'undefined' && !/jsdom/i.test(navigato
         @if (offer(); as o) {
           <div class="offer" role="region" aria-label="Give the changed role to the people who hold it">
             <p role="status">{{ o.text }}</p>
-            <div class="acts">
-              <button type="button" class="btn" (click)="after.set('')">{{ o.who ? 'Not now' : 'OK' }}</button>
-              @if (o.who) { <button type="button" class="btn" [class.primary]="!o.now.length" (click)="setTab('people')">Choose who</button> }
-              @if (o.now.length) { <button type="button" class="btn primary" (click)="giveAgain(o.now)">{{ o.label }}</button> }
-            </div>
+            @if (!o.wait) {
+              <div class="acts">
+                <button type="button" class="btn" (click)="after.set('')">{{ o.who ? 'Not now' : 'OK' }}</button>
+                @if (o.who) { <button type="button" class="btn" [class.primary]="!o.now.length" (click)="setTab('people')">Choose who</button> }
+                @if (o.now.length) { <button type="button" class="btn primary" (click)="giveAgain(o.now)">{{ giveText(o.now) }}</button> }
+              </div>
+            }
           </div>
         }
       } @else if (loading() || error()) {
@@ -784,7 +786,8 @@ export class RolesLive {
     this.problem.set('');
     this.unsure = false;
     const said = `Saved. Whoever gets the role ${now.title} from now on gets this.`;
-    this.after.set(reaches && n > 0 ? said : '');
+    // Under People it stands already who has something else, with the button to give it: nothing is left for the next tab.
+    this.after.set(reaches && n > 0 && this.tab() !== 'people' ? said : '');
     // The offer says it itself: a message in the corner would lie over the button that comes next (practice run, 26 Dec 2026).
     if (!this.offer()) this.toasts.success(`${said}${reaches && n ? ` ${this.keepText(n)}.` : ''}`);
     // A new title may reach the people who hold it (a newer server).
@@ -825,6 +828,7 @@ export class RolesLive {
     this.givingKey.set(r.key);
     this.chosen.set([]);
     this.work.settled();
+    this.after.set('');
     if (this.tab() !== 'people') this.setTab('people');
     await this.giving.start(r, list);
   }
@@ -838,33 +842,45 @@ export class RolesLive {
   /**
    * After a save: the people who hold the role still have what it gave before. It is offered with their names, never done by
    * itself (the ruling of 18 Dec stays: without that press only new people get it). Whoever would lose something of their
-   * own is chosen under People, and so is an account that is turned off.
+   * own, or get back what was taken off for them, is chosen under People, and so is an account that is turned off.
    */
   protected readonly offer = computed(() => {
-    const r = this.role();
+    const r = this.role(),
+      b = this.behind;
     if (!r || !this.after() || !this.mayGiveTo() || this.tab() === 'people' || this.draft.dirty() || this.giving.busy()) return null;
-    // Not a moment earlier: an office or a contact chosen for one of them has to be known first.
-    if (this.behind.comparing())
-      return { who: false, now: [], text: this.after() + ' Looking up who still has what it gave before…', label: '' };
-    const all = this.behind.holders(r, this.draft.officeList(), this.before()).filter((h) => h.can && !h.off),
-      now = all.filter((h) => !h.own),
-      own = all.filter((h) => h.own),
-      still = (list: readonly Holder[]) =>
-        `${someNames(list.map((h) => h.name))} still ${list.length === 1 ? 'has' : 'have'} what this role gave before`;
-    if (!all.length) return { who: false, now, text: `${this.after()} ${this.keepText(r.holders.length)}.`, label: '' };
-    return {
-      who: true,
-      now,
-      text: [
-        this.after(),
+    const nobody: readonly Holder[] = [],
+      say = (text: string, { now = nobody, who = false, wait = false } = {}) => ({ text: `${this.after()} ${text}`, now, who, wait }),
+      keep = this.keepText(r.holders.length) + '.';
+    // Not a moment earlier: an office or a contact chosen for one of them has to be known first. No button either until then: the
+    // one that gives it would take the place of "OK" under a finger that is on its way there.
+    if (b.comparing() || (b.reading() && !b.everyone())) return say('Looking up who still has what it gave before…', { wait: true });
+    if (b.unread())
+      return say(`${keep} Their offices or emergency contacts couldn't be read: look under People before you give it to them.`, {
+        who: true,
+      });
+    const all = b.holders(r, this.draft.officeList(), this.before()).filter((h) => h.can && !h.off);
+    if (!all.length) return say(keep);
+    const now = all.filter((h) => !h.own),
+      own = all.filter((h) => h.own && !h.less),
+      less = all.filter((h) => h.less),
+      names = (list: readonly Holder[]) => someNames(list.map((h) => h.name)),
+      still = (list: readonly Holder[]) => `${names(list)} still ${list.length === 1 ? 'has' : 'have'} what this role gave before`;
+    return say(
+      [
         now.length ? still(now) + '.' : '',
         own.length ? still(own) + ', but would lose something of their own if you give it to them: choose under People.' : '',
+        less.length
+          ? `${names(less)} ${less.length === 1 ? 'has' : 'have'} less than this role gave before, and would get all of it: choose under People.`
+          : '',
       ]
         .filter(Boolean)
         .join(' '),
-      label: now.length === 1 ? `Give it to ${now[0].name} now` : `Give it to those ${now.length} people now`,
-    };
+      { now, who: true },
+    );
   });
+  protected giveText(list: readonly Holder[]) {
+    return list.length === 1 ? `Give it to ${list[0].name} now` : `Give it to those ${list.length} people now`;
+  }
 
   // ── Delete, put back ──
   protected closeDelete(moved: boolean) {

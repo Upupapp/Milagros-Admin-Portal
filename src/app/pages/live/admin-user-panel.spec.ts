@@ -304,7 +304,7 @@ describe('Admin users: one person (API mode)', () => {
    * The question before a role change, for someone of the MSWDO who works on damage reports and sees emergency contacts, asked
    * about a role of the engineering office that opens the same: what it says about offices and contacts.
    */
-  async function askedAbout(has: { offices: string[]; contacts: string[] | null }, me?: ReturnType<typeof adminMe>) {
+  async function askedAbout(has: { offices: string[]; contacts: string[] | null }, me?: ReturnType<typeof adminMe>, to: object = {}) {
     const sw = { id: 'o-sw', name: 'Municipal Social Welfare and Development Office' },
       en = { id: 'o-en', name: 'Municipal Engineering Office' },
       dr = { id: 'o-dr', name: 'Municipal Disaster Risk Reduction Management Office' },
@@ -317,7 +317,7 @@ describe('Admin users: one person (API mode)', () => {
     };
     change({ person: { tabs: sakuna } });
     Object.assign(fa.db['roles'][0], { office: sw.name, grant: sakuna });
-    Object.assign(fa.db['roles'][1], { office: en.name, grant: sakuna });
+    Object.assign(fa.db['roles'][1], { office: en.name, grant: sakuna }, to);
     api.on((c) => {
       if (c.method !== 'GET') return undefined;
       const places = [
@@ -344,7 +344,7 @@ describe('Admin users: one person (API mode)', () => {
     await x.settle(() => x.row('Offices').includes('MSWDO') && x.row('Emergency contacts').includes(has.contacts ? 'MSWDO' : 'None yet'));
     x.press(x.labelled('Change the role of ' + NAME));
     await x.settle(() => (x.box()?.querySelectorAll('option').length ?? 0) > 1);
-    x.choose('desk-clerk');
+    x.choose((fa.db['roles'][1] as unknown as { key: string }).key);
     const said = (k: string) => x.plan().find((l) => l.startsWith(k + ': ')) ?? '';
     return { offices: said('Offices'), contacts: said('Contacts') };
   }
@@ -360,6 +360,23 @@ describe('Admin users: one person (API mode)', () => {
     expect(said.offices).toBe('Offices: Kept, set for them only: MDRRMO for Damage & needs.');
     expect(said.contacts).toContain('the contacts they see now stay: ');
     expect(said.contacts).toContain('MDRRMO');
+  });
+  /** Somebody else than the Super Admin gives a role of the MDRRMO that opens relief, whose office only the Super Admin sets. */
+  const givesRelief = (key: string) =>
+    askedAbout(
+      { offices: ['o-sw'], contacts: null },
+      adminMe(['admin-users', 'permissions', 'roles'], { ...PERMISSIONS, Roles: ['View'] }),
+      {
+        key,
+        office: 'Municipal Disaster Risk Reduction Management Office',
+        grant: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': ['View'] } } },
+      },
+    );
+  it('says before a role change that the Super Admin sets the office for relief', async () => {
+    expect((await givesRelief('relief-clerk')).offices).toBe('Offices: The Super Admin sets Relief & logistics.');
+  });
+  it('sends nobody to the Super Admin for the office that the MDRRMO staff role brings by itself', async () => {
+    expect((await givesRelief('mdrrmo-staff')).offices).toBe('Offices: MDRRMO for Relief & logistics.');
   });
   it('promises no contacts that only the Super Admin can give', async () => {
     const admin = adminMe(['admin-users', 'permissions', 'roles'], { ...PERMISSIONS, Roles: ['View'] });
