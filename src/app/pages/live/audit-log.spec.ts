@@ -618,12 +618,10 @@ describe('Audit log page: days, pages, the way there and back', () => {
 
   it('says how far an older server was read, and goes on from there', async () => {
     let n = 0;
-    const get = vi
-      .fn()
-      .mockImplementation(async () => ({
-        items: [entry('v' + ++n, 'resident.read', 'resident', { at: '2026-12-20T02:00:00Z' })],
-        next_cursor: 'c' + n,
-      }));
+    const get = vi.fn().mockImplementation(async () => ({
+      items: [entry('v' + ++n, 'resident.read', 'resident', { at: '2026-12-20T02:00:00Z' })],
+      next_cursor: 'c' + n,
+    }));
     const s = setup(get);
     await s.settle(() => s.text().includes('Nothing found yet, looking back to 20 Dec 2026, 10:00 AM.'));
     expect(asked(get)).toHaveLength(8);
