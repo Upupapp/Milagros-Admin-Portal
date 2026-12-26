@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, computed, inject, output, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, computed, inject, output, signal } from '@angular/core';
 import { ApiClient } from '../../core/api-client';
 import { manilaToday, rangeText } from '../../core/overview';
 import { Icon } from '../../core/ui';
@@ -6,6 +6,7 @@ import { shortDate } from './balita-data';
 import { exportError, fileNameOf, saveBlob } from './export-buttons';
 import { Toasts } from '../../core/toast';
 import { exportFileName } from '../../core/file-names';
+import { DialogKeys } from '../dialog';
 
 const PERIODS = [7, 30, 90] as const;
 const PARTS = [
@@ -38,21 +39,21 @@ export function periodRange(days: number, today = manilaToday()): { from: string
 }
 
 /**
- * Balita › Export summary (BALITA-SPEC §6, BL-31; Kim's approved mockup 2): a non-modal panel under the banner's right
- * edge. The period, the parts, the format and an optional "Prepared for" go to `POST /staff/balita/export`, which
+ * Balita › Export summary (BALITA-SPEC §6, BL-31; Kim's approved mockup 2): a pop-up since Kim, 27 Dec 2026, which
+ * closes by itself once the file has downloaded. The period, the parts, the format and an optional "Prepared for" go to `POST /staff/balita/export`, which
  * returns the file and records it in the export audit; "Recent reports" are the person's own last three from that audit
  * (there is no re-download). No email: there is no email channel (Q-50). Esc, × or Cancel close it.
  */
 @Component({
   selector: 'app-balita-export',
-  imports: [Icon],
-  host: { '(document:keydown.escape)': 'close()' },
+  imports: [DialogKeys, Icon],
   template: `
-    <section class="card panel" aria-labelledby="bx-h">
+    <div class="veil">
+    <section class="card panel" role="dialog" aria-modal="true" aria-labelledby="bx-h" appDialog (dismiss)="close()">
       <div class="top">
         <span class="kpi-ico tone-brand-soft" aria-hidden="true"><app-icon name="doc" [size]="18" /></span>
         <div class="ttl">
-          <h2 id="bx-h" tabindex="-1" #heading>Export summary report</h2>
+          <h2 id="bx-h" tabindex="-1" data-dialog-start>Export summary report</h2>
           <p class="muted">The written summary, figures and lists you choose, for the period below.</p>
           <button type="button" class="period" [attr.aria-expanded]="choosing()" aria-controls="bx-period" (click)="choosing.set(!choosing())"><app-icon name="calendar" [size]="14" />{{ periodLine() }}<span class="sr-only">, change the period</span></button>
           @if (choosing()) {
@@ -92,16 +93,18 @@ export function periodRange(days: number, today = manilaToday()): { from: string
         }
       </div>
       @if (problem()) { <p class="note bad" role="alert">{{ problem() }}</p> }
-      @if (done()) { <p class="did-note" role="status">{{ done() }}</p> }
       <div class="acts">
         <button type="button" class="btn" (click)="close()">Cancel</button>
         <button type="button" class="btn primary go" [disabled]="!!busy()" (click)="download()"><app-icon name="download" [size]="16" />{{ busy() ? 'Preparing ' + busy() + '…' : 'Download summary report' }}</button>
       </div>
     </section>
+    </div>
   `,
   styles: `
-    :host { display: block; }
-    .panel { display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-5); border-radius: var(--r-lg); box-shadow: var(--shadow-card-on-brand); background: var(--white); }
+    :host { display: contents; }
+    .veil { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: var(--s-4); background: rgb(15 23 42 / 0.45); }
+    .panel { width: min(46rem, 100%); max-height: calc(100dvh - 2 * var(--s-4)); overflow-y: auto; }
+    .panel { display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-5); border-radius: var(--r-lg); background: var(--white); }
     .top { display: flex; align-items: flex-start; gap: var(--s-3); } .ttl { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); }
     .kpi-ico { width: 38px; height: 38px; }
     h2 { font-size: var(--fs-lg); font-weight: 600; color: var(--ink); } h2:focus { outline: none; } h2:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
@@ -138,10 +141,9 @@ export function periodRange(days: number, today = manilaToday()): { from: string
     @media (max-width: 480px) { .panel { padding: var(--s-4); } }
   `,
 })
-export class BalitaExport implements AfterViewInit {
+export class BalitaExport {
   private readonly api = inject(ApiClient);
   private readonly toasts = inject(Toasts);
-  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   readonly closed = output<void>();
   protected readonly periods = PERIODS;
   protected readonly parts = PARTS;
@@ -154,7 +156,8 @@ export class BalitaExport implements AfterViewInit {
   protected readonly prepared = signal('');
   protected readonly busy = signal('');
   protected readonly problem = signal('');
-  protected readonly done = signal('');
+  /** Closed while the file was still being made: the file and its toast still come, but there is nothing left to close. */
+  private gone = false;
   protected readonly recent = signal<Recent[]>([]);
   protected readonly recentState = signal<'loading' | 'ok' | 'error'>('loading');
   protected readonly periodLine = computed(() => {
@@ -163,10 +166,8 @@ export class BalitaExport implements AfterViewInit {
   });
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.gone = true));
     void this.readRecent();
-  }
-  ngAfterViewInit() {
-    this.heading().nativeElement.focus();
   }
 
   private async readRecent() {
@@ -194,7 +195,6 @@ export class BalitaExport implements AfterViewInit {
   }
 
   async download() {
-    this.done.set('');
     if (!this.include().length) {
       this.problem.set('Choose at least one part to include.');
       return;
@@ -209,12 +209,10 @@ export class BalitaExport implements AfterViewInit {
         responseType: 'download',
         headers: { accept: '*/*' },
       });
-      const range = periodRange(this.days());
       const name = fileNameOf(r.headers, exportFileName('balita-summary', f.ext));
       saveBlob(r.blob, name);
-      this.done.set('Downloaded ' + name + '.');
       this.toasts.success('Downloaded ' + name + '.');
-      void this.readRecent();
+      if (!this.gone) this.closed.emit();
     } catch (e) {
       this.problem.set(exportError(e));
     } finally {

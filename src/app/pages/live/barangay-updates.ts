@@ -187,7 +187,7 @@ export class LiveBarangayUpdates {
   readonly waiting = signal<BarangayUpdate[]>([]);
   readonly waitingMore = signal(false);
   protected readonly canSubmit = computed(() => can(this.access.current(), 'residents', 'Barangay updates', 'Submit barangay updates'));
-  /** Births and deaths go to the Civil Registrar, moves to the MPDC head; the server names each update's decider. */
+  /** The Civil Registrar decides births, deaths and moves; the server names each update's decider. */
   protected readonly canDecide = computed(
     () =>
       can(this.access.current(), 'residents', 'Barangay updates', 'Approve births and deaths') ||

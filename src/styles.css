@@ -126,6 +126,7 @@
   --ctl: 36px;
   --ctl-lg: 44px;
   --ctl-xl: 52px;
+  --r-photo: 4px;
   --r-sm: 8px;
   --r-tile: 10px;
   --r-phone: 48px;
@@ -458,7 +459,7 @@ label.field > .req-mark {
   }
 }
 .rise {
-  animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
 }
 /* The finished rise keeps its own layer, so a card further down the page (a sticky record panel) painted over an open
    Filters panel (Kim, 20 Dec 2026). The row holding an open panel comes forward. */
@@ -751,6 +752,13 @@ label.field > .req-mark {
 .segmore .segmenu > [aria-current='page'] {
   background: var(--brand-50);
   color: var(--brand-700);
+}
+/* The menu is white, also while its button is green: its numbers never take the pale colour meant for green. */
+.segbar > .segmore .segmenu .n {
+  color: var(--muted);
+}
+.segbar > .segmore .segmenu > :is(.on, [aria-pressed='true'], [aria-current='page']) .n {
+  color: inherit;
 }
 /* On a phone a bar is one line that scrolls sideways; the joined look stays. */
 @media (max-width: 720px) {
@@ -2163,4 +2171,9 @@ tbody tr:has(button.link[aria-current]) {
 .switch input:focus-visible + .track {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
+}
+
+/* Kim, 27 Dec 2026: the "Choose File" button sits in the middle of its box. */
+input[type='file'] {
+  align-content: center;
 }

@@ -92,7 +92,7 @@ function requestRows(t: { yes: string; prepares: string; ready: string; given: s
       'may appeal once, within 30 days, or send a new one.',
       past,
     ),
-    row('Under Review', 'The resident appealed the rejection.', 'Another officer', 'decides, never the one who rejected it.', {
+    row('Under Review', 'The resident appealed the rejection.', 'Another officer or a Super Admin', 'decides the appeal.', {
       ...open,
       when: 'after an appeal',
     }),
@@ -383,7 +383,7 @@ export const STATUS_KINDS: StatusKind[] = [
         'Pending Review',
         'The barangay sent it. The registry has not changed yet.',
         'The Civil Registrar’s office',
-        'decides on births and deaths, the planning office (MPDC) on moves.',
+        'decides on births, deaths and moves.',
       ),
       row('Approved', 'The registry was changed.', NOBODY, 'Only a family that moved in still has to be registered by the barangay.'),
       row('Rejected', 'The registry stays as it was. The barangay reads the reason.', 'The barangay', 'sends a corrected one, if needed.'),

@@ -87,7 +87,7 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
         @if (canPublish()) { <button type="button" class="btn exp" #expBtn [class.open]="exporting()" [attr.aria-expanded]="exporting()" aria-controls="bl-export" (click)="exporting() ? closeExport() : exporting.set(true)"><app-icon name="download" [size]="16" />Export summary</button> }
       </div>
     </section>
-    @if (exporting()) { <app-balita-export id="bl-export" class="xpanel" (closed)="closeExport()" /> }
+    @if (exporting()) { <app-balita-export id="bl-export" (closed)="closeExport()" /> }
     </div>
     @if (done()) { <p class="did-note" role="status" tabindex="-1" #doneEl>{{ done() }}</p> }
 
@@ -236,8 +236,6 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
     .btn.exp { border: 1px solid var(--on-brand-edge); background: var(--on-brand-chip); color: var(--white); font-weight: 500; }
     .btn.exp:hover, .btn.exp.open { background: var(--on-brand-line); }
     .btn.exp:focus-visible { outline: 2px solid var(--white); outline-offset: 2px; }
-    /* BL-31: a floating panel under the banner's right edge; inline on phones (spec §6). */
-    .xpanel { position: absolute; z-index: 20; right: 0; top: calc(100% + var(--s-2)); width: min(46rem, 100%); }
     .frow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .fl select { max-width: 12rem; }
     .upd { margin-left: auto; display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
@@ -287,7 +285,6 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
     @media (max-width: 480px) {
       .bl-banner .pills { flex: 1 1 100%; }
       .btn.exp { flex: 1 1 100%; justify-content: center; }
-      .xpanel { position: static; width: auto; }
       .upd { margin-left: 0; flex: 1 1 100%; }
       .rows li { grid-template-columns: 56px minmax(0, 1fr); align-items: start; }
       .th { width: 56px; height: 42px; }

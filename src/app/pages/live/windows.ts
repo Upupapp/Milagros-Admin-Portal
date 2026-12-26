@@ -64,7 +64,7 @@ type Edit = { key: string; kind: 'window' | 'close' };
               <button type="button" class="btn" [disabled]="busy()" (click)="editing.set(null)">Cancel</button>
             </div>
           } @else if (canChange(p)) {
-            <div class="wrap" style="gap: var(--s-2)">
+            <div class="wrap acts">
               <button type="button" class="btn small" [disabled]="busy()" (click)="openWindow(p)">Change the window</button>
               @if (p.closed_by_staff) { <button type="button" class="btn small" [disabled]="busy()" (click)="change(p, { open: true, version: p.version }, 'Applications reopened.')">Reopen applications</button> }
               @else if (p.window_status !== 'Closed') { <button type="button" class="btn small danger" [disabled]="busy()" (click)="reason.set(''); editing.set({ key: p.key, kind: 'close' })">Close applications</button> }
@@ -82,7 +82,9 @@ type Edit = { key: string; kind: 'window' | 'close' };
     FIELD_STYLES +
     `
     .title { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); } .title h2 { min-width: 0; overflow-wrap: anywhere; } .title .pill { flex: none; }
-    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s-3); }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: var(--s-3); }
+    /* Change the window and Reopen applications side by side in the narrowest card (Kim, 27 Dec 2026). */
+    .acts { gap: var(--s-2); } .acts .btn { padding: 0 var(--s-2); }
     .upd { margin-left: var(--s-1); }
     .note.warn { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); line-height: 1.5; }
     .notice.bad { background: var(--rose-50); color: var(--rose); }

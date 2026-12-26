@@ -505,6 +505,7 @@ export const A5_AREAS: Record<string, Area> = {
     sub: 'problem-reports',
     item: 'Problem reports',
     path: '/staff/problem-reports',
+    openInBox: true,
     title: 'Problem reports',
     noun: 'report',
     hasOne: true,
@@ -550,7 +551,7 @@ export const A5_AREAS: Record<string, Area> = {
       // already fixed, spam); the closing note is then the only answer the resident reads, so the server requires it.
       {
         verb: 'close',
-        label: 'Close',
+        label: 'Close report',
         need: 'Close',
         hideLocked: true,
         when: (x) => x.status === 'New' || x.status === 'Replied',

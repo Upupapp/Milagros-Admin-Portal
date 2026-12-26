@@ -437,7 +437,7 @@ describe('E2E2-11 "Last 4 digits" keeps the last four digits', () => {
     last4.value = '9012';
     last4.dispatchEvent(new Event('input'));
     t.tick();
-    const submit = [...t.el.querySelectorAll('button')].find(
+    const submit = [...t.el.querySelectorAll<HTMLButtonElement>('app-confirm-dialog button')].find(
       (b) => b.textContent?.trim() === 'Release' && b.classList.contains('primary'),
     )!;
     submit.click();

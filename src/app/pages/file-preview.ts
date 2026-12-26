@@ -121,8 +121,8 @@ let nextId = 0;
     .stage img { display: block; max-width: 100%; max-height: 56vh; border-radius: var(--r-sm); transition: transform .2s ease; }
     .say { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); max-width: 420px; text-align: center; font-size: var(--fs-md); color: var(--brand-100); margin: 0; }
     .say .small { font-size: var(--fs-sm); }
-    .nav { position: absolute; z-index: 1; top: 50%; transform: translateY(-50%); width: var(--ctl-lg); height: var(--ctl-lg); border-radius: 50%; border: 0; background: var(--brand-800); box-shadow: inset 0 0 0 1px var(--on-brand-line); color: var(--white); display: flex; align-items: center; justify-content: center; cursor: pointer; }
-    .nav:hover { background: var(--brand-700); } .prev { left: var(--s-4); } .next { right: var(--s-4); }
+    .stage .nav { position: absolute; z-index: 1; top: 50%; transform: translateY(-50%); width: var(--ctl-lg); height: var(--ctl-lg); border-radius: 50%; padding: 0; border: 0; background: var(--brand-800); box-shadow: inset 0 0 0 1px var(--on-brand-line); color: var(--white); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .stage .nav:hover { background: var(--brand-700); } .prev { left: var(--s-4); } .next { right: var(--s-4); }
     .tools { position: absolute; z-index: 1; left: 50%; bottom: var(--s-3); transform: translateX(-50%); display: flex; align-items: center; gap: var(--s-1); padding: var(--s-1); border-radius: var(--r-pill); background: var(--brand-veil); box-shadow: inset 0 0 0 1px var(--on-brand-line); }
     .tools .round { border: 0; background: transparent; color: var(--white); }
     .tools .round:hover:not(:disabled) { background: var(--on-brand-soft); }

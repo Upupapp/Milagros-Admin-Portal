@@ -1,13 +1,16 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { isVersionConflict } from '../../core/content-api';
 import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { postTime } from './balita-phone';
 import { ConfirmDialog } from './live-bits';
 import type { StaffComment } from './post-comments';
 
-/** The LGU's one reply under a comment, as staff see it. Residents see the post's source, never a staff name. */
+/** One reply by the LGU under a comment, as staff see it. Residents see the post's source, never a staff name. */
 export interface StaffCommentReply {
+  id?: string;
   body: string;
   by: string;
   at: string;
@@ -16,64 +19,85 @@ export interface StaffCommentReply {
 }
 
 const MAX = 1000;
+/** The LGU's replies to a comment, oldest first. */
+export const repliesOf = (c: Pick<StaffComment, 'reply' | 'replies'>): StaffCommentReply[] => c.replies ?? (c.reply ? [c.reply] : []);
 
 /**
- * The LGU's reply under one resident comment, with Reply, Edit reply and Remove reply for people who can Publish
- * (`PUT` and `DELETE /staff/comments/:id/reply`). Used under a post and on All comments. What sits between the tags (the
- * Hide or Restore button) shares the row with the reply's buttons.
+ * The LGU's replies under one comment, as many as staff write (Kim, 26 Dec 2026), with Reply, and Edit and Remove on
+ * each, for people who can Publish (`/staff/comments/:id/replies`). What sits between the tags (Hide or Restore) shares
+ * the row with Reply.
  */
 @Component({
   selector: 'app-comment-reply',
-  imports: [ConfirmDialog],
+  imports: [ConfirmDialog, NgTemplateOutlet],
   template: `
-    @if (comment().reply; as r) {
-      <div class="reply">
-        <span class="pill plain tone-brand-soft">LGU reply</span>
-        <span class="rtext">{{ r.body }}</span>
-        <span class="muted">By {{ r.by }} · {{ at(r.at) }}@if (r.edited_at) { · Edited by {{ r.edited_by || 'staff' }} · {{ at(r.edited_at) }}}</span>
-        @if (hidden()) { <span class="muted">Hidden with the comment.</span> }
-      </div>
-    }
     @if (canPublish()) {
       <div class="acts">
         <ng-content />
         @if (served() && !writing()) {
-          @if (!hidden() && live()) { <button type="button" class="btn small own" [disabled]="busy()" (click)="open()">{{ comment().reply ? 'Edit reply' : 'Reply' }}<span class="sr-only"> to the comment by {{ comment().author }}</span></button> }
-          @if (comment().reply) { <button type="button" class="btn small own" [disabled]="busy()" (click)="askRemove()">Remove reply<span class="sr-only"> to the comment by {{ comment().author }}</span></button> }
+          @if (!hidden() && live()) { <button type="button" class="act own" [disabled]="busy()" (click)="open()">Reply<span class="sr-only"> to {{ comment().by_lgu ? "the LGU's comment" : 'the comment by ' + comment().author }}</span></button> }
           @if (!live()) { <span class="muted out">Not in the app now, so no replies.</span> }
         }
       </div>
     }
-    @if (canPublish() && writing()) {
+    @if (replies().length) {
+      <ul class="replies">
+        @for (r of replies(); track r.id ?? $index) {
+          <li>
+            @if (r.id && writing() === r.id) { <ng-container [ngTemplateOutlet]="box" /> }
+            @else {
+              <span class="av" aria-hidden="true">M</span>
+              <div class="rmain">
+                <div class="bub"><b>{{ source() || 'The Municipality' }} <span class="pill plain tone-brand-soft">LGU</span></b><span class="rtext">{{ r.body }}</span></div>
+                <div class="acts">
+                  <span class="muted" [attr.title]="at(r.at)">{{ ago(r.at) }}</span>
+                  <span class="muted">By {{ r.by }}@if (r.edited_at) { · Edited by {{ r.edited_by || 'staff' }}}</span>
+                  @if (canPublish() && served() && r.id) {
+                    @if (!hidden() && live()) { <button type="button" class="act" [disabled]="busy()" (click)="open(r)">Edit<span class="sr-only"> this reply to {{ comment().author }}</span></button> }
+                    <button type="button" class="act" [disabled]="busy()" (click)="askRemove(r)">Remove<span class="sr-only"> this reply to {{ comment().author }}</span></button>
+                  }
+                </div>
+              </div>
+            }
+          </li>
+        }
+        @if (hidden()) { <li class="muted">Hidden with the comment.</li> }
+      </ul>
+    }
+    @if (writing() === 'new') { <ng-container [ngTemplateOutlet]="box" /> }
+    <ng-template #box>
       <div class="box">
-        <label class="field">Reply as the LGU
-          <textarea rows="3" [value]="text()" [disabled]="busy()" [attr.aria-describedby]="id + '-h'" (input)="text.set($any($event.target).value)"></textarea>
+        <label class="field"><span class="sr-only">{{ writing() === 'new' ? 'Reply as the LGU' : 'Edit the reply' }}</span>
+          <textarea rows="2" [attr.placeholder]="'Reply as ' + (source() || 'the Municipality') + '…'" [value]="text()" [disabled]="busy()" [attr.aria-describedby]="id + '-h'" (input)="text.set($any($event.target).value)"></textarea>
         </label>
-        <span class="muted count">{{ length() }} / {{ max }}</span>
-        <span class="muted" [id]="id + '-h'">Residents see it under the comment, from {{ source() || 'the Municipality' }}. Your name is not shown to them.</span>
+        <span class="muted hintl"><span [id]="id + '-h'">Your name is not shown to residents.</span><span>{{ length() }} / {{ max }}</span></span>
         @if (hidden()) { <span class="muted">Restore the comment before you reply.</span> }
         <div class="acts">
-          <button type="button" class="btn small primary" [disabled]="busy() || hidden() || !length() || length() > max" (click)="save()">{{ busy() ? 'Saving…' : comment().reply ? 'Save reply' : 'Post reply' }}</button>
+          <button type="button" class="btn small primary" [disabled]="busy() || hidden() || !length() || length() > max" (click)="save()">{{ busy() ? 'Saving…' : writing() === 'new' ? 'Post reply' : 'Save reply' }}</button>
           <button type="button" class="btn small" [disabled]="busy()" (click)="close()">Cancel</button>
         </div>
       </div>
-    }
+    </ng-template>
     @if (problem()) { <p class="note bad" role="alert">{{ problem() }}</p> }
     @if (removing()) {
-      <app-confirm-dialog title="Remove reply" confirmLabel="Remove" [danger]="true" [busy]="busy()" (confirm)="remove()" (cancel)="removing.set(false)">
+      <app-confirm-dialog title="Remove reply" confirmLabel="Remove" [danger]="true" [busy]="busy()" (confirm)="remove()" (cancel)="removing.set(null)">
         <p>The reply leaves the app. The comment stays.</p>
       </app-confirm-dialog>
     }
   `,
   styles: `
-    :host { display: flex; flex-direction: column; gap: var(--s-2); width: 100%; min-width: 0; }
-    .reply { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); margin-left: var(--s-4); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); font-size: var(--fs-sm); }
+    .act { min-height: var(--ctl-sm); padding: 0 var(--s-1); border: 0; border-radius: var(--r-sm); background: none; color: var(--slate); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; } .act:hover:not(:disabled) { color: var(--brand); text-decoration: underline; } .act:disabled { color: var(--muted); cursor: default; } .act:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+    :host { display: flex; flex-direction: column; gap: var(--s-1); width: 100%; min-width: 0; }
+    .replies { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+    .replies li { display: flex; gap: var(--s-2); min-width: 0; } .rmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); }
+    .av { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--brand); color: var(--white); box-shadow: 0 0 0 2px var(--gold-300); font-size: var(--fs-xs); font-weight: 600; }
+    .bub { align-self: flex-start; display: flex; flex-direction: column; max-width: 100%; padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); background: var(--brand-50); font-size: var(--fs-sm); } .bub b { font-weight: 600; color: var(--ink); }
     .rtext { color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; }
-    .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); } .acts:empty { display: none; } .out { align-self: center; font-size: var(--fs-sm); }
-    .box { display: flex; flex-direction: column; gap: var(--s-1); }
-    .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
-    .field textarea { width: 100%; box-sizing: border-box; padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); font: inherit; resize: vertical; }
-    .count { align-self: flex-end; }
+    .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); padding: 0 var(--s-2); font-size: var(--fs-xs); } .acts:empty { display: none; }
+    .box { flex: 1; display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; } .box .acts { padding: 0; }
+    .field { display: flex; flex-direction: column; }
+    .field textarea { width: 100%; box-sizing: border-box; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); font: inherit; font-size: var(--fs-sm); resize: vertical; }
+    .hintl { display: flex; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-xs); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); }
   `,
 })
@@ -94,28 +118,31 @@ export class CommentReply {
   protected readonly id = 'reply-' + ++CommentReply.n;
   protected readonly max = MAX;
   protected readonly at = dateTime;
-  protected readonly writing = signal(false);
-  protected readonly removing = signal(false);
+  protected readonly ago = (v: string) => postTime(v);
+  protected readonly replies = computed(() => repliesOf(this.comment()));
+  /** 'new', the id of the reply being edited, or null. */
+  protected readonly writing = signal<string | null>(null);
+  protected readonly removing = signal<StaffCommentReply | null>(null);
   protected readonly text = signal('');
   protected readonly busy = signal(false);
   protected readonly problem = signal('');
   protected readonly length = computed(() => this.text().trim().length);
   protected readonly hidden = computed(() => this.comment().status === 'Hidden');
-  /** An older server gives a comment no version and takes no replies. */
-  protected readonly served = computed(() => typeof this.comment().version === 'number');
+  /** An older server sends no list of replies: they can be read, not written. */
+  protected readonly served = computed(() => typeof this.comment().version === 'number' && !!this.comment().replies);
 
   /** Its post is in the app. An older server does not say, and its refusal is shown instead. */
   protected readonly live = computed(() => (this.comment().post_status ?? 'Published') === 'Published');
 
-  protected open() {
-    this.text.set(this.comment().reply?.body ?? '');
+  protected open(r?: StaffCommentReply) {
+    this.text.set(r?.body ?? '');
     this.problem.set('');
-    this.writing.set(true);
+    this.writing.set(r?.id ?? 'new');
     this.focus('textarea');
   }
   protected close() {
     this.problem.set('');
-    this.writing.set(false);
+    this.writing.set(null);
     this.focus('.own');
   }
   /** The button just pressed goes away with the change, so the keyboard goes on from what took its place. */
@@ -128,27 +155,34 @@ export class CommentReply {
       { injector: this.injector },
     );
   }
-  protected askRemove() {
+  protected askRemove(r: StaffCommentReply) {
     this.problem.set('');
-    this.removing.set(true);
+    this.removing.set(r);
   }
 
   protected async save() {
-    const first = !this.comment().reply;
+    const at = this.writing();
+    if (!at) return;
     const body = this.text().trim();
     await this.write(async (path, expected_version) => {
-      this.changed.emit(await this.api.put<StaffComment>(path, { body, expected_version }));
-      this.writing.set(false);
-      this.toasts.success(first ? 'Reply posted.' : 'Reply saved.');
+      this.changed.emit(
+        at === 'new'
+          ? await this.api.post<StaffComment>(path, { body, expected_version })
+          : await this.api.put<StaffComment>(path + '/' + encodeURIComponent(at), { body, expected_version }),
+      );
+      this.writing.set(null);
+      this.toasts.success(at === 'new' ? 'Reply posted.' : 'Reply saved.');
     }, 'save');
     if (!this.writing()) this.focus('.own');
   }
   protected async remove() {
+    const r = this.removing();
+    if (!r?.id) return;
     await this.write(async (path, expected_version) => {
-      this.changed.emit(await this.api.delete<StaffComment>(path, { query: { expected_version } }));
+      this.changed.emit(await this.api.delete<StaffComment>(path + '/' + encodeURIComponent(r.id!), { query: { expected_version } }));
       this.toasts.success('Reply removed.');
     }, 'remove it');
-    this.removing.set(false);
+    this.removing.set(null);
     this.focus('.own');
   }
 
@@ -158,7 +192,7 @@ export class CommentReply {
     this.busy.set(true);
     this.problem.set('');
     try {
-      await run('/staff/comments/' + encodeURIComponent(c.id) + '/reply', c.version);
+      await run('/staff/comments/' + encodeURIComponent(c.id) + '/replies', c.version);
     } catch (e) {
       if (!isVersionConflict(e)) this.problem.set(describeError(e, { '/body': 'Reply' }));
       else

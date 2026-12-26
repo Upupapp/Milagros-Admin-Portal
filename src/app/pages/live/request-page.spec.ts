@@ -209,6 +209,25 @@ describe('FE-15 request page, API build', () => {
     ).toEqual([['success', 'Application TUL-2026-0099 moved to Approved.']]);
   });
 
+  it('Kim, 26 Dec 2026: a step asks in a pop-up at the first click; Cancel sends nothing, its button sends once', async () => {
+    const waiting = detail('Submitted', 2, { steps: [step('Start verification', 'Process', 'Under Verification')] });
+    const t = setup(waiting);
+    t.services.transition.mockResolvedValue(detail('Under Verification', 3));
+    await until(() => !!t.button('Start verification'), t.tick);
+    const box = () => t.el.querySelector<HTMLElement>('app-confirm-dialog [role=alertdialog]');
+    t.press(t.button('Start verification')!);
+    expect(t.norm(box()!.querySelector('h2'))).toBe('Start verification?');
+    expect(t.norm(box())).toContain('TUL-2026-0099 of Synthetic Resident moves to Under Verification. The resident sees this in the app.');
+    t.press(t.button('Cancel', box()!)!);
+    expect(box()).toBeNull();
+    expect(t.services.transition).not.toHaveBeenCalled();
+    t.press(t.button('Start verification')!);
+    t.press(t.button('Start verification', box()!)!);
+    await until(() => !box(), t.tick);
+    expect(t.services.transition).toHaveBeenCalledTimes(1);
+    expect(t.services.transition.mock.calls[0]!.slice(0, 2)).toEqual(['request-files', { to: 'Under Verification', version: 2 }]);
+  });
+
   it('shows an imported past record as imported history: the Imported chip and source, no steps, no requirements count', async () => {
     const t = setup(
       detail('Released', 2, {

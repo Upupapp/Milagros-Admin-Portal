@@ -23,10 +23,12 @@ import {
   scheduleProblem,
   shortDate,
   whenText,
+  sourceLine,
 } from './balita-data';
 import { ContentThumb } from './content-thumb';
 import { ConfirmDialog } from './live-bits';
 import { PostComments } from './post-comments';
+import { sizeText, type PostAttachment } from './post-media';
 import { Toasts } from '../../core/toast';
 import { num } from '../../core/money';
 import { InfoTip } from '../info-tip';
@@ -36,16 +38,23 @@ const KIND_HINT: Record<string, string> = { Abiso: 'Notice or advisory', Program
 const TITLE_MAX = 200,
   TEXT_MAX = 10000,
   NAME_MAX = 120;
-/** "2.4 MB", or "85 KB" under 1 MB (never "0.0 MB"). */
-const sizeText = (bytes: number) =>
-  bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / (1024 * 1024)).toFixed(1) + ' MB';
-/** Photos in one post: the server's limit (POST /staff/posts `media`, max 10). */
+/** Attachments in one post: the server's limit (POST /staff/posts `media`, max 10). */
 const PHOTO_MAX = 10;
-/** FE-41: a saved post's photos in order (videos left out, as the app leaves them out of the grid). */
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const FILE_TYPES: Record<string, 'video' | 'document'> = {
+  'video/mp4': 'video',
+  'application/pdf': 'document',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'document',
+};
+const ACCEPT = [...PHOTO_TYPES, ...Object.keys(FILE_TYPES), '.docx'].join(',');
+const TYPE_SAY = 'Use a JPG, PNG or WebP picture, an MP4 video, or a PDF or Word (.docx) document.';
+const FILE_MB = 50;
+const attachmentsOf = (x: ContentItem) => (Array.isArray(x['media']) ? (x['media'] as PostAttachment[]) : []);
+/** FE-41: a saved post's photos in order (videos and documents left out, as the app leaves them out of the grid). */
 const photoIds = (x: ContentItem) =>
-  Array.isArray(x['media'])
-    ? (x['media'] as { file_id: string; type?: string }[]).filter((m) => m.type !== 'video').map((m) => String(m.file_id))
-    : [];
+  attachmentsOf(x)
+    .filter((m) => (m.type ?? 'image') === 'image')
+    .map((m) => String(m.file_id));
 type Ask = 'publish' | 'schedule' | 'live' | 'archive' | 'delete' | 'leave' | null;
 /** What a write did: the saved post and the notice to show. */
 interface Done {
@@ -72,6 +81,8 @@ interface Form {
   official: string;
   author: string;
   photos: string[];
+  /** Videos and documents, in order; the photos go before them. */
+  files: string[];
   comments: boolean;
 }
 
@@ -121,7 +132,7 @@ interface Form {
         </section>
 
         <section class="card" aria-labelledby="c-ph">
-          <div class="named"><h2 id="c-ph">Photos</h2><app-info about="Photos"><p>Up to {{ photoMax }} photos. With more than one, the app shows them as a grid with the first photo large; residents tap a photo to see them all full screen. Use only photos the LGU has approved for the app.</p></app-info></div>
+          <div class="named"><h2 id="c-ph">Photos, videos and documents</h2><app-info about="Photos, videos and documents"><p>Up to {{ photoMax }} files in one post: pictures (JPG, PNG, WebP), MP4 videos, and PDF or Word documents. A video or document can be up to {{ fileMb }} MB. With more than one photo, the app shows them as a grid with the first photo large; residents tap a photo to see them all full screen. Videos and documents come after the photos. Use only files the LGU has approved for the app.</p></app-info></div>
           @for (ph of f().photos; track ph; let i = $index) {
             <div class="file"><span class="fthumb" aria-hidden="true"><app-content-thumb [fileId]="ph" ratio="16 / 9" /></span>
               <span class="fname"><b>{{ meta()[ph]?.name || 'Photo ' + (i + 1) }}</b><span class="muted">{{ i === 0 ? 'First photo · ' : '' }}{{ meta()[ph]?.size ? meta()[ph]!.size + ' · ' : '' }}cropped to 16:9 in the app</span></span>
@@ -130,11 +141,20 @@ interface Form {
                 <button type="button" class="btn small rm" [attr.aria-label]="'Remove photo ' + (i + 1)" (click)="removePhoto(i)">Remove</button>
               }</div>
           }
-          @if (readOnly() && !f().photos.length) { <p class="say">No photo.</p> }
-          @if (!readOnly() && f().photos.length < photoMax) {
-            <label class="btn addph"><app-icon name="image" [size]="16" />{{ f().photos.length ? 'Add more photos' : 'Add photos' }}<input class="sr-only" type="file" multiple accept="image/jpeg,image/png,image/webp" [disabled]="uploading()" (change)="pick($any($event.target))" /></label>
+          @for (id of f().files; track id; let i = $index) {
+            <div class="file"><span class="fthumb ficon" aria-hidden="true"><app-icon [name]="meta()[id]?.type === 'video' ? 'play' : 'file'" [size]="20" /></span>
+              <span class="fname"><b>{{ meta()[id]?.name || 'File ' + (i + 1) }}</b><span class="muted">{{ meta()[id]?.type === 'video' ? 'Video' : 'Document' }}{{ meta()[id]?.size ? ' · ' + meta()[id]!.size : '' }}</span></span>
+              @if (!readOnly()) { <button type="button" class="btn small rm" [attr.aria-label]="'Remove ' + (meta()[id]?.name || 'file ' + (i + 1))" (click)="removeFile(i)">Remove</button> }</div>
           }
-          @if (!readOnly() && f().photos.length) { <p class="hint">{{ f().photos.length }} of {{ photoMax }} photos</p> }
+          @if (readOnly() && !attached()) { <p class="say">Nothing attached.</p> }
+          @if (!readOnly() && attached() < photoMax) {
+            <label class="addph" [class.over]="dragging()" [class.off]="uploading()" (dragover)="dragOver($event)" (dragleave)="dragging.set(false)" (drop)="dropPhotos($event)">
+              <span class="adic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24"><path class="back" d="M5.5 4.5H4a1.5 1.5 0 0 0-1.5 1.5v12A1.5 1.5 0 0 0 4 19.5h1.5" /><rect x="7.5" y="3" width="14" height="18" rx="2.5" /><path class="plus" d="M14.5 8.5v7M11 12h7" /></svg></span>
+              <b>{{ attached() ? 'Add more photos, videos or documents' : 'Add photos, videos or documents' }}</b><span class="ordrop">or drag and drop</span>
+              <input class="sr-only" type="file" multiple [accept]="accept" [disabled]="uploading()" (change)="pick($any($event.target))" />
+            </label>
+          }
+          @if (!readOnly() && attached()) { <p class="hint">{{ attached() }} of {{ photoMax }} files</p> }
           @if (uploading()) { <p class="muted" role="status">{{ upCount() || 'Uploading…' }}</p> }
           @if (cropNote()) { <p class="note warn" role="status">{{ cropNote() }}</p> }
           @if (photoError()) { <p class="note bad" role="alert">{{ photoError() }}</p> }
@@ -196,7 +216,7 @@ interface Form {
         }
 
         @if (post(); as x) {
-          @if (status() === 'Published') { <section class="card" aria-label="Comments"><app-post-comments [postId]="x.id" [canModerate]="canPublish()" [source]="sourceOf(x)" /></section> }
+          @if (status() === 'Published') { <section class="card" aria-label="Comments"><app-post-comments [postId]="x.id" [canModerate]="canPublish()" [canComment]="x['allow_comments'] !== false" [source]="sourceOf(x)" /></section> }
           @if (history().length) {
             <section class="card" aria-labelledby="c-hi"><h2 id="c-hi">History</h2>
               <ul class="hist">@for (h of history(); track $index) { <li>{{ h }}</li> }</ul></section>
@@ -277,11 +297,15 @@ interface Form {
     .lrow { display: flex; justify-content: space-between; gap: var(--s-2); } .cnt { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
     .hint { font-size: var(--fs-xs); color: var(--muted); }
     .ro { display: flex; flex-direction: column; gap: var(--s-0); font-size: var(--fs-sm); } .ro span { color: var(--muted); } .ro b { color: var(--ink); font-weight: 500; }
-    .file { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); }
+    .file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); padding: var(--s-2); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); }
     .fthumb { flex: none; width: 88px; border-radius: var(--r-sm); overflow: hidden; background: linear-gradient(145deg, var(--brand-200), var(--brand-300)); } .fthumb app-content-thumb { width: 100%; }
-    .fname { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--fs-sm); overflow-wrap: anywhere; } .fname b { font-weight: 500; color: var(--ink); }
+    .ficon { display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--brand-50); color: var(--brand-700); }
+    .fname { flex: 1 1 8rem; min-width: 0; display: flex; flex-direction: column; font-size: var(--fs-sm); overflow-wrap: anywhere; } .fname b { font-weight: 500; color: var(--ink); }
     .btn.rm { color: var(--rose); }
-    .addph { align-self: flex-start; cursor: pointer; } .addph:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .addph { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-0); min-height: 9rem; padding: var(--s-4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--slate-50); color: var(--ink); text-align: center; cursor: pointer; transition: background .15s ease, border-color .15s ease; }
+    .addph:hover, .addph.over { background: var(--brand-50); border-color: var(--brand); } .addph:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; } .addph.off { opacity: .6; cursor: progress; }
+    .addph.over > * { pointer-events: none; } .addph b { font-size: var(--fs-md); font-weight: 600; } .ordrop { font-size: var(--fs-xs); color: var(--muted); } @media (hover: none) { .ordrop { display: none; } }
+    .adic { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: var(--s-1); border-radius: 50%; background: var(--line); } .adic svg { fill: var(--ink); } .adic path { fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; } .adic .plus { stroke: var(--white); stroke-width: 2; }
     .kinds { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; } .kinds legend { padding: 0 0 var(--s-1); font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     .kgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
     .kc { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--ink); font-size: var(--fs-sm); cursor: pointer; min-width: 0; }
@@ -368,12 +392,17 @@ export class BalitaCompose {
   protected readonly ask = signal<Ask>(null);
   protected readonly tried = signal(false);
   protected readonly uploading = signal(false);
+  /** A file is being held over the photo box. */
+  protected readonly dragging = signal(false);
   protected readonly cropNote = signal('');
   protected readonly photoError = signal('');
   /** The name and size of photos picked on this page (a saved post only has their ids). */
-  protected readonly meta = signal<Record<string, { name: string; size: string }>>({});
+  protected readonly meta = signal<Record<string, { name: string; size: string; type?: 'video' | 'document' }>>({});
   protected readonly upCount = signal('');
   protected readonly photoMax = PHOTO_MAX;
+  protected readonly fileMb = FILE_MB;
+  protected readonly accept = ACCEPT;
+  protected readonly attached = computed(() => this.f().photos.length + this.f().files.length);
   private readonly cats = signal<Category[]>([]);
   protected readonly catState = signal<'loading' | 'ok' | 'error'>('loading');
   private readonly live = signal<ContentItem[]>([]);
@@ -413,10 +442,20 @@ export class BalitaCompose {
   }
 
   private blank(): Form {
-    return { barangay: '', kind: 'Abiso', category: '', title: '', body: '', official: '', author: '', photos: [], comments: true };
+    return {
+      barangay: '',
+      kind: 'Abiso',
+      category: '',
+      title: '',
+      body: '',
+      official: '',
+      author: '',
+      photos: [],
+      files: [],
+      comments: true,
+    };
   }
   private formOf(x: ContentItem): Form {
-    const m = Array.isArray(x['media']) ? (x['media'] as { file_id: string }[]).map((p) => String(p.file_id)) : [];
     return {
       barangay: String(x['barangay'] ?? ''),
       kind: String(x['kind'] ?? 'Abiso'),
@@ -425,17 +464,27 @@ export class BalitaCompose {
       body: String(x['body'] ?? ''),
       official: String(x['official'] ?? ''),
       author: String(x['author'] ?? ''),
-      photos: m,
+      photos: photoIds(x),
+      files: attachmentsOf(x)
+        .filter((m) => m.type === 'video' || m.type === 'document')
+        .map((m) => String(m.file_id)),
       comments: x['allow_comments'] !== false,
     };
   }
 
-  /** content-27: a new post filled in from an archived one (`?copy=<id>`). Its photos belong to the old post, so they are added again. */
+  /** content-27: a new post filled in from an archived one (`?copy=<id>`). Its files belong to the old post, so they are added again. */
   private readonly copyOf = this.id ? null : (this.route.snapshot.queryParamMap?.get('copy') ?? null);
   private copyFrom(x: ContentItem) {
-    this.f.set({ ...this.formOf(x), photos: [] });
+    this.f.set({ ...this.formOf(x), photos: [], files: [] });
     this.notice.set(
-      'Copied from "' + String(x['title'] ?? '') + '". Nothing is saved yet.' + (photoIds(x).length ? ' Add the photos again.' : ''),
+      'Copied from "' +
+        String(x['title'] ?? '') +
+        '". Nothing is saved yet.' +
+        (attachmentsOf(x).length
+          ? attachmentsOf(x).length === photoIds(x).length
+            ? ' Add the photos again.'
+            : ' Add the files again.'
+          : ''),
     );
   }
 
@@ -490,6 +539,13 @@ export class BalitaCompose {
   }
   private adopt(x: ContentItem) {
     this.post.set(x);
+    this.meta.update((m) => {
+      const all = { ...m };
+      for (const a of attachmentsOf(x))
+        if (a.type === 'video' || a.type === 'document')
+          all[a.file_id] = { name: a.name ?? '', size: a.size ? sizeText(a.size) : '', type: a.type };
+      return all;
+    });
     const form = this.formOf(x);
     this.f.set(form);
     this.saved.set(JSON.stringify(form));
@@ -601,6 +657,7 @@ export class BalitaCompose {
       category: this.catName(f.category),
       photo: f.photos[0] ?? null,
       gallery: f.photos,
+      files: f.files.map((id) => ({ name: this.meta()[id]?.name || '', type: this.meta()[id]?.type ?? 'document' })),
       comments: f.comments,
       when: '',
     };
@@ -620,8 +677,12 @@ export class BalitaCompose {
         category: this.catName(String(x['category'] ?? '')),
         title: String(x['title'] ?? ''),
         body: String(x['body'] ?? ''),
-        photo: Array.isArray(x['media']) && x['media'].length ? String((x['media'][0] as { file_id: string }).file_id) : null,
+        official: sourceLine(String(x['official'] ?? ''), String(x['author'] ?? '')),
+        photo: photoIds(x)[0] ?? null,
         gallery: photoIds(x),
+        files: attachmentsOf(x)
+          .filter((m) => m.type === 'video' || m.type === 'document')
+          .map((m) => ({ name: m.name ?? '', type: m.type as 'video' | 'document' })),
         date: postTime(String(x['published_at'] ?? '')),
         barangay: (x['barangay'] as string | null) ?? null,
         likes: Number(x['like_count'] ?? 0),
@@ -639,6 +700,7 @@ export class BalitaCompose {
       (p.barangay ? 'for ' + p.barangay : 'Whole LGU') +
       ', ' +
       ((p.gallery?.length ?? 0) > 1 ? 'with ' + p.gallery!.length + ' photos' : p.photo ? 'with a photo' : 'no photo') +
+      (p.files?.length ? ' and ' + p.files.length + (p.files.length === 1 ? ' file' : ' files') : '') +
       ', comments ' +
       (p.comments ? 'on' : 'off') +
       ', ' +
@@ -667,14 +729,15 @@ export class BalitaCompose {
         detail: cat ? cat + ' · residents can filter by it' : 'Optional, helps residents find it',
       },
       {
-        label: 'Photos',
-        mark: f.photos.length ? 'ok' : 'opt',
+        label: 'Photos and files',
+        mark: this.attached() ? 'ok' : 'opt',
         detail:
-          f.photos.length > 1
-            ? f.photos.length + ' photos · shown as a grid, the first one large'
-            : f.photos.length
-              ? 'Shown above the post'
-              : 'Optional',
+          [
+            f.photos.length > 1 ? f.photos.length + ' photos · shown as a grid' : f.photos.length ? '1 photo' : '',
+            f.files.length ? f.files.length + (f.files.length === 1 ? ' video or document' : ' videos and documents') : '',
+          ]
+            .filter(Boolean)
+            .join(' · ') || 'Optional',
       },
       { label: 'Who sees it', mark: 'ok', detail: this.whoDetail() },
       { label: 'Comments', mark: 'ok', detail: f.comments ? 'Residents can comment' : 'Turned off for this post' },
@@ -753,33 +816,63 @@ export class BalitaCompose {
     document.getElementById('bl-prev')?.scrollIntoView({ behavior: 'smooth' });
   }
 
-  /** Adds the picked pictures in order, up to the post's limit; a picture that fails is named and the rest still go in. */
   protected async pick(input: HTMLInputElement) {
     const picked = Array.from(input.files ?? []);
     input.value = '';
+    await this.addPhotos(picked);
+  }
+  protected dragOver(e: DragEvent) {
+    e.preventDefault();
+    this.dragging.set(!this.uploading());
+  }
+  protected async dropPhotos(e: DragEvent) {
+    e.preventDefault();
+    this.dragging.set(false);
+    if (!this.uploading()) await this.addPhotos(Array.from(e.dataTransfer?.files ?? []));
+  }
+  /** Adds the files in order, up to the post's limit; one that fails is named and the rest still go in. */
+  private async addPhotos(picked: File[]) {
     if (!picked.length) return;
     this.cropNote.set('');
     this.photoError.set('');
-    const room = PHOTO_MAX - this.f().photos.length;
+    const room = PHOTO_MAX - this.attached();
     const files = picked.slice(0, Math.max(room, 0));
     const problems: string[] = [];
     const left = picked.length - files.length;
-    if (left)
-      problems.push(
-        'A post holds up to ' + PHOTO_MAX + ' photos, so ' + (left === 1 ? '1 picture was' : left + ' pictures were') + ' left out.',
-      );
+    if (left) problems.push('A post holds up to ' + PHOTO_MAX + ' files, so ' + (left === 1 ? '1 was' : left + ' were') + ' left out.');
     const trimmed: string[] = [];
     this.uploading.set(true);
     try {
       for (const [i, file] of files.entries()) {
         this.upCount.set(files.length > 1 ? 'Uploading ' + (i + 1) + ' of ' + files.length + '…' : '');
         const named = (say: string) => problems.push(files.length > 1 ? file.name + ': ' + say : say);
-        if (file.size > 10 * 1024 * 1024) {
-          named('That picture is over 10 MB. Choose a smaller one.');
+        const type = FILE_TYPES[file.type];
+        if (type) {
+          if (file.size > FILE_MB * 1024 * 1024) {
+            named('That file is over ' + FILE_MB + ' MB. Choose a smaller one.');
+            continue;
+          }
+          try {
+            const up = await this.images.upload(file, 'post_media');
+            this.meta.update((m) => ({ ...m, [up.id]: { name: file.name, size: sizeText(file.size), type } }));
+            this.set({ files: [...this.f().files, up.id] });
+          } catch (e) {
+            named(
+              e instanceof ApiError && e.code === 'FILE_TYPE_NOT_ALLOWED'
+                ? TYPE_SAY
+                : e instanceof ApiError && e.code === 'FILE_TOO_LARGE'
+                  ? 'That file is over ' + FILE_MB + ' MB. Choose a smaller one.'
+                  : describeError(e),
+            );
+          }
           continue;
         }
-        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-          named('Use a JPG, PNG or WebP picture.');
+        if (!PHOTO_TYPES.includes(file.type)) {
+          named(TYPE_SAY);
+          continue;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+          named('That picture is over 10 MB. Choose a smaller one.');
           continue;
         }
         let fitted: Fitted;
@@ -828,6 +921,10 @@ export class BalitaCompose {
     this.cropNote.set('');
     this.photoError.set('');
   }
+  protected removeFile(i: number) {
+    this.set({ files: this.f().files.filter((_, j) => j !== i) });
+    this.photoError.set('');
+  }
   /** The first photo leads the post in the feed. */
   protected makeFirst(i: number) {
     const ps = [...this.f().photos];
@@ -846,7 +943,7 @@ export class BalitaCompose {
       barangay: f.barangay || null,
       official: f.official.trim(),
       author: f.author.trim() || (f.official.trim() ? '' : LGU_SOURCE),
-      media: f.photos.map((file_id) => ({ file_id })),
+      media: [...f.photos, ...f.files].map((file_id) => ({ file_id })),
       allow_comments: f.comments,
     };
   }

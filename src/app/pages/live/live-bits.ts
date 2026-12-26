@@ -153,7 +153,7 @@ export class CursorPager {
       <div class="what"><div [id]="id + '-d'" class="stack" style="gap: var(--s-2)"><ng-content /></div></div>
       <div class="wrap" style="gap: var(--s-2); justify-content: flex-end">
         <button type="button" class="btn" [class.primary]="!confirmLabel()" [disabled]="busy()" (click)="close()" data-dialog-start>{{ cancelLabel() }}</button>
-        @if (confirmLabel()) { <button type="button" class="btn" [class.primary]="!danger()" [class.danger]="danger()" [class.solid]="danger()" [disabled]="busy() || disabled()" (click)="confirm.emit()">{{ busy() ? 'Saving…' : confirmLabel() }}</button> }
+        @if (confirmLabel()) { <button type="button" class="btn" [class.primary]="!danger()" [class.danger]="danger()" [class.solid]="danger()" [disabled]="busy() || disabled()" [attr.aria-describedby]="hintId() || null" (click)="confirm.emit()">{{ busy() ? 'Saving…' : confirmLabel() }}</button> }
       </div>
     </div>
   `,
@@ -177,6 +177,8 @@ export class ConfirmDialog {
   readonly busy = input(false);
   /** Not ready yet (a reason still missing): the confirm button is off but keeps its label. */
   readonly disabled = input(false);
+  /** The id of the line in the box that says what is still missing, read with the confirm button. */
+  readonly hintId = input('');
   /** A destructive change (remove, delete): the confirm button takes the solid danger style. */
   readonly danger = input(false);
   readonly confirm = output<void>();

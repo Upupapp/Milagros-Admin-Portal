@@ -205,13 +205,12 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     const o = await open('sa', '/balita/balita-posts/new');
     await o.settle(() => !!o.body.querySelector('#bl-title') && o.text().includes('Sample five-photo notice'));
     const card = o.q('app-balita-phone article.card:not(.mine)').find((c) => c.textContent!.includes('Sample five-photo notice'))!;
-    // One large photo, three on the right, "+1" on the last: as the app's feed shows that post.
-    expect(card.querySelectorAll('.pgrid .pt')).toHaveLength(4);
-    expect(card.querySelector('.pgrid .pt.lead')).not.toBeNull();
-    expect(card.querySelector('.pmore')!.textContent!.trim()).toBe('+1');
+    // Two on the left, three on the right, nothing left over: as the app's feed shows that post.
+    expect(card.querySelectorAll('.mg.n5 .mt')).toHaveLength(5);
+    expect(card.querySelector('.mmore')).toBeNull();
     // A post without several photos shows no grid.
     const one = o.q('app-balita-phone article.card:not(.mine)').find((c) => !c.textContent!.includes('Sample five-photo notice'))!;
-    expect(one.querySelector('.pgrid')).toBeNull();
+    expect(one.querySelector('.n5')).toBeNull();
   });
 
   it('Publish now asks first, then saves and publishes with the version', async () => {
@@ -443,6 +442,30 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     expect(o.text()).toContain('Add photos');
   });
 
+  it('takes photos dropped on the box, as it takes chosen ones', async () => {
+    const o = await open('sa', '/balita/balita-posts/new');
+    await o.settle(() => !!o.body.querySelector('#bl-title'));
+    const box = o.body.querySelector<HTMLElement>('.addph')!;
+    expect(box.textContent).toContain('or drag and drop');
+    const over = new Event('dragover', { bubbles: true, cancelable: true });
+    box.dispatchEvent(over);
+    expect(over.defaultPrevented).toBe(true);
+    await o.settle(() => box.classList.contains('over'));
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', {
+      value: { files: [new File(['a'], 'parade.png', { type: 'image/png' }), new File(['b'], 'notes.txt', { type: 'text/plain' })] },
+    });
+    box.dispatchEvent(drop);
+    expect(drop.defaultPrevented).toBe(true);
+    await o.settle(
+      () =>
+        o.text().includes('parade.png') &&
+        o.text().includes('notes.txt: Use a JPG, PNG or WebP picture, an MP4 video, or a PDF or Word (.docx) document.'),
+    );
+    expect(o.body.querySelector('.addph.over')).toBeNull();
+    expect(o.text()).toContain('Add more photos, videos or documents');
+  });
+
   it('adds several photos at once, makes another one first, and saves them in that order', async () => {
     const o = await open('sa', '/balita/balita-posts/new');
     await o.settle(() => !!o.body.querySelector('#bl-title'));
@@ -458,14 +481,18 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
       ],
     });
     input.dispatchEvent(new Event('change'));
-    await o.settle(() => o.text().includes('plaza.png') && o.text().includes('notes.txt: Use a JPG, PNG or WebP picture.'));
-    expect(o.text()).toContain('2 of 10 photos');
+    await o.settle(
+      () =>
+        o.text().includes('plaza.png') &&
+        o.text().includes('notes.txt: Use a JPG, PNG or WebP picture, an MP4 video, or a PDF or Word (.docx) document.'),
+    );
+    expect(o.text()).toContain('2 of 10 files');
     expect(o.text()).toContain('2 pictures were trimmed');
-    expect(o.text()).toContain('2 photos · shown as a grid, the first one large');
+    expect(o.text()).toContain('2 photos · shown as a grid');
     expect(o.text()).toContain('with 2 photos');
-    // The preview phone shows them side by side, as the app does.
-    expect(o.q('.pgrid.two .pt')).toHaveLength(2);
-    expect(o.q('.pmore')).toHaveLength(0);
+    // The preview phone shows them one above the other, as the app does.
+    expect(o.q('.mg.n2 .mt')).toHaveLength(2);
+    expect(o.q('.mmore')).toHaveLength(0);
     const ids = o.q('.fname b').map((x) => x.textContent!.trim());
     expect(ids).toEqual(['parade.png', 'plaza.png']);
     o.click('Make first');
@@ -475,6 +502,35 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     const media = (calls('/staff/posts', 'POST')[0].body as { media: { file_id: string }[] }).media;
     expect(media).toHaveLength(2);
     expect(media.map((m) => m.file_id)).toEqual([fc.files[1].id, fc.files[0].id]);
+  });
+
+  it('takes videos and documents beside photos, saves them after the photos, and shows them in the preview', async () => {
+    const o = await open('sa', '/balita/balita-posts/new');
+    await o.settle(() => !!o.body.querySelector('#bl-title'));
+    o.type('#bl-title', 'Sample notice (test only)');
+    o.type('#bl-text', 'SAMPLE TEXT.');
+    const input = o.body.querySelector<HTMLInputElement>('input[type=file]')!;
+    const big = new File(['x'], 'long.mp4', { type: 'video/mp4' });
+    Object.defineProperty(big, 'size', { value: 51 * 1024 * 1024 });
+    Object.defineProperty(input, 'files', {
+      value: [
+        new File(['v'], 'cleanup.mp4', { type: 'video/mp4' }),
+        big,
+        new File(['p'], 'ordinance.pdf', { type: 'application/pdf' }),
+        new File(['a'], 'parade.png', { type: 'image/png' }),
+      ],
+    });
+    input.dispatchEvent(new Event('change'));
+    await o.settle(() => o.text().includes('parade.png') && o.text().includes('long.mp4: That file is over 50 MB.'));
+    expect(o.q('.fname b').map((x) => x.textContent!.trim())).toEqual(['parade.png', 'cleanup.mp4', 'ordinance.pdf']);
+    expect(o.text()).toContain('3 of 10 files');
+    expect(o.q('app-balita-phone .pfile').map((x) => x.textContent!.trim())).toEqual(['ordinance.pdf']);
+    // The video is a tile beside the photo; only the document stays a line.
+    expect(o.q('app-balita-phone .mine .mg.n2 .play')).toHaveLength(1);
+    o.click('Save as draft');
+    await o.settle(() => calls('/staff/posts', 'POST').length === 1);
+    const media = (calls('/staff/posts', 'POST')[0].body as { media: { file_id: string }[] }).media;
+    expect(media.map((m) => m.file_id)).toEqual([fc.files[2].id, fc.files[0].id, fc.files[1].id]);
   });
 
   it('leaving with unsaved changes asks; Stay keeps the page, Leave goes', async () => {

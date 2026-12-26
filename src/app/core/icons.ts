@@ -68,6 +68,8 @@ export const ICONS: Record<string, string> = {
   wifi: 'M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M12 19h.01',
   // Evacuation practice pages (round 5, owner's picks, 8 Dec 2026): the sample chip, a file, a compare arrow, a browser.
   flask: 'M9 3h6M10 3v6l-5.5 10a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3M7.5 15h9',
+  share: 'M14 5l7 7-7 7v-4C8 15 5 17 3 20c0-6 4-11 11-11z',
+  play: 'M7 4l13 8-13 8z',
   file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6',
   compare: 'M16 3h5v5M21 3l-7 7M8 21H3v-5M3 21l7-7',
   browser: 'M2 4h20v16H2zM2 9h20M6 6.5h.01M9 6.5h.01',

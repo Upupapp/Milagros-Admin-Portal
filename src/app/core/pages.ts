@@ -374,7 +374,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'app-content',
     sub: 'Home banners',
-    desc: "The pictures in the app's Home carousel.",
+    desc: "The pictures staff add to the app's Home slideshow.",
     stats: [
       ['Home banners', '3 live', 'image', 'blue'],
       ['Tab pop-up posters', '5 live', 'layout', 'gold'],

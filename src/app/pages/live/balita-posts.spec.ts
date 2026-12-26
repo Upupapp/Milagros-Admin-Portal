@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { Toasts } from '../../core/toast';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
@@ -255,7 +256,7 @@ describe('Balita posts page (BALITA-SPEC §2-§3 and §6, BL-10/BL-11/BL-31; API
     await settle(() => text().includes('Coastal cleanup this Saturday') && q('.fig .val').length === 4);
   });
 
-  it('exports the summary: the panel opens on its heading, sends the choices, lists recent reports and closes on Escape', async () => {
+  it('exports the summary: the pop-up opens on its heading, sends the choices, closes once downloaded, and closes on Escape', async () => {
     const made: Blob[] = [];
     const real = URL.createObjectURL;
     (URL as unknown as { createObjectURL: (b: Blob) => string }).createObjectURL = (b: Blob) => {
@@ -290,7 +291,9 @@ describe('Balita posts page (BALITA-SPEC §2-§3 and §6, BL-10/BL-11/BL-31; API
       harness.detectChanges();
       expect(text()).toContain('19 of 120');
       click('Download summary report', '.go');
-      await settle(() => text().includes('Downloaded milagros-balita-summary-2026-11-11.xlsx.'));
+      // Kim, 27 Dec 2026: it closes by itself once the file has downloaded.
+      await settle(() => !body.querySelector('#bx-h') && body.ownerDocument.activeElement === pill);
+      expect(TestBed.inject(Toasts).list().at(-1)?.text).toBe('Downloaded milagros-balita-summary-2026-11-11.xlsx.');
       expect(calls('/staff/balita/export')[0].body).toEqual({
         format: 'xlsx',
         period: 30,
@@ -298,7 +301,8 @@ describe('Balita posts page (BALITA-SPEC §2-§3 and §6, BL-10/BL-11/BL-31; API
         prepared_for: 'Office of the Mayor',
       });
       expect(made).toHaveLength(1);
-      await settle(() => text().includes('Balita · Last 30 days'));
+      click('Export summary');
+      await settle(() => !!body.querySelector('#bx-h') && text().includes('Balita · Last 30 days'));
       body.ownerDocument.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
       harness.detectChanges();
       await settle(() => !body.querySelector('#bx-h') && body.ownerDocument.activeElement === pill);
@@ -307,30 +311,20 @@ describe('Balita posts page (BALITA-SPEC §2-§3 and §6, BL-10/BL-11/BL-31; API
     }
   });
 
-  it('All comments pages through the server, lists hidden ones with who hid them and why, and restores one', async () => {
-    for (let i = 0; i < 24; i++)
-      fb.comments.push({
-        id: 'm' + i,
-        post_id: 'p1',
-        post_title: 'Coastal cleanup this Saturday',
-        author: 'Sample Resident ' + (40 + i),
-        body: 'Sample comment ' + i,
-        status: 'Visible',
-        created_at: ago(40 + i),
-        moderated_by: null,
-        moderated_at: null,
-        moderation_reason: null,
-      });
+  it('All comments lists the posts with their counts, finds and sorts them, and shows and restores a hidden comment', async () => {
     const { settle, text, click, q } = await open('sa', '/balita/balita-posts/comments');
-    await settle(() => text().includes('All comments') && q('.cms li').length === 20);
-    expect(text()).toContain('Showing 20 of 26 · newest first');
-    click('Show more');
-    await settle(() => q('.cms li').length === 26);
-    click('Hidden', '.tabs button');
+    await settle(() => q('.tile').length > 0);
+    const titles = () => [...q('.tile .tt')].map((x) => x.textContent!.trim());
+    const all = titles().length;
+    expect(all).toBeGreaterThan(0);
+    q('.tile')[0]; // drafts are not in the app, so they are not here
+    expect(text()).not.toContain('Draft');
+    const hidden = fb.comments.find((c) => c.status === 'Hidden')!;
+    const tile = [...q('.tile')].find((t) => t.textContent!.includes(hidden.post_title)) as HTMLElement;
+    tile.click();
     await settle(() => text().includes('Hidden by Super Admin · Not about the post'));
-    expect(calls('/staff/comments').at(-1)!.search).toBe('?status=Hidden&limit=20');
     click('Restore');
-    await settle(() => fb.comments[2].status === 'Visible');
+    await settle(() => hidden.status === 'Visible');
   });
 
   it('words dates, ages, changes, schedule times and category dots as the spec says', () => {

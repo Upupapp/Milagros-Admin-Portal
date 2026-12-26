@@ -292,3 +292,15 @@ export class ManilaPipe implements PipeTransform {
     return style === 'exact' ? exactDateTime(v) : style === 'time' ? timeOfDay(v) : dateTime(v);
   }
 }
+
+/** "8:00 AM" as a time field holds it ("08:00"); '' for words that are not one time of day. */
+export function clockOf(words: string): string {
+  const m = /^\s*(\d{1,2}):(\d{2})\s*([ap])\.?m\.?\s*$/i.exec(words);
+  if (!m || +m[1]! < 1 || +m[1]! > 12 || +m[2]! > 59) return '';
+  return String((+m[1]! % 12) + (m[3]!.toLowerCase() === 'p' ? 12 : 0)).padStart(2, '0') + ':' + m[2];
+}
+/** A time field's "08:00" in the words residents read, "8:00 AM"; '' for an empty field. */
+export function timeWords(clock: string): string {
+  const [h, m] = clock.split(':');
+  return h && m ? (+h % 12 || 12) + ':' + m + (+h < 12 ? ' AM' : ' PM') : '';
+}

@@ -1,150 +1,200 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
-import { ContentApi } from '../../core/content-api';
+import { ContentApi, type ContentItem } from '../../core/content-api';
+import { dateTime } from '../../core/dates';
 import { Icon } from '../../core/ui';
-import { CommentReply } from './comment-reply';
-import { ConfirmDialog } from './live-bits';
-import type { StaffComment } from './post-comments';
-import { LGU_SOURCE, age } from './balita-data';
 import { BackLink } from '../back-link';
+import { DialogKeys } from '../dialog';
+import { LGU_SOURCE } from './balita-data';
+import { postTime } from './balita-phone';
+import { ContentThumb } from './content-thumb';
+import { PostComments } from './post-comments';
+import { PostMediaView, type PostAttachment } from './post-media';
 
-const PAGE = 20;
+const SORTS = ['Newest', 'Most comments', 'Most likes', 'Most shares'] as const;
+const PAGE = 24;
+const num = (v: unknown) => (typeof v === 'number' ? v : 0);
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+
+interface Tile {
+  x: ContentItem;
+  id: string;
+  title: string;
+  body: string;
+  kind: string;
+  source: string;
+  at: string;
+  media: PostAttachment[];
+  photo: string | null;
+  likes: number;
+  comments: number;
+  shares: number;
+}
 
 /**
- * Balita › All comments (`/balita/balita-posts/comments`, BALITA-SPEC §3.2, BL-11): every resident comment, newest
- * first, with Hide (a reason of at least 5 characters) and Restore, and one reply as the LGU, for Balita posts Publish
- * holders. No new sidebar item: it is reached from the posts page.
+ * Balita › All comments (`/balita/balita-posts/comments`), by post (Kim, 26 Dec 2026): a grid of the posts with how many
+ * likes, comments and shares each has. A post opens in a box laid out like Facebook, with its comments under it
+ * (`?post=<id>`, so the box can be linked to and Back closes it). Posts in the app are listed, and archived ones that
+ * have comments. The comment count is the one residents see: visible comments and the LGU's replies.
  */
 @Component({
   selector: 'app-balita-comments',
-  imports: [BackLink, RouterLink, Icon, CommentReply, ConfirmDialog],
+  imports: [BackLink, RouterLink, Icon, ContentThumb, DialogKeys, PostComments, PostMediaView],
   template: `
     <a class="back" appBackLink="/balita/balita-posts" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label('Balita posts') }}</a>
     <section class="card wrapc" aria-labelledby="ac-h">
-      <h1 id="ac-h">All comments</h1>
-      @if (canPublish()) { <p class="muted">Residents' comments on Balita posts, newest first. You can reply as the LGU or hide a comment.</p> }
-      @else { <p class="muted">Residents' comments on Balita posts, newest first. Hidden ones leave the app; residents see “Hidden by the LGU”.</p> }
-      <div class="frow">
-        <div class="tabs segbar" role="group" aria-label="Filter by visibility">
-          @for (s of states; track s) { <button type="button" class="tab" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="pickStatus(s)">{{ s }}</button> }
-        </div>
-        <label class="psel"><span class="sr-only">Post</span>
-          <select aria-label="Post" [value]="post()" (change)="pickPost($any($event.target).value)">
-            <option value="">All posts</option>@for (p of posts(); track p.id) { <option [value]="p.id" [selected]="p.id === post()">{{ p.title }}</option> }
-          </select></label>
+      <div class="head">
+        <h1 id="ac-h">All comments</h1>
+        <label class="srch"><app-icon name="search" [size]="16" /><span class="sr-only">Search posts</span><input type="search" placeholder="Search posts" [value]="q()" (input)="find($any($event.target).value)" /></label>
+        <label><span class="sr-only">Sort posts</span><select [value]="sort()" (change)="sort.set($any($event.target).value)">@for (s of sorts; track s) { <option [value]="s" [selected]="s === sort()">{{ s }}</option> }</select></label>
       </div>
       @switch (state()) {
-        @case ('loading') { <p class="muted" role="status">Loading comments…</p> }
+        @case ('loading') { <p class="muted" role="status">Loading posts…</p> }
         @case ('denied') { <p class="say">Comments are not in your access.</p> }
-        @case ('error') { <p class="note bad" role="alert">Could not load comments. {{ error() }}</p><button type="button" class="btn small" (click)="load()">Try again</button> }
+        @case ('error') { <p class="note bad" role="alert">Could not load the posts. {{ error() }}</p><button type="button" class="btn small" (click)="load()">Try again</button> }
         @default {
-          @if (!items().length) { <p class="say">{{ status() !== 'All' || post() ? 'No comments match these filters.' : 'No comments yet.' }}</p> }
+          @if (!rows().length) { <p class="say">{{ q().trim() ? 'No posts match this search.' : 'No posts yet.' }}</p> }
           @else {
-            <ul class="cms">
-              @for (c of items(); track c.id) {
-                <li [class.hid]="c.status === 'Hidden'">
-                  <span class="who"><span><b>{{ c.author }}</b> on <a class="plink" [routerLink]="['/balita/balita-posts', c.post_id]">{{ c.post_title }}</a></span><span class="age" [attr.title]="ageOf(c).words"><span aria-hidden="true">{{ ageOf(c).short }}</span><span class="sr-only">{{ ageOf(c).words }}</span></span></span>
-                  <span class="body">{{ c.body }}</span>
-                  @if (c.status === 'Hidden') { <span class="hmeta"><span class="pill tone-slate">Hidden</span> Hidden by {{ c.moderated_by || 'staff' }}@if (c.moderation_reason) { · {{ c.moderation_reason }} }</span> }
-                  <app-comment-reply [comment]="c" [canPublish]="canPublish()" [source]="sources().get(c.post_id) ?? ''" (changed)="put($event)">
-                    <button type="button" class="btn small" [disabled]="busy()" (click)="c.status === 'Hidden' ? restore(c) : ask(c)">{{ c.status === 'Hidden' ? 'Restore' : 'Hide' }}<span class="sr-only"> the comment by {{ c.author }}</span></button>
-                  </app-comment-reply>
+            <ul class="grid">
+              @for (t of rows().slice(0, limit()); track t.id) {
+                <li>
+                  <button type="button" class="tile" (click)="open(t.id)">
+                    <span class="pic">
+                      @if (t.photo) { <app-content-thumb [fileId]="t.photo" ratio="4 / 3" /> }
+                      @else { <span class="words" aria-hidden="true">{{ t.body || t.title }}</span> }
+                    </span>
+                    <span class="tt">{{ t.title }}</span>
+                    <span class="muted sub">{{ t.kind }} · {{ ago(t.at) }}@if (t.x.status === 'Archived') { · Archived }</span>
+                    <span class="nums">
+                      <span><app-icon name="heart" [size]="15" />{{ t.likes }}<span class="sr-only"> {{ t.likes === 1 ? 'like' : 'likes' }}</span></span>
+                      <span><app-icon name="chat" [size]="15" />{{ t.comments }}<span class="sr-only"> {{ t.comments === 1 ? 'comment' : 'comments' }}</span></span>
+                      <span><app-icon name="share" [size]="15" />{{ t.shares }}<span class="sr-only"> {{ t.shares === 1 ? 'share' : 'shares' }}</span></span>
+                    </span>
+                  </button>
                 </li>
               }
             </ul>
-            @if (next()) { <button type="button" class="btn small" [disabled]="moreBusy()" (click)="more()">{{ moreBusy() ? 'Loading…' : 'Show more' }}</button> }
-            @if (moreError()) { <p class="note bad" role="alert">Could not load more comments. {{ moreError() }}</p> }
-            <p class="muted foot">Showing {{ items().length }} of {{ total() }} · newest first</p>
+            @if (rows().length > limit()) { <button type="button" class="btn small more" (click)="limit.set(limit() + page)">Show more</button> }
           }
         }
       }
-      @if (canPublish()) { <p class="muted">Residents see “Hidden by the LGU” in place of a hidden comment.</p> }
-      @if (problem()) { <p class="note bad" role="alert">{{ problem() }}</p> }
     </section>
-    @if (hiding(); as c) {
-      <app-confirm-dialog title="Hide comment" confirmLabel="Hide" [danger]="true" [busy]="busy()" [disabled]="reason().trim().length < 5" (confirm)="hide(c)" (cancel)="hiding.set(null)">
-        <p>"{{ c.body }}" by {{ c.author }} leaves the app. You can restore it later.</p>
-        <label class="field">Why is it hidden? (at least 5 characters)<span class="req-mark" aria-hidden="true">*</span>
-          <textarea rows="3" aria-required="true" maxlength="300" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
-        </label>
-      </app-confirm-dialog>
+    @if (opened(); as t) {
+      <div class="veil" (mousedown)="$event.target === $event.currentTarget && close()">
+        <div class="fbox" role="dialog" aria-modal="true" aria-labelledby="fb-h" appDialog (dismiss)="close()">
+          <header><h2 id="fb-h">{{ t.source }}'s post</h2><button type="button" class="x" aria-label="Close" (click)="close()"><app-icon name="x" [size]="18" /></button></header>
+          <div class="fbody">
+            <div class="by"><span class="av" aria-hidden="true">M</span><span class="byt"><b>{{ t.source }}</b><span class="muted" [attr.title]="at(t.at)">{{ ago(t.at) }} · {{ t.kind }}@if (t.x.status === 'Archived') { · Archived }</span></span>
+              <a class="btn small" [routerLink]="['/balita/balita-posts', t.id]">Open post</a></div>
+            <h3>{{ t.title }}</h3>
+            @if (t.body) { <p class="ptext">{{ t.body }}</p> }
+            <app-post-media [media]="t.media" />
+            <p class="fcount"><span><app-icon name="heart" [size]="15" />{{ t.likes }} {{ t.likes === 1 ? 'like' : 'likes' }}</span><span class="r">{{ t.comments }} {{ t.comments === 1 ? 'comment' : 'comments' }}</span><span>{{ t.shares }} {{ t.shares === 1 ? 'share' : 'shares' }}</span></p>
+            <app-post-comments [postId]="t.id" [canModerate]="canPublish()" [canComment]="t.x.status === 'Published' && t.x['allow_comments'] !== false" [source]="t.source" (counted)="count(t.id, $event)" />
+          </div>
+        </div>
+      </div>
     }
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .back { display: inline-flex; align-items: center; gap: var(--s-1); align-self: flex-start; color: var(--brand-700); font-size: var(--fs-sm); min-height: var(--ctl-sm); }
     .wrapc { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4) calc(var(--s-4) + var(--s-0)); }
-    h1 { font-size: var(--fs-2xl); font-weight: 600; }
-    .frow { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
-    /* Picker B: the post filter is a square field with the shared chevron. */
-    .psel { display: inline-flex; max-width: 100%; min-width: 0; }
-    .psel select { max-width: 20rem; min-width: 0; cursor: pointer; }
-    .cms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-    .cms li { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); padding: var(--s-3) 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
-    .who { display: flex; justify-content: space-between; gap: var(--s-2); width: 100%; font-size: var(--fs-xs); color: var(--muted); } .who b { color: var(--text); font-weight: 600; }
-    .plink { color: var(--muted); text-decoration: none; } .plink:hover { text-decoration: underline; color: var(--brand-700); }
-    .age { flex: none; } .body { color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; }
-    li.hid .body { color: var(--muted); } .hmeta { font-size: var(--fs-xs); color: var(--muted); display: flex; flex-wrap: wrap; gap: var(--s-1); align-items: center; }
-    .say { font-size: var(--fs-sm); color: var(--text); } .foot { font-size: var(--fs-xs); }
+    .head { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; } h1 { flex: 1; font-size: var(--fs-2xl); font-weight: 600; white-space: nowrap; }
+    .srch { display: flex; align-items: center; gap: var(--s-2); flex: 0 1 16rem; min-width: 0; min-height: var(--ctl-sm); padding: 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); color: var(--muted); } .srch input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: var(--fs-sm); color: var(--ink); } .srch input:focus { outline: none; } .srch:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .head select { cursor: pointer; }
+    .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: var(--s-3); }
+    .grid li { display: flex; min-width: 0; }
+    .tile { display: flex; flex-direction: column; gap: var(--s-1); width: 100%; min-width: 0; padding: 0 0 var(--s-3); overflow: hidden; text-align: left; font: inherit; color: var(--ink); background: var(--white); border: 1px solid var(--line); border-radius: var(--r-md); cursor: pointer; }
+    .tile:hover { border-color: var(--brand); } .tile > :not(.pic) { padding: 0 var(--s-3); }
+    .pic { display: block; margin-bottom: var(--s-1); } .pic app-content-thumb { border: 0; border-radius: 0; }
+    .words { display: flex; align-items: center; aspect-ratio: 4 / 3; padding: var(--s-3); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-sm); overflow: hidden; }
+    .tt { font-weight: 600; font-size: var(--fs-sm); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+    .sub { font-size: var(--fs-xs); }
+    .nums { display: flex; gap: var(--s-4); margin-top: auto; padding-top: var(--s-1) !important; font-size: var(--fs-sm); color: var(--slate); } .nums > span { display: inline-flex; align-items: center; gap: var(--s-1); }
+    .more { align-self: center; } .say { font-size: var(--fs-sm); color: var(--text); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); }
-    .btn.small { align-self: flex-start; }
-    .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
-    .field textarea { width: 100%; padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); font: inherit; resize: vertical; }
+    .wrapc > .btn.small:not(.more) { align-self: flex-start; }
+    .veil { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: var(--s-3); background: rgb(15 23 42 / 0.45); }
+    .fbox { display: flex; flex-direction: column; width: min(680px, 100%); max-height: 100%; border-radius: var(--r-lg); background: var(--white); box-shadow: 0 20px 50px rgb(15 23 42 / 0.25); overflow: hidden; } .fbox:focus { outline: none; }
+    header { flex: none; display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3) var(--s-2) var(--s-4); border-bottom: 1px solid var(--line); } h2 { flex: 1; min-width: 0; font-size: var(--fs-lg); font-weight: 600; }
+    .x { flex: none; display: grid; place-items: center; width: var(--ctl); height: var(--ctl); padding: 0; border: 0; border-radius: 50%; background: var(--slate-50); color: var(--ink); cursor: pointer; }
+    .fbody { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); overflow-y: auto; }
+    .by { display: flex; align-items: center; gap: var(--s-2); } .byt { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--fs-sm); } .byt .muted { font-size: var(--fs-xs); }
+    .av { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--brand); color: var(--white); box-shadow: 0 0 0 2px var(--gold-300); font-weight: 600; }
+    .fbody h3 { font-size: var(--fs-md); font-weight: 600; overflow-wrap: anywhere; } .ptext { margin: 0; white-space: pre-line; overflow-wrap: anywhere; color: var(--ink); }
+    .fcount { display: flex; gap: var(--s-3); margin: 0; padding: var(--s-2) 0; border-block: 1px solid var(--line); font-size: var(--fs-sm); color: var(--slate); } .fcount span { display: inline-flex; align-items: center; gap: var(--s-1); } .fcount .r { margin-left: auto; }
   `,
 })
 export class BalitaComments {
   private readonly access = inject(AccessService);
   private readonly api = inject(ContentApi);
-  protected readonly states = ['Visible', 'Hidden', 'All'] as const;
-  protected readonly status = signal<'Visible' | 'Hidden' | 'All'>('Visible');
-  protected readonly post = signal('');
-  protected readonly items = signal<StaffComment[]>([]);
-  protected readonly total = signal(0);
-  protected readonly next = signal<string | null>(null);
-  protected readonly moreBusy = signal(false);
-  protected readonly moreError = signal('');
-  protected readonly posts = signal<{ id: string; title: string }[]>([]);
-  /** Each post's name as its replies carry it (the server's rule), for the reply box. */
-  protected readonly sources = signal(new Map<string, string>());
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  protected readonly sorts = SORTS;
+  protected readonly page = PAGE;
+  protected readonly at = dateTime;
+  protected readonly ago = (v: string) => postTime(v);
+  protected readonly q = signal('');
+  protected readonly sort = signal<(typeof SORTS)[number]>('Newest');
+  protected readonly limit = signal(PAGE);
+  protected readonly tiles = signal<Tile[]>([]);
   protected readonly state = signal<'loading' | 'ok' | 'error' | 'denied'>('loading');
   protected readonly error = signal('');
-  protected readonly busy = signal(false);
-  protected readonly problem = signal('');
-  protected readonly hiding = signal<StaffComment | null>(null);
-  protected readonly reason = signal('');
   protected readonly canPublish = computed(() => can(this.access.current(), 'balita', 'Balita posts', 'Publish'));
-  /** Each read is numbered, so a reply to an older filter never replaces a newer one. */
+  private readonly params = toSignal(this.route.queryParamMap);
+  protected readonly opened = computed(() => {
+    const id = this.params()?.get('post');
+    return id ? (this.tiles().find((t) => t.id === id) ?? null) : null;
+  });
+  protected readonly rows = computed(() => {
+    const words = this.q().trim().toLowerCase(),
+      sort = this.sort();
+    const by = (t: Tile) =>
+      sort === 'Most comments' ? t.comments : sort === 'Most likes' ? t.likes : sort === 'Most shares' ? t.shares : 0;
+    return this.tiles()
+      .filter((t) => !words || (t.title + '\n' + t.body).toLowerCase().includes(words))
+      .sort((a, b) => by(b) - by(a) || b.at.localeCompare(a.at));
+  });
   private seq = 0;
 
   constructor() {
     effect(() => {
       this.access.current();
-      untracked(() => {
-        void this.load();
-        void this.readPosts();
-      });
+      untracked(() => void this.load());
     });
   }
 
-  private query(cursor?: string | null) {
-    return { status: this.status() === 'All' ? null : this.status(), post_id: this.post() || null, limit: PAGE, cursor: cursor ?? null };
-  }
-  /** The first page of 20, newest first, with the server's total (API-BALITA.md §3). */
   async load() {
     const n = ++this.seq;
     this.state.set('loading');
-    this.moreError.set('');
     try {
-      const r = await this.api.read<{ items: StaffComment[]; next_cursor?: string | null; total?: number }>(
-        '/staff/comments',
-        this.query(),
-      );
+      const r = await this.api.list('/staff/posts', { sort: 'created' });
       if (n !== this.seq) return;
-      this.items.set(r.items);
-      this.next.set(r.next_cursor ?? null);
-      this.total.set(r.total ?? r.items.length);
+      this.tiles.set(
+        r.items
+          .filter((p) => p.status === 'Published' || (p.status === 'Archived' && num(p['comment_count']) > 0))
+          .map((x) => {
+            const media = (Array.isArray(x['media']) ? x['media'] : []) as PostAttachment[];
+            return {
+              x,
+              id: x.id,
+              title: str(x['title']) || 'Untitled',
+              body: str(x['body']),
+              kind: str(x['kind']) || 'Balita',
+              source: str(x['official']).trim() || LGU_SOURCE,
+              at: str(x['published_at']) || str(x['created_at']) || str(x.updated_at),
+              media,
+              photo: media.find((m) => (m.type ?? 'image') === 'image')?.file_id ?? null,
+              likes: num(x['like_count']),
+              comments: num(x['comment_count']),
+              shares: num(x['share_count']),
+            };
+          }),
+      );
       this.state.set('ok');
     } catch (e) {
       if (n !== this.seq) return;
@@ -155,78 +205,18 @@ export class BalitaComments {
       }
     }
   }
-  protected async more() {
-    const n = this.seq;
-    this.moreBusy.set(true);
-    this.moreError.set('');
-    try {
-      const r = await this.api.read<{ items: StaffComment[]; next_cursor?: string | null; total?: number }>(
-        '/staff/comments',
-        this.query(this.next()),
-      );
-      if (n !== this.seq) return;
-      const seen = new Set(this.items().map((x) => x.id));
-      this.items.update((v) => [...v, ...r.items.filter((x) => !seen.has(x.id))]);
-      this.next.set(r.next_cursor ?? null);
-      this.total.set(r.total ?? this.total());
-    } catch (e) {
-      this.moreError.set(describeError(e));
-    } finally {
-      this.moreBusy.set(false);
-    }
+  protected find(v: string) {
+    this.q.set(v);
+    this.limit.set(PAGE);
   }
-  /** The post select lists every post by title (the comments are paged, so they cannot list their posts). */
-  private async readPosts() {
-    try {
-      const r = await this.api.list('/staff/posts', { sort: 'created' });
-      this.sources.set(new Map(r.items.map((p) => [p.id, String(p['official'] ?? '').trim() || LGU_SOURCE])));
-      this.posts.set(
-        r.items.map((p) => ({ id: p.id, title: String(p['title'] ?? '') || 'Untitled' })).sort((a, b) => a.title.localeCompare(b.title)),
-      );
-    } catch {
-      this.posts.set([]);
-    }
+  protected open(id: string) {
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { post: id } });
   }
-  protected pickStatus(s: 'Visible' | 'Hidden' | 'All') {
-    this.status.set(s);
-    void this.load();
+  protected close() {
+    void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
   }
-  protected pickPost(id: string) {
-    this.post.set(id);
-    void this.load();
-  }
-  protected ageOf(c: StaffComment) {
-    return age(c.created_at);
-  }
-
-  /** The server's copy of one comment, put in place. */
-  protected put(saved: StaffComment) {
-    this.items.update((all) => all.map((x) => (x.id === saved.id ? { ...x, ...saved } : x)));
-  }
-
-  protected ask(c: StaffComment) {
-    this.reason.set('');
-    this.problem.set('');
-    this.hiding.set(c);
-  }
-  protected async hide(c: StaffComment) {
-    await this.moderate(c, { action: 'hide', reason: this.reason().trim() });
-    this.hiding.set(null);
-  }
-  protected restore(c: StaffComment) {
-    return this.moderate(c, { action: 'restore' });
-  }
-  private async moderate(c: StaffComment, body: { action: 'hide' | 'restore'; reason?: string }) {
-    this.busy.set(true);
-    this.problem.set('');
-    try {
-      const saved = (await this.api.act('/staff/comments', c.id, 'moderate', body)) as unknown as StaffComment;
-      // It stays in place on this page (it no longer matches a Visible or Hidden filter after the next read).
-      this.put(saved);
-    } catch (e) {
-      this.problem.set('That did not save: ' + describeError(e));
-    } finally {
-      this.busy.set(false);
-    }
+  /** The post's comments were read or changed in the box: its tile follows. */
+  protected count(id: string, comments: number) {
+    this.tiles.update((all) => all.map((t) => (t.id === id && t.comments !== comments ? { ...t, comments } : t)));
   }
 }

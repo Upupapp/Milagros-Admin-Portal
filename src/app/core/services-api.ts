@@ -398,6 +398,8 @@ export interface WalkIn {
   purpose: string;
   form_fields: Record<string, unknown>;
   received: string[];
+  /** Scans or photos of the papers, uploaded before. */
+  attachments?: { requirement: string; file_id: string }[];
   pay_now?: 'Onsite' | 'GCash' | 'Maya';
   /** With `pay_now`: the paper Official Receipt no. */
   or_number?: string;

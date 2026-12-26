@@ -88,7 +88,7 @@ describe('BalitaPhone: a copy of the app screens', () => {
     const { el, text } = render('opened', post({ comments: false }));
     expect(el.querySelector('.dbar')!.textContent!.trim()).toBe('Balita');
     expect(el.querySelector('.bar')).toBeNull();
-    expect(el.querySelector('.dhero')).toBeNull();
+    expect(el.querySelector('app-media-grid')).toBeNull();
     expect(el.querySelector('.krow .time')!.textContent!.trim()).toBe('just now');
     expect(el.querySelectorAll('.tx')).toHaveLength(5);
     expect(el.querySelector('.tx')!.textContent).toContain('\nA second line in the same paragraph.');
@@ -99,7 +99,7 @@ describe('BalitaPhone: a copy of the app screens', () => {
     expect(el.querySelector('.cm .off')!.textContent!.trim()).toBe('Comments are turned off for this post.');
     // A photo sits inset with rounded corners at the app's 16:8.2 shape.
     const withPhoto = render('opened', post({ photo: 'f1', comments: true }));
-    expect(withPhoto.el.querySelector('.dhero')).not.toBeNull();
+    expect(withPhoto.el.querySelector('app-media-grid')).not.toBeNull();
     expect(withPhoto.text()).not.toContain('turned off');
   });
 

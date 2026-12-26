@@ -28,7 +28,7 @@ export interface HistoryEntry {
 /**
  * An appeal against a rejection (owner ruling, 3 October 2026). While it is open the request reads
  * "Under Review", as it does in the mobile app: no new status is invented. Granted, it goes back to verification; denied, it is
- * rejected for good. Someone other than the person who rejected it decides.
+ * rejected for good. Someone other than the person who rejected it decides, or a Super Admin (Kim, 27 Dec 2026).
  */
 /** Days a resident has to appeal a rejection, counted from the day it was rejected (owner ruling, 3 October 2026). */
 export const APPEAL_DAYS = 30;
@@ -252,8 +252,8 @@ export class RequestStore {
   }
 
   /** Decides an open appeal. Granted: back to verification. Denied: rejected, with no further appeal. */
-  decideAppeal(rec: RequestRecord, grant: boolean, decision: string, actor: string) {
-    if (rec.appeal?.state !== 'Open' || decision.trim().length < 10 || actor === rec.appeal.rejectedBy) return rec;
+  decideAppeal(rec: RequestRecord, grant: boolean, decision: string, actor: string, superAdmin = false) {
+    if (rec.appeal?.state !== 'Open' || decision.trim().length < 10 || (!superAdmin && actor === rec.appeal.rejectedBy)) return rec;
     const appeal: Appeal = { ...rec.appeal, state: grant ? 'Granted' : 'Denied', decision: decision.trim(), decidedBy: actor };
     return this.change(
       rec,

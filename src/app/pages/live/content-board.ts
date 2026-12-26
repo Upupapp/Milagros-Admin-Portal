@@ -21,7 +21,7 @@ import { PostComments } from './post-comments';
 import { PrivacyTools } from './privacy-tools';
 import { TemplateHelp } from './template-help';
 import { Toasts } from '../../core/toast';
-import { dateTime, fmtDate, shownFrom } from '../../core/dates';
+import { clockOf, dateTime, fmtDate, shownFrom, timeWords } from '../../core/dates';
 import { phaseTone, toneOf } from '../../core/status';
 import { searchAsYouType } from '../../core/search-as-you-type';
 import { holdsAll, holdsAny, lineAround, markWords, queryWords } from '../../core/text-match';
@@ -115,7 +115,11 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
 
       @if (!boxed() && editing(); as ed) {
         <ng-container [ngTemplateOutlet]="editorTpl" [ngTemplateOutletContext]="{ $implicit: ed }" />
-      } @else if (picked(); as x) {
+      } @else if (!area.openInBox && picked(); as x) {
+        <ng-container [ngTemplateOutlet]="panelTpl" [ngTemplateOutletContext]="{ $implicit: x }" />
+      }
+    </div>
+    <ng-template #panelTpl let-x>
         <section class="card stack side" aria-labelledby="pk-h">
           @if (area.image; as im) {
             @if (changedPicture(x)) {
@@ -140,8 +144,8 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
             <ol class="hist">@for (h of history(x); track $index) { <li><span>{{ h.what }}</span><span class="muted">{{ h.by }} · {{ date(h.at) }}</span></li> }</ol>
           }
           @if (area.key === 'templates') { <app-template-help [template]="x" [title]="$any(x)['title']" [body]="$any(x)['body']" [status]="statusOf(x)" /> }
-          @if (area.key === 'posts') { <app-post-comments [postId]="x.id" [canModerate]="mayPublish()" [source]="sourceOf(x)" /> }
-          <div class="stack" style="gap: var(--s-2)">
+          @if (area.key === 'posts') { <app-post-comments [postId]="x.id" [canModerate]="mayPublish()" [canComment]="statusOf(x) === 'Published' && $any(x)['allow_comments'] !== false" [source]="sourceOf(x)" /> }
+          <div class="stack does" style="gap: var(--s-2)">
             @if (canEdit(x)) { <button type="button" class="btn" [disabled]="busy()" (click)="startEdit(x)">Edit</button> }
             @else if (editLocked(x); as need) { <button type="button" class="btn off" disabled [attr.title]="'Your access does not include ' + need"><app-icon name="lock" [size]="14" />Edit</button> <p class="muted">Residents already see this {{ area.noun }}, so changing it needs {{ need }}.</p> }
             @for (a of actionsFor(x); track a.label) {
@@ -151,8 +155,30 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
             @if (!canEdit(x) && !actionsFor(x).length) { <p class="muted">{{ nothingToDo() }}</p> }
           </div>
         </section>
-      }
-    </div>
+    </ng-template>
+    <ng-template #fieldTpl let-f let-ed="ed">
+        <label class="field" [class.check]="f.type === 'check'" [class.half]="f.place === 'half'">
+          @if (f.type === 'check') {
+            <input type="checkbox" [checked]="!!vals()[f.key]" (change)="set(f.key, $any($event.target).checked)" /><span>{{ f.label }}</span>
+          } @else {
+            <span class="lbl">{{ f.label }}@if (f.required) {<span class="req-mark" aria-hidden="true">*</span>}@if (ed.id && isUpdated(ed, [f.key])) { <span class="pill tone-gold upd">Updated</span> }</span>
+            @switch (f.type) {
+              @case ('textarea') { <textarea rows="4" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required"></textarea> }
+              @case ('lines') { <textarea rows="3" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)"></textarea> }
+              @case ('select') { <select [value]="str(f.key)" [disabled]="!!f.fixed && !!ed.id" (change)="set(f.key, $any($event.target).value)" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required">@for (o of optionsOf(f); track o.value) { <option [value]="o.value" [selected]="str(f.key) === o.value">{{ o.label }}</option> }</select> }
+              @case ('number') { <input type="number" inputmode="numeric" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.min]="f.min ?? null" [attr.max]="f.max ?? null" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required" /> }
+              @case ('date') { <input type="date" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required" /> }
+              @case ('time') { <input type="time" [value]="clock(str(f.key))" (input)="set(f.key, timeWords($any($event.target).value))" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required" /> }
+              @default { <input type="text" [value]="str(f.key)" [disabled]="!!f.keptIn?.when(ed)" (input)="set(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required" /> }
+            }
+            @if (f.type === 'time' && keptWords(str(f.key)); as was) { <span class="muted hint">Now: {{ was }}. It stays until you pick a time.</span> }
+            @if (f.count) { <span class="muted hint">{{ str(f.key).trim().length }} of {{ f.max }} characters</span> }
+            @if (f.fixed && ed.id) { <span class="muted hint">{{ f.fixed }}</span> }
+            @else if (f.keptIn?.when(ed) && f.keptIn; as k) { <span class="muted hint">{{ k.text }} @if (mayOpen(k.tab, k.sub)) { <a class="lnk" [routerLink]="['/', k.tab, k.sub]">{{ k.label }}</a> } @else {{{ k.label }}}.</span> }
+            @else if (f.hint) { <span class="muted hint">{{ f.hint }}</span> }
+          }
+        </label>
+    </ng-template>
     <ng-template #editorTpl let-ed>
         <section class="card stack side" aria-labelledby="ed-h">
           <h2 id="ed-h" tabindex="-1">{{ ed.id ? 'Edit ' + area.noun : 'New ' + area.noun }}</h2>
@@ -170,28 +196,13 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
             </div>
           }
           <div class="efields">
-          @for (f of fieldsShown(); track f.key) {
-            <label class="field" [class.check]="f.type === 'check'">
-              @if (f.type === 'check') {
-                <input type="checkbox" [checked]="!!vals()[f.key]" (change)="set(f.key, $any($event.target).checked)" /><span>{{ f.label }}</span>
-              } @else {
-                <span class="lbl">{{ f.label }}@if (f.required) {<span class="req-mark" aria-hidden="true">*</span>}@if (ed.id && isUpdated(ed, [f.key])) { <span class="pill tone-gold upd">Updated</span> }</span>
-                @switch (f.type) {
-                  @case ('textarea') { <textarea rows="4" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required"></textarea> }
-                  @case ('lines') { <textarea rows="3" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)"></textarea> }
-                  @case ('select') { <select [value]="str(f.key)" [disabled]="!!f.fixed && !!ed.id" (change)="set(f.key, $any($event.target).value)" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required">@for (o of optionsOf(f); track o.value) { <option [value]="o.value" [selected]="str(f.key) === o.value">{{ o.label }}</option> }</select> }
-                  @case ('number') { <input type="number" inputmode="numeric" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.min]="f.min ?? null" [attr.max]="f.max ?? null" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required" /> }
-                  @case ('date') { <input type="date" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required" /> }
-                  @default { <input type="text" [value]="str(f.key)" [disabled]="!!f.keptIn?.when(ed)" (input)="set(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required" /> }
-                }
-                @if (f.count) { <span class="muted hint">{{ str(f.key).trim().length }} of {{ f.max }} characters</span> }
-                @if (f.fixed && ed.id) { <span class="muted hint">{{ f.fixed }}</span> }
-                @else if (f.keptIn?.when(ed) && f.keptIn; as k) { <span class="muted hint">{{ k.text }} @if (mayOpen(k.tab, k.sub)) { <a class="lnk" [routerLink]="['/', k.tab, k.sub]">{{ k.label }}</a> } @else {{{ k.label }}}.</span> }
-                @else if (f.hint) { <span class="muted hint">{{ f.hint }}</span> }
-              }
-            </label>
-          }
+          @for (f of rightFields(); track f.key) { <ng-container [ngTemplateOutlet]="fieldTpl" [ngTemplateOutletContext]="{ $implicit: f, ed }" /> }
           @if (area.key === 'templates') { <app-template-help [template]="ed" [title]="str('title')" [body]="str('body')" [status]="str('status')" [editing]="true" (standard)="set('title', $event.title); set('body', $event.body)" /> }
+          </div>
+          @if (leftFields().length) {
+            <div class="eleft">@for (f of leftFields(); track f.key) { <ng-container [ngTemplateOutlet]="fieldTpl" [ngTemplateOutletContext]="{ $implicit: f, ed }" /> }</div>
+          }
+          <div class="efoot">
           @if (missing().length) { <p class="muted">Still needed: {{ missing().join(', ') }}.</p> }
           @for (w of wrong(); track w) { <p class="notice bad" role="status">{{ w }}</p> }
           @if (formProblem()) { <p class="notice bad" role="alert">{{ formProblem() }}</p> }
@@ -204,6 +215,16 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
         </section>
     </ng-template>
 
+    @if (panelBoxed()) {
+      <div class="veil" (mousedown)="$event.target === $event.currentTarget && !busy() && picked.set(null)">
+        <div class="ebox pbox" role="dialog" aria-modal="true" aria-labelledby="pk-h" appDialog (dismiss)="!busy() && picked.set(null)">
+          <button type="button" class="x" aria-label="Close this box" [disabled]="busy()" (click)="picked.set(null)"><app-icon name="x" [size]="18" /></button>
+          @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
+          @if (conflict()) { <p class="note warn" role="status">{{ conflict() }}</p> }
+          <ng-container [ngTemplateOutlet]="panelTpl" [ngTemplateOutletContext]="{ $implicit: picked() }" />
+        </div>
+      </div>
+    }
     @if (boxed()) {
       <div class="veil">
         <div class="ebox" role="dialog" aria-modal="true" aria-labelledby="ed-h" appDialog (dismiss)="closeBox()">
@@ -241,16 +262,24 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
     figure { margin: 0; } .preview { width: 100%; } .preview.tall { width: 55%; align-self: center; }
     .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); } .pair figcaption { margin-top: var(--s-1); font-size: var(--fs-xs); color: var(--slate); text-align: center; }
     .upload { display: flex; flex-direction: column; gap: var(--s-1); }
-    .efields { display: contents; }
-    /* A pop-up is made and edited in a box over the page: its picture on the left, its words on the right. */
+    .efields, .eleft, .efoot { display: contents; }
+    /* A banner, pop-up or event is made and edited in a box over the page: its picture on the left, its words on the right, and
+       its buttons under both. */
     .veil { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: var(--s-3); background: rgb(15 23 42 / 0.45); }
     .ebox { width: min(760px, 100%); max-height: 100%; overflow-y: auto; border-radius: var(--r-lg); background: var(--white); box-shadow: 0 20px 50px rgb(15 23 42 / 0.25); }
     .ebox:focus { outline: none; }
-    .ebox .side { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--s-3) var(--s-4); align-items: start; padding: var(--s-4); border: 0; box-shadow: none; }
-    .ebox h2 { grid-column: 1 / -1; font-size: var(--fs-lg); font-weight: 600; }
-    .ebox .efields { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
-    .ebox .efields > .wrap { flex-direction: row-reverse; justify-content: flex-start; }
-    @media (max-width: 700px) { .ebox .side { grid-template-columns: minmax(0, 1fr); } }
+    .pbox { position: relative; width: min(560px, 100%); } .pbox .x { position: absolute; z-index: 1; top: var(--s-3); right: var(--s-3); display: grid; place-items: center; width: var(--ctl); height: var(--ctl); padding: 0; border: 0; border-radius: 50%; background: var(--slate-50); color: var(--ink); cursor: pointer; }
+    .pbox > .notice, .pbox > .note { margin: var(--s-4) calc(var(--ctl) + var(--s-5)) 0 var(--s-4); }
+    .ebox:not(.pbox) .side { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto auto 1fr auto; gap: var(--s-3) var(--s-4); align-items: start; padding: var(--s-4); border: 0; box-shadow: none; }
+    .ebox:not(.pbox) h2 { grid-column: 1 / -1; font-size: var(--fs-lg); font-weight: 600; }
+    .ebox .upload { grid-column: 1; } .ebox .efields { grid-column: 2; grid-row: 2 / span 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); align-items: start; min-width: 0; }
+    .ebox .efields > * { grid-column: 1 / -1; } .ebox .efields > .half { grid-column: auto; }
+    .ebox .eleft { grid-column: 1; grid-row: 3; align-self: stretch; display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; } .ebox .eleft .field, .ebox .eleft textarea { flex: 1 1 auto; }
+    .ebox .efoot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); } .ebox .efoot > p { flex: 1 1 14rem; } .ebox .efoot > p.notice { flex-basis: 100%; }
+    .ebox .efoot > .wrap { flex-direction: row-reverse; justify-content: flex-start; margin-left: auto; }
+    @media (max-width: 700px) { .ebox:not(.pbox) .side { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; } .ebox .upload, .ebox .efields, .ebox .eleft { grid-column: 1; grid-row: auto; } }
+    .pbox .side { width: auto; max-width: none; padding: var(--s-4); border: 0; box-shadow: none; } .pbox .title { padding-right: calc(var(--ctl) + var(--s-2)); } .pbox .side .preview, .pbox .side .pair { margin-top: calc(var(--ctl) + var(--s-1)); }
+    .pbox .does { flex-direction: row; flex-wrap: wrap; } .pbox .does .muted { flex: 1 0 100%; }
     h3 { font-size: var(--fs-sm); font-weight: 600; }
     .hist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); } .hist li { display: flex; flex-direction: column; gap: var(--s-0); }
     .hist .said { overflow-wrap: anywhere; white-space: pre-line; } dl.kv dd { white-space: pre-line; }
@@ -390,6 +419,8 @@ export class LiveContentBoard {
   });
   /** Every choice is taken, so a new record could never be saved. */
   private readonly noneFree = computed(() => this.free()?.length === 0);
+  /** The chosen record opens in a box over the page (Kim, 26 Dec 2026), not in the panel beside the list. */
+  protected readonly panelBoxed = computed(() => !!this.area.openInBox && !!this.picked() && !this.editing());
   /** The form is open in the box over the page. */
   protected readonly boxed = computed(() => !!this.area.formInBox && !!this.editing());
   /** What the form held when it was opened. */
@@ -406,6 +437,9 @@ export class LiveContentBoard {
   protected readonly canCreate = computed(
     () => this.mayCreate() && (!this.free() || this.items().length > 0 || (!this.loading() && !this.error())),
   );
+  /** In a box form the fields marked `left` sit under the picture; the rest are on the right. */
+  protected readonly leftFields = computed(() => (this.area.formInBox ? this.fieldsShown().filter((f) => f.place === 'left') : []));
+  protected readonly rightFields = computed(() => this.fieldsShown().filter((f) => !this.leftFields().includes(f)));
   protected readonly fieldsShown = computed(() => (this.area.fields ?? []).filter((f) => f.showWhen?.(this.vals()) ?? true));
   protected readonly missing = computed(() =>
     this.fieldsShown()
@@ -594,7 +628,7 @@ export class LiveContentBoard {
 
   /** On a narrow window the panel sits below the list: go to it and put the focus on its title (content-15). */
   private reveal() {
-    if (this.boxed()) return;
+    if (this.boxed() || this.panelBoxed()) return;
     afterNextRender(
       () => {
         const root = this.host.nativeElement;
@@ -794,6 +828,12 @@ export class LiveContentBoard {
   }
   protected setAsk(key: string, v: unknown) {
     this.askVals.update((o) => ({ ...o, [key]: v }));
+  }
+  protected readonly clock = clockOf;
+  protected readonly timeWords = timeWords;
+  /** An older time in words the clock cannot show ("8:00 AM to 12:00 NN"); '' when there is none. */
+  protected keptWords(v: string) {
+    return v && !clockOf(v) && v !== 'Whole day' ? v : '';
   }
   protected str(key: string) {
     const v = this.vals()[key];

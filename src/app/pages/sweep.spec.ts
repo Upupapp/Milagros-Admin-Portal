@@ -693,7 +693,7 @@ describe('appeal against a rejection (owner ruling)', () => {
     expect(t.button('Approve')).toBeTruthy();
   });
 
-  it('does not let the person who rejected it decide the appeal, and a denied appeal is final', async () => {
+  it('does not let the person who rejected it decide the appeal, unless a Super Admin, and a denied appeal is final', async () => {
     const t = await start();
     const rec = t.requests.create(
       {
@@ -712,8 +712,9 @@ describe('appeal against a rejection (owner ruling)', () => {
     const rejected = t.requests.change(rec, {}, { to: 'Rejected', actor: 'Super Admin', remarks: 'Not a resident.' });
     const appealed = t.requests.fileAppeal(rejected, 'I have lived in Matanglad since 2019.', 'Super Admin');
     await t.go('/requests/dokyu/' + rec.id);
-    expect(t.button('Grant the appeal').disabled).toBe(true);
-    expect(text(t.q('[aria-labelledby="n-h"]')[0])).toContain('cannot decide its appeal');
+    // Kim, 27 Dec 2026: a Super Admin may decide it, also when they rejected it themselves.
+    expect(t.button('Grant the appeal').disabled).toBe(false);
+    expect(text(t.q('[aria-labelledby="n-h"]')[0])).not.toContain('cannot decide its appeal');
     expect(t.requests.decideAppeal(appealed, true, 'Granting my own rejection.', 'Super Admin').appeal!.state).toBe('Open');
     const denied = t.requests.decideAppeal(appealed, false, 'Barangay records show no residency.', 'Municipal Administrator');
     expect(denied.appeal!.state).toBe('Denied');

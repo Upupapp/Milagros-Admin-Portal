@@ -1,23 +1,25 @@
-import { AfterViewInit, Component, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { ApiClient } from '../../core/api-client';
 import { EXPORT_FORMATS, ExportFormat, OverviewSection, PREPARED_FOR_MAX } from '../../core/overview';
 import { exportFileName } from '../../core/file-names';
 import { exportError, fileNameOf, saveBlob } from '../live/export-buttons';
 import { Toasts } from '../../core/toast';
+import { DialogKeys } from '../dialog';
 
 /**
- * The overview's Export panel (OVERVIEW-SPEC §1.6, Q-50): an inline panel under the banner, not a modal. PDF, Excel
+ * The overview's Export pop-up (OVERVIEW-SPEC §1.6, Q-50; a pop-up since Kim, 27 Dec 2026, which closes by itself once
+ * the file has downloaded; the toast then names the file). PDF, Excel
  * or Word, built on the server from the same figures and filters, with an optional "Prepared for" of at most 120
  * characters that the server prints and records in the export audit. No recipients and no email (there is no email
  * channel). Nothing is preselected, so no file downloads by accident.
  */
 @Component({
   selector: 'app-overview-export',
-  // Escape closes it from anywhere while it is open (focus can be on the page while a file downloads).
-  host: { '(document:keydown.escape)': 'cancel()' },
+  imports: [DialogKeys],
   template: `
-    <section class="card stack panel" aria-labelledby="ov-export-h">
-      <h2 id="ov-export-h" tabindex="-1" #heading>Export this overview</h2>
+    <div class="veil">
+    <section class="card stack panel" role="dialog" aria-modal="true" aria-labelledby="ov-export-h" appDialog (dismiss)="cancel()">
+      <h2 id="ov-export-h" tabindex="-1" data-dialog-start>Export this overview</h2>
       <p class="muted">{{ filtersLine() }}</p>
       <p>The file holds the figures on this page, under your access, for these filters.</p>
       <fieldset>
@@ -37,10 +39,12 @@ import { Toasts } from '../../core/toast';
         <button type="button" class="btn" (click)="cancel()">Cancel</button>
       </div>
       @if (problem()) { <p class="note bad" role="alert">{{ problem() }}</p> }
-      @if (done()) { <p class="did-note" role="status">{{ done() }}</p> }
     </section>
+    </div>
   `,
   styles: `
+    .veil { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: var(--s-4); background: rgb(15 23 42 / 0.45); }
+    .panel { width: min(36rem, 100%); max-height: calc(100dvh - 2 * var(--s-4)); overflow-y: auto; }
     .panel { gap: var(--s-3); } .panel h2:focus { outline: none; } .panel h2:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
     fieldset { margin: 0; padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); display: flex; flex-direction: column; gap: var(--s-1); }
     legend { padding: 0 var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
@@ -52,10 +56,9 @@ import { Toasts } from '../../core/toast';
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); }
   `,
 })
-export class OverviewExport implements AfterViewInit {
+export class OverviewExport {
   private readonly api = inject(ApiClient);
   private readonly toasts = inject(Toasts);
-  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   protected readonly formats = EXPORT_FORMATS;
   protected readonly max = PREPARED_FOR_MAX;
   readonly section = input.required<OverviewSection>();
@@ -68,10 +71,11 @@ export class OverviewExport implements AfterViewInit {
   readonly prepared = signal('');
   readonly busy = signal('');
   readonly problem = signal('');
-  readonly done = signal('');
+  /** Closed while the file was still being made: the file and its toast still come, but there is nothing left to close. */
+  private gone = false;
 
-  ngAfterViewInit() {
-    this.heading().nativeElement.focus();
+  constructor() {
+    inject(DestroyRef).onDestroy(() => (this.gone = true));
   }
   pick(f: ExportFormat) {
     this.format.set(f);
@@ -82,7 +86,6 @@ export class OverviewExport implements AfterViewInit {
   }
   async download() {
     const f = this.format();
-    this.done.set('');
     if (!f) {
       this.problem.set('Choose PDF, Excel or Word.');
       return;
@@ -98,8 +101,8 @@ export class OverviewExport implements AfterViewInit {
       });
       const name = fileNameOf(r.headers, exportFileName(this.section() + '-overview', f));
       saveBlob(r.blob, name);
-      this.done.set('Downloaded ' + name + '.');
       this.toasts.success('Downloaded ' + name + '.');
+      if (!this.gone) this.closed.emit();
     } catch (e) {
       this.problem.set(exportError(e));
     } finally {

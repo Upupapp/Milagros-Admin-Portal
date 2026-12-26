@@ -65,7 +65,7 @@ describe('signing in', () => {
     click(q('.acct')[1]);
     await settle();
     expect(access.signedIn()!.id).toBe('mswdo2');
-    expect(router.url).toBe('/dashboard/my-work-queue');
+    expect(router.url).toBe('/dashboard/overview');
   });
 
   it('N31 (25 Dec 2026): opens the page they asked for before signing in, and their first page when they can’t open it', async () => {
@@ -76,7 +76,7 @@ describe('signing in', () => {
     TestBed.resetTestingModule();
     const staff = await start(null, '/access/permissions');
     staff.click(staff.q('.acct')[1]);
-    await until(() => staff.router.url === '/dashboard/my-work-queue');
+    await until(() => staff.router.url === '/dashboard/overview');
     expect(staff.access.signedIn()!.id).toBe('mswdo2');
   });
 

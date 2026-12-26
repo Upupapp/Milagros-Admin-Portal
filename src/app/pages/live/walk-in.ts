@@ -1,14 +1,16 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub, canRecordPayment } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { dateTime } from '../../core/dates';
+import { FileMeta, FilesApi, fileSize } from '../../core/files-api';
 import { noAnswer } from '../../core/lost-answer';
 import { ResidentRow, ResidentsApi } from '../../core/residents-api';
 import { FormField, isVisible } from '../../core/service-def';
 import {
+  CatalogItem,
   OR_HINT,
   OR_NUMBER,
   RequestDetail,
@@ -26,17 +28,41 @@ import { requestError } from './request-page';
 import { Toasts } from '../../core/toast';
 import { BackLink } from '../back-link';
 
+/** The server's limits for a requirement's file (its `requirement` purpose), said before anything is sent. */
+const MAX_FILES = 20;
+const FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+const fileRefused = (f: File) =>
+  !FILE_TYPES.includes(f.type)
+    ? 'use a JPG, PNG, WebP or PDF file.'
+    : f.size > 10 * 1024 * 1024
+      ? 'it is ' + fileSize(f.size) + ', and the most is 10 MB.'
+      : '';
+
 /**
  * Files a request for a verified resident at the counter (API mode), with the service's own form from the server.
  * The server checks the form, window and eligibility exactly as for the app, and answers with the new request. It files
  * every press as a new request, so nothing here may send the same one twice (desk check B3, 25 Dec 2026).
+ *
+ * It is a page of its own (from a service's page) and, with `box`, the pop-up a queue opens (Kim, 27 Dec 2026): that one asks
+ * for the service first. Papers the resident brought can be ticked, and a scan or photo of each can be attached.
  */
 @Component({
   selector: 'app-live-walk-in',
-  host: { class: 'detail' },
+  host: { class: 'detail', '[class.boxed]': 'box()' },
   imports: [BackLink, RouterLink, Icon, NotHere],
   template: `
-    @if (missing() && !filed()) {
+    @if (box()) {
+      <header class="bxh"><h2 id="wb-h">{{ tulong() ? 'Start an application' : 'Start a request' }}</h2><button type="button" class="btn small" [disabled]="holding()" (click)="shut.emit()">Close</button></header>
+      @if (!filed()) {
+        <label class="field">{{ tulong() ? 'Program' : 'Document' }}<span class="req-mark" aria-hidden="true">*</span>
+          <select data-dialog-start aria-required="true" [disabled]="holding() || !!unsure()" (change)="choose($any($event.target).value)"><option value="" [selected]="!key()">{{ tulong() ? 'Choose a program' : 'Choose a document' }}</option>@for (c of choices(); track c.key) { <option [value]="c.key" [selected]="c.key === key()">{{ c.name }}</option> }</select></label>
+      }
+    }
+    @if (box() && !key()) {
+      <p class="muted">The form and its requirements show here once you choose one.</p>
+    } @else if (missing() && !filed() && box()) {
+      <p class="note bad" role="alert">{{ missing() }}</p>
+    } @else if (missing() && !filed()) {
       <app-not-here what="service" [why]="missing()" to="/dokyu/services-catalogue" label="Back to the catalog" />
     } @else if (!s()) {
       @if (error()) { <div class="note bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></div> }
@@ -44,6 +70,7 @@ import { BackLink } from '../back-link';
     } @else {
       @let d = s()!;
       @let def = d.live!;
+      @if (!box()) {
       <a class="back" [appBackLink]="backUrl()" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label(hasCatalogue() ? def.name : d.kind === 'tulong' ? 'Applications' : 'Request queue') }}</a>
       <section class="banner rise">
         <span class="chip"><app-icon [name]="d.kind === 'tulong' ? 'heart' : 'doc'" [size]="24" /></span>
@@ -52,6 +79,7 @@ import { BackLink } from '../back-link';
           <p>For a resident at the counter.</p>
         </div>
       </section>
+      }
       @if (filed(); as made) {
         <section class="card stack" style="gap: var(--s-3)" aria-labelledby="wd-h">
           <h2 id="wd-h">{{ what(made) }} {{ made.reference_no }} is filed</h2>
@@ -100,7 +128,17 @@ import { BackLink } from '../back-link';
         </section>
         <section class="card stack" style="gap: var(--s-2)" aria-labelledby="wq-h">
           <h2 id="wq-h">Requirements handed over</h2>
-          @for (q of def.requirements; track q) { <label class="tick"><input type="checkbox" [checked]="received().includes(q)" [disabled]="recordMissing() && isRecord(q)" (change)="receive(q)" /> {{ q }}</label> }
+          @if (def.requirements.length) { <p class="muted">Tick what the resident brought. You can attach a scan or photo of each: JPG, PNG, WebP or PDF, up to 10 MB.</p> }
+          @for (q of def.requirements; track q) {
+            <div class="rq">
+              <label class="tick"><input type="checkbox" [checked]="received().includes(q)" [disabled]="recordMissing() && isRecord(q)" (change)="receive(q)" /> {{ q }}</label>
+              @if (!isRecord(q)) {
+                <label class="btn small attach" [class.off]="holding()"><app-icon name="upload" [size]="14" />{{ sending() === q ? 'Uploading…' : files()[q]?.length ? 'Attach more' : 'Attach a file' }}<input type="file" class="sr-only" multiple accept="image/jpeg,image/png,image/webp,application/pdf" [disabled]="holding()" [attr.aria-label]="'Attach a file: ' + q" (change)="attach(q, $any($event.target))" /></label>
+              }
+              @if (files()[q]?.length) { <ul class="got">@for (f of files()[q]; track f.id) { <li><app-icon name="doc" [size]="14" /><span class="nm">{{ f.original_name || 'File' }}</span><span class="muted">{{ size(f.size) }}</span><button type="button" class="btn small" [disabled]="holding()" [attr.aria-label]="'Remove ' + (f.original_name || 'file')" (click)="detach(q, f.id)">Remove</button></li> }</ul> }
+              @if (fileProblem()[q]) { <p class="err" role="alert">{{ fileProblem()[q] }}</p> }
+            </div>
+          }
           @if (!def.requirements.length) { <p class="muted">This service asks for no attachments.</p> }
           @if (def.payment?.required) {
             <h2 style="margin-top: var(--s-2)">Payment</h2>
@@ -130,8 +168,8 @@ import { BackLink } from '../back-link';
           @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
           <div class="wrap" style="gap: var(--s-2)">
             @if (unsure() && !maybe()) { <button type="button" class="btn primary" [disabled]="busy()" (click)="check()">{{ busy() ? 'Checking…' : 'Check if it was filed' }}</button> }
-            @else { <button type="button" class="btn" [class.primary]="!maybe()" [disabled]="busy() || !!needs()" [attr.aria-describedby]="needs() ? 'wi-needs' : null" (click)="file()">{{ busy() ? 'Filing…' : maybe() ? 'File it again' : 'File the request' }}</button> }
-            <a class="btn" [routerLink]="backUrl()">Cancel</a>
+            @else { <button type="button" class="btn" [class.primary]="!maybe()" [disabled]="busy() || !!sending() || !!needs()" [attr.aria-describedby]="needs() ? 'wi-needs' : null" (click)="file()">{{ busy() ? 'Filing…' : maybe() ? 'File it again' : 'File the request' }}</button> }
+            @if (box()) { <button type="button" class="btn" [disabled]="holding()" (click)="shut.emit()">Cancel</button> } @else { <a class="btn" [routerLink]="backUrl()">Cancel</a> }
           </div>
           @if (needs() && (!unsure() || maybe())) { <p class="fill" id="wi-needs">{{ needs() }}</p> }
         </section>
@@ -143,7 +181,15 @@ import { BackLink } from '../back-link';
     .fill { margin: 0; font-size: var(--fs-sm); color: var(--gold-800); }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; } .err { color: var(--rose); } .err { font-size: var(--fs-xs); }
     .checks { display: flex; flex-wrap: wrap; gap: var(--s-2); } .checks label, .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
-    input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--brand); }
+    input[type='checkbox'] { flex: none; width: 18px; height: 18px; accent-color: var(--brand); }
+    .rq { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1) var(--s-3); align-items: center; padding: var(--s-2) 0; border-top: 1px solid var(--line); }
+    .rq > .got, .rq > .err { grid-column: 1 / -1; margin: 0; }
+    .attach { display: inline-flex; align-items: center; gap: var(--s-1); position: relative; cursor: pointer; } .attach.off { opacity: 0.5; cursor: default; } .attach:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .got { list-style: none; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); } .got li { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); } .got .nm { min-width: 0; overflow-wrap: anywhere; } .got .btn { margin-left: auto; }
+    :host(.boxed) { display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-4); }
+    :host(.boxed) .card { padding: var(--s-4) 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; background: transparent; }
+    :host(.boxed) .card h2 { font-size: var(--fs-md); }
+    .bxh { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); } .bxh h2 { font-size: var(--fs-lg); font-weight: 600; }
     .pick { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
     .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; background: var(--brand-50); color: var(--brand-700); } .note.bad { background: var(--rose-50); color: var(--rose); }
   `,
@@ -156,7 +202,18 @@ export class LiveWalkIn {
   private readonly access = inject(AccessService);
   private readonly api = inject(ServicesApi);
   private readonly residents = inject(ResidentsApi);
-  readonly key = toSignal(this.route.paramMap.pipe(map((p) => p.get('key') ?? '')), { initialValue: '' });
+  private readonly uploads = inject(FilesApi);
+  /** The queue's pop-up: the service is chosen here, from `choices`, not by the address. */
+  readonly box = input(false);
+  readonly choices = input<readonly CatalogItem[]>([]);
+  readonly tulong = input(false);
+  /** The pop-up asks to be closed; the queue decides (it asks first when something was filled in). */
+  readonly shut = output<void>();
+  /** Filed from the pop-up, so the queue behind it can read its list again. */
+  readonly made = output<RequestDetail>();
+  private readonly chosen = signal('');
+  private readonly routeKey = toSignal(this.route.paramMap.pipe(map((p) => p.get('key') ?? '')), { initialValue: '' });
+  readonly key = computed(() => (this.box() ? this.chosen() : this.routeKey()));
   protected readonly s = signal<ServiceDetail | null>(null);
   protected readonly error = signal('');
   protected readonly missing = signal('');
@@ -169,6 +226,14 @@ export class LiveWalkIn {
   protected readonly purpose = signal('');
   protected readonly answers = signal<Record<string, unknown>>({});
   protected readonly received = signal<string[]>([]);
+  /** Files attached per requirement, uploaded as soon as they are chosen; they join the request when it is filed. */
+  protected readonly files = signal<Record<string, FileMeta[]>>({});
+  protected readonly fileProblem = signal<Record<string, string>>({});
+  /** The requirement whose files are being uploaded now. */
+  protected readonly sending = signal('');
+  protected readonly size = fileSize;
+  /** Something is on its way to the server: the pop-up stays until it has answered. */
+  readonly holding = computed(() => this.busy() || !!this.sending());
   protected readonly payNow = signal(false);
   /** The paper receipt's number for cash taken now (PAY-11, D07). */
   protected readonly orNumber = signal('');
@@ -205,14 +270,41 @@ export class LiveWalkIn {
     });
   }
 
+  /** Another service has other questions and papers; the resident stays. */
+  protected choose(key: string) {
+    if (key === this.chosen()) return;
+    this.chosen.set(key);
+    this.s.set(null);
+    for (const x of [this.answers, this.files, this.fileProblem, this.fieldErrors]) x.set({});
+    this.received.set([]);
+    for (const x of [this.purpose, this.remarks, this.orNumber, this.orProblem, this.problem, this.told]) x.set('');
+    this.payNow.set(false);
+  }
+  /** Whether closing would lose something. */
+  readonly typed = computed(
+    () =>
+      !this.filed() &&
+      (!!this.resident() ||
+        !!this.unsure() ||
+        !!this.purpose().trim() ||
+        !!this.remarks().trim() ||
+        this.received().length > 0 ||
+        Object.values(this.files()).some((f) => f.length > 0) ||
+        Object.values(this.answers()).some((v) => v !== '' && v !== false && !(Array.isArray(v) && !v.length))),
+  );
+
   async load() {
+    const key = this.key();
     this.error.set('');
     this.missing.set('');
+    if (!key) return;
     try {
-      const d = await this.api.walkInService(this.key());
+      const d = await this.api.walkInService(key);
+      if (key !== this.key()) return;
       if (!d.live) this.missing.set('It has not been published yet.');
       this.s.set(d);
     } catch (e) {
+      if (key !== this.key()) return;
       if (e instanceof ApiError && e.status === 404)
         this.missing.set('It may have been switched off or archived, or it is outside your access.');
       else this.error.set(describeError(e));
@@ -319,6 +411,38 @@ export class LiveWalkIn {
     this.received.update((r) => (r.includes(q) ? r.filter((x) => x !== q) : [...r, q]));
   }
 
+  /** Uploads what was chosen, one after the other. What the resident brought and is attached counts as handed over. */
+  protected async attach(q: string, field: HTMLInputElement) {
+    const picked = Array.from(field.files ?? []);
+    field.value = '';
+    if (!picked.length || this.holding()) return;
+    const key = this.key();
+    this.fileProblem.update((p) => ({ ...p, [q]: '' }));
+    this.sending.set(q);
+    const bad: string[] = [];
+    for (const f of picked) {
+      const held = Object.values(this.files()).reduce((n, x) => n + x.length, 0);
+      const why = held >= MAX_FILES ? `A request takes ${MAX_FILES} files at most.` : fileRefused(f);
+      if (why) {
+        bad.push(f.name + ': ' + why);
+        continue;
+      }
+      try {
+        const got = await this.uploads.uploadRequirement(f);
+        if (this.destroyed || key !== this.key()) break;
+        this.files.update((x) => ({ ...x, [q]: [...(x[q] ?? []), { ...got, original_name: got.original_name ?? f.name }] }));
+        this.received.update((r) => (r.includes(q) ? r : [...r, q]));
+      } catch (e) {
+        bad.push(f.name + ': ' + describeError(e));
+      }
+    }
+    if (bad.length) this.fileProblem.update((p) => ({ ...p, [q]: bad.join(' ') }));
+    this.sending.set('');
+  }
+  protected detach(q: string, id: string) {
+    this.files.update((x) => ({ ...x, [q]: (x[q] ?? []).filter((f) => f.id !== id) }));
+  }
+
   /** A Tulong request is called an application on its own page. */
   protected what(r: RequestRow) {
     return r.kind === 'tulong' ? 'Application' : 'Request';
@@ -327,11 +451,12 @@ export class LiveWalkIn {
   protected async file() {
     const d = this.s();
     const r = this.resident();
-    if (!d || !r || this.busy() || this.needs() || this.filed()) return;
+    if (!d || !r || this.holding() || this.needs() || this.filed()) return;
     const key = this.key();
     const made = await this.send(d, r, key);
     if (!made) return;
     this.done.set({ key, made });
+    this.made.emit(made);
     this.toasts.success(this.what(made) + ' ' + made.reference_no + ' filed for ' + made.applicant_name + '.');
     // Left while it was being filed: the message above says so, and the page they are on now stays.
     if (this.destroyed) return;
@@ -350,6 +475,7 @@ export class LiveWalkIn {
     this.lost.set(null);
     this.maybe.set(null);
     this.fieldErrors.set({});
+    const attachments = Object.entries(this.files()).flatMap(([requirement, list]) => list.map((f) => ({ requirement, file_id: f.id })));
     const form = Object.fromEntries(Object.entries(this.answers()).filter(([, v]) => v !== '' && v !== undefined));
     try {
       return await this.api.walkIn({
@@ -358,6 +484,7 @@ export class LiveWalkIn {
         purpose: this.formAsksPurpose() ? String(form['purpose'] ?? '') : this.purpose().trim(),
         form_fields: form,
         received: this.received(),
+        ...(attachments.length ? { attachments } : {}),
         ...(this.paysNow() ? { pay_now: 'Onsite' as const, or_number: this.orNumber().trim() } : {}),
         ...(this.remarks().trim() ? { remarks: this.remarks().trim() } : {}),
       });

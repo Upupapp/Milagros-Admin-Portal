@@ -88,7 +88,7 @@ type Decision = null | { kind: DecisionKind; preselect: string };
                   <div><dt>Rejected by</dt><dd>{{ a.rejectedBy || 'Not recorded' }}</dd></div>
                   <div><dt>Outcome</dt><dd>{{ a.state === 'Open' ? 'Waiting for a decision' : a.state + ' by ' + a.decidedBy + ': ' + a.decision }}</dd></div>
                 </dl>
-                <p class="muted" style="line-height: 1.5">One appeal per request. Someone other than the person who rejected it decides. Granted, the request goes back to verification; denied, the rejection is final and the resident may file a new request.</p>
+                <p class="muted" style="line-height: 1.5">One appeal per request. Someone other than the person who rejected it decides, or a Super Admin. Granted, the request goes back to verification; denied, the rejection is final and the resident may file a new request.</p>
               }
             }
             @case ('chat') {
@@ -110,7 +110,7 @@ type Decision = null | { kind: DecisionKind; preselect: string };
             @switch (a.kind) {
               @case ('appeal') {
                 <label class="field">Why the resident says the rejection was wrong<span class="req-mark" aria-hidden="true">*</span><textarea class="remarks" rows="4" aria-required="true" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="The enrollment certificate was for the current term; a clearer copy is attached."></textarea></label>
-                <span class="muted">Use the resident's own words. The request waits as Under Review until someone else decides.</span>
+                <span class="muted">Use the resident's own words. The request waits as Under Review until the appeal is decided.</span>
                 <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="reason().trim().length < 10" (click)="fileAppeal()">Record the appeal</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
               }
               @case ('pay') {
@@ -299,7 +299,7 @@ export class RequestPage {
       case 'grant':
       case 'deny':
         if (v.text.length < 10) return;
-        this.requests.decideAppeal(r, d.kind === 'grant', v.text, actor);
+        this.requests.decideAppeal(r, d.kind === 'grant', v.text, actor, !!this.access.current()?.superAdmin);
         break;
     }
     this.moved(stepDone(step.label, step.to));
@@ -321,9 +321,12 @@ export class RequestPage {
   protected readonly steps = computed(() => {
     const r = this.rec();
     if (!r) return [];
-    // An appeal has its own two steps, decided by someone other than the person who rejected the request.
+    // An appeal has its own two steps, decided by someone other than the person who rejected the request, or by a Super Admin (Kim, 27 Dec 2026).
     if (r.appeal?.state === 'Open') {
-      const same = this.actor() === r.appeal.rejectedBy ? 'The person who rejected it cannot decide its appeal.' : '';
+      const same =
+        !this.access.current()?.superAdmin && this.actor() === r.appeal.rejectedBy
+          ? 'The person who rejected it cannot decide its appeal.'
+          : '';
       return [
         { label: 'Grant the appeal', action: 'Approve', to: 'Under Verification', allowed: this.canDo('Approve'), blocked: same },
         { label: 'Deny the appeal', action: 'Approve', to: 'Rejected', danger: true, allowed: this.canDo('Approve'), blocked: same },

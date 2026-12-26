@@ -131,6 +131,13 @@ export class FilesApi {
     return this.api.get<FileMeta>('/files/' + encodeURIComponent(id));
   }
 
+  /** A paper a resident brought to the counter, for the request about to be filed (the server keeps it to that request). */
+  uploadRequirement(file: File): Promise<FileMeta> {
+    const data = new FormData();
+    data.append('file', file, file.name);
+    return this.api.post<FileMeta>('/files', data, { query: { purpose: 'requirement' }, retryUnauthorized: false });
+  }
+
   /** A new signed link for this one open. Not cached: an old link may have expired. */
   private async link(id: string): Promise<string> {
     const r = await this.api.get<{ url?: string; path?: string; expires_at?: string }>('/files/' + encodeURIComponent(id) + '/url');

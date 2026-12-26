@@ -103,7 +103,7 @@ Rejected ─▶ Record an appeal ─▶ Under Review ─▶ Grant ─▶ Under V
 
 - **Record an appeal** (Process): the resident's grounds, in their words. One appeal per request.
 - While it waits, the request reads Under Review, the same as in the app. No new status is invented.
-- **Grant** or **Deny** (Approve), each with a reason. The person who rejected the request cannot decide its appeal.
+- **Grant** or **Deny** (Approve), each with a reason. The person who rejected the request cannot decide its appeal, unless they are a Super Admin.
 - Denied: the rejection is final and the resident may file a new request.
 - The Appeal tab shows the grounds, who rejected, who decided, and why.
 

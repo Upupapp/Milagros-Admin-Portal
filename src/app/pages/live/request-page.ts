@@ -146,7 +146,7 @@ export function requestError(e: unknown): string {
         [filed]="(d.source === 'Imported' ? 'before the app (imported from a file)' : d.source === 'Mobile App' ? 'in the mobile app' : 'at the counter') + ' on ' + date(d.submitted_at)" [status]="d.status" [tone]="tone(d.status)" [switchedOff]="svc.isOff(d)" [imported]="d.source === 'Imported'" [updated]="changedKeys().has('status')" [notice]="notice()" />
       @if (svc.isOff(d)) { <p class="svc-off" role="note" style="padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); background: var(--slate-50); color: var(--slate)">This service is switched off: it is no longer in the app and takes no new requests. This request carries on as usual.</p> }
 
-      @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
+      @if (problem() && !step()) { <div class="note bad" role="alert">{{ problem() }}</div> }
       @if (conflict()) {
         <div class="note warn" role="alert">{{ conflict() }}
           @if (changed().length) { <ul class="upd-list">@for (c of changed(); track c) { <li><span class="pill tone-gold">Updated</span> {{ c }}</li> }</ul> }
@@ -238,7 +238,7 @@ export function requestError(e: unknown): string {
                   <div><dt>Rejected by</dt><dd>{{ a.rejected_by || 'Not recorded' }}</dd></div>
                   <div><dt>Outcome</dt><dd>{{ a.state === 'open' ? 'Waiting for a decision' : (a.state === 'granted' ? 'Granted' : 'Denied') + ' by ' + a.decided_by + ' on ' + date(a.decided_at) + ': ' + a.decision }}</dd></div>
                 </dl>
-                <p class="muted" style="line-height: 1.5">One appeal per request. Someone other than the person who rejected it decides. Granted, the request goes back to verification; denied, the rejection is final and the resident may file a new request.</p>
+                <p class="muted" style="line-height: 1.5">One appeal per request. Someone other than the person who rejected it decides, or a Super Admin. Granted, the request goes back to verification; denied, the rejection is final and the resident may file a new request.</p>
               }
             }
             @case ('chat') {
@@ -271,70 +271,70 @@ export function requestError(e: unknown): string {
               }
             </div>
           }
-          @if (step(); as s) {
-            @switch (form()) {
-              @case ('appeal') {
-                <label class="field">Why the resident says the rejection was wrong<span class="req-mark" aria-hidden="true">*</span><textarea class="remarks" rows="4" aria-required="true" [value]="text()" (input)="text.set($any($event.target).value)" placeholder="The enrollment certificate was for the current term; a clearer copy is attached."></textarea></label>
-                <span class="muted">Use the resident's own words (at least 10 characters). The request waits as Under Review until someone else decides.</span>
-              }
-              @case ('release') {
-                <label class="field">Released to<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [value]="releasedTo()" (input)="releasedTo.set($any($event.target).value)" placeholder="Full name of the person picking it up" /></label>
-                <fieldset class="how"><legend>How did you check them?</legend>
-                  <label class="opt"><input type="radio" name="how" [checked]="!idChecked()" (change)="idChecked.set(false)" />The resident showed the claim code from the app</label>
-                  @if (!idChecked()) { <label class="field">Claim code<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [value]="code()" (input)="code.set($any($event.target).value); releaseProblem.set('')" placeholder="XXXX-XXXX" autocomplete="off" [attr.aria-invalid]="releaseProblem() ? 'true' : null" [attr.aria-describedby]="releaseProblem() ? 'rel-problem' : null" /></label> }
-                  <label class="opt"><input type="radio" name="how" [checked]="idChecked()" (change)="idChecked.set(true)" />I checked a valid ID instead</label>
-                  @if (idChecked()) {
-                    <div class="wrap" style="gap: var(--s-2)">
-                      <label class="field" style="flex: 1 1 180px">ID shown<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" (change)="idType.set($any($event.target).value)"><option value="">Choose one</option>@for (t of idTypes; track t.key) { <option [value]="t.key" [selected]="idType() === t.key">{{ t.label }}</option> }</select></label>
-                      <label class="field" style="flex: 0 1 140px">Last 4 digits<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" inputmode="numeric" pattern="[0-9]{4}" [value]="last4()" (input)="onLast4($any($event.target))" placeholder="9012" autocomplete="off" /></label>
-                      @if (last4Trimmed()) { <p class="muted" role="status">Only the last 4 digits were kept. The full ID number is never saved.</p> }
-                    </div>
-                  }
-                  @if (releaseProblem()) { <p class="note bad" id="rel-problem" role="alert">{{ releaseProblem() }}</p> }
-                </fieldset>
-                @if (d.kind === 'tulong') {
-                  <!-- QA (1 Dec 2026): the payout's form and the amount released, so the resident's record shows the amount. -->
-                  <div class="wrap" style="gap: var(--s-2)">
-                    <label class="field" style="flex: 1 1 160px">Given as<select (change)="payForm.set($any($event.target).value)">
-                      <option value="" [selected]="!payForm()">As the program gives it</option>
-                      @for (f of payForms; track f) { <option [value]="f" [selected]="payForm() === f">{{ f }}</option> }
-                    </select></label>
-                    <!-- [attr.value] only fills the box when it opens. [value] wrote into it at every key: going back over 5000.00 dropped the point, and "50" typed next made 500050 (review, 25 Dec 2026). -->
-                    <label class="field" style="flex: 1 1 160px">Amount released, ₱ (Optional)<input type="number" min="0.01" step="0.01" inputmode="decimal" [attr.value]="payAmount()" (input)="payAmount.set($any($event.target).value)" placeholder="5000.00" [attr.aria-invalid]="payAmountBad() ? 'true' : null" /></label>
-                  </div>
-                  @if (payAmountBad()) { <p class="note bad" role="alert">Enter the amount in pesos, more than zero and up to 1,000,000 (for example 5000 or 5000.50), or leave it blank.</p> }
-                  @if (payForm() === 'Goods' || payForm() === 'Service') { <label class="field">What was given (Optional)<input type="text" maxlength="500" [value]="payWhat()" (input)="payWhat.set($any($event.target).value)" /></label> }
-                }
-              }
-              @default {
-                <label class="field">Remarks (Optional)<textarea class="remarks" rows="4" [value]="text()" (input)="text.set($any($event.target).value)"></textarea></label>
-              }
-            }
-            <div class="wrap" style="gap: var(--s-2)">
-              <button type="button" class="btn" [class.primary]="!s.danger" [class.danger]="s.danger" [class.solid]="s.danger" [attr.aria-describedby]="releaseHint() ? 'rel-needs' : null" [disabled]="busy() || uncertain() || !ready()" (click)="submit()">{{ busy() ? 'Saving…' : s.label }}</button>
-              <button type="button" class="btn" [disabled]="busy() || uncertain()" (click)="step.set(null)">Cancel</button>
-            </div>
-            <!-- Kim, 25 Dec 2026: why Release is off, listing only what is still missing. -->
-            @if (releaseHint()) { <p class="fill" id="rel-needs">{{ releaseHint() }}</p> }
-          } @else {
-            <!-- Kim, 25 Dec 2026: a step this account can't take is not shown; one line below says who takes it. -->
-            @for (s of openSteps(); track s.to + s.label) {
-              <button type="button" class="btn step" [class.primary]="$first && !s.blocked && !s.danger" [class.danger]="s.danger" [class.off]="!!s.blocked" [disabled]="!!s.blocked || busy() || uncertain()" [attr.title]="s.blocked || null" (click)="choose(s)">@if (s.blocked) { <app-icon name="lock" [size]="14" /> }{{ s.label }}</button>
-              @if (s.blocked) { <span class="muted">{{ s.blocked }}</span> }
-            }
-            @if (!d.steps.length && d.source === 'Imported') { <p class="muted">Imported history: a past record kept as it was in the file. There are no steps to take on it.</p> }
-            @else if (!d.steps.length) { <p class="muted">{{ d.appeal?.state === 'denied' ? 'The appeal was denied, so the rejection is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
-            @if (d.wrong_level) { <p class="muted">The municipal office handles this service for the whole LGU. People with a barangay role can follow it but not act on it.</p> }
-            @else if (lockedLine()) { <p class="muted">{{ lockedLine() }}</p> }
-            @if (d.status === 'Mark to Release' && canWork()) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy() || uncertain()" (click)="confirmReissue.set(true)">Send the resident a new claim code</button> }
-            @if (confirmReissue()) {
-              <app-confirm-dialog title="Send a new claim code?" confirmLabel="Send new code" [busy]="busy()" (confirm)="reissue()" (cancel)="confirmReissue.set(false)">
-                <p>The resident's current claim code stops working, and they get a notice with the new one. Send it only if they lost the code or it expired.</p>
-              </app-confirm-dialog>
-            }
+          <!-- Kim, 25 Dec 2026: a step this account can't take is not shown; one line below says who takes it. -->
+          @for (s of openSteps(); track s.to + s.label) {
+            <button type="button" class="btn step" [class.primary]="$first && !s.blocked && !s.danger" [class.danger]="s.danger" [class.off]="!!s.blocked" [disabled]="!!s.blocked || busy() || uncertain()" [attr.title]="s.blocked || null" (click)="choose(s)">@if (s.blocked) { <app-icon name="lock" [size]="14" /> }{{ s.label }}</button>
+            @if (s.blocked) { <span class="muted">{{ s.blocked }}</span> }
+          }
+          @if (!d.steps.length && d.source === 'Imported') { <p class="muted">Imported history: a past record kept as it was in the file. There are no steps to take on it.</p> }
+          @else if (!d.steps.length) { <p class="muted">{{ d.appeal?.state === 'denied' ? 'The appeal was denied, so the rejection is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
+          @if (d.wrong_level) { <p class="muted">The municipal office handles this service for the whole LGU. People with a barangay role can follow it but not act on it.</p> }
+          @else if (lockedLine()) { <p class="muted">{{ lockedLine() }}</p> }
+          @if (d.status === 'Mark to Release' && canWork()) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy() || uncertain()" (click)="confirmReissue.set(true)">Send the resident a new claim code</button> }
+          @if (confirmReissue()) {
+            <app-confirm-dialog title="Send a new claim code?" confirmLabel="Send new code" [busy]="busy()" (confirm)="reissue()" (cancel)="confirmReissue.set(false)">
+              <p>The resident's current claim code stops working, and they get a notice with the new one. Send it only if they lost the code or it expired.</p>
+            </app-confirm-dialog>
           }
         </section>
       </div>
+    }
+    <!-- Kim, 26 Dec 2026: a step asks in a pop-up at the first click; it used to open a form here with the same button again. -->
+    @if (step(); as s) {
+      <app-confirm-dialog [title]="stepTitle(s)" [confirmLabel]="s.label" [danger]="s.danger" [busy]="busy()" [disabled]="uncertain() || !ready()" [hintId]="releaseHint() ? 'rel-needs' : ''" (confirm)="submit()" (cancel)="step.set(null)">
+        <p>{{ stepSays(s) }}</p>
+        @if (problem()) { <p class="note bad" role="alert">{{ problem() }}</p> }
+        @switch (form()) {
+          @case ('appeal') {
+            <label class="field">Why the resident says the rejection was wrong<span class="req-mark" aria-hidden="true">*</span><textarea class="remarks" rows="4" aria-required="true" [value]="text()" (input)="text.set($any($event.target).value)" placeholder="The enrollment certificate was for the current term; a clearer copy is attached."></textarea></label>
+            <span class="muted">Use the resident's own words (at least 10 characters). The request waits as Under Review until the appeal is decided.</span>
+          }
+          @case ('release') {
+            <label class="field">Released to<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [value]="releasedTo()" (input)="releasedTo.set($any($event.target).value)" placeholder="Full name of the person picking it up" /></label>
+            <fieldset class="how"><legend>How did you check them?</legend>
+              <label class="opt"><input type="radio" name="how" [checked]="!idChecked()" (change)="idChecked.set(false)" />The resident showed the claim code from the app</label>
+              @if (!idChecked()) { <label class="field">Claim code<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [value]="code()" (input)="code.set($any($event.target).value); releaseProblem.set('')" placeholder="XXXX-XXXX" autocomplete="off" [attr.aria-invalid]="releaseProblem() ? 'true' : null" [attr.aria-describedby]="releaseProblem() ? 'rel-problem' : null" /></label> }
+              <label class="opt"><input type="radio" name="how" [checked]="idChecked()" (change)="idChecked.set(true)" />I checked a valid ID instead</label>
+              @if (idChecked()) {
+                <div class="wrap" style="gap: var(--s-2)">
+                  <label class="field" style="flex: 1 1 180px">ID shown<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" (change)="idType.set($any($event.target).value)"><option value="">Choose one</option>@for (t of idTypes; track t.key) { <option [value]="t.key" [selected]="idType() === t.key">{{ t.label }}</option> }</select></label>
+                  <label class="field" style="flex: 0 1 140px">Last 4 digits<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" inputmode="numeric" pattern="[0-9]{4}" [value]="last4()" (input)="onLast4($any($event.target))" placeholder="9012" autocomplete="off" /></label>
+                  @if (last4Trimmed()) { <p class="muted" role="status">Only the last 4 digits were kept. The full ID number is never saved.</p> }
+                </div>
+              }
+              @if (releaseProblem()) { <p class="note bad" id="rel-problem" role="alert">{{ releaseProblem() }}</p> }
+            </fieldset>
+            @if (r()?.kind === 'tulong') {
+              <!-- QA (1 Dec 2026): the payout's form and the amount released, so the resident's record shows the amount. -->
+              <div class="wrap" style="gap: var(--s-2)">
+                <label class="field" style="flex: 1 1 160px">Given as<select (change)="payForm.set($any($event.target).value)">
+                  <option value="" [selected]="!payForm()">As the program gives it</option>
+                  @for (f of payForms; track f) { <option [value]="f" [selected]="payForm() === f">{{ f }}</option> }
+                </select></label>
+                <!-- [attr.value] only fills the box when it opens. [value] wrote into it at every key: going back over 5000.00 dropped the point, and "50" typed next made 500050 (review, 25 Dec 2026). -->
+                <label class="field" style="flex: 1 1 160px">Amount released, ₱ (Optional)<input type="number" min="0.01" step="0.01" inputmode="decimal" [attr.value]="payAmount()" (input)="payAmount.set($any($event.target).value)" placeholder="5000.00" [attr.aria-invalid]="payAmountBad() ? 'true' : null" /></label>
+              </div>
+              @if (payAmountBad()) { <p class="note bad" role="alert">Enter the amount in pesos, more than zero and up to 1,000,000 (for example 5000 or 5000.50), or leave it blank.</p> }
+              @if (payForm() === 'Goods' || payForm() === 'Service') { <label class="field">What was given (Optional)<input type="text" maxlength="500" [value]="payWhat()" (input)="payWhat.set($any($event.target).value)" /></label> }
+            }
+          }
+          @default {
+            <label class="field">Remarks (Optional)<textarea class="remarks" rows="4" [value]="text()" (input)="text.set($any($event.target).value)"></textarea></label>
+          }
+        }
+        <!-- Kim, 25 Dec 2026: why Release is off, listing only what is still missing. -->
+        @if (releaseHint()) { <p class="fill" id="rel-needs">{{ releaseHint() }}</p> }
+      </app-confirm-dialog>
     }
     @if (decision(); as dc) {
       <app-action-dialog [kind]="dc.kind" [ctx]="dc.ctx" [resident]="dc.resident" [requirements]="flaggable()" [preselect]="dc.preselect" [askAmount]="dc.kind === 'approve' && keepsAmount()" [busy]="busy()" [error]="decisionError()" [fieldErrors]="decisionFields()" fallbackFocus="n-h" (confirm)="decide($event)" (cancel)="closeDecision()" />
@@ -791,6 +791,22 @@ export class LiveRequestPage {
         return true;
     }
   });
+
+  /** The question of the step's pop-up: "Start verification?". */
+  protected stepTitle(s: Step) {
+    return s.label + (this.form() === 'release' ? ' to the resident?' : '?');
+  }
+  /** What taking the step does, in one line. */
+  protected stepSays(s: Step) {
+    const d = this.r();
+    return (
+      (d?.reference_no ?? 'It') +
+      (d?.applicant_name ? ' of ' + d.applicant_name : '') +
+      ' moves to ' +
+      statusText(s.to) +
+      '. The resident sees this in the app.'
+    );
+  }
 
   protected choose(s: Step) {
     if (this.busy() || this.uncertain() || !s.allowed || s.blocked) return;

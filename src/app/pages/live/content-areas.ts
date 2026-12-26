@@ -12,7 +12,8 @@ import { num } from '../../core/money';
 export interface Field {
   key: string;
   label: string;
-  type: 'text' | 'textarea' | 'select' | 'number' | 'date' | 'check' | 'lines';
+  /** 'time' is kept in words, as residents read it ("8:00 AM"), and picked with the clock. */
+  type: 'text' | 'textarea' | 'select' | 'number' | 'date' | 'time' | 'check' | 'lines';
   options?: readonly string[];
   /** Friendly text for a raw option value (the value itself is what is sent). */
   optionLabel?: (value: string) => string;
@@ -24,6 +25,8 @@ export interface Field {
   min?: number;
   max?: number;
   hint?: string;
+  /** In a box form: half a row, beside the next half; or in the left column under the picture (Kim, 27 Dec 2026). */
+  place?: 'half' | 'left';
   /** Shows "12 of 25" under a text. */
   count?: boolean;
   /** Each choice is for one record only (a pop-up's app tab): gives the choice a record has. New offers the free ones. */
@@ -106,6 +109,8 @@ export interface Area {
   bannerPill?: string;
   /** New and Edit open in a box over the page instead of the panel beside the list (Kim, 26 Dec 2026: pop-ups). */
   formInBox?: boolean;
+  /** A record opens in a box over the page instead of the panel beside the list (Kim, 26 Dec 2026). */
+  openInBox?: boolean;
   /** Told when New is pressed while every choice of a `oneEach` field is taken (Kim, 26 Dec 2026). */
   allMade?: { title: string; body: string };
   /** Shown above the list (the server's own note, e.g. "fixed reference data"). */
@@ -505,14 +510,16 @@ export const AREAS: Record<string, Area> = {
     ],
     fields: [
       { key: 'title', label: 'Title', type: 'text', required: true, min: 3, max: 200 },
-      { key: 'starts_on', label: 'Starts on', type: 'date', required: true },
+      { key: 'starts_on', label: 'Starts on', type: 'date', required: true, place: 'half' },
       {
         key: 'ends_on',
         label: 'Ends on (Optional)',
         type: 'date',
+        place: 'half',
         check: (v, c) => (s(c.vals['starts_on']) && v < s(c.vals['starts_on']) ? 'this is before the start date' : null),
       },
-      { key: 'time_label', label: 'Time', type: 'text', max: 60, hint: 'For example 8:00 AM.' },
+      { key: 'time_label', label: 'Time', type: 'time', place: 'half', hint: 'Leave it empty for a whole-day event.' },
+      { key: 'category', label: 'Category', type: 'select', optionsFrom: 'categories', blank: 'No category', place: 'half' },
       { key: 'venue', label: 'Venue', type: 'text', required: true, min: 2, max: 200 },
       {
         key: 'barangay',
@@ -522,14 +529,15 @@ export const AREAS: Record<string, Area> = {
         blank: 'Whole LGU',
         hint: 'Choose a barangay only when the event is for its residents. Everyone can still see it in the app.',
       },
-      { key: 'category', label: 'Category', type: 'select', optionsFrom: 'categories', blank: 'No category' },
       { key: 'is_free', label: 'Free to attend', type: 'check' },
-      { key: 'summary', label: 'Summary', type: 'textarea', max: 500 },
+      { key: 'summary', label: 'Summary', type: 'textarea', max: 500, place: 'left' },
     ],
     createNeed: 'Write',
     editNeed: 'Write',
     editable: notArchived,
     editAlso: publishWhenLive,
+    formInBox: true,
+    openInBox: true,
     liveEditNote: (x) => (upcoming(x) ? 'Those who marked it Interested get an alert when its date, time or venue changes.' : ''),
     values: (x) => ({
       title: x['title'],
@@ -546,7 +554,7 @@ export const AREAS: Record<string, Area> = {
       title: s(v['title']).trim(),
       starts_on: v['starts_on'],
       ends_on: nullIfBlank(v['ends_on']),
-      time_label: s(v['time_label']).trim(),
+      time_label: s(v['time_label']).trim() || 'Whole day',
       venue: s(v['venue']).trim(),
       barangay: nullIfBlank(v['barangay']),
       category: nullIfBlank(v['category']),
@@ -656,6 +664,8 @@ export const AREAS: Record<string, Area> = {
     }),
     actions: appContent('banner', true),
     empty: 'No home banners yet.',
+    formInBox: true,
+    openInBox: true,
   },
   posters: {
     key: 'posters',
@@ -726,6 +736,7 @@ export const AREAS: Record<string, Area> = {
     }),
     actions: appContent('pop-up', true),
     empty: 'No pop-up posters yet.',
+    openInBox: true,
     formInBox: true,
     allMade: {
       title: 'All app tabs already have a pop-up',
@@ -773,6 +784,8 @@ export const AREAS: Record<string, Area> = {
     body: (v) => ({ line_a: s(v['line_a']).trim(), line_b: s(v['line_b']).trim() }),
     actions: appContent('welcome screen', false),
     empty: 'No welcome screens.',
+    formInBox: true,
+    openInBox: true,
   },
   incidents: {
     key: 'incidents',

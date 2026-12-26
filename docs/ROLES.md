@@ -96,6 +96,9 @@ app. The mapping in `roles.ts` is a proposal for the LGU to confirm. The reasoni
 - **The head of an office decides; its staff do the work up to the decision.** A staff role is the head's role
   without Approve, Refund, Publish, Grant, Revoke, Suspend, Issue and Close, except where an owner ruling lets the
   staff keep one (`staffKeeps` in `roles.ts`; see "Owner rulings of 18 November 2026" below).
+- Every role opens Dashboard › Overview with View (Kim, 26 Dec 2026: "everyone should have their dashboard"). The page counts
+  only the areas, items and barangays the person's own access holds. The backend brings everyone who already has some access
+  up to it once, also people with a role staff made or none (`role-rulings.ts`, `everyone_overview`).
 - A barangay role sees only its own barangay. It keeps the barangays the person already had, and otherwise
   starts with none, to be chosen on the person's page in Admin users (Barangays).
 - The Municipal Administrator sees every tab and manages access. The Mayor sees every tab, view only.
@@ -246,6 +249,14 @@ Centre administrative review (`MDRRMO_SAKUNA` in `roles.ts`). This replaces the 
   `mdrrmo_full_sakuna`).
 
 In the sample-data build the sample MDRRMO Head and MDRRMO Staff 1 hold these two roles.
+
+## No planning officers (Kim, 27 December 2026)
+
+"Do we need planning officers? Remove them" and "give move approvals to the civil registrar". The two roles of the Municipal
+Planning & Development Coordinator's Office are gone. The office stays in `OFFICES` (`officeOnly`), because it is one of the
+offices the LGU lists and residents deal with it; nobody signs in to the portal for it. The Municipal Civil Registrar and the
+Civil Registrar staff approve moves in and out of a barangay, as they do births and deaths. Backend ruling
+`moves_to_civil_registrar` brings people who already hold those roles up to it.
 
 ## Request chat (FE-12)
 

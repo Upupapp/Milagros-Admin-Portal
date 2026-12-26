@@ -1,5 +1,5 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FOR_RELEASE, readOverviewQuery, undatedNote } from '../../core/list-filters';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
@@ -18,6 +18,8 @@ import { fmtDate } from '../../core/dates';
 import { statusText, toneOf } from '../../core/status';
 import { StepProgress, statusStepStates } from '../step-progress';
 import { RowOpen } from '../row-open';
+import { DialogKeys } from '../dialog';
+import { LiveWalkIn } from '../live/walk-in';
 import { requirementKind } from '../request-requirements';
 
 /** The request's path through the office, as the resident sees it in the app (mobile request_milestones.dart). */
@@ -80,12 +82,22 @@ export function publishedDays(words: unknown): number | null {
  */
 @Component({
   selector: 'app-dokyu-queue-board',
-  imports: [RowOpen, PageFrame, BoardTabs, RouterLink, Icon, ListState, CursorPager, FilterPanel, StepProgress],
+  imports: [RowOpen, DialogKeys, LiveWalkIn, PageFrame, BoardTabs, RouterLink, Icon, ListState, CursorPager, FilterPanel, StepProgress],
   template: `
     <app-page-frame [tab]="tab" [active]="sub" [title]="title" [board]="true" [live]="true" [figures]="figures()" [desc]="desc">
       @if (canImport()) { <a inBanner class="btn light" routerLink="/tulong/imports">Import past records</a> }
     </app-page-frame>
-    <app-board-tabs label="Filter by status" [tabs]="chips()" [(selected)]="status" />
+    <div class="qrow">
+      <app-board-tabs label="Filter by status" [tabs]="chips()" [(selected)]="status" />
+      @if (fileable().length) { <button type="button" class="btn primary start" (click)="starting.set(true)"><app-icon name="plus" [size]="16" />{{ kind === 'tulong' ? 'Start an application' : 'Start a request' }}</button> }
+    </div>
+    @if (starting()) {
+      <div class="veil">
+        <div class="wbox" role="dialog" aria-modal="true" aria-labelledby="wb-h" appDialog (dismiss)="closeStart()">
+          <app-live-walk-in [box]="true" [tulong]="kind === 'tulong'" [choices]="fileable()" (shut)="closeStart()" (made)="filedHere()" />
+        </div>
+      </div>
+    }
     @if (undated) { <p class="bnote">{{ undated }}</p> }
     <div class="bsplit">
       <section class="bcard rise d2" aria-labelledby="rq-h" [attr.aria-busy]="list.loading()">
@@ -101,13 +113,6 @@ export function publishedDays(words: unknown): number | null {
           <span class="bnote">{{ shown() }}</span>
           <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of requests" (prev)="list.prev()" (next)="list.next()" />
         </div>
-        @if (fileable().length) {
-          <div class="walkin" role="group" aria-labelledby="wi-l">
-            <label id="wi-l" for="wi-pick" class="bsub">New walk-in request</label>
-            <select id="wi-pick" (change)="pick.set($any($event.target).value)"><option value="">Choose a service</option>@for (c of fileable(); track c.key) { <option [value]="c.key">{{ c.name }}</option> }</select>
-            <button type="button" class="btn small primary" [disabled]="!pick()" (click)="startWalkIn()">Start</button>
-          </div>
-        }
         <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" [what]="noun + 's'" [empty]="emptyText()" (retry)="list.retry()" />
         @if (list.items().length) {
           <div class="scroll-x"><table class="blist" style="min-width: 540px"><caption class="sr-only">{{ title }}</caption>
@@ -163,8 +168,9 @@ export function publishedDays(words: unknown): number | null {
   styles:
     BOARD_STYLES +
     `
-    .walkin { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-    .walkin select { min-height: var(--ctl-sm); min-width: 0; flex: 0 1 18rem; }
+    .qrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); } .qrow > .start { display: inline-flex; align-items: center; gap: var(--s-1); white-space: nowrap; }
+    .veil { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: var(--s-3); background: rgb(15 23 42 / 0.45); }
+    .wbox { width: min(760px, 100%); max-height: 100%; overflow-y: auto; border-radius: var(--r-lg); background: var(--white); box-shadow: 0 20px 50px rgb(15 23 42 / 0.25); } .wbox:focus { outline: none; }
     .t.sm { font-size: var(--fs-sm); font-weight: 400; }
     .blist td.late { color: var(--rose); font-weight: 500; }
     td .tag + .tag { margin-left: var(--s-1); }
@@ -182,7 +188,6 @@ export class DokyuQueueBoard {
   protected readonly svc = inject(DokyuServiceState);
   private readonly access = inject(AccessService);
   private readonly api = inject(ServicesApi);
-  private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   /** Dokyu's Request queue, or Tulong's Applications (route data `tab: 'tulong'`, UI review FE-18). */
   protected readonly kind: 'dokyu' | 'tulong' = this.route.snapshot?.data?.['tab'] === 'tulong' ? 'tulong' : 'dokyu';
@@ -235,7 +240,7 @@ export class DokyuQueueBoard {
     { label: 'All', value: 'all', count: this.counts()['all'] ?? null },
   ]);
   /** The chips after the open statuses: the closed ones, and a status an overview link brought. */
-  private readonly extra = [...new Set([this.fromOverview.status, 'Released', 'Rejected'])].filter(
+  private readonly extra = [...new Set([this.fromOverview.status, 'Released', 'Rejected', 'Cancelled'])].filter(
     (s) => s && s !== 'open' && s !== 'all' && !STATUSES.includes(s),
   );
   protected readonly figures = computed<BannerFigure[]>(() => {
@@ -279,7 +284,9 @@ export class DokyuQueueBoard {
 
   /** Walk-in requests: services this person can file at the counter (Process on the item). */
   private readonly catalogue = signal<CatalogItem[]>([]);
-  protected readonly pick = signal('');
+  /** The form for someone at the counter is open over the queue (Kim, 27 Dec 2026: one button instead of a list and Start). */
+  protected readonly starting = signal(false);
+  private readonly form = viewChild(LiveWalkIn);
   protected readonly fileable = computed(() => {
     const me = this.access.current();
     return me
@@ -429,8 +436,15 @@ export class DokyuQueueBoard {
     this.timer = setTimeout(() => this.query.set(v.trim()), 300);
   }
 
-  protected startWalkIn() {
-    if (this.pick()) void this.router.navigate(['/services', this.pick(), 'new-request']);
+  protected closeStart() {
+    const f = this.form();
+    if (f?.holding()) return;
+    if (!f?.typed() || confirm('Close and discard what you filled in?')) this.starting.set(false);
+  }
+  /** The new request is opened next; should its page not open, the list behind the form has it already. */
+  protected filedHere() {
+    void this.loadCounts();
+    void this.list.retry();
   }
 
   protected readonly shown = computed(() => {

@@ -137,7 +137,7 @@ describe('services from the server (API mode, A3)', () => {
     await settle(() => text().includes('DOK-2026-0001'));
     click('Start verification');
     svc.touch('req-sub', 'Submitted'); // someone else moves it meanwhile (version 1 -> 2)
-    click('Start verification', 'button.btn.primary');
+    click('Start verification', 'app-confirm-dialog button');
     await settle(() => text().includes('Someone else changed this request while you had it open.'));
     // v1.1.5: 409 VERSION_CONFLICT shows the yellow warning (not red) with what changed tagged Updated.
     expect(body.querySelector('.note.warn')!.textContent).toContain('Someone else changed this request');
@@ -145,7 +145,7 @@ describe('services from the server (API mode, A3)', () => {
     expect(calls('/staff/requests/req-sub/transition', 'POST')[0].body).toEqual({ to: 'Under Verification', version: 1 });
     await settle(() => calls('/staff/requests/req-sub').length >= 2);
     click('Start verification');
-    click('Start verification', 'button.btn.primary');
+    click('Start verification', 'app-confirm-dialog button');
     await settle(() => text().includes('Under Verification. The resident sees it in the app.'));
     expect(calls('/staff/requests/req-sub/transition', 'POST')[1].body).toEqual({ to: 'Under Verification', version: 2 });
     expect(text()).toContain('Under Verification');
@@ -206,28 +206,28 @@ describe('services from the server (API mode, A3)', () => {
     await settle(() => text().includes('Payment recorded at the counter.'));
     expect(calls('/staff/requests/req-tawad/payment', 'POST')[0].body).toEqual({ method: 'Onsite', or_number: '0012345' });
     click('Mark to release');
-    click('Mark to release', 'button.btn.primary');
+    click('Mark to release', 'app-confirm-dialog button');
     await settle(() => text().includes('A claim code was sent to the resident'));
     click('Release');
     expect(field('Released to')!.value).toBe('Lorna Dizon');
     const needs = () => body.querySelector('#rel-needs')!.textContent!.trim();
     expect(needs()).toBe('To release, fill in: Claim code.');
-    expect(find('Release', 'button.btn.primary')!.getAttribute('aria-describedby')).toBe('rel-needs');
+    expect(find('Release', 'app-confirm-dialog button')!.getAttribute('aria-describedby')).toBe('rel-needs');
     body.querySelectorAll<HTMLInputElement>('input[name=how]')[1].click();
     await settle(() => !!field('ID shown'));
     expect(needs()).toBe('To release, fill in: ID shown, Last 4 digits.');
     type(field('ID shown'), 'philsys');
     expect(Array.from((field('ID shown') as unknown as HTMLSelectElement).options).length).toBe(17); // Choose one + 16 server ID types
-    expect((find('Release', 'button.btn.primary') as HTMLButtonElement).disabled).toBe(true);
+    expect((find('Release', 'app-confirm-dialog button') as HTMLButtonElement).disabled).toBe(true);
     type(field('Last 4 digits'), '12');
-    expect((find('Release', 'button.btn.primary') as HTMLButtonElement).disabled).toBe(true); // exactly 4 digits
+    expect((find('Release', 'app-confirm-dialog button') as HTMLButtonElement).disabled).toBe(true); // exactly 4 digits
     type(field('Last 4 digits'), '9o0-12');
     expect(field('Last 4 digits')!.value).toBe('9012'); // anything but digits is dropped
     type(field('Last 4 digits'), '123456789012'); // E2E2-11: a full ID number keeps its LAST four digits
     expect(field('Last 4 digits')!.value).toBe('9012');
     expect(field('Last 4 digits')!.getAttribute('inputmode')).toBe('numeric');
     expect(body.querySelector('#rel-needs')).toBeNull();
-    click('Release', 'button.btn.primary');
+    click('Release', 'app-confirm-dialog button');
     await settle(() => text().includes('The resident was told it was released.'));
     const rel = calls('/staff/requests/req-tawad/transition', 'POST').pop()!.body as Record<string, unknown>;
     expect(rel).toMatchObject({ to: 'Released', released_to: 'Lorna Dizon', id_type: 'philsys', last4: '9012' });
@@ -267,9 +267,9 @@ describe('services from the server (API mode, A3)', () => {
     type(field('Claim code'), 'ZZZZ-9999');
     type(field('Amount released'), '-5');
     expect(text()).toContain('Enter the amount in pesos, more than zero and up to 1,000,000');
-    expect((find('Release', 'button.btn.primary') as HTMLButtonElement).disabled).toBe(true);
+    expect((find('Release', 'app-confirm-dialog button') as HTMLButtonElement).disabled).toBe(true);
     type(field('Amount released'), '2500.50');
-    click('Release', 'button.btn.primary');
+    click('Release', 'app-confirm-dialog button');
     await settle(() => !!body.querySelector('#rel-problem'));
     expect(body.querySelector('#rel-problem')!.textContent).toContain(
       "That claim code doesn't match. Check the code in the resident's app, or check a valid ID instead.",
@@ -277,7 +277,7 @@ describe('services from the server (API mode, A3)', () => {
     expect(field('Claim code')!.getAttribute('aria-invalid')).toBe('true');
     type(field('Claim code'), 'ABCD-2345');
     expect(body.querySelector('#rel-problem')).toBeNull();
-    click('Release', 'button.btn.primary');
+    click('Release', 'app-confirm-dialog button');
     await settle(() => calls('/staff/requests/tul-1/transition', 'POST').length === 2 && !text().includes('Saving…'));
     const rel = calls('/staff/requests/tul-1/transition', 'POST').pop()!.body as Record<string, unknown>;
     expect(rel).toMatchObject({ to: 'Released', claim_code: 'ABCD-2345', payout: { amount_centavos: 250050 } });
@@ -318,7 +318,7 @@ describe('services from the server (API mode, A3)', () => {
     await settle(() => calls('/staff/requests/tul-1/transition', 'POST').length === 1 && !text().includes('Saving…'));
     expect(calls('/staff/requests/tul-1/transition', 'POST')[0].body).toMatchObject({ to: 'Approved', amount_approved_centavos: 500_000 });
     click('Mark to release');
-    click('Mark to release', 'button.btn.primary');
+    click('Mark to release', 'app-confirm-dialog button');
     await settle(() => text().includes('Ready for pickup. A claim code was sent to the resident'));
     expect(text()).toContain('Amount approved');
     expect(text()).toContain('₱5,000.00');
@@ -333,7 +333,7 @@ describe('services from the server (API mode, A3)', () => {
     const { settle, text, find, click, field, type, body } = await open('sa', '/requests/dokyu/req-rej');
     await settle(() => text().includes('DOK-2026-0003'));
     click('Record an appeal');
-    const submit = () => find('Record an appeal', 'button.btn.primary') as HTMLButtonElement;
+    const submit = () => find('Record an appeal', 'app-confirm-dialog button') as HTMLButtonElement;
     type(field('Why the resident says'), 'too short');
     expect(submit().disabled).toBe(true);
     type(field('Why the resident says'), 'The income certificate for 2026 was attached on paper.');
@@ -734,20 +734,19 @@ describe('services from the server (API mode, A3)', () => {
 
   it('lets counter staff without the catalog start a walk-in from the queue, with the walk-in form from the staff endpoint (v1.1.2)', async () => {
     const { router, settle, text, body, find, click, type } = await open('tawad1', '/dokyu/request-queue');
-    await settle(() => !!body.querySelector('#wi-pick option[value=dokyu_barangay_clearance]'));
-    expect(Array.from(body.querySelectorAll<HTMLOptionElement>('#wi-pick option')).map((o) => o.value)).not.toContain('dokyu_cedula'); // paused
-    expect((find('Start') as HTMLButtonElement).disabled).toBe(true);
-    type(body.querySelector<HTMLSelectElement>('#wi-pick'), 'dokyu_barangay_clearance');
-    click('Start');
-    await settle(
-      () => router.url === '/services/dokyu_barangay_clearance/new-request' && text().includes('New walk-in request: Barangay Clearance'),
-    );
+    await settle(() => !!find('Start a request'));
+    click('Start a request');
+    const pick = () => body.querySelector<HTMLSelectElement>('.wbox select')!;
+    await settle(() => !!pick());
+    expect(Array.from(pick().options).map((o) => o.value)).not.toContain('dokyu_cedula'); // paused
+    type(pick(), 'dokyu_barangay_clearance');
+    await settle(() => text().includes('Find a verified resident'));
+    expect(router.url).toBe('/dokyu/request-queue');
     expect(calls('/staff/services/dokyu_barangay_clearance').length).toBe(1); // access walk_in for tawad1
     expect(calls('/catalog/dokyu_barangay_clearance').length).toBe(0); // no public-catalogue fallback any more
     expect(text()).toContain('Find a verified resident');
-    expect(body.querySelector('a.back')!.getAttribute('href')).toBe('/dokyu/request-queue');
-    // The walk-in form belongs to the queue it was opened from (the sidebar marks it, FE-16: no breadcrumb).
-    expect(body.querySelector('nav.side ul a.active')!.textContent!.trim()).toBe('Request queue');
+    click('Cancel', '.wbox button');
+    await settle(() => !body.querySelector('.wbox'));
   });
 
   it('shows the Purpose once when the form answer says the same', async () => {
@@ -769,7 +768,7 @@ describe('services from the server (API mode, A3)', () => {
   it('offers no walk-in to someone without Process', async () => {
     const { settle, text, body } = await open('viewer', '/dokyu/request-queue');
     await settle(() => text().includes('DOK-2026-0001') && calls('/catalog').length >= 1);
-    expect(body.querySelector('#wi-pick')).toBeNull();
+    expect(body.querySelector('.qrow .start')).toBeNull();
   });
 
   // DOKYU-TWO-SERVICES (Kim, 11 Nov 2026): two Dokyu services in the app; the others switched off and kept.

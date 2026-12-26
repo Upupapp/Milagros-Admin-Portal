@@ -96,7 +96,7 @@ describe('UI review FE-18: Tulong › Applications uses the Request queue patter
     );
     expect(el.querySelector('h1')!.textContent).toContain('Applications');
     await until(
-      () => !!el.querySelector('app-board-tabs .n') && !!el.querySelector('#wi-pick') && !!el.querySelector('td.late'),
+      () => !!el.querySelector('app-board-tabs .n') && !!el.querySelector('.qrow .start') && !!el.querySelector('td.late'),
       () => harness.detectChanges(),
     );
     const chips = Array.from(el.querySelectorAll('app-board-tabs button')).map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
@@ -111,7 +111,7 @@ describe('UI review FE-18: Tulong › Applications uses the Request queue patter
     // Tulong: red only after the programme's published time (5 working days): 2 days is not late, 9 days (5+ working days) is.
     const waiting = Array.from(el.querySelectorAll('tbody tr')).map((r) => r.querySelectorAll('td')[2]);
     expect(waiting.map((td) => td.classList.contains('late'))).toEqual([false, true]);
-    expect(el.querySelector('#wi-pick')).toBeTruthy();
+    expect(el.querySelector('.qrow .start')!.textContent!.trim()).toBe('Start an application');
     expect(Array.from(el.querySelectorAll('button.filter')).map((b) => b.textContent!.trim())).toEqual(['Claimed by me', 'Imported']);
   });
 });

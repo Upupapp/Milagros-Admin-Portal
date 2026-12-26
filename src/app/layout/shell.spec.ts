@@ -33,17 +33,17 @@ describe('the portal shell', () => {
   it('starts a fresh fixture after a previous fixture saved a different staff landing grant', async () => {
     const prior = await open('/');
     prior.access.update('mswdo2', (p) => {
-      p.tabs['dashboard'] = { subs: ['overview'], items: { Overview: ['View'] } };
+      p.tabs['dashboard'] = { subs: ['my-work-queue'], items: { 'My work queue': ['View'] } };
       return p;
     });
     localStorage.setItem('milagros-admin.people.v1', JSON.stringify(prior.access.all()));
     expect(
       JSON.parse(localStorage.getItem('milagros-admin.people.v1')!).find((p: { id: string }) => p.id === 'mswdo2').tabs.dashboard.subs,
-    ).toEqual(['overview']);
+    ).toEqual(['my-work-queue']);
     const fresh = await open('/');
     fresh.access.signIn('mswdo2');
     await fresh.go('/');
-    expect(fresh.router.url).toBe('/dashboard/my-work-queue');
+    expect(fresh.router.url).toBe('/dashboard/overview');
   });
   it('shows the Super Admin all 14 tabs and lands on the dashboard', async () => {
     const { harness, router } = await open('/');
@@ -59,8 +59,8 @@ describe('the portal shell', () => {
     harness.detectChanges();
     const body = harness.routeNativeElement!.ownerDocument.body;
     expect(tabs(body)).toEqual(['Dashboard', 'Residents', 'Tulong']);
-    // Staff land on what is waiting for them.
-    expect(router.url).toBe('/dashboard/my-work-queue');
+    // Everyone lands on their dashboard (Kim, 26 Dec 2026), which also names what is waiting for them.
+    expect(router.url).toBe('/dashboard/overview');
     await go('/tulong/applications');
     harness.detectChanges();
     // FE-17: the sub functions are listed in the sidebar only; the page has no row of sub-pills repeating them.

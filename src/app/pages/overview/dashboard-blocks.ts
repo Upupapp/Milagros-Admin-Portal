@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
@@ -124,7 +124,7 @@ const WEEKDAY = (d: string) => weekday(d.slice(0, 10));
     </app-overview-block>
     <!-- Kim's Merged board: Open work and Needs action sit between the two request charts (its row order). -->
     <ng-content select="[between]" />
-    <app-overview-block heading="Request pipeline" [aside]="title()" span="one" subject="Request figures" [state]="state()" [source]="src()" [error]="err()" (retry)="load(false)" [notes]="notes()"
+    <app-overview-block heading="Request pipeline" [aside]="title()" [span]="alone() ? 'full' : 'one'" subject="Request figures" [state]="state()" [source]="src()" [error]="err()" (retry)="load(false)" [notes]="notes()"
       caption="Open now, by step; then the requests released this week" emptyText="No requests are open.">
       <app-label-bars name="Request pipeline" [rows]="pipelineBars()" [height]="10" [spread]="true" />
     </app-overview-block>
@@ -132,6 +132,8 @@ const WEEKDAY = (d: string) => weekday(d.slice(0, 10));
   styles: `:host { display: contents; }`,
 })
 export class RequestCharts {
+  /** Nothing sits beside the pipeline (someone without a work queue): it takes the whole row. */
+  readonly alone = input(false);
   private readonly api = inject(ServiceAnalyticsApi);
   private readonly access = inject(AccessService);
   readonly replies = signal<Partial<Record<Kind, ServiceAnalytics>>>({});

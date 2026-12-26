@@ -113,6 +113,16 @@ describe('Request queue: what waits for whom', () => {
     expect(t.button('Resubmitted').textContent!.replace(/\s+/g, ' ').trim()).toMatch(/^Resubmitted ?1$/);
     expect(requests).toHaveBeenCalledWith(expect.objectContaining({ status: 'Under Review', appeal: 'open' }));
   });
+  it('lists the cancelled ones too, counted, beside Released and Rejected (Kim, 27 Dec 2026)', async () => {
+    const t = mount(DokyuQueueBoard, sa, { requests: queue({ open: 1, Cancelled: 3 }, {}) });
+    const chips = () => (t.fixture.componentInstance as unknown as { chips: () => Array<{ label: string; count: number | null }> }).chips();
+    await until(() => chips().find((c) => c.label === 'Cancelled')?.count === 3, t.tick);
+    expect(
+      chips()
+        .map((c) => c.label)
+        .slice(-4),
+    ).toEqual(['Released', 'Rejected', 'Cancelled', 'All']);
+  });
   it('says To check for a file that was sent, and Not received yet only when there is none (D15)', async () => {
     const r = request({
       requirements: [

@@ -99,6 +99,10 @@ export class ContentApi {
   read<T>(path: string, query: Query = {}): Promise<T> {
     return this.api.get<T>(path, { query });
   }
+  /** A call of its own, outside the create/patch/act shapes (the LGU's comments on a post). */
+  send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, query?: Query): Promise<T> {
+    return this.api.request<T>(method, path, { body, query });
+  }
   one(path: string, id: string): Promise<ContentItem> {
     return this.api.get<ContentItem>(path + '/' + encodeURIComponent(id));
   }

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiClient, ApiError } from '../../core/api-client';
 import { OverviewExport } from './overview-export';
 import { fileDate } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 
 /** Q-50 (OVERVIEW-SPEC §1.6): PDF, Excel or Word from the server, an optional "Prepared for" of at most 120 characters. */
 function render(download: ReturnType<typeof vi.fn>) {
@@ -19,8 +20,9 @@ function render(download: ReturnType<typeof vi.fn>) {
 }
 
 describe('Q-50 overview export panel', () => {
-  it('opens on its heading, names the filters, and preselects no format', () => {
+  it('opens as a pop-up on its heading, names the filters, and preselects no format', () => {
     const { el } = render(vi.fn());
+    expect(el.querySelector('.veil > [role="dialog"]')?.getAttribute('aria-modal')).toBe('true');
     expect(document.activeElement?.id).toBe('ov-export-h');
     expect(el.textContent).toContain('Last 7 days · 4 to 10 Nov 2026 · All barangays · All incident types');
     expect(Array.from(el.querySelectorAll<HTMLInputElement>('input[type=radio]')).map((r) => r.checked)).toEqual([false, false, false]);
@@ -46,6 +48,8 @@ describe('Q-50 overview export panel', () => {
     URL.createObjectURL = vi.fn(() => 'blob:x');
     URL.revokeObjectURL = vi.fn();
     const { f, el, button } = render(download);
+    const closed = vi.fn();
+    f.componentInstance.closed.subscribe(closed);
     const input = el.querySelector<HTMLInputElement>('#ov-prepared')!;
     expect(input.maxLength).toBe(120);
     input.value = '  Sample provincial office (test only)  ';
@@ -54,11 +58,8 @@ describe('Q-50 overview export panel', () => {
     expect(el.querySelector('#ov-prepared-count')?.textContent).toBe('40 of 120');
     el.querySelectorAll<HTMLInputElement>('input[type=radio]')[2].dispatchEvent(new Event('change'));
     button('Download').click();
-    await vi.waitFor(() => {
-      f.detectChanges();
-      expect(el.querySelector('.did-note')).not.toBeNull();
-    });
-    f.detectChanges();
+    // Kim, 27 Dec 2026: it closes by itself once the file has downloaded.
+    await vi.waitFor(() => expect(closed).toHaveBeenCalledTimes(1));
     const [path, opts] = download.mock.calls[0];
     expect(path).toBe('/staff/overview-exports/sakuna');
     expect(opts.query).toEqual({
@@ -69,7 +70,25 @@ describe('Q-50 overview export panel', () => {
       prepared_for: 'Sample provincial office (test only)',
     });
     // No file name from the server: the portal's own, `milagros-<what>-<Manila day>.<ext>` (standards batch 4).
-    expect(el.querySelector('.did-note')?.textContent).toBe('Downloaded milagros-sakuna-overview-' + fileDate() + '.docx.');
+    expect(TestBed.inject(Toasts).list().at(-1)?.text).toBe('Downloaded milagros-sakuna-overview-' + fileDate() + '.docx.');
+  });
+
+  it('closed while the file is still being made: the file still comes, and nothing is closed twice', async () => {
+    let answer!: (v: unknown) => void;
+    const download = vi.fn(() => new Promise((r) => (answer = r)));
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    const { f, el, button } = render(download);
+    const closed = vi.fn();
+    f.componentInstance.closed.subscribe(closed);
+    el.querySelectorAll<HTMLInputElement>('input[type=radio]')[0].dispatchEvent(new Event('change'));
+    button('Download').click();
+    await vi.waitFor(() => expect(download).toHaveBeenCalled());
+    const toasts = TestBed.inject(Toasts);
+    f.destroy();
+    answer({ blob: new Blob(['x']), headers: new Headers() });
+    await vi.waitFor(() => expect(toasts.list().at(-1)?.text).toContain('Downloaded '));
+    expect(closed).not.toHaveBeenCalled();
   });
 
   it('says why the server refused, and Esc or Cancel closes the panel', async () => {
@@ -84,6 +103,7 @@ describe('Q-50 overview export panel', () => {
       expect(el.querySelector('.note.bad')).not.toBeNull();
     });
     expect(el.querySelector('.note.bad')?.textContent).toBe('Your access does not include these records.');
+    expect(closed).not.toHaveBeenCalled();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     button('Cancel').click();
     expect(closed).toHaveBeenCalledTimes(2);

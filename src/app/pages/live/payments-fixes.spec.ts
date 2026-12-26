@@ -605,6 +605,28 @@ describe('New walk-in request', () => {
     expect(ticks(t)[1].disabled).toBe(false);
     expect(t.button('File the request').disabled).toBe(false);
   });
+  it('sends the files attached to a requirement, and says why one is refused (Kim, 27 Dec 2026)', async () => {
+    const uploadRequirement = vi.fn((f: File) =>
+      Promise.resolve({ id: 'file-' + f.name, purpose: 'requirement', mime: f.type, size: f.size, original_name: f.name }),
+    );
+    const t = await walkIn(sa, '₱155.00', vi.fn().mockRejectedValue(orUsed()));
+    (t.page as unknown as { uploads: unknown }).uploads = { uploadRequirement };
+    // The record's details are typed, so only the ID takes files.
+    const boxes = [...t.el.querySelectorAll<HTMLInputElement>('input[type=file]')];
+    expect(boxes).toHaveLength(1);
+    const put = (...files: File[]) => {
+      Object.defineProperty(boxes[0], 'files', { value: files, configurable: true });
+      boxes[0].dispatchEvent(new Event('change'));
+    };
+    put(new File(['x'], 'id.jpg', { type: 'image/jpeg' }), new File(['x'], 'notes.txt', { type: 'text/plain' }));
+    await until(() => t.text().includes('notes.txt: use a JPG, PNG, WebP or PDF file.') && t.text().includes('id.jpg'), t.tick);
+    expect(uploadRequirement).toHaveBeenCalledTimes(1);
+    expect(ticks(t)[0].checked).toBe(true);
+    t.type(t.field('whose record it is'), 'Record of: Synthetic Resident');
+    t.press('File the request');
+    const sent = t.file.mock.calls[0][0];
+    expect(sent.attachments).toEqual([{ requirement: sent.received[0], file_id: 'file-id.jpg' }]);
+  });
   it('needs the Official Receipt no. for cash, sends it, and says when it is used (PAY-11, D07, PAY-10)', async () => {
     const t = await walkIn(sa, '₱155.00', vi.fn().mockRejectedValue(orUsed()));
     t.type(t.field('whose record it is'), 'Record of: Synthetic Resident');

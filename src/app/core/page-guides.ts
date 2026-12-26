@@ -135,9 +135,9 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
       body: 'Each tab shows the requests at one status, with how many are there. More has the rest.',
     },
     {
-      title: 'Search, or start a walk-in',
+      title: 'Search, or start a request',
       target: 'app-dokyu-queue-board section.bcard',
-      body: 'Search by reference, resident or service. For someone at the counter, choose the service under New walk-in request and press Start.',
+      body: 'Search by reference, resident or service. For someone at the counter, press Start a request: choose the document and the resident, and attach their papers.',
     },
     {
       title: 'The selected request',
@@ -162,9 +162,9 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
       body: 'Each tab shows the applications at one status, with how many are there. More has the rest.',
     },
     {
-      title: 'Search, or start a walk-in',
+      title: 'Search, or start an application',
       target: 'app-dokyu-queue-board section.bcard',
-      body: 'Search by reference, resident or program. For someone at the counter, choose the program under New walk-in request and press Start.',
+      body: 'Search by reference, resident or program. For someone at the counter, press Start an application: choose the program and the resident, and attach their papers.',
     },
     {
       title: 'The selected application',
@@ -954,17 +954,17 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
   'app-content/home-banners': [
     {
       title: 'What this page is for',
-      body: "The pictures in the app's Home carousel, in the order residents see them.",
+      body: "The pictures staff add to the app's Home slideshow. They come after the app's own three slides, in this order.",
     },
     {
       title: 'Add a banner',
       target: 'app-live-content-board app-page-frame .btn.gold',
-      body: 'New banner asks for a picture, a description that is read aloud, a caption, an optional link and its place in the order. You only see the button when your access allows.',
+      body: 'New banner opens a form that asks for a picture, a description that is read aloud, a caption, an optional link and its place in the order. You only see the button when your access allows.',
     },
     {
       title: 'The list',
       target: 'app-live-content-board .scroll-x',
-      body: 'Each banner with its caption, order and status: Draft, Live or Hidden. Click one to see it beside the list.',
+      body: 'Each banner with its caption, order and status: Draft, Live or Hidden. Click one to open it.',
     },
     {
       title: 'Publish, hide or delete',
@@ -985,7 +985,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'The list',
       target: 'app-live-content-board .scroll-x',
-      body: 'Each pop-up with its tab, who it is shown to (everyone or verified residents only) and its status. Click one to see it beside the list.',
+      body: 'Each pop-up with its tab, who it is shown to (everyone or verified residents only) and its status. Click one to open it.',
     },
     {
       title: 'Publish, hide or delete',

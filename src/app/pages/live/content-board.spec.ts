@@ -1,3 +1,4 @@
+import { clockOf, timeWords } from '../../core/dates';
 import { By } from '@angular/platform-browser';
 import { AREAS } from './content-areas';
 import { LiveContentBoard } from './content-board';
@@ -215,14 +216,14 @@ describe('A4 content pages from the server (API mode)', () => {
     await ui.settle(() => ui.text().includes('PR-2026-0002'));
     ui.click('PR-2026-0002');
     await ui.settle(() => ui.text().includes('Synthetic reviewed reply'));
-    expect(ui.find('Close')).toBeUndefined();
+    expect(ui.find('Close report')).toBeUndefined();
     expect(ui.find('Reply')?.hasAttribute('disabled')).toBe(true);
     TestBed.inject(AccessService).signOut();
     TestBed.resetTestingModule();
     ui = await open('sa', '/support/problem-reports');
     await ui.settle(() => ui.text().includes('PR-2026-0002'));
     ui.click('PR-2026-0002');
-    await ui.settle(() => !!ui.find('Close'));
+    await ui.settle(() => !!ui.find('Close report'));
     // SUP-13: a reply too short to send says why its button is off.
     const dialog = () => ui.body.querySelector('[role=alertdialog]')!.textContent!;
     ui.click('Reply');
@@ -232,9 +233,9 @@ describe('A4 content pages from the server (API mode)', () => {
     ui.type('Reply to the resident', 'Long enough now.');
     expect(dialog()).not.toContain('Write at least');
     ui.click('Cancel', '[role=alertdialog] button');
-    ui.click('Close');
+    ui.click('Close report');
     ui.type('Closing note for the resident', 'Fixed in the latest app update.');
-    ui.click('Close', '[role=alertdialog] button');
+    ui.click('Close report', '[role=alertdialog] button');
     await ui.settle(() => ui.text().includes('The report is closed.'));
     expect(calls('/staff/problem-reports/support-two/close', 'POST').map((c) => c.body)).toEqual([
       { note: 'Fixed in the latest app update.' },
@@ -296,18 +297,18 @@ describe('A4 content pages from the server (API mode)', () => {
     await ui.settle(() => ui.text().includes('PR-2026-0003'));
     ui.click('PR-2026-0003');
     await ui.settle(() => !!ui.find('Reply'));
-    expect(ui.find('Close')).toBeUndefined();
+    expect(ui.find('Close report')).toBeUndefined();
     TestBed.inject(AccessService).signOut();
     TestBed.resetTestingModule();
     ui = await open('sa', '/support/problem-reports');
     await ui.settle(() => ui.text().includes('PR-2026-0003'));
     ui.click('PR-2026-0003');
-    await ui.settle(() => !!ui.find('Close'));
-    ui.click('Close');
+    await ui.settle(() => !!ui.find('Close report'));
+    ui.click('Close report');
     await ui.settle(() => !!ui.body.querySelector('[role=alertdialog]'));
     expect(ui.body.querySelector('[role=alertdialog]')!.textContent).toContain('your note is the answer the resident reads');
     ui.type('Closing note for the resident', 'Duplicate of PR-2026-0002.');
-    ui.click('Close', '[role=alertdialog] button');
+    ui.click('Close report', '[role=alertdialog] button');
     await ui.settle(() =>
       ui
         .text()
@@ -315,9 +316,9 @@ describe('A4 content pages from the server (API mode)', () => {
           'Closing note for the resident: write a closing note (5 to 500 characters); nobody has replied, so it is the answer the resident reads.',
         ),
     );
-    ui.click('Close');
+    ui.click('Close report');
     ui.type('Closing note for the resident', 'Duplicate of PR-2026-0002.');
-    ui.click('Close', '[role=alertdialog] button');
+    ui.click('Close report', '[role=alertdialog] button');
     await ui.settle(() => ui.text().includes('The report is closed.'));
     expect(calls('/staff/problem-reports/support-three/close', 'POST').map((c) => c.body)).toEqual([
       { note: 'Duplicate of PR-2026-0002.' },
@@ -452,6 +453,37 @@ describe('A4 content pages from the server (API mode)', () => {
     click('Try again');
     await settle(() => text().includes('Eye screening'));
     expect(text()).toContain('7 Oct 2026'); // human date
+  });
+
+  it('events: New opens in a box; the time is picked with the clock and kept in words', async () => {
+    const { settle, text, click, body, harness } = await open('sa', '/balita/events');
+    await settle(() => text().includes('Eye screening'));
+    click('Eye screening');
+    click('Edit');
+    const box = () => body.querySelector<HTMLElement>('.ebox:not(.pbox)[role=dialog]');
+    expect(box()).toBeTruthy();
+    // Kim, 27 Dec 2026: the picture and the summary share the left side; dates, time and category sit two to a row.
+    expect(box()!.querySelector('.eleft')!.textContent).toContain('Summary');
+    expect([...box()!.querySelectorAll('.efields .half .lbl')].map((x) => x.textContent!.replace('*', '').trim())).toEqual([
+      'Starts on',
+      'Ends on (Optional)',
+      'Time',
+      'Category',
+    ]);
+    const time = box()!.querySelector<HTMLInputElement>('input[type=time]')!;
+    time.value = '13:30';
+    time.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    click('Save changes');
+    await settle(() => !box());
+    expect(calls('/staff/events/e1', 'PATCH').at(-1)!.body).toMatchObject({ time_label: '1:30 PM' });
+    expect([clockOf('8:00 AM'), clockOf('12:05 pm'), clockOf('12:00 AM'), clockOf('8:00 AM to 12:00 NN')]).toEqual([
+      '08:00',
+      '12:05',
+      '00:00',
+      '',
+    ]);
+    expect([timeWords('00:15'), timeWords('12:00'), timeWords('')]).toEqual(['12:15 AM', '12:00 PM', '']);
   });
 
   it('says no number before the list was read, and takes nothing away when it can’t be read again (S26, S27)', async () => {
@@ -722,8 +754,8 @@ describe('A4 content pages from the server (API mode)', () => {
   });
 
   it('goes to the panel when it sits below the list (content-15)', async () => {
-    const ui = await open('sa', '/balita/events');
-    await ui.settle(() => ui.text().includes('Eye screening'));
+    const ui = await open('sa', '/balita/balita-posts/manage');
+    await ui.settle(() => ui.text().includes('Coastal cleanup'));
     const went: string[] = [];
     const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       const below = this.classList.contains('side');
@@ -734,16 +766,50 @@ describe('A4 content pages from the server (API mode)', () => {
       went.push(this.getAttribute('aria-labelledby') ?? '');
     };
     try {
-      ui.click('Eye screening');
+      ui.click('Coastal cleanup this Saturday');
       await ui.settle(() => went.includes('pk-h'));
       expect(document.activeElement?.id).toBe('pk-h');
-      ui.click('New event');
+      ui.click('Edit');
       await ui.settle(() => went.includes('ed-h'));
       expect(document.activeElement?.id).toBe('ed-h');
     } finally {
       rect.mockRestore();
       HTMLElement.prototype.scrollIntoView = scroll;
     }
+  });
+
+  it('events and problem reports open in a box over the page, and Close or Escape leaves it', async () => {
+    const ui = await open('sa', '/balita/events');
+    await ui.settle(() => ui.text().includes('Eye screening'));
+    const box = () => ui.body.querySelector<HTMLElement>('.pbox[role=dialog]');
+    expect(box()).toBeNull();
+    ui.click('Eye screening');
+    expect(box()!.textContent).toContain('Venue');
+    box()!.querySelector<HTMLButtonElement>('.x')!.click();
+    await ui.settle(() => !box());
+    ui.click('Eye screening');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await ui.settle(() => !box());
+  });
+
+  it('a banner opens, is edited and is made in a box over the page (Kim, 27 Dec 2026)', async () => {
+    const ui = await open('sa', '/app-content/home-banners');
+    await ui.settle(() => ui.text().includes('The MILAGROS letters'));
+    ui.click('The MILAGROS letters');
+    const box = () => ui.body.querySelector<HTMLElement>('.veil [role=dialog]');
+    expect(box()!.classList).toContain('pbox');
+    ui.click('Edit');
+    await ui.settle(() => !!box() && !box()!.classList.contains('pbox'));
+    expect(box()!.querySelector('#ed-h')!.textContent).toBe('Edit banner');
+    ui.click('Cancel');
+    // Back to the banner itself, then out.
+    await ui.settle(() => !!box()?.classList.contains('pbox'));
+    box()!.querySelector<HTMLButtonElement>('.x')!.click();
+    await ui.settle(() => !box());
+    ui.click('New banner');
+    await ui.settle(() => !!box());
+    expect(box()!.querySelector('#ed-h')!.textContent).toBe('New banner');
+    expect(ui.body.querySelectorAll('section.side')).toHaveLength(1);
   });
 
   it('opens the report the queue named, shows the thread, and says who answered first (IMP-01, SUP-05, 09, 12)', async () => {
@@ -1149,13 +1215,13 @@ describe('A4 review fixes (Ericson)', () => {
     await settle(() => text().includes('Coastal cleanup this Saturday'));
     click('Coastal cleanup this Saturday');
     await settle(() => text().includes('Comments (2)'));
-    // Oldest first, as residents read them.
-    expect(text().indexOf('First synthetic comment')).toBeLessThan(text().indexOf('Second synthetic comment'));
+    // Newest first when none has a reply ("Most relevant").
+    expect(text().indexOf('Second synthetic comment')).toBeLessThan(text().indexOf('First synthetic comment'));
     const hide = Array.from(body.querySelectorAll<HTMLButtonElement>('app-post-comments button')).filter((b) =>
       b.textContent!.trim().startsWith('Hide the comment by'),
     );
     expect(hide).toHaveLength(2);
-    hide[1].click();
+    hide[0].click();
     harness.detectChanges();
     const confirm = Array.from(body.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button')).find(
       (b) => b.textContent!.trim() === 'Hide',
@@ -1168,7 +1234,7 @@ describe('A4 review fixes (Ericson)', () => {
     expect(confirm.disabled).toBe(false);
     confirm.click();
     harness.detectChanges();
-    await settle(() => text().includes('Hidden from the app by Super Admin'));
+    await settle(() => text().includes('Hidden by Super Admin'));
     expect(calls('/staff/comments/c2/moderate', 'POST')[0].body).toEqual({ action: 'hide', reason: 'Off-topic synthetic text' });
     expect(text()).toContain('Restore');
   });

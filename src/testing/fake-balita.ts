@@ -16,6 +16,9 @@ export interface FakeComment {
   moderated_by: string | null;
   moderated_at: string | null;
   moderation_reason: string | null;
+  version?: number;
+  replies?: { id: string; body: string; by: string; at: string; edited_by: string | null; edited_at: string | null }[];
+  by_lgu?: boolean;
 }
 
 /**
@@ -53,11 +56,13 @@ export function fakeBalita(api: ReturnType<typeof fakeBackend>, fc: ReturnType<t
     const t = (q.get('q') ?? '').toLowerCase();
     return !t || (String(p['title']) + '\n' + String(p['body'])).toLowerCase().includes(t);
   };
-  const visible = (postId: string) => state.comments.filter((c) => c.post_id === postId && c.status === 'Visible').length;
+  const visible = (postId: string) =>
+    state.comments.filter((c) => c.post_id === postId && c.status === 'Visible').reduce((n, c) => n + 1 + (c.replies?.length ?? 0), 0);
   const shape = (p: ContentItem): ContentItem => ({
     comment_count: visible(p.id),
     like_count: 0,
     view_count: 0,
+    share_count: 0,
     allow_comments: true,
     scheduled_at: null,
     scheduled_by: null,
@@ -165,6 +170,38 @@ export function fakeBalita(api: ReturnType<typeof fakeBackend>, fc: ReturnType<t
           : { status: 'Visible', moderated_by: null, moderation_reason: null },
       );
       return { status: 200, body: x };
+    }
+    const say = /^\/staff\/posts\/([^/]+)\/comments$/.exec(c.path);
+    if (c.method === 'POST' && say) {
+      if (!can(me, 'balita', 'Balita posts', 'Publish')) return envelope(403, 'MISSING_ACTION');
+      const x: FakeComment = {
+        id: 'lgu' + (state.comments.length + 1),
+        post_id: say[1]!,
+        post_title: '',
+        author: me.name,
+        body: (c.body as { body: string }).body,
+        status: 'Visible',
+        created_at: new Date().toISOString(),
+        moderated_by: null,
+        moderated_at: null,
+        moderation_reason: null,
+        version: 1,
+        replies: [],
+        by_lgu: true,
+      };
+      state.comments.push(x);
+      return { status: 201, body: structuredClone(x) };
+    }
+    const own = /^\/staff\/comments\/([^/]+)$/.exec(c.path);
+    if (own && (c.method === 'PUT' || c.method === 'DELETE')) {
+      const x = state.comments.find((k) => k.id === own[1])!;
+      if (!x.by_lgu) return envelope(409, 'NOT_LGU_COMMENT');
+      if (c.method === 'DELETE') {
+        state.comments.splice(state.comments.indexOf(x), 1);
+        return { status: 200, body: { deleted: true } };
+      }
+      Object.assign(x, { body: (c.body as { body: string }).body, version: (x.version ?? 0) + 1 });
+      return { status: 200, body: structuredClone(x) };
     }
     if (c.method === 'GET' && c.path === '/staff/posts/audience') {
       if (!can(me, 'balita', 'Balita posts', 'Write')) return envelope(403, 'MISSING_ACTION');

@@ -20,8 +20,6 @@ const ALL_SETTINGS: Rights = { Barangays: LOOK, 'Status labels': LOOK, Branding:
 const TABLE: Record<string, Record<Area, Rights>> = {
   mayor: { access: { 'Admin users': LOOK, Roles: LOOK, 'Audit log': LOOK }, settings: ALL_SETTINGS },
   administrator: { access: { 'Admin users': GIVE, Roles: GIVE, Permissions: GIVE, 'Audit log': GIVE }, settings: ALL_SETTINGS },
-  mpdc: { access: {}, settings: { Barangays: LOOK } },
-  'mpdc-staff': { access: {}, settings: { Barangays: LOOK } },
   hrmo: { access: { 'Admin users': LOOK, Roles: LOOK, 'Audit log': LOOK }, settings: {} },
   dpo: { access: { 'Audit log': LOOK }, settings: { 'Data retention': ['View', 'Edit'] } },
   auditor: { access: {}, settings: ALL_SETTINGS },
@@ -106,8 +104,6 @@ describe('who sees what under Administration', () => {
     expect(Object.fromEntries(Object.keys(TABLE).map((key) => [key, menu(holder(key))]))).toEqual({
       mayor: [...people, ...settings],
       administrator: [...people, ...settings],
-      mpdc: ['System settings › Barangays'],
-      'mpdc-staff': ['System settings › Barangays'],
       hrmo: people,
       dpo: ['Access control › Audit log', 'System settings › Data retention'],
       auditor: settings,
