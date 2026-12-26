@@ -1016,7 +1016,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     },
     {
       title: 'Send a broadcast',
-      target: 'app-live-broadcasts button.new',
+      target: 'app-live-broadcasts .acts > button.primary',
       body: 'New broadcast opens the form: title, message, where it shows in the app, its kind, the barangays, and when to send. You only see the button when your access allows.',
     },
     {
@@ -1027,7 +1027,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'Post a notice to all staff',
       target: 'app-live-broadcasts app-announce-notice',
-      body: 'A notice for every staff person, such as planned maintenance. They see it under System updates in their notifications. Only the Super Admin sees this form.',
+      body: 'A notice for every staff person, such as planned maintenance. They see it under System updates in their notifications. Only the Super Admin sees this button.',
     },
   ],
 
