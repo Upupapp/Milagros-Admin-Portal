@@ -223,7 +223,7 @@ const PAGE_SIZE = 10;
     /* Below that each role is a card: its name and office, then what matters of the rest, and the arrow at the right. */
     @media (max-width: 960px) {
       .roles tbody tr.go { position: relative; padding-right: var(--s-8); }
-      .roles td:first-child { padding-left: var(--s-2); }
+      .roles td:first-child { padding-left: var(--s-1); }
       .roles td::before { flex: none; }
       .roles td.whole { display: none; }
       .roles td.tgo { display: block; position: absolute; top: 50%; right: var(--s-2); width: auto; padding: 0; transform: translateY(-50%); }

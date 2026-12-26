@@ -125,7 +125,7 @@ export const TABLE_STYLES = `
   /* C7 (25 Dec 2026): below 60rem the rows are cards (styles.css, .as-cards.wide). Each fact is one short line in step with
      the toolbar, and the arrow, seen only under a pointer, takes no line of its own. */
   @media (max-width: 960px) {
-    .tlist td { padding-block: 0; border-bottom: 0; }
+    .tlist td { padding: 0 var(--s-1); border-bottom: 0; }
     .tlist td.tgo { display: none; }
     .tlist tbody tr { padding-inline: var(--s-4); }
     .tlist td:first-child { padding-left: var(--s-1); }

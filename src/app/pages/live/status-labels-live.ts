@@ -106,8 +106,8 @@ import { FoundStatus, STATUS_KINDS, StatusKind, StatusRow, findStatuses } from '
       .says tbody td.can { grid-area: 1 / 2; }
       .says tbody td.can::before { content: attr(data-label) ':'; margin: 0; }
     }
-    /* The search has a line of its own there, so it is as wide as the bar above it. */
-    @media (max-width: 700px) { .vfields { flex: 1 1 100%; } .vfields > [role='search'] { flex: 1 1 auto; } }
+    /* The search takes what is left beside the kinds, or a whole line under them. */
+    .vfields { flex: 1 1 14rem; } .vfields > [role='search'] { flex: 1 1 auto; }
     @media (max-width: 560px) { dl > div { grid-template-columns: minmax(0, 1fr); } }
   `,
 })

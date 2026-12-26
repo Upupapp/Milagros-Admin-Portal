@@ -175,7 +175,7 @@ describe('Settings › Barangays (API mode)', () => {
     expect(select('Show').value).toBe('no-staff');
     expect([...select('Show').options].map((o) => o.textContent!.trim())).toEqual([
       'All barangays (27)',
-      'Nobody registered yet (26)',
+      'Nobody registered (26)',
       'No staff of its own (26)',
       'Nobody to call yet (26)',
     ]);
@@ -365,8 +365,8 @@ describe('Settings › Barangays (API mode)', () => {
     const { page, panel, words, settle, body, card, find, row } = await open();
     expect(card('No staff of its own').text).toContain('Staff of the whole LGU serve them');
     // It doesn't count the centers either: the fourth figure is another one.
-    expect(card('Nobody registered yet').value).toBe('26');
-    expect(card('Nobody registered yet').text).toContain('Of 27 barangays Most people live in Bangad 5,033 Jamorawon 4,114');
+    expect(card('Nobody registered').value).toBe('26');
+    expect(card('Nobody registered').text).toContain('Of 27 barangays Most people live in Bangad 5,033 Jamorawon 4,114');
     expect([...body.querySelectorAll('main thead th')].map(words)).toEqual([
       'Barangay',
       'Who to call',
@@ -388,7 +388,7 @@ describe('Settings › Barangays (API mode)', () => {
     town().set('Bacolod', { residents: undefined, scoped_staff: undefined, evacuation_centers: undefined });
     const { row, card, select } = await open();
     expect(row('Bacolod').text).toContain('Not on record yet Not known Not known Not known');
-    expect([...select('Show').options].map((o) => o.textContent!.trim())).toContain('Nobody registered yet (25)');
+    expect([...select('Show').options].map((o) => o.textContent!.trim())).toContain('Nobody registered (25)');
     expect(card('No staff of its own').value).toBe('25');
   });
 

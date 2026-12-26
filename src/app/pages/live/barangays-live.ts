@@ -28,7 +28,7 @@ type Show = 'all' | 'nobody' | 'no-staff' | 'no-contact';
 type Sort = 'name' | 'people' | 'most' | 'fewest';
 const SHOW: Record<Show, string> = {
   all: 'All barangays',
-  nobody: 'Nobody registered yet',
+  nobody: 'Nobody registered',
   'no-staff': 'No staff of its own',
   'no-contact': 'Nobody to call yet',
 };

@@ -90,6 +90,7 @@ const PAGE_SIZE = 10;
     @media (min-width: 961px) { .folk td { padding-block: var(--s-2); } }
     @media (max-width: 960px) {
       .folk tbody tr.go { position: relative; padding-right: var(--s-8); }
+      .folk td:first-child { padding-left: var(--s-1); }
       .folk td::before { flex: none; }
       .folk td.tgo { display: block; position: absolute; top: 50%; right: var(--s-2); width: auto; padding: 0; transform: translateY(-50%); }
     }
