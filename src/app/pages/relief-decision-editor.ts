@@ -215,7 +215,7 @@ export class ReliefDecisionEditor {
         `Its relief operation opens on ${this.opensOn()}. Decide the request from then, or choose another operation on the What to give step.`,
       ];
     // An appeal has no waiting list beside it to say the date that stops the pack (26 Dec 2026: Approve was grey without a word).
-    if (this.appealing() && this.notYet()) {
+    if (this.appealing() && this.notYet() && !this.programStop()) {
       const al = this.context().allowance,
         next = this.day(al?.next_pack_date);
       return [

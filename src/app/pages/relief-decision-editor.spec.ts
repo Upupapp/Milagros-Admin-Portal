@@ -524,6 +524,14 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
     expect(el.textContent).toContain(
       'Approve on appeal opens on 2 Jan 2027, this family’s next pack date. It already had its make-up pack for this period, so another one isn’t open.',
     );
+    // Its program is paused as well: the date alone wouldn’t open it.
+    const paused = appeal(false);
+    fixture.componentRef.setInput('context', {
+      ...paused,
+      evaluation: { ...paused.evaluation!, reasons: [{ code: 'RELIEF_PROGRAM_PAUSED', detail: 'SYNTHETIC' }] },
+    });
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('Approve on appeal opens on');
     fixture.componentRef.setInput('context', appeal(true));
     fixture.detectChanges();
     expect(el.textContent).toContain('Can’t wait? Choose Make-up pack below.');
