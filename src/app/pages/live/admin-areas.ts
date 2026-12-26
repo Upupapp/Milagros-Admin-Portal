@@ -304,14 +304,14 @@ export const A5_AREAS: Record<string, Area> = {
     columns: [
       { label: 'Hall', keys: ['hall_name'], value: (x) => s(x['hall_name']) || barangayHall(s(x['barangay'])) },
       { label: 'Barangay', keys: ['barangay'], value: (x) => s(x['barangay']), nowrap: true },
-      { label: 'Captain', keys: ['captain'], value: (x) => orNot(x['captain']) },
+      { label: 'Punong barangay', keys: ['captain'], value: (x) => orNot(x['captain']) },
       { label: 'Contact', keys: ['contact'], value: (x) => orNot(x['contact']), nowrap: true },
       { label: 'In the app', keys: ['shown'], value: shownText, pill: shownPill, nowrap: true },
     ],
     facts: [
       { label: 'Barangay', keys: ['barangay'], value: (x) => s(x['barangay']) },
       { label: 'Address', keys: ['address'], value: (x) => orNot(x['address']) },
-      { label: 'Captain', keys: ['captain'], value: (x) => orNot(x['captain']) },
+      { label: 'Punong barangay', keys: ['captain'], value: (x) => orNot(x['captain']) },
       { label: 'Contact', keys: ['contact'], value: (x) => orNot(x['contact']) },
       { label: 'Hours', keys: ['hours_note'], value: (x) => orNot(x['hours_note'], 'Not yet available') },
     ],

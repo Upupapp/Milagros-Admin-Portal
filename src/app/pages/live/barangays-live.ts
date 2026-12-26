@@ -88,13 +88,13 @@ interface Row extends BarangayFacts {
       <h2 id="bg-h" class="sr-only">Barangays</h2>
       @if (rows().length) {
         <div class="ttools">
-          <app-table-search label="Search barangays" placeholder="Search a barangay or a captain" [value]="find()" (valueChange)="find.set($event); page.set(0)" />
+          <app-table-search label="Search barangays" placeholder="Search a barangay, a name or a number" [value]="find()" (valueChange)="find.set($event); page.set(0)" />
           <label class="vfield tsort"><span>Show</span><select aria-label="Show" (change)="show.set($any($event.target).value); page.set(0)">@for (o of showOptions(); track o.key) { <option [value]="o.key" [selected]="o.key === show()">{{ o.text }}</option> }</select></label>
           <label class="vfield tsort"><span>Sort</span><select aria-label="Sort" (change)="sort.set($any($event.target).value); page.set(0)">@for (o of sortOptions; track o.key) { <option [value]="o.key" [selected]="o.key === sort()">{{ o.text }}</option> }</select></label>
           <app-as-of [at]="readAt()" [busy]="reading()" label="Refresh the barangays" (again)="load()" />
         </div>
         @if (halls().state === 'failed') { <p class="lone" role="alert">{{ hallsFailed() }} <button type="button" class="btn small" (click)="readHalls()">Try again</button></p> }
-        @else if (noContacts()) { <p class="lone">No captain or hall number is on record yet for any barangay. @if (may().keepsHalls) {<a routerLink="/directory/barangay-halls">Add them in Directory</a>} @else { {{ askForHalls }} }</p> }
+        @else if (noContacts()) { <p class="lone">No punong barangay or hall number is on record yet for any barangay. @if (may().keepsHalls) {<a routerLink="/directory/barangay-halls">Add them in Directory</a>} @else { {{ askForHalls }} }</p> }
       }
       <app-list-state [loading]="reading()" [error]="rows().length ? '' : error()" [count]="shown().length" what="the barangays" [empty]="rows().length ? 'No barangay matches this.' : 'No barangays.'" [icon]="rows().length ? 'search' : 'inbox'" (retry)="load()" />
       @if (rows().length && !shown().length) { <button type="button" class="btn small all" (click)="showAll()">Show all {{ rows().length }}</button> }
@@ -396,11 +396,11 @@ export class LiveBarangays {
         tone: mute.length ? 'tone-gold' : 'tone-green',
         value: num(mute.length),
         say: halls.length ? '' : this.noHall(),
-        note: 'No captain and no number on record',
+        note: 'No name and no number on record',
         head: 'On record',
         side: halls.length
           ? [
-              { name: 'Captain', n: num(halls.filter((b) => b.hall!.captain).length) },
+              { name: 'Punong barangay', n: num(halls.filter((b) => b.hall!.captain).length) },
               { name: 'Number', n: num(halls.filter((b) => b.hall!.contact).length) },
               { name: 'Address', n: num(halls.filter((b) => b.hall!.address).length) },
             ]
