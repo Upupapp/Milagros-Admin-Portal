@@ -9,12 +9,12 @@ const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const SENDING_MS = 90_000;
 /** The server refused a new upload for one this browser knows nothing of. */
 export const OTHER_UPLOAD_OPEN =
-  'Another upload of yours is still open, maybe on another computer. Cancel it there in Evidence files first.';
+  'Another upload of yours is still open, maybe on another computer. Cancel it there in Evidence files, or wait 5 minutes and try again.';
 
 /**
  * The evidence file this person started to upload and didn't finish (review of 25 Dec 2026, no. 4). The server takes no other
- * file of theirs, at any center, until that upload is canceled, and only the tab that started it knew which one it was: once
- * that tab was closed on a weak line, they could never add a file again. So its numbers stay in this browser, never the file or
+ * file of theirs, at any center, until that upload is canceled or stood still for 5 minutes, and only the tab that started it
+ * knew which one it was: once that tab was closed on a weak line, they had to wait. So its numbers stay in this browser, never the file or
  * its name, and the next upload cancels it first. A file that did arrive is kept. Without storage all works as before.
  */
 @Injectable({ providedIn: 'root' })
