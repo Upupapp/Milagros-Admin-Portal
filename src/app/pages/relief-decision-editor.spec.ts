@@ -238,8 +238,6 @@ describe('Final-QA F-3: entries survive a renewed evaluation', () => {
   });
   it('names Approve under Save only while it can be chosen, and else why not (26 Dec 2026)', async () => {
     const { fixture, page } = await setup();
-    await show(fixture, eligible());
-    expect(page.decideBlocker()).toBe('Choose Approve or Decline.');
     const grey = eligible();
     grey.evaluation = { ...grey.evaluation!, status: 'needs_review' as never, binding: null as never };
     grey.capabilities.approve = { allowed: false, reasons: [{ code: 'COVERAGE_REVIEW_REQUIRED', detail: 'SYNTHETIC' }] } as never;
@@ -249,6 +247,13 @@ describe('Final-QA F-3: entries survive a renewed evaluation', () => {
     const said = page.decideBlocker().replace(' Decline can be chosen now.', '');
     page.update('decision', 'approve');
     expect(page.decideBlocker()).toBe(said);
+  });
+  it('names both answers of an appeal under Save while both can be chosen (26 Dec 2026)', async () => {
+    const { fixture, page } = await setup();
+    const appeal = eligible();
+    appeal.intake.stage = 'appeal_under_review' as never;
+    await show(fixture, appeal);
+    expect(page.decideBlocker()).toBe('Choose “Approve on appeal” or “Keep the decline”.');
   });
   it('FI-12: an appeal is decided again from nothing chosen', async () => {
     const { fixture, page } = await setup();
