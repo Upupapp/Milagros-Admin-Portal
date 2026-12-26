@@ -212,7 +212,9 @@ interface SectionView {
     .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}
     .tiles .pg + .pg{border-top:0}
     .ph{display:flex;flex-wrap:wrap;align-items:flex-start;gap:0 var(--s-3);padding:var(--s-1) var(--s-3)}
-    .ph > .tk{flex:1 1 18rem}
+    .ph > .tk{flex:1 1 11rem}
+    /* What they can do there stands at the right end, also when it gets a line of its own. */
+    .ph > .see,.ph > .only{margin-left:auto}
     .tk{display:flex;align-items:flex-start;gap:var(--s-2);min-height:var(--ctl-sm);padding:var(--s-1) 0;cursor:pointer}
     .tk:has(input:disabled){cursor:default}
     input[type='checkbox']{flex:none;width:18px;height:18px;min-height:0;margin:var(--s-0) 0 0;accent-color:var(--brand)}
@@ -250,6 +252,7 @@ interface SectionView {
       .tiles .pg:last-of-type:nth-of-type(odd){grid-column:1/-1}
     }
     @container (max-width: 640px){
+      .top app-table-search{flex:1 1 100%}
       .tiles{grid-template-columns:minmax(0,1fr)}
       .pick{flex-wrap:wrap}
       .nm{flex:1 1 6rem}

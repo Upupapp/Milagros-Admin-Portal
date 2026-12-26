@@ -1,6 +1,7 @@
 <!-- One tab of a staff member's page (owner's polish of Administration, 26 Dec 2026): their name in the green top, the four tabs of
      that person, one card with a tick on each row, and the bar "Not saved" at the bottom of the window. -->
 <app-page-frame [tab]="tab" active="admin-users" [title]="name()" [desc]="under()" [live]="true" [backTo]="{ label: 'Admin users', link: '/access/admin-users', query: { person: target() } }">
+  @if (under()) {<span inBanner class="who">{{ under() }}</span>}
   <app-person-tabs besideTabs [person]="target()" active="reviews" [unsaved]="dots()" />
   <app-as-of besideTabs [at]="control()?.server_time ?? null" [busy]="reading() || saving()" label="Read their relief reviews again" (again)="again()" />
 </app-page-frame>
