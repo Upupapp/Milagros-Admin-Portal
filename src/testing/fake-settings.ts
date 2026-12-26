@@ -52,7 +52,7 @@ export function fakeRetention(api: ReturnType<typeof fakeBackend>, safe = true) 
     ...NEVER,
     version: 0,
     ...(safe ? { min_days: KINDS[record][1], starts_at: null, previous: null } : {}),
-    ...rules[record],
+    ...(rules[record] as RetentionRule | undefined),
   });
   const counted = (record: string) => {
     const [total, oldest_at] = state.figures[record] ?? [0, null];
