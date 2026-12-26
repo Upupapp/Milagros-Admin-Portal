@@ -88,7 +88,7 @@ h3 {
   white-space: nowrap;
   cursor: pointer;
 }
-.seg a:hover {
+.seg a:not([aria-current='page']):hover {
   background: var(--paper);
   color: var(--ink);
 }

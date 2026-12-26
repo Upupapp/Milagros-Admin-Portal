@@ -137,7 +137,7 @@ import { PageFrame } from './page-frame';
     .topics { position: sticky; top: var(--s-4); align-self: start; display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-3); }
     .eyebrow { margin: 0 0 var(--s-2); padding: 0 var(--s-2); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
     .topic { min-height: var(--ctl); padding: var(--s-2) var(--s-3); border: 0; border-radius: var(--r-sm); background: transparent; font: inherit; font-size: var(--fs-md); color: var(--ink); text-align: left; cursor: pointer; }
-    .topic:hover:not(:disabled) { background: var(--paper); }
+    .topic:hover:not(:disabled, .on) { background: var(--paper); }
     .topic.on { background: var(--brand-50); color: var(--brand-700); font-weight: 600; box-shadow: inset 3px 0 0 var(--brand); }
     .topic:disabled { color: var(--muted); opacity: .6; cursor: default; }
 

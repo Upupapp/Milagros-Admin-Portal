@@ -742,14 +742,13 @@ label.field > .req-mark {
 .segmenu > a {
   justify-content: space-between;
 }
-.segmenu > button:hover,
-.segmenu > a:hover {
+.segmenu > :is(button, a):not(.on, [aria-pressed='true'], [aria-current='page']):hover {
   background: var(--paper);
   color: var(--ink);
 }
-.segmenu > .on,
-.segmenu > [aria-pressed='true'],
-.segmenu > [aria-current='page'] {
+.segmore .segmenu > .on,
+.segmore .segmenu > [aria-pressed='true'],
+.segmore .segmenu > [aria-current='page'] {
   background: var(--brand-50);
   color: var(--brand-700);
 }
