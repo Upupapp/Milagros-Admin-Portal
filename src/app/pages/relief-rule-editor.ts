@@ -50,6 +50,8 @@ export class ReliefRuleEditor {
   readonly busy = input(false);
   readonly error = input('');
   readonly uncertain = input('');
+  /** The change of another program waits to be checked: the page above says so, and nothing is saved here until then. */
+  readonly blocked = input(false);
   readonly conflict = input(false);
   /** Relief plan 4.2: the requests "Stop giving relief now" would affect, read when staff open it. */
   readonly impact = input<{ approved: number; released: number; under_review: number; waiting: number } | null>(null);
@@ -134,7 +136,9 @@ export class ReliefRuleEditor {
     );
   });
   readonly material = computed(() => completeRuleMaterial(this.draft(), this.context()));
-  readonly locked = computed(() => this.busy() || !!this.uncertain() || this.conflict() || this.changed() || !this.context().assignment);
+  readonly locked = computed(
+    () => this.busy() || !!this.uncertain() || this.blocked() || this.conflict() || this.changed() || !this.context().assignment,
+  );
   readonly canPublish = computed(
     () =>
       !this.locked() &&

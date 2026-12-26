@@ -212,6 +212,18 @@ describe('normal physical transport and recovery boundaries', () => {
     expect(c.current_claim.state).toBe('approved');
     expect(api.command).toHaveBeenCalledTimes(1);
   });
+  it('26 Dec 2026: reads the history while another request’s step waits to be checked, not while its own does', async () => {
+    const c = physicalFixture(),
+      { m, api } = fixture(c);
+    api.history.mockResolvedValue({ items: [], next_cursor: null, complete_page: true, server_time: c.server_time } as never);
+    await m.initialize(actor.person_id, c.intake.id);
+    m.pending.set({ intake_id: c.intake.id } as never);
+    await m.loadHistory();
+    expect(api.history).not.toHaveBeenCalled();
+    m.pending.set({ intake_id: id(98) } as never);
+    await m.loadHistory();
+    expect(m.history()?.items).toEqual([]);
+  });
   it('says a step is sending, not unconfirmed, while its answer is on the way (Typhoon Ada run, 21 Dec 2026)', async () => {
     const c = physicalFixture(),
       { m, api } = fixture(c);

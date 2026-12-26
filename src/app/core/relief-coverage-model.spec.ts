@@ -311,6 +311,21 @@ describe('coverage evidence and command boundaries', () => {
     ).toBe(false);
     expect(api.review).not.toHaveBeenCalled();
   });
+  it('26 Dec 2026: reads further while another request’s save waits to be checked, not while its own does', async () => {
+    const c = context();
+    c.source_count = 2;
+    c.sources.next_cursor = 'scope-generation-cursor';
+    const { m, api } = fixture(c);
+    api.sources.mockResolvedValue({ items: [source(10)], next_cursor: null, complete_page: true, server_time: time });
+    await m.initialize(actor.person_id, c.intake_id);
+    m.pending.set({ intake_id: c.intake_id } as never);
+    await m.nextSources();
+    expect(api.sources).not.toHaveBeenCalled();
+    m.pending.set({ intake_id: id(99) } as never);
+    await m.nextSources();
+    expect(m.sources()).toHaveLength(2);
+    expect(m.sourcesComplete()).toBe(true);
+  });
   it('recovers an old original against a later read-only stage without replay', async () => {
     const c = context(),
       { m, api } = fixture(c);

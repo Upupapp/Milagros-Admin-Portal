@@ -483,6 +483,9 @@ export class ReliefDecisionEditor {
   }
   decide() {
     if (!this.canDecide()) return;
+    // Pressing it makes the choice theirs, also the Approve that was chosen for them: when the request turns out changed just
+    // before sending, the card says so (26 Dec 2026: the tick only went away, and nothing was sent or said).
+    this.dirty.set(true);
     const c = this.context(),
       m = c.mapping!,
       f = this.form(),

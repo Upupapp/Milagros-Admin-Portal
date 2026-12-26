@@ -191,7 +191,8 @@ export class ReliefCoverageModel {
   async nextSources() {
     const c = this.context(),
       cursor = this.sourceCursor();
-    if (this.busy() || this.pending() || this.conflict() || !c || !cursor) return;
+    // Reading further waits only for this request's own unconfirmed save, not for another request's (26 Dec 2026).
+    if (this.busy() || this.pending()?.intake_id === this.id || this.conflict() || !c || !cursor) return;
     const epoch = this.epoch;
     this.busy.set(true);
     this.error.set('');
@@ -224,7 +225,7 @@ export class ReliefCoverageModel {
   async nextEntries() {
     const c = this.context(),
       cursor = this.entryCursor();
-    if (this.busy() || this.pending() || this.conflict() || !c || !cursor) return;
+    if (this.busy() || this.pending()?.intake_id === this.id || this.conflict() || !c || !cursor) return;
     const epoch = this.epoch;
     this.busy.set(true);
     this.error.set('');

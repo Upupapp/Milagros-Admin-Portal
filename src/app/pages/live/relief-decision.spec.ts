@@ -115,6 +115,26 @@ describe('ReliefDecisionPage', () => {
     ).not.toBeNull();
   });
 
+  it('26 Dec 2026: with another request’s decision waiting to be checked, the other steps and a new reading still open', async () => {
+    const x = await setup();
+    x.page.model.pending.set({ intake_id: 'intake-7', uuid: '00000000-0000-4000-8000-000000000002' } as never);
+    for (const [kind, page] of [
+      ['coverage', 'coverage'],
+      ['mapping', 'assessment'],
+      ['physical', 'physical'],
+    ] as const) {
+      await x.page.dispatch({ kind } as DecisionEditorIntent);
+      expect(x.navigate).toHaveBeenLastCalledWith(['/sakuna/relief-and-logistics/needs', 'intake-1', page], {
+        queryParamsHandling: 'preserve',
+      });
+    }
+    for (const kind of ['refresh', 'compare'] as const) {
+      x.init.mockClear();
+      await x.page.dispatch({ kind });
+      expect(x.init).toHaveBeenCalledWith('staff-person', 'intake-1');
+    }
+  });
+
   it('names an unconfirmed coverage command and an unconfirmed mapping before any decision', async () => {
     const x = await setup();
     x.page.model.blockingCoverage.set({ intake_id: 'intake-1' } as never);

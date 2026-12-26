@@ -135,6 +135,8 @@ export class ReliefAssessmentEditor {
   readonly again = input<GiveAgain>('');
   readonly busy = input(false);
   readonly uncertain = input('');
+  /** The choice of another request waits to be checked: the page above says so, and nothing is saved here until then. */
+  readonly blocked = input(false);
   readonly conflict = input(false);
   readonly error = input('');
   /** When the program choice was saved in this visit, and its support reference (designer, 15 Dec 2026). */
@@ -233,7 +235,9 @@ export class ReliefAssessmentEditor {
       text: `Their last relief from ${p.label}: ${qtyUnit(last.quantity, last.unit_code)}, ${when(last.date)}${last.operation ? ', in ' + last.operation : ''}${last.received ? '' : ', approved and not collected yet'}.`,
     };
   });
-  readonly locked = computed(() => this.busy() || !!this.uncertain() || this.conflict() || this.changed() || !this.context().assignment);
+  readonly locked = computed(
+    () => this.busy() || !!this.uncertain() || this.blocked() || this.conflict() || this.changed() || !this.context().assignment,
+  );
   readonly valid = computed(
     () =>
       !!this.program() &&
