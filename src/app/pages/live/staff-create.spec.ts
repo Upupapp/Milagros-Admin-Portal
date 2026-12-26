@@ -122,7 +122,9 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
       Array.from(el().querySelectorAll('.ticks label'))
         .find((l) => l.textContent!.trim() === barangay)!
         .querySelector('input')!;
-    const tick = (barangay: string) => {
+    /** The form takes a new box over a moment after it is drawn, and a press before that is lost: nobody is that fast. */
+    const tick = async (barangay: string) => {
+      await settle(() => !!box(barangay));
       box(barangay).click();
       harness.detectChanges();
     };
@@ -201,8 +203,8 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
       expect(p.button('Create account')).toBeUndefined();
       expect(p.button('Copy the request')!.disabled).toBe(true);
       p.fill('barangay-secretary');
-      p.tick('Bacolod');
-      p.tick('Bara');
+      await p.tick('Bacolod');
+      await p.tick('Bara');
       p.press('Copy the request');
       await p.says('Copied. Send it to the system administrator:');
       const message =
@@ -447,7 +449,7 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
     it('after a reload it looks again, and says so without taking the cursor', async () => {
       const p = await open();
       p.fill('barangay-secretary');
-      p.tick('Tawad');
+      await p.tick('Tawad');
       staff.next('POST', NEW, lost);
       staff.next('GET', NEW, lost);
       p.press('Create account');
@@ -563,7 +565,7 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
       const p = await open();
       p.fill();
       p.press('Only some barangays');
-      p.tick('Bacolod');
+      await p.tick('Bacolod');
       staff.next('PUT', /\/grants$/, () => envelope(403, 'FORBIDDEN'));
       p.press('Create account');
       await p.says('They see the whole LGU now, not the barangays you chose.');
@@ -620,7 +622,7 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
     it('Create and add another keeps the role and the barangays, and the cursor goes to the name', async () => {
       const p = await open();
       p.fill('barangay-secretary', 'Barangay Staff 1', 'b1@milagros-admin.test');
-      p.tick('Bacolod');
+      await p.tick('Bacolod');
       p.press('Create and add another');
       await p.says('Ready: Barangay Staff 1.');
       expect(p.url()).toBe(PAGE);
@@ -677,8 +679,8 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
       p.choose('staff-role', 'barangay-secretary');
       expect(p.text()).toContain('Still needed: at least one barangay.');
       expect(p.button('Create account')!.disabled).toBe(true);
-      p.tick('Bacolod');
-      p.tick('Tawad');
+      await p.tick('Bacolod');
+      await p.tick('Tawad');
       expect(p.text()).toContain('2 barangays');
       expect(p.text()).not.toContain('Still needed');
       p.choose('staff-role', 'barangay-treasurer');
@@ -692,7 +694,7 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
     it('counts many barangays, and Clear takes them all off', async () => {
       const p = await open();
       p.choose('staff-role', 'barangay-secretary');
-      for (const b of ['Bacolod', 'Tawad', 'Bara', 'Bonbon']) p.tick(b);
+      for (const b of ['Bacolod', 'Tawad', 'Bara', 'Bonbon']) await p.tick(b);
       expect(p.text()).toContain('4 barangays');
       p.press('Clear');
       await p.settle(() => !p.el().querySelectorAll('.ticks input:checked').length);
@@ -704,7 +706,7 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
       p.fill();
       p.press('Only some barangays');
       expect(p.button('Create account')!.disabled).toBe(true);
-      p.tick('Tawad');
+      await p.tick('Tawad');
       p.press('Create account');
       await p.settle(() => p.url().startsWith('/access/admin-users?person='));
       // The role opens the whole LGU, so the barangays are sent after it and never with it.
@@ -767,7 +769,7 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
     it('ends while pressing Create: what was typed is back after signing in, and nothing is left in the browser', async () => {
       const p = await open();
       p.fill('barangay-secretary');
-      p.tick('Tawad');
+      await p.tick('Tawad');
       staff.next('POST', NEW, () => {
         api.expireAll();
         return envelope(401, 'SESSION_REVOKED');
@@ -898,8 +900,8 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
     it('an old message goes as soon as something is changed', async () => {
       const p = await open();
       p.fill('barangay-secretary');
-      p.tick('Bacolod');
-      const changes = [
+      await p.tick('Bacolod');
+      const changes: (() => void | Promise<void>)[] = [
         () => p.tick('Tawad'),
         () => p.choose('staff-role', 'barangay-treasurer'),
         () => p.type('staff-email', 'mdrrmo4@milagros-admin.test'),
@@ -908,7 +910,7 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
         staff.next('POST', NEW, () => envelope(429, 'RATE_LIMITED'));
         p.press('Create account');
         await p.settle(() => !!p.el().querySelector('.note.bad'));
-        change();
+        await change();
         expect(p.el().querySelector('.note.bad')).toBeNull();
       }
     });
@@ -932,7 +934,7 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
       p.press('Try again');
       await p.settle(() => p.el().querySelectorAll('.ticks input').length === 4);
       expect(p.field('staff-name').value).toBe('MDRRMO Staff 3');
-      p.tick('Bara');
+      await p.tick('Bara');
       expect(p.button('Create account')!.disabled).toBe(false);
     });
 
