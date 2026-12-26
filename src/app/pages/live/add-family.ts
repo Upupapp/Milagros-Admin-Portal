@@ -21,14 +21,14 @@ interface Person {
    * Family profiling sheet (the LGU template counts each age group by male and female).
    */
   sex: string;
+  /**
+   * FI-25 (24 Dec 2026): no papers and nobody knows the date. The person is saved without one, as the app's member form
+   * allows. Since 27 Dec 2026 the head too: in a disaster a family isn't left at the door for a date that is added later.
+   */
+  unknownBorn?: boolean;
 }
 interface Other extends Person {
   relation: string;
-  /**
-   * FI-25 (24 Dec 2026): no papers and nobody knows the date. The person is saved without one, as the app's member form
-   * allows; the head still needs one, because adding a resident does.
-   */
-  unknownBorn?: boolean;
 }
 /**
  * What Add family hands to the check-in page once everyone is saved. `family` is '' when the family's record couldn't be
@@ -79,8 +79,9 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
         <div class="g3">
           <label class="field">First name<span class="req-mark" aria-hidden="true">*</span><input name="af-first" data-dialog-start aria-required="true" maxlength="80" autocomplete="off" [ngModel]="head().first" (ngModelChange)="setHead({ first: $event })" /></label>
           <label class="field">Last name<span class="req-mark" aria-hidden="true">*</span><input name="af-last" aria-required="true" maxlength="80" autocomplete="off" [ngModel]="head().last" (ngModelChange)="setHead({ last: $event })" /></label>
-          <label class="field">Date of birth<span class="req-mark" aria-hidden="true">*</span><input name="af-born" type="date" aria-required="true" [max]="today()" [ngModel]="head().born" (ngModelChange)="setHead({ born: $event })" /></label>
+          <label class="field">Date of birth@if (!head().unknownBorn) {<span class="req-mark" aria-hidden="true">*</span>}<input name="af-born" type="date" [attr.aria-required]="head().unknownBorn ? null : true" [max]="today()" [disabled]="!!head().unknownBorn" [ngModel]="head().born" (ngModelChange)="setHead({ born: $event })" /></label>
           <label class="field">Sex<span class="req-mark" aria-hidden="true">*</span><select name="af-sex" aria-required="true" [ngModel]="head().sex" (ngModelChange)="setHead({ sex: $event })"><option value="">Choose</option>@for (x of sexes; track x) { <option [value]="x">{{ x }}</option> }</select></label>
+          <label class="nk"><input type="checkbox" name="af-nk" [ngModel]="!!head().unknownBorn" (ngModelChange)="setHead({ unknownBorn: $event, born: '' })" />Date of birth not known</label>
         </div>
         <!-- DR-40 (24 Dec 2026): the purok they came from, kept on their household as Add resident keeps it; DROMIC asks
              where displaced families come from, and an evacuation order goes by purok. -->
@@ -257,7 +258,7 @@ export class AddFamily {
     return (p.first.trim() + ' ' + p.last.trim()).trim();
   }
   private missing(): string {
-    const gaps = (p: Person & { unknownBorn?: boolean }) => [
+    const gaps = (p: Person) => [
       ...(p.first.trim() ? [] : ['First name']),
       ...(p.last.trim() ? [] : ['Last name']),
       ...(p.born || p.unknownBorn ? [] : ['Date of birth']),
@@ -289,7 +290,7 @@ export class AddFamily {
         const r = await this.registry.addResident({
           firstName: h.first.trim(),
           lastName: h.last.trim(),
-          birthdate: h.born,
+          birthdate: h.unknownBorn ? null : h.born,
           sex: h.sex,
           barangay: this.barangay(),
           purok: this.purok().trim() || null,
@@ -376,9 +377,7 @@ export class AddFamily {
   private finish(family: string) {
     this.finished = true;
     const h = this.head(),
-      noBirthDate = this.others()
-        .filter((o) => o.unknownBorn)
-        .map((o) => this.name(o));
+      noBirthDate = [h, ...this.others()].filter((o) => o.unknownBorn).map((o) => this.name(o));
     this.added$.emit({
       family,
       head: this.name(h),

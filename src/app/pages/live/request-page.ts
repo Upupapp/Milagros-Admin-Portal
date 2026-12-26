@@ -153,6 +153,9 @@ export function requestError(e: unknown): string {
         </div>
       }
 
+      @if (d.request?.cleared_at; as at) {
+        <p class="note" role="status">The answers and papers were deleted on {{ day(at) }}, as the data retention rule says. Who got this help, and when, stays on record.</p>
+      }
       <div class="body">
         <section class="card stack main">
           <div class="tabs" role="tablist" [attr.aria-label]="d.kind === 'tulong' ? 'Application' : 'Request'">
@@ -1130,6 +1133,7 @@ export class LiveRequestPage {
 
   protected date = fmtDate;
   protected when = dateTime;
+  protected day = fmtDate;
   protected human = humanDates;
   protected tone = toneOf;
   protected answer(v: unknown): string {

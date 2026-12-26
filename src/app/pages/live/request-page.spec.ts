@@ -247,6 +247,14 @@ describe('FE-15 request page, API build', () => {
     expect(t.rows().length).toBe(0);
   });
 
+  it('27 Dec 2026: says that the papers of help given long ago were deleted, and that who got it stays', async () => {
+    const request = { purpose: '', flaggedRequirements: [], cleared_at: '2026-12-01T01:00:00.000Z' };
+    const t = setup(detail('Released', 5, { steps: [], request }));
+    await until(() => !!t.el.querySelector('h1'), t.tick);
+    expect(t.norm(t.el)).toContain('The answers and papers were deleted on 1 Dec 2026, as the data retention rule says.');
+    expect(t.norm(t.el)).toContain('Who got this help, and when, stays on record.');
+  });
+
   it('names the office that can take a step on a Tulong application, not the one written on the program (review, 25 Dec 2026)', async () => {
     const t = setup(
       detail('Mark to Release', 5, {

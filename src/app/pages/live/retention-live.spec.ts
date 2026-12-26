@@ -178,7 +178,7 @@ describe('Settings › Data retention (API mode)', () => {
     const said = boxText();
     expect(said).toContain('Delete assistance applications 3 years after they are finished?');
     expect(said).toContain('3 more are that old but stay for now: an appeal is still possible, or money is still owed back');
-    expect(said).toContain('A resident who got this help can then apply for it again.');
+    expect(said).toContain('Of help that was given, who got it and when stays on record, so nobody gets it twice.');
     expect(said).toContain('Overviews and reports of those years then count fewer applications.');
     expect(said).toMatch(/This starts on .+\. Until then nothing changes, and you can stop it on this page\./);
     expect(said).toContain('What is deleted can’t be brought back.');

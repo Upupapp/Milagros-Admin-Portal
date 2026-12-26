@@ -90,7 +90,8 @@ app. The mapping in `roles.ts` is a proposal for the LGU to confirm. The reasoni
 - A frontline office opens the services that are its own: the Civil Registrar the civil registry documents, the
   MSWDO every Tulong program, the Senior Citizen ID and the two certified copies Dokyu offers (owner, 17 Nov 2026), the Treasurer payments and the tax documents, the
   MDRRMO all of Sakuna, the PESO the livelihood programs, the PDAO the PWD registration, the barangay its six
-  barangay documents and its own residents.
+  barangay documents and its own residents. Since 26 Dec 2026 the punong barangay and the barangay secretary also start
+  and send the damage report of their own barangay; the MDRRMO checks and approves it.
 - Owner, 7 Dec 2026: Dokyu › Requirements & forms became the Requirements tab of Services (the Services catalogue sub
   function, shown as Services), so the Civil Registrar roles hold Services catalogue in its place and nobody loses a page.
 - **The head of an office decides; its staff do the work up to the decision.** A staff role is the head's role

@@ -171,6 +171,20 @@ describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
     expect(handed[0]).toMatchObject({ noBirthDate: ['Lolo Sample'] });
   });
 
+  it('27 Dec 2026: the head too can be added without a date of birth, and the desk is told to add it later', async () => {
+    const { f, page, registry, handed, el } = open();
+    page.setHead({ first: 'Juan', sex: 'Male' });
+    await page.save();
+    expect(page.problem()).toBe('Family head: fill in Date of birth.');
+    const tick = [...el.querySelectorAll<HTMLLabelElement>('label.nk')][0];
+    expect(tick.textContent).toContain('Date of birth not known');
+    tick.querySelector('input')!.click();
+    f.detectChanges();
+    await page.save();
+    expect(registry.addResident.mock.calls[0][0]).toMatchObject({ firstName: 'Juan', birthdate: null, classes: [] });
+    expect(handed[0]).toMatchObject({ noBirthDate: ['Juan Sample'] });
+  });
+
   it('S2.22: reads the household by the head’s account (not the slow resident record) and hands over who was saved', async () => {
     const { page, residents, handed } = open();
     page.setHead({ first: 'Ernesto', last: 'Villareal', born: '1968-03-14', sex: 'Male' });

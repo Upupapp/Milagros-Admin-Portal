@@ -1262,6 +1262,49 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     await settle(said);
   });
 
+  it('S14 (26 Dec 2026): a report by phone or radio goes without a photo, until a visit is ticked; an older server still asks for one', async () => {
+    const { api, page, el, settle } = fresh({ id: true });
+    const older = api.context;
+    Object.assign(api, { context: async () => ({ ...(await older()), photo_optional_by_phone: true }) });
+    const photos = () => [...el.querySelectorAll('section.box')].find((b) => b.querySelector('h3')?.textContent?.startsWith('Photos'))!,
+      said = () => photos()?.textContent?.includes('it can be sent without a photo. It reads “Not seen on site yet”') ?? false;
+    await settle(() => !!page.bundle() && !page.busy());
+    expect(page.missing()).toContain('Files attached');
+    page.setWay('Phone or radio call', true);
+    await settle(said);
+    expect(page.missing()).not.toContain('Files attached');
+    expect(photos().querySelector('h3')!.textContent).toBe('Photos and files (Optional)');
+    expect(photos().querySelector('input[type=file]')!.getAttribute('aria-required')).toBe('false');
+    expect(photos().textContent).not.toContain('No photo? Take');
+    page.setWay('Site visit', true);
+    await settle(() => !said());
+    expect(page.missing()).toContain('Files attached');
+    // An older server says nothing about it, and still refuses the report without a file.
+    page.setWay('Site visit', false);
+    page.context.set(await older());
+    await settle(() => page.missing().includes('Files attached') && photos().textContent!.includes('No photo? Take'));
+  });
+  it('S14: the reviewer of a phoned-in report confirms it with a call, where there is no file to open', async () => {
+    const b = bundle();
+    b.assessment.status = 'submitted';
+    b.assessment.submitted_revision = 1;
+    b.assessment.data.method = 'Phone or radio call';
+    const { fixture, page } = setup(async () => b, 'review'),
+      el = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    const settle = (ready: () => boolean) => until(ready, () => fixture.detectChanges());
+    await settle(() => !!page.bundle() && !page.busy());
+    expect(page.allInspected()).toBe(false);
+    page.context.update((c) => ({ ...c!, photo_optional_by_phone: true }));
+    await settle(() => el.textContent!.includes('I called the barangay back and it confirmed this'));
+    expect(el.querySelector('app-damage-report')!.textContent).toContain('Not seen on site yet');
+    expect(el.querySelector('.files .empty')!.textContent).toBe('No photo: it was given by phone or radio');
+    expect(page.decisionReady()).toBe(false);
+    page.setCommandSource('Called the barangay secretary');
+    for (const i of [0, 1, 2]) page.check(i, true);
+    await settle(() => page.decisionReady());
+  });
+
   it('DMG-6 (25 Dec 2026): Next fixes the disaster and the barangay: said before, and after it what to do when one is wrong', async () => {
     const { api, fixture, page, el, settle, step, next } = fresh();
     const note = () => el.querySelector('select[name=barangay] ~ .endnote'),

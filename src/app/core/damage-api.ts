@@ -11,6 +11,8 @@ export interface DamageContext {
   office_ids: string[];
   offices: { id: string; name: string }[];
   barangays: { id: string; name: string }[];
+  /** True from the server version on that takes a report given by phone or radio without a photo; an older one leaves it out. */
+  photo_optional_by_phone?: boolean;
 }
 export interface DamageEvent {
   id: string;
@@ -206,7 +208,7 @@ export function damageFacts(
   ];
   return [
     { part: 'where', label: 'Date and time', value: d.observed_at ? dateTime(d.observed_at) : 'Not recorded' },
-    { part: 'where', label: 'How checked', value: d.method || 'Not recorded' },
+    { part: 'where', label: 'How checked', value: d.method ? d.method + (notSeenYet(d) ? ' · ' + NOT_SEEN : '') : 'Not recorded' },
     { part: 'where', label: 'Reported by', value: d.source || 'Not recorded' },
     { part: 'counts', label: 'Families affected', value: count(d.families) },
     { part: 'counts', label: 'People affected', value: count(d.people) },
@@ -214,6 +216,15 @@ export function damageFacts(
     { part: 'counts', label: 'Houses partly damaged', value: count(d.houses_partial) },
     ...rest.map((f) => ({ ...f, part: 'rest' as const })),
   ];
+}
+/** The answers under "How checked" that this page's rules look at (S14, 26 Dec 2026). The server reads the same words. */
+export const PHONE_CALL = 'Phone or radio call';
+export const ON_SITE = ['House-to-house visit', 'Site visit'];
+export const NOT_SEEN = 'Not seen on site yet';
+/** Given by phone or radio, and nobody went there yet: it may be sent without a photo, and every page says so. */
+export function notSeenYet(d: { method: string }): boolean {
+  const ways = d.method.split(';').map((w) => w.trim());
+  return ways.includes(PHONE_CALL) && !ways.some((w) => ON_SITE.includes(w));
 }
 /** A category with anything written in it; the server always keeps all four. */
 export const damageFilled = (c: DamageContent['categories'][number]) => c.estimate_php !== null || !!c.description || !!c.source;

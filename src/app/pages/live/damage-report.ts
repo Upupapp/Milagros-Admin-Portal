@@ -1,5 +1,15 @@
 import { Component, computed, input } from '@angular/core';
-import { DAMAGE_KINDS, DAMAGE_LABELS, DamageAssessment, damageFilled, damageMoney, damageTotal, unitWord } from '../../core/damage-api';
+import {
+  DAMAGE_KINDS,
+  DAMAGE_LABELS,
+  DamageAssessment,
+  damageFilled,
+  damageMoney,
+  damageTotal,
+  NOT_SEEN,
+  notSeenYet,
+  unitWord,
+} from '../../core/damage-api';
 import { needOffice } from '../../core/damage-needs';
 import { dateTime } from '../../core/dates';
 import { num } from '../../core/money';
@@ -17,7 +27,7 @@ import { Icon } from '../../core/ui';
   template: `
     <section class="c green" aria-labelledby="re-w">
       <div class="top">
-        <div class="where"><h2 id="re-w">{{ a().barangay }}</h2><p>{{ event() }}</p><span [class]="'pill plain tone-' + status().tone">{{ status().label }}</span></div>
+        <div class="where"><h2 id="re-w">{{ a().barangay }}</h2><p>{{ event() }}</p><span [class]="'pill plain tone-' + status().tone">{{ status().label }}</span>@if (unseen()) { <span class="pill plain tone-gold">{{ notSeen }}</span> }</div>
         <dl class="nums">
           <div><app-icon name="users" [size]="22" /><dd [class.words]="d().families === null">{{ count(d().families) }}</dd><dt>families</dt></div>
           <div><app-icon name="user" [size]="22" /><dd [class.words]="d().people === null">{{ count(d().people) }}</dd><dt>people</dt></div>
@@ -90,6 +100,9 @@ import { Icon } from '../../core/ui';
   `,
 })
 export class DamageReport {
+  /** S14 (26 Dec 2026): given by phone or radio, and nobody went there yet. */
+  protected readonly unseen = computed(() => notSeenYet(this.d()));
+  protected readonly notSeen = NOT_SEEN;
   readonly a = input.required<DamageAssessment>();
   /** The disaster's name. */
   readonly event = input.required<string>();

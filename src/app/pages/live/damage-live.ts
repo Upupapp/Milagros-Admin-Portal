@@ -35,6 +35,9 @@ import {
   emptyDamageContent,
   familiesOf,
   noAnswerLine,
+  notSeenYet,
+  ON_SITE,
+  PHONE_CALL,
 } from '../../core/damage-api';
 import { noAnswer } from '../../core/lost-answer';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
@@ -80,9 +83,8 @@ interface SentSave {
   send: (guard: () => boolean) => Promise<DamageBundle>;
 }
 const KEPT = 'What you typed is kept on this page as long as it stays open.';
-const CALL = 'Phone or radio call';
 /** How checked: the ticked answers are saved together as text ("Site visit; Others text"), as a typed answer always was. */
-export const WAYS = ['House-to-house visit', 'Site visit', CALL, 'Barangay report', 'Photos or video'];
+export const WAYS = [...ON_SITE, PHONE_CALL, 'Barangay report', 'Photos or video'];
 const JOIN = '; ';
 const MOMENTS: Record<string, string> = {
   create: 'Started',
@@ -478,7 +480,7 @@ export class LiveDamagePage {
     const b = this.bundle();
     return (
       !!b &&
-      b.evidence.length > 0 &&
+      (b.evidence.length > 0 || this.phonedOnly()) &&
       !this.digestRefreshRequired() &&
       b.evidence.every((e) => e.available && !this.unavailableFiles().includes(e.id) && this.inspected().includes(e.id))
     );
@@ -551,15 +553,20 @@ export class LiveDamagePage {
       !d.observed_at && 'Date and time',
       !this.howChecked() && 'How checked',
       !d.source.trim() && 'Reported by',
-      !d.evidence_ids.length && 'Files attached',
+      !d.evidence_ids.length && !this.photoOptional() && 'Files attached',
     ].filter((v): v is string => !!v);
+  });
+  /** S14 (26 Dec 2026): a report given by phone or radio, with no visit yet, is sent without a photo. An older server still asks for one. */
+  readonly photoOptional = computed(() => {
+    const d = this.draft();
+    return !!d && !!this.context()?.photo_optional_by_phone && notSeenYet(d);
   });
   /** DMG-5 (25 Dec 2026): what a barangay gives by phone or radio, and a report of no damage, often has no photo to attach. */
   readonly noPhoto = computed(() => {
     const d = this.draft();
     if (!d || !this.editable() || d.evidence_ids.length) return false;
     // A blank count is unknown, not 0.
-    return this.ways().includes(CALL) || [d.families, d.people, d.houses_total, d.houses_partial].every((n) => n === 0);
+    return this.ways().includes(PHONE_CALL) || [d.families, d.people, d.houses_total, d.houses_partial].every((n) => n === 0);
   });
   /** Ticked, and typed when Others is ticked. */
   howChecked() {
@@ -590,7 +597,16 @@ export class LiveDamagePage {
   readonly failedUploads = computed(() => this.uploads().some((u) => u.state === 'failed'));
   readonly failedCount = computed(() => this.uploads().filter((u) => u.state === 'failed').length);
   readonly statuses: DamageAssessment['status'][] = ['draft', 'submitted', 'correction', 'validated'];
-  readonly reviewChecks = ['I opened every file', 'I checked the families and the counts', 'I checked the damage and the needs'];
+  readonly reviewChecks = computed(() => [
+    this.phonedOnly() ? 'I called the barangay back and it confirmed this' : 'I opened every file',
+    'I checked the families and the counts',
+    'I checked the damage and the needs',
+  ]);
+  /** The report under review was given by phone or radio and has no file: there is nothing to open, so it is confirmed with a call. */
+  readonly phonedOnly = computed(() => {
+    const b = this.bundle();
+    return !!b && !b.evidence.length && !!this.context()?.photo_optional_by_phone && notSeenYet(b.assessment.data);
+  });
   isChoice(id: string) {
     return this.ownerChoices().some((o) => o.person_id === id);
   }
@@ -1458,7 +1474,7 @@ export class LiveDamagePage {
       );
       await this.refresh(result.assessment.id, epoch);
       if (epoch !== this.epoch) return;
-      // G-DATA-1: barangay roles have no Damage access, so the message names who fixes a returned report.
+      // G-DATA-1: the message names who fixes a returned report.
       this.notice.set(
         kind === 'submit'
           ? 'Sent for municipal review. It is locked until the reviewer decides.'
