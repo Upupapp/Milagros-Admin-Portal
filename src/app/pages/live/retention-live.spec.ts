@@ -30,7 +30,7 @@ describe('Data retention in words and days', () => {
       400: '400 days',
       3650: '10 years',
       3653: '10 years',
-      36159: '99 years',
+      36160: '99 years',
     };
     for (const [days, text] of Object.entries(said)) expect(periodText(Number(days))).toBe(text);
     expect(periodText(1234)).toBe('1,234 days');
@@ -154,7 +154,7 @@ describe('Settings › Data retention (API mode)', () => {
     expect(box()!.querySelector('.line')).toBeNull();
     fill('10', 'years');
     press('Next');
-    await settle(() => boxText().includes('41 payments are that old by then, the oldest from 4 Mar 2022.'));
+    await settle(() => boxText().includes('41 payments are that old by then, the oldest counted from 4 Mar 2022.'));
     expect(dues()[0].search).toBe('?keep_days=3653');
     expect(puts()).toHaveLength(0);
     press(boxText().match(/Save, start on \d+ \w+ \d+/)![0]);
@@ -524,8 +524,9 @@ describe('Settings › Data retention (API mode)', () => {
     expect(page()).not.toContain('It should run once a day');
     await again(
       { at, finished: false, files_expired: 0, deleted: { payments: 3 }, skipped: [] },
-      'Deleted: 3 payments. It stopped before the end; the next one goes on from there.',
+      'Deleted: 3 payments. It hasn’t finished: it is still running, or it stopped and the next one goes on from there.',
     );
+    await again({ at, finished: false, files_expired: 0, deleted: {}, skipped: [] }, 'Nothing was deleted so far. It hasn’t finished');
     await again(
       { at: new Date(Date.now() - 3 * DAY).toISOString(), files_expired: 0, deleted: {}, skipped: [] },
       'It should run once a day: tell the system administrator.',

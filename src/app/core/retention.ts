@@ -34,7 +34,7 @@ export interface RetentionRule extends RetentionDecision {
 }
 export interface CleanUp {
   at: string;
-  /** false: it broke off before the end, and the next one goes on from there. */
+  /** false: it is still running, or it broke off and the next one goes on from there. */
   finished?: boolean;
   files_expired: number;
   staff_notices_removed?: number;

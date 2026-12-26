@@ -163,7 +163,7 @@ type Wanted = Pick<RetentionRule, 'action' | 'keep_days' | 'basis'>;
           <div class="ask">
             @if (counting()) { <p role="status">Counting the records that are old enough…</p> }
             @else if (countProblem()) { <p class="note bad" role="alert">{{ countProblem() }}</p> }
-            @else if (due(); as d) {
+            @else if (due()) {
               @for (line of askLines(); track line) { <p>{{ line }}</p> }
               <p><b>What is deleted can’t be brought back.</b></p>
             }
@@ -304,12 +304,13 @@ export class LiveRetention {
     const daily = this.safe() ? 'It runs once a day. ' : '';
     if (!last) return daily + 'No clean-up has run yet.';
     const gone = deletedText(last);
+    const open = last.finished === false;
     const said =
       'Last time: ' +
       dateTime(last.at) +
       '. ' +
-      (gone ? 'Deleted: ' + gone + '.' : 'Nothing on this list was old enough to delete.') +
-      (last.finished === false ? ' It stopped before the end; the next one goes on from there.' : '');
+      (gone ? 'Deleted: ' + gone + '.' : open ? 'Nothing was deleted so far.' : 'Nothing on this list was old enough to delete.') +
+      (open ? ' It hasn’t finished: it is still running, or it stopped and the next one goes on from there.' : '');
     return this.late() ? said + ' It should run once a day: tell the system administrator.' : daily + said;
   });
 
@@ -543,7 +544,8 @@ export class LiveRetention {
           (d.count === 1 ? kind.one + ' is' : kind.many + ' are') +
           ' that old' +
           (starts ? ' by then' : '') +
-          (d.oldest_at ? ', the oldest from ' + fmtDate(d.oldest_at) : '') +
+          // The day its time began (finished, decided, closed), not the "Oldest from" of the list, which is when it was filed.
+          (d.oldest_at ? ', the oldest counted from ' + fmtDate(d.oldest_at) : '') +
           '. ' +
           when[0].toUpperCase() +
           when.slice(1) +
