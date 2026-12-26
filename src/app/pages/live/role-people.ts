@@ -37,7 +37,7 @@ const PAGE_SIZE = 10;
         @if (behind.unread() && mayName()) { <p class="note bad" role="status">Their offices or emergency contacts couldn't be read, so a difference there isn't shown here. <button type="button" class="btn small" (click)="behind.readSetup(role())">Try again</button></p> }
         @if (again().length && mayGive() && !giving.busy()) {
           <div class="strip">
-            <p>Whoever is ticked gets exactly what the role gives now: pages and actions, offices and emergency contacts. What is only theirs goes.@if (bare()) { <b>{{ bare() }}</b> }</p>
+            <p>Whoever is ticked gets exactly what the role gives now: pages and actions, offices and emergency contacts. What is only theirs goes.@if (bare()) {<b> {{ bare() }}</b>}</p>
             <button type="button" class="btn primary" [disabled]="!ticked().length || unsaved() || behind.comparing()" (click)="giveAgain()">{{ againText() }}</button>
           </div>
         }

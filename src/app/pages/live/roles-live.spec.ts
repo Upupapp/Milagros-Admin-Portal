@@ -319,7 +319,9 @@ describe('Roles (API mode)', () => {
     // Ticked all the same: what it leaves them with is said before it is given, not only afterwards.
     expect(p.text()).not.toContain('would then have no barangay');
     p.body.querySelector<HTMLInputElement>('.folk input[type=checkbox]')!.click();
-    await p.settle(() => p.text().includes('MSWDO Staff 2 would then have no barangay and see nothing. Choose their barangays first'));
+    await p.settle(() =>
+      p.text().includes('goes. MSWDO Staff 2 would then have no barangay and see nothing. Choose their barangays first'),
+    );
     expect(calls('/staff/users/mswdo2/apply-role', 'POST').length).toBe(0);
   });
 
