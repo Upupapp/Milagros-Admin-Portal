@@ -16,8 +16,8 @@ import { FIELD_STYLES } from './live-bits';
 
 /**
  * A role's name, office, level, barangays and who it is for. The office is chosen from the office list (R8, 26 Dec 2026): a
- * name typed by hand that differed a little ("MDRRMO") gave its people nobody's records. Group and legal basis stand under
- * More: nothing in the portal works with them.
+ * name typed by hand that differed a little ("MDRRMO") gave its people nobody's records. Group and legal basis are folded away:
+ * nothing in the portal works with them.
  */
 @Component({
   selector: 'app-role-details',
@@ -53,12 +53,12 @@ import { FIELD_STYLES } from './live-bits';
           <small>One line that helps to choose: what these people do. It shows wherever a role is chosen.</small>
         </label>
         <details class="wide more">
-          <summary>More: group and legal basis</summary>
+          <summary>More about this position (Optional)</summary>
           <div class="grid">
-            <label class="field">Group (Optional)
+            <label class="field">Group
               <input name="role-group" maxlength="80" list="role-group-names" autocomplete="off" [value]="value().group" (input)="set('group', $any($event.target).value)" />
             </label>
-            <label class="field">Legal basis (Optional)
+            <label class="field">Legal basis
               <input name="role-basis" maxlength="240" autocomplete="off" [value]="value().basis" (input)="set('basis', $any($event.target).value)" />
               <small>The law or ordinance that creates this position. Only for your own check.</small>
             </label>
@@ -154,7 +154,7 @@ export class RoleDetails {
             <fieldset [disabled]="fixed()">
               <legend>Barangays</legend>
               <p class="hint">@if (area()!.barangay_ids.length) { Only contacts in the ticked barangays. {{ area()!.barangay_ids.length }} ticked. } @else { None ticked, so every barangay@if (barangayRole()) {, or each person's own barangays}. }</p>
-              <div class="chips">
+              <div class="chips near">
                 @for (b of barangays(); track b.id) {
                   <label class="opt" [class.on]="area()!.barangay_ids.includes(b.id)"><input type="checkbox" [checked]="area()!.barangay_ids.includes(b.id)" (change)="tick('barangay_ids', b.id)" />{{ b.name }}</label>
                 }
@@ -179,14 +179,16 @@ export class RoleDetails {
     .act b,.ro b{display:block;font-weight:500}
     .act small,.ro small{display:block;color:var(--muted);font-size:var(--fs-sm)}
     .radios{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-2)}
-    .pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-4)}
+    .pick{display:flex;flex-direction:column;gap:var(--s-3)}
     fieldset{border:0;padding:0;margin:0;min-width:0;display:flex;flex-direction:column;gap:var(--s-1)}
     legend{font-weight:500;padding:0;margin-bottom:var(--s-1)}
-    .chips{display:flex;flex-wrap:wrap;gap:var(--s-2);max-height:calc(var(--ctl) * 5);overflow:auto;padding:var(--s-2);border:1px solid var(--line);border-radius:var(--r-md)}
-    .opt{display:inline-flex;align-items:center;gap:var(--s-2);min-height:var(--ctl-sm);padding:0 var(--s-3);border:1px solid var(--line);border-radius:var(--r-pill);font-size:var(--fs-sm);cursor:pointer;background:var(--white)}
+    /* All of them at once over the full width: no box that scrolls inside the page. */
+    .chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(16rem,100%),1fr));gap:var(--s-1)}
+    .chips.near{grid-template-columns:repeat(auto-fill,minmax(9rem,1fr))}
+    .opt{display:flex;align-items:center;gap:var(--s-2);min-height:var(--ctl-sm);padding:var(--s-1) var(--s-2);border:1px solid var(--line);border-radius:var(--r-sm);font-size:var(--fs-sm);cursor:pointer;background:var(--white);min-width:0;overflow-wrap:anywhere}
     .opt.on{border-color:var(--brand-200);background:var(--brand-wash)}
     .opt input{margin:0;accent-color:var(--brand)}
-    @media (max-width:900px){.acts,.radios,.pick{grid-template-columns:minmax(0,1fr)}}`,
+    @media (max-width:900px){.acts,.radios{grid-template-columns:minmax(0,1fr)}}`,
   ],
 })
 export class RoleContactsEditor {
@@ -351,19 +353,21 @@ export function roleOfficeSections(tabs: Record<string, TabGrant>): { key: RoleO
     .none{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);flex-wrap:wrap}
     .lead b{font-weight:500;color:var(--ink)}
     .warn{color:var(--gold-800)}
-    .rows{margin:0;padding:0;border:0;display:flex;flex-direction:column;min-width:0}
-    .row{display:grid;grid-template-columns:minmax(10rem,15rem) minmax(0,14rem) minmax(0,1fr);gap:var(--s-2) var(--s-3);align-items:center;padding:var(--s-2) 0;border-top:1px solid var(--line)}
-    .row.all{border-top:0;padding-top:0}
+    /* Two columns of three, the name above its box (26 Dec 2026: six long rows with one box floating in the middle). */
+    .rows{margin:0;padding:0;border:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-3) var(--s-4);min-width:0}
+    .row{display:flex;flex-direction:column;gap:var(--s-1);min-width:0}
+    .row.all{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;align-items:center;gap:var(--s-2) var(--s-3)}
     .row.all .lbl{font-weight:500}
+    .row.all select{flex:0 1 16rem}
+    /* The offices to tick need the whole width. */
+    .row:has(.pick){grid-column:1/-1}
     .row .lbl{font-size:var(--fs-sm);color:var(--ink)}
     .row select{min-height:var(--ctl);padding:0 var(--s-3);border:1px solid var(--muted);border-radius:var(--r-md);background:var(--white);color:var(--ink);font:inherit;font-size:var(--fs-md);min-width:0}
-    .row .pick,.row .warn{grid-column:2 / -1}
-    .row .said{grid-column:3}
-    .pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-1);max-height:16rem;overflow:auto}
-    .opt{display:flex;align-items:center;gap:var(--s-2);padding:var(--s-1) var(--s-2);border:1px solid var(--line);border-radius:var(--r-sm);font-size:var(--fs-sm);cursor:pointer}
+    .pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(16rem,100%),1fr));gap:var(--s-1)}
+    .opt{display:flex;align-items:center;gap:var(--s-2);min-height:var(--ctl-sm);padding:var(--s-1) var(--s-2);border:1px solid var(--line);border-radius:var(--r-sm);font-size:var(--fs-sm);cursor:pointer}
     .opt.on{border-color:var(--brand-200);background:var(--brand-wash)}
     .opt input{margin:0;accent-color:var(--brand)}
-    @container (max-width:640px){.row{grid-template-columns:minmax(0,1fr)}.row .pick,.row .warn,.row .said{grid-column:1}.pick{grid-template-columns:minmax(0,1fr)}}`,
+    @container (max-width:640px){.rows{grid-template-columns:minmax(0,1fr)}}`,
   ],
 })
 export class RoleOfficesEditor {

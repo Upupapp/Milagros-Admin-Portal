@@ -386,15 +386,14 @@ describe('A5 roles (API mode)', () => {
   }
   const calls = (path: string, method = 'GET') => api.calls.filter((c) => c.path === path && c.method === method);
 
-  /** Option B (owner, 18 Dec 2026): a role from the list by its name; its parts as tabs. */
-  const rowNames = (body: HTMLElement) => Array.from(body.querySelectorAll('.rows li .t')).map((n) => n.textContent!.trim());
+  /** A role from the list by its name; it then takes the whole page, its name in the top and its parts as tabs (26 Dec 2026). */
+  const rowNames = (body: HTMLElement) => Array.from(body.querySelectorAll('app-roles-list tbody .t')).map((n) => n.textContent!.trim());
   const pickRole = (body: HTMLElement, name: string) => {
-    const b = Array.from(body.querySelectorAll<HTMLButtonElement>('.rows li button.link')).find(
-      (x) => x.querySelector('.t')!.textContent!.trim() === name,
-    );
-    if (!b) throw new Error('No role row ' + name);
-    b.click();
+    const a = Array.from(body.querySelectorAll<HTMLAnchorElement>('app-roles-list a.rowpick')).find((x) => x.textContent!.trim() === name);
+    if (!a) throw new Error('No role row ' + name);
+    a.click();
   };
+  const openRole = (body: HTMLElement) => body.querySelector('h1')?.textContent!.trim();
 
   it('New role: five steps, then the role is made with what it gives (option B, Offices from option A)', async () => {
     const { body, settle, text } = await open('/access/roles/new');
@@ -409,7 +408,7 @@ describe('A5 roles (API mode)', () => {
     title.dispatchEvent(new Event('input'));
     await settle(() => !text().includes('Still needed'));
     next().click();
-    await settle(() => body.querySelector('.steps [aria-current=step]')!.textContent!.includes('What it can do'));
+    await settle(() => body.querySelector('.steps [aria-current=step]')!.textContent!.includes('What this role can do'));
     next().click();
     // Option A (owner, 19 Dec 2026): Offices comes next; a role with no Sakuna section needs none.
     await settle(() => body.querySelector('.steps [aria-current=step]')!.textContent!.includes('Offices'));
@@ -452,7 +451,12 @@ describe('A5 roles (API mode)', () => {
       customized_at: null,
     } as unknown as ContentItem);
     const { body, settle, text } = await open('/access/roles/new');
-    await settle(() => !!body.querySelector('input[name=role-title]'));
+    // A role that is nearly right comes first (R16, 26 Dec 2026): it fills everything but the title.
+    await settle(() => !!body.querySelector('select[name=role-from] option[value="damage-staff"]'));
+    const from = body.querySelector<HTMLSelectElement>('select[name=role-from]')!;
+    from.value = 'damage-staff';
+    from.dispatchEvent(new Event('change'));
+    await settle(() => text().includes('Everything but the title is filled in from Sample damage staff.'));
     const next = () => Array.from(body.querySelectorAll<HTMLAnchorElement>('.pager a')).find((a) => a.textContent!.startsWith('Next'))!;
     const step = () => body.querySelector('.steps [aria-current=step]')!.textContent!;
     const title = body.querySelector<HTMLInputElement>('input[name=role-title]')!;
@@ -460,10 +464,7 @@ describe('A5 roles (API mode)', () => {
     title.dispatchEvent(new Event('input'));
     await settle(() => !text().includes('Still needed'));
     next().click();
-    await settle(() => step().includes('What it can do'));
-    const from = body.querySelector<HTMLSelectElement>('select[aria-label="Start from another role\'s access"]')!;
-    from.value = 'damage-staff';
-    from.dispatchEvent(new Event('change'));
+    await settle(() => step().includes('What this role can do'));
     next().click();
     await settle(() => step().includes('Offices') && !!body.querySelector('app-role-offices select'));
     const sel = body.querySelector<HTMLSelectElement>('app-role-offices select')!;
@@ -480,7 +481,7 @@ describe('A5 roles (API mode)', () => {
     await settle(() => step().includes('Emergency contacts'));
   });
 
-  it('Roles: a two-line list with search and a level filter; the role on the right with four tabs and one Save', async () => {
+  it('Roles: one list with quick choices and a search; a role takes the whole page, with five tabs and one Save', async () => {
     fa.db['roles'].push({
       key: 'mho',
       title: 'Municipal Health Officer',
@@ -498,53 +499,52 @@ describe('A5 roles (API mode)', () => {
       customized_at: null,
     } as unknown as ContentItem);
     const { body, settle, text } = await open('/access/roles');
-    await settle(() => text().includes('Municipal Health Officer'));
-    expect(rowNames(body)).toEqual(['Desk clerk', 'MSWDO staff', 'Municipal Health Officer']);
-    const first = body.querySelector<HTMLElement>('.rows li')!;
-    expect(first.querySelector('.s')!.textContent!.trim()).toBe('Staff');
-    // The first role is open on the right with its tabs; Roles has no tab bar of its own.
-    expect(body.querySelector('#role-h')!.textContent!.trim()).toBe('Desk clerk');
-    expect(body.querySelector('app-access-tabs nav')).toBeNull();
-    expect(Array.from(body.querySelectorAll('[role=tab]')).map((t) => t.textContent!.replace(/\d+$/, '').trim())).toEqual([
+    await settle(() => rowNames(body).length === 3);
+    // The ones in use first, then by name; no role is open beside the list.
+    expect(rowNames(body)).toEqual(['MSWDO staff', 'Desk clerk', 'Municipal Health Officer']);
+    expect(openRole(body)).toBe('Roles');
+    expect(body.querySelector('[role=tablist]')).toBeNull();
+    const quick = (l: string) =>
+      Array.from(body.querySelectorAll<HTMLButtonElement>('.views button')).find((b) => b.textContent!.trim().startsWith(l))!;
+    quick('Held by nobody').click();
+    await settle(() => rowNames(body).length === 2);
+    expect(quick('Held by nobody').getAttribute('aria-pressed')).toBe('true');
+    quick('All').click();
+    await settle(() => rowNames(body).length === 3);
+    const search = (v: string) => {
+      const box = body.querySelector<HTMLInputElement>('app-roles-list input[type=search]')!;
+      box.value = v;
+      box.dispatchEvent(new Event('input'));
+    };
+    search('health office');
+    await settle(() => rowNames(body).join() === 'Municipal Health Officer');
+    search('no such role');
+    await settle(() => text().includes('No roles match.'));
+    search('');
+    await settle(() => rowNames(body).length === 3);
+
+    pickRole(body, 'MSWDO staff');
+    await settle(() => openRole(body) === 'MSWDO staff');
+    expect(Array.from(body.querySelectorAll('[role=tab]')).map((t) => t.textContent!.trim().replace(/\s*\d+$/, ''))).toEqual([
       'Details',
-      'What it can do',
+      'What this role can do',
       'Offices',
       'Emergency contacts',
       'People',
     ]);
-    // Offices shows on every role (owner, 19 Dec 2026); Desk clerk opens no Sakuna page, so it says so and leads to What it can do.
+    // Offices shows on every role (owner, 19 Dec 2026); this one opens no Sakuna page, so it says so and leads to what it can do.
     const tabNamed = (l: string) =>
       Array.from(body.querySelectorAll<HTMLButtonElement>('[role=tab]')).find((t) => t.textContent!.trim().startsWith(l))!;
     tabNamed('Offices').click();
     await settle(() => text().includes('This role opens no Sakuna page yet'));
     Array.from(body.querySelectorAll<HTMLButtonElement>('app-role-offices button'))
-      .find((b) => b.textContent!.trim() === 'Open What it can do')!
+      .find((b) => b.textContent!.trim() === 'Open What this role can do')!
       .click();
-    await settle(() => tabNamed('What it can do').getAttribute('aria-selected') === 'true');
+    await settle(() => tabNamed('What this role can do').getAttribute('aria-selected') === 'true');
     tabNamed('Details').click();
-    await settle(() => tabNamed('Details').getAttribute('aria-selected') === 'true');
-    // The level filter and the search.
-    const seg = (l: string) =>
-      Array.from(body.querySelectorAll<HTMLButtonElement>('.segs button')).find((b) => b.textContent!.trim() === l)!;
-    seg('Head').click();
-    await settle(() => rowNames(body).length === 1);
-    expect(rowNames(body)).toEqual(['Municipal Health Officer']);
-    seg('Elected').click();
-    await settle(() => text().includes('No roles match.'));
-    seg('All').click();
-    const search = body.querySelector<HTMLInputElement>('.srch input')!;
-    expect(search.placeholder).toBe('Search roles or offices');
-    search.value = 'health office';
-    search.dispatchEvent(new Event('input'));
-    await settle(() => rowNames(body).length === 1);
-    search.value = '';
-    search.dispatchEvent(new Event('input'));
-    await settle(() => rowNames(body).length === 3);
+    await settle(() => !!body.querySelector('input[name=role-group]'));
     // Owner, 19 Dec 2026: every role can be deleted, built-in ones too, and one people hold (they move to another first).
-    expect(Array.from(body.querySelectorAll('.hd button')).map((b) => b.textContent!.trim())).toEqual(['Delete']);
-    pickRole(body, 'MSWDO staff');
-    await settle(() => body.querySelector('#role-h')!.textContent!.trim() === 'MSWDO staff');
-    expect(Array.from(body.querySelectorAll('.hd button')).map((b) => b.textContent!.trim())).toEqual(['Delete']);
+    expect(body.querySelector('.del button')!.textContent!.trim()).toBe('Delete this role');
     // A change shows the Save bar; Save sends only what changed, with expected_version.
     const group = body.querySelector<HTMLInputElement>('input[name=role-group]')!;
     group.value = 'Welfare';
@@ -683,14 +683,15 @@ describe('A5 roles (API mode)', () => {
     title.dispatchEvent(new Event('input'));
     await settle(() => !text().includes('Still needed'));
     next().click();
-    await settle(() => step().includes('What it can do'));
+    await settle(() => step().includes('What this role can do'));
     next().click();
     await settle(() => step().includes('Offices'));
     next().click();
     await settle(() => step().includes('Emergency contacts') && !!body.querySelector('app-role-contacts .acts input'));
     body.querySelector<HTMLInputElement>('app-role-contacts .acts input')!.click();
-    await settle(() => body.querySelectorAll('app-role-contacts input[name=rc-all]').length === 2);
-    body.querySelectorAll<HTMLInputElement>('app-role-contacts input[name=rc-all]')[1].click();
+    // The role's own office, all contacts, or the ticked offices and barangays.
+    await settle(() => body.querySelectorAll('app-role-contacts input[name=rc-all]').length === 3);
+    body.querySelectorAll<HTMLInputElement>('app-role-contacts input[name=rc-all]')[2].click();
     await settle(() => !!chip(body, OFFICE.name));
     chip(body, OFFICE.name)!.querySelector('input')!.click();
     await settle(() => !text().includes('Tick at least one office.'));
@@ -699,33 +700,39 @@ describe('A5 roles (API mode)', () => {
     expect(calls('/staff/coordination-context').length).toBe(0);
   });
 
-  it('deletes a role added here after the red confirm, and a conflict says so and reads theirs on Discard', async () => {
+  it('deletes a role made here after the red confirm, and says so above the list', async () => {
     const { body, settle, text } = await open('/access/roles?id=desk-clerk');
-    await settle(() => body.querySelector('#role-h')?.textContent!.trim() === 'Desk clerk');
-    Array.from(body.querySelectorAll<HTMLButtonElement>('.hd button'))
-      .find((b) => b.textContent!.trim() === 'Delete')!
-      .click();
+    await settle(() => !!body.querySelector('.del button'));
+    body.querySelector<HTMLButtonElement>('.del button')!.click();
     await settle(() => !!body.querySelector('[role=alertdialog]'));
     expect(calls('/staff/roles/desk-clerk', 'DELETE').length).toBe(0);
     body.querySelector<HTMLButtonElement>('[role=alertdialog] .btn.danger')!.click();
     await settle(() => calls('/staff/roles/desk-clerk', 'DELETE').length === 1);
     expect(new URLSearchParams(calls('/staff/roles/desk-clerk', 'DELETE')[0].search).get('expected_version')).toBe('1');
-    await settle(() => !rowNames(body).includes('Desk clerk'));
-    pickRole(body, 'MSWDO staff');
-    await settle(() => body.querySelector('#role-h')!.textContent!.trim() === 'MSWDO staff');
+    await settle(() => text().includes('The role Desk clerk is deleted') && rowNames(body).join() === 'MSWDO staff');
+  });
+
+  it("someone else's change shows at once with what was typed on top, and Discard leaves theirs", async () => {
+    const { body, settle, text } = await open('/access/roles?id=mswdo-staff');
+    await settle(() => openRole(body) === 'MSWDO staff' && !!body.querySelector('input[name=role-group]'));
     fa.touch('roles', 'mswdo-staff', { office: 'Municipal Social Welfare' });
-    const group = body.querySelector<HTMLInputElement>('input[name=role-group]')!;
-    group.value = 'Welfare';
-    group.dispatchEvent(new Event('input'));
+    const group = () => body.querySelector<HTMLInputElement>('input[name=role-group]')!;
+    const theirs = group().value;
+    group().value = 'Welfare';
+    group().dispatchEvent(new Event('input'));
     await settle(() => !!body.querySelector('.bar'));
-    Array.from(body.querySelectorAll<HTMLButtonElement>('.bar button'))
-      .find((b) => b.textContent!.trim() === 'Save role')!
-      .click();
+    const press = (label: string) =>
+      Array.from(body.querySelectorAll<HTMLButtonElement>('.bar button'))
+        .find((b) => b.textContent!.trim() === label)!
+        .click();
+    press('Save role');
     await settle(() => text().includes('Someone else changed this role'));
-    Array.from(body.querySelectorAll<HTMLButtonElement>('.bar button'))
-      .find((b) => b.textContent!.trim() === 'Discard')!
-      .click();
-    await settle(() => (body.querySelector<HTMLInputElement>('input[name=role-office]')?.value ?? '') === 'Municipal Social Welfare');
+    expect(body.querySelector<HTMLSelectElement>('select[name=role-office]')!.value).toBe('Municipal Social Welfare');
+    expect(group().value).toBe('Welfare');
+    press('Discard');
+    await settle(() => !body.querySelector('.bar'));
+    expect(group().value).toBe(theirs);
+    expect(body.querySelector<HTMLSelectElement>('select[name=role-office]')!.value).toBe('Municipal Social Welfare');
   });
 });
 

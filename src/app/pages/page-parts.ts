@@ -39,7 +39,7 @@ const headOf = (el: HTMLElement) =>
     @if (wide() && parts().length > 1) {
       <nav class="steps full" [attr.aria-label]="label()">
         @for (p of parts(); track p.el; let i = $index) {
-          <a href="#" role="button" [class.on]="i === at()" [class.done]="i < at()" [attr.aria-current]="i === at() ? 'step' : null" (click)="go(i, $event)"><span class="n">@if (i < at()) { <app-icon name="tick" [size]="14" /> } @else { {{ i + 1 }} }</span><span class="lbl">{{ p.label }}</span></a>
+          <a href="#" role="button" [class.on]="i === at()" [class.done]="ticked(i)" [attr.aria-current]="i === at() ? 'step' : null" (click)="go(i, $event)"><span class="n">@if (ticked(i)) { <app-icon name="tick" [size]="14" /> } @else { {{ i + 1 }} }</span><span class="lbl">{{ p.label }}</span></a>
         }
       </nav>
     } @else if (parts().length > 1) {
@@ -110,6 +110,9 @@ export class PageParts implements AfterViewInit {
    * (Save draft), `pagerNote` in the middle, `pagerLast` in Next's place on the last step (Send).
    */
   readonly wide = input(false);
+  /** Optional, with `wide`: only a step that was opened gets the tick (New role can go straight to its review, 26 Dec 2026). */
+  readonly seenOnly = input(false);
+  private readonly seen = signal<ReadonlySet<string>>(new Set());
   /** The heading of the step now shown, each time it changes (a page can read a step's records when it opens). */
   readonly shown = output<string>();
   /**
@@ -148,6 +151,11 @@ export class PageParts implements AfterViewInit {
   show(label: string) {
     const i = this.parts().findIndex((p) => p.label.startsWith(label));
     if (i >= 0) this.go(i);
+  }
+
+  /** A step before this one, and with `seenOnly` one that was really looked at. */
+  protected ticked(i: number) {
+    return i < this.at() && (!this.seenOnly() || this.seen().has(this.parts()[i].label));
   }
 
   protected go(i: number, e?: Event) {
@@ -277,6 +285,7 @@ export class PageParts implements AfterViewInit {
     const label = parts.length > 1 ? (parts[at]?.label ?? '') : '';
     if (label !== this.told) {
       this.told = label;
+      if (label) this.seen.update((s) => new Set(s).add(label));
       if (label) this.shown.emit(label);
     }
   }
