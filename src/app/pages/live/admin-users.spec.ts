@@ -1,5 +1,6 @@
+import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
 import { AccessService, scopeAfterRole, scopeChange } from '../../core/access';
@@ -8,7 +9,11 @@ import { envelope, fakeBackend } from '../../../testing/fake-api';
 import { STAFF_ME } from '../../../testing/staff-me.fixtures';
 import { fakeAdmin } from '../../../testing/fake-admin';
 import { until } from '../../../testing/until';
-import { changedRole, contactsFrom, roleDifference, sectionsFrom, undidTheOneBefore } from './admin-users';
+
+const T0 = '2026-09-20T01:00:00.000Z';
+const MSWDO = { id: 'o-mswdo', name: 'MSWDO' },
+  MHO = { id: 'o-mho', name: 'Municipal Health Office' };
+const DAMAGE = { sakuna: { subs: ['damage-and-needs'], items: { 'Damage & needs': ['View'] } } };
 
 /** A staff member (signed in as editor1) holding only these Access control subs and items. */
 function adminMe(subs: string[], items: Record<string, string[]>) {
@@ -20,7 +25,7 @@ function adminMe(subs: string[], items: Record<string, string[]>) {
   };
 }
 
-describe('A5 admin users (API mode)', () => {
+describe('Admin users: the list (API mode)', () => {
   let api: ReturnType<typeof fakeBackend>;
   let fa: ReturnType<typeof fakeAdmin>;
   beforeEach(() => {
@@ -30,9 +35,36 @@ describe('A5 admin users (API mode)', () => {
     fa = fakeAdmin(api);
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     TestBed.inject(AccessService).signOut();
     api.restore();
   });
+  /** Somebody else with an account: a copy of MSWDO Staff 2 with these changes. */
+  function add(n: string, more: Record<string, unknown> = {}) {
+    const own = { id: 'u-' + n, person_id: 'p-' + n, name: 'Staff ' + n, email: 'staff' + n + '@milagros-admin.test' };
+    const u = { ...structuredClone(fa.users[1]), ...own, ...more } as (typeof fa.users)[number];
+    fa.users.push(u);
+    return u;
+  }
+  /** Who has which offices, the same in every Sakuna section. */
+  function officeLists(held: Record<string, string[]> = {}) {
+    const items = Object.entries(held).map(([person_id, office_ids]) => ({
+      person_id,
+      office_ids,
+      event_ids: null,
+      receiving_centre_ids: [],
+      warehouse_ids: [],
+      version: 1,
+      updated_at: T0,
+    }));
+    api.on(
+      (c) =>
+        c.method === 'GET' && /^\/staff\/((command|alert|damage|report|evacuation)-office-access|relief-access)$/.test(c.path)
+          ? { status: 200, body: { items, offices: [MSWDO, MHO], next_cursor: null } }
+          : undefined,
+      true,
+    );
+  }
   async function open(url = '/access/admin-users', me?: ReturnType<typeof adminMe>) {
     if (me) api.on((c) => (c.method === 'GET' && c.path === '/staff/me' ? { status: 200, body: me } : undefined), true);
     TestBed.configureTestingModule({
@@ -40,363 +72,300 @@ describe('A5 admin users (API mode)', () => {
     });
     await TestBed.inject(AccessService).signInWithPassword((me ? 'editor1' : 'sa') + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
+    TestBed.inject(Router).setUpLocationChangeListener();
     await harness.navigateByUrl(url);
     const body = harness.routeNativeElement!.ownerDocument.body;
+    const page = () => body.querySelector<HTMLElement>('app-live-admin-users')!;
     const settle = async (ready: () => boolean) => until(ready, () => harness.detectChanges());
-    const text = () => body.textContent!.replace(/\s+/g, ' ');
-    const click = (label: string, sel = 'button') => {
-      const b = Array.from(body.querySelectorAll<HTMLElement>(sel)).find((x) => x.textContent!.trim() === label);
-      if (!b) throw new Error('No button ' + label);
-      b.click();
+    const words = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const rows = () => Array.from(page().querySelectorAll<HTMLElement>('.people tbody tr'));
+    const names = () => rows().map((r) => words(r.querySelector('.nm')));
+    const row = (name: string) => rows().find((r) => words(r.querySelector('.nm')) === name)!;
+    const chips = () => Array.from(page().querySelectorAll<HTMLButtonElement>('.quick .filter'));
+    const press = (el: HTMLElement | null | undefined) => {
+      if (!el) throw new Error('Nothing to press');
+      el.click();
       harness.detectChanges();
     };
-    const confirm = () =>
-      click(
-        body.querySelector('[role=alertdialog] .btn.danger, [role=alertdialog] .btn.primary')!.textContent!.trim(),
-        '[role=alertdialog] button',
-      );
-    return { harness, body, settle, text, click, confirm };
+    const chip = (label: string) => press(chips().find((c) => words(c).startsWith(label)));
+    const pick = (label: string, value: string) => {
+      const s = page().querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+      s.value = value;
+      s.dispatchEvent(new Event('change', { bubbles: true }));
+      harness.detectChanges();
+    };
+    const type = (text: string) => {
+      const box = page().querySelector<HTMLInputElement>('app-table-search input')!;
+      box.value = text;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      harness.detectChanges();
+    };
+    const panel = () => body.querySelector<HTMLElement>('app-admin-user-panel [role=dialog]');
+    const path = () => TestBed.inject(Location).path();
+    return { harness, body, page, settle, words, names, row, chips, chip, press, pick, type, panel, path };
   }
-  const calls = (path: string, method: string) => api.calls.filter((c) => c.path === path && c.method === method);
-
-  it('locks the Super Admin, gives a role and changes barangays with expected_version', async () => {
-    const { harness, body, settle, text, click, confirm } = await open();
-    await settle(() => text().includes('MSWDO Staff 2'));
-    click('Super Admin', 'td button');
-    expect(text()).toContain("The Super Admin's access cannot be changed here.");
-    click('MSWDO Staff 2', 'td button');
-    expect(text()).toContain('Brgy. Tawad, Bacolod');
-    // Redesign A: one row per thing they can do, each with what they have now and one Change.
-    expect(body.querySelector('a[href="/access/permissions/office-access?person=mswdo2"]')?.getAttribute('aria-label')).toBe(
-      'Change the offices of MSWDO Staff 2 for this person only',
-    );
-    click('Change', 'button[aria-label="Change the role of MSWDO Staff 2"]');
-    await settle(() => body.querySelectorAll('[role=alertdialog] option').length > 1);
-    const sel = body.querySelector<HTMLSelectElement>('[role=alertdialog] select')!;
-    sel.value = 'desk-clerk';
-    sel.dispatchEvent(new Event('change'));
-    harness.detectChanges();
-    confirm();
-    await settle(() => text().includes('now has the role Desk clerk.'));
-    expect(calls('/staff/users/u-m2/apply-role', 'POST')[0].body).toEqual({ role_key: 'desk-clerk', expected_version: 1 });
-    click('Change', 'button[aria-label="Change the barangays of MSWDO Staff 2"]');
-    const lgu = Array.from(body.querySelectorAll<HTMLInputElement>('[role=alertdialog] input[type=radio]'))[0];
-    lgu.checked = true;
-    lgu.dispatchEvent(new Event('change'));
-    harness.detectChanges();
-    confirm();
-    await settle(() => text().includes('Barangays saved.'));
-    // B26: when they see it, as the portal really re-reads access (every 5 minutes, and on coming back to the tab).
-    expect(text()).toContain(
-      'Barangays saved. MSWDO Staff 2 sees the change within 5 minutes, or as soon as they come back to the portal.',
-    );
-    expect(calls('/staff/users/u-m2/grants', 'PUT')[0].body).toEqual({
-      scope: 'lgu',
-      tabs: { tulong: { subs: ['applications'], items: { 'Medical AICS': ['View'] } } },
-      expected_version: 2,
-    });
-    expect(text()).toContain('Whole LGU');
-  });
-
-  it('says plainly which leftover in their access stops a save, and how to take it off (live, 20 Dec 2026)', async () => {
-    api.on(
-      (c) =>
-        c.method === 'PUT' && c.path === '/staff/users/u-m2/grants'
-          ? envelope(400, 'INVALID_GRANT', 'Unknown item "SYNTHETIC Relief Rehearsal R2" on Tulong', {
-              details: { tab: 'tulong', item: 'SYNTHETIC Relief Rehearsal R2' },
-            })
-          : undefined,
+  it('shows one row for each person: name and email, role, barangays and what they open by name', async () => {
+    officeLists();
+    const x = await open();
+    await x.settle(() => x.names().length === 2 && x.chips().length > 1);
+    const m2 = x.words(x.row('MSWDO Staff 2'));
+    expect(m2).toContain('mswdo2@milagros-admin.test');
+    expect(m2).toContain('Tawad and Bacolod');
+    expect(m2).toContain('Tulong');
+    // Their access has more than the role gives: the row says so, under the role and its office.
+    expect(m2).toContain('MSWDO · different from the role');
+    expect(x.words(x.row('Super Admin'))).toContain('Everything');
+    // "Active" on every row said nothing: only what is out of the ordinary has a mark.
+    expect(x.page().textContent).not.toContain('Active');
+    expect(x.words(x.page().querySelector('app-table-foot'))).toBe('Showing 1–2 of 2');
+    // One read brings everybody, up to 500 at once.
+    expect(api.calls.some((c) => c.path === '/staff/users' && c.search.includes('include=access') && c.search.includes('limit=500'))).toBe(
       true,
     );
-    const { body, settle, text, click, confirm } = await open();
-    await settle(() => text().includes('MSWDO Staff 2'));
-    click('MSWDO Staff 2', 'td button');
-    click('Change', 'button[aria-label="Change the barangays of MSWDO Staff 2"]');
-    const lgu = Array.from(body.querySelectorAll<HTMLInputElement>('[role=alertdialog] input[type=radio]'))[0];
-    lgu.checked = true;
-    lgu.dispatchEvent(new Event('change'));
-    confirm();
-    await settle(() => text().includes('no longer in the portal'));
-    expect(text()).toContain(
-      'MSWDO Staff 2\'s access still includes "SYNTHETIC Relief Rehearsal R2" on Tulong, which is no longer in the portal. ' +
-        'Under What they can do, press Change, then Save: that takes it off. Then try again.',
-    );
-    expect(text()).not.toContain('Unknown item');
   });
 
-  it('Flow 4: after giving a role, Put back gives back the old role with exactly the access they had', async () => {
-    const { body, harness, settle, text, click, confirm } = await open();
-    await settle(() => text().includes('MSWDO Staff 2'));
-    click('MSWDO Staff 2', 'td button');
-    expect(body.querySelector('button[aria-label="Put back the old role of MSWDO Staff 2"]')).toBeNull();
-    click('Change', 'button[aria-label="Change the role of MSWDO Staff 2"]');
-    await settle(() => body.querySelectorAll('[role=alertdialog] option').length > 1);
-    // The roles are grouped by office, so a role is found under its office.
-    expect(body.querySelectorAll('[role=alertdialog] optgroup').length).toBeGreaterThan(0);
-    const sel = body.querySelector<HTMLSelectElement>('[role=alertdialog] select')!;
-    sel.value = 'desk-clerk';
-    sel.dispatchEvent(new Event('change'));
-    harness.detectChanges();
-    confirm();
-    await settle(() => text().includes('now has the role Desk clerk.'));
-    await settle(() => !!body.querySelector('button[aria-label="Put back the old role of MSWDO Staff 2"]'));
-    expect(text()).toContain('Was MSWDO staff before the last change.');
-    body.querySelector<HTMLButtonElement>('button[aria-label="Put back the old role of MSWDO Staff 2"]')!.click();
-    harness.detectChanges();
-    await settle(() =>
-      text().includes(
-        'MSWDO Staff 2 has the role MSWDO staff again, with the pages and barangays they had. Their offices and emergency contacts stay as they are now.',
-      ),
-    );
-    expect(calls('/staff/users/u-m2/apply-role', 'POST').at(-1)!.body).toEqual({ role_key: 'mswdo-staff', expected_version: 2 });
-    expect(body.querySelector('button[aria-label="Put back the old role of MSWDO Staff 2"]')).toBeNull();
-  });
-
-  it("keeps Put back after Back to the role's access, which gives the same role again (live test, 19 Dec 2026)", async () => {
-    Object.assign(fa.users[1], { role_key: 'desk-clerk', role: 'Desk clerk' });
-    const was = { roleKey: 'mswdo-staff', role: 'MSWDO staff', scope: ['Tawad', 'Bacolod'], tabs: fa.users[1].person.tabs };
-    const now = { roleKey: 'desk-clerk', role: 'Desk clerk', scope: ['Tawad', 'Bacolod'], tabs: {} };
-    const log = [
-      // Newest first: "Back to the role's access" (Desk clerk → Desk clerk), then the role change it followed.
-      { at: '2026-12-19T08:05:00Z', before: now, after: now },
-      { at: '2026-12-19T08:00:00Z', before: was, after: now },
-    ];
-    api.on(
-      (c) => (c.method === 'GET' && c.path === '/staff/audit-log' ? { status: 200, body: { items: log, next_cursor: null } } : undefined),
-      true,
-    );
-    const { body, settle, text, click } = await open();
-    await settle(() => text().includes('MSWDO Staff 2'));
-    click('MSWDO Staff 2', 'td button');
-    await settle(() => !!body.querySelector('button[aria-label="Put back the old role of MSWDO Staff 2"]'));
-    expect(text()).toContain('Was MSWDO staff before the last change.');
-    expect(changedRole(log[0])).toBe(false);
-    expect(changedRole(log[1])).toBe(true);
-  });
-
-  /**
-   * Put back of a barangay role after a whole-LGU one, against this server (backend 1f26626: the barangays go with the
-   * role), an older one that drops them, and one that refuses them as an unknown field. Returns what was sent.
-   */
-  async function putBackAgainst(server: 'new' | 'older' | 'strict') {
-    const catalog = {
-      schema_version: 1,
-      server_time: '2026-12-19T00:00:00Z',
-      capabilities: { grant: true, revoke: true },
-      tabs: [],
-      barangays: [
-        { id: 'bg1', name: 'Tawad' },
-        { id: 'bg2', name: 'Bacolod' },
-      ],
-    };
-    const tabs = fa.users[1].person.tabs;
-    Object.assign(fa.users[1], { role_key: 'desk-clerk', role: 'Desk clerk', scope: 'lgu' });
-    const was = { roleKey: 'mswdo-staff', role: 'MSWDO staff', scope: ['Tawad', 'Bacolod'], tabs };
-    const now = { roleKey: 'desk-clerk', role: 'Desk clerk', scope: 'lgu', tabs };
-    api.on((c) => {
-      if (c.method === 'GET' && c.path === '/staff/audit-log')
-        return { status: 200, body: { items: [{ at: '2026-12-19T08:00:00Z', before: was, after: now }], next_cursor: null } };
-      if (c.method === 'GET' && c.path === '/staff/access/catalog') return { status: 200, body: catalog };
-      if (c.method !== 'POST' || c.path !== '/staff/users/u-m2/apply-role') return undefined;
-      const b = c.body as { role_key: string; barangays?: string[]; expected_version: number };
-      if (server === 'strict' && b.barangays)
-        return envelope(400, 'VALIDATION_FAILED', 'Remove the unknown field "barangays"', {
-          details: [{ path: '', message: 'Unrecognized key: "barangays"', params: { keys: ['barangays'] } }],
-        });
-      const u = fa.users[1];
-      if (b.expected_version !== u.version) return envelope(409, 'VERSION_CONFLICT');
-      const names = new Map(catalog.barangays.map((x) => [x.id, x.name] as const));
-      // A barangay role keeps the barangays they had (none after the whole LGU); this server takes the ones sent instead.
-      const scope = server === 'new' && b.barangays ? b.barangays.map((id) => names.get(id)!) : u.scope === 'lgu' ? [] : u.scope;
-      Object.assign(u, { role_key: b.role_key, role: 'MSWDO staff', scope, version: u.version + 1 });
-      return { status: 200, body: structuredClone(u) };
-    }, true);
-    const { body, settle, text, click } = await open();
-    await settle(() => text().includes('MSWDO Staff 2'));
-    click('MSWDO Staff 2', 'td button');
-    // The roles are read (Back to the role's access needs the role), so Put back knows MSWDO staff is a barangay role.
-    await settle(
-      () => !!body.querySelector('button[aria-label="Put back the old role of MSWDO Staff 2"]') && !!body.querySelector('button.reset'),
-    );
-    body.querySelector<HTMLButtonElement>('button[aria-label="Put back the old role of MSWDO Staff 2"]')!.click();
-    await settle(() => text().includes('MSWDO Staff 2 has the role MSWDO staff again, with the pages and barangays they had.'));
-    return {
-      applied: calls('/staff/users/u-m2/apply-role', 'POST').map((c) => c.body),
-      saved: calls('/staff/users/u-m2/grants', 'PUT').map((c) => c.body as { scope: unknown }),
-      tabs,
-    };
-  }
-
-  it('Put back gives a barangay role its barangays with the role, in one write, on this server (backend 1f26626)', async () => {
-    const r = await putBackAgainst('new');
-    expect(r.applied).toEqual([{ role_key: 'mswdo-staff', barangays: ['bg1', 'bg2'], expected_version: 1 }]);
-    expect(r.saved).toEqual([]);
-    expect(fa.users[1].scope).toEqual(['Tawad', 'Bacolod']);
-  });
-
-  it('Put back saves the barangays on their own, as before, when an older server drops them', async () => {
-    const r = await putBackAgainst('older');
-    expect(r.applied).toEqual([{ role_key: 'mswdo-staff', barangays: ['bg1', 'bg2'], expected_version: 1 }]);
-    expect(r.saved).toEqual([{ scope: ['Tawad', 'Bacolod'], tabs: r.tabs, expected_version: 2 }]);
-  });
-
-  it('Put back asks again without the barangays when a server refuses them as unknown, then saves them on their own', async () => {
-    const r = await putBackAgainst('strict');
-    expect(r.applied).toEqual([
-      { role_key: 'mswdo-staff', barangays: ['bg1', 'bg2'], expected_version: 1 },
-      { role_key: 'mswdo-staff', expected_version: 1 },
+  it('marks who can’t sign in, who opens nothing and who is turned off, and leaves out a choice with nobody in it', async () => {
+    officeLists();
+    add('no email', { email: null });
+    add('empty', { role: 'Custom', role_key: null, person: { tabs: {} } });
+    add('off', { disabled_at: T0 });
+    const x = await open();
+    await x.settle(() => x.names().length === 5 && x.chips().some((c) => x.words(c).startsWith('Different')));
+    expect(x.words(x.row('Staff no email'))).toContain("No email yet: can't sign in");
+    expect(x.words(x.row('Staff empty'))).toContain('Opens nothing yet');
+    expect(x.words(x.row('Staff empty'))).toContain('No role yet');
+    expect(x.words(x.row('Staff off'))).toContain('Turned off');
+    // MSWDO Staff 2 and the one without an email differ from the role; somebody turned off isn't counted for it.
+    expect(x.chips().map((c) => x.words(c))).toEqual([
+      'All 5',
+      'No email yet 1',
+      'Opens nothing yet 1',
+      'Different from their role 2',
+      'Turned off 1',
     ]);
-    expect(r.saved).toEqual([{ scope: ['Tawad', 'Bacolod'], tabs: r.tabs, expected_version: 2 }]);
+    x.chip('Turned off');
+    expect(x.names()).toEqual(['Staff off']);
+    expect(x.words(x.page().querySelector('.chosen'))).toContain("They can't sign in.");
+    await x.settle(() => x.path() === '/access/admin-users?show=off');
+    // The same choice again brings everybody back.
+    x.chip('Turned off');
+    expect(x.names().length).toBe(5);
+    await x.settle(() => x.path() === '/access/admin-users');
   });
 
-  it('names the offices in the Emergency contacts row without the Coordination directory (live test, 19 Dec 2026)', async () => {
-    const me = adminMe(['admin-users', 'permissions'], { 'Admin users': ['View'], Permissions: ['View', 'Grant', 'Revoke'] });
-    const office = { id: 'o-mswdo', name: 'Municipal Social Welfare and Development Office' };
+  it('finds somebody by name, email or role, and says what to do when nobody matches', async () => {
+    officeLists();
+    add('9', { name: 'Niña Ramos', email: 'records@milagros-admin.test' });
+    const x = await open();
+    await x.settle(() => x.names().length === 3);
+    x.type('nina');
+    expect(x.names()).toEqual(['Niña Ramos']);
+    x.type('RECORDS@');
+    expect(x.names()).toEqual(['Niña Ramos']);
+    x.type('ramos mswdo');
+    expect(x.names()).toEqual(['Niña Ramos']);
+    expect(x.words(x.chips()[0])).toBe('All 1');
+    // A person's name never goes into the address.
+    expect(x.path()).not.toContain('ramos');
+    x.type('nobody at all');
+    expect(x.names()).toEqual([]);
+    expect(x.words(x.page().querySelector('app-list-state'))).toContain('Nobody matches “nobody at all”.');
+    expect(x.words(x.page().querySelector('app-list-state'))).toContain('Check the spelling');
+  });
+
+  it('filters by office, role, barangay and status, shows what is chosen, and clears it in one press', async () => {
+    officeLists();
+    add('1', { role: 'Desk clerk', role_key: 'desk-clerk', scope: 'lgu' });
+    add('2', { scope: ['Tawad'], disabled_at: T0 });
+    const x = await open();
+    await x.settle(() => x.names().length === 4 && !!x.page().querySelector('select[aria-label=Office]'));
+    x.pick('Role', 'desk-clerk');
+    expect(x.names()).toEqual(['Staff 1']);
+    expect(x.words(x.page().querySelector('.chosen'))).toContain('Role: Desk clerk');
+    await x.settle(() => x.path() === '/access/admin-users?role=desk-clerk');
+    x.pick('Role', '');
+    x.pick('Office', 'MSWDO');
+    expect(x.names()).toEqual(['MSWDO Staff 2', 'Staff 2']);
+    x.pick('Status', 'on');
+    expect(x.names()).toEqual(['MSWDO Staff 2']);
+    expect(x.words(x.page().querySelector('.fcount'))).toBe('2');
+    // One of them is taken away with its own cross.
+    x.press(x.page().querySelector<HTMLElement>('button[aria-label="Take away the filter Office: MSWDO"]'));
+    expect(x.names()).toEqual(['MSWDO Staff 2', 'Staff 1', 'Super Admin']);
+    x.press(Array.from(x.page().querySelectorAll<HTMLElement>('.chosen > .word')).find((b) => x.words(b) === 'Clear'));
+    expect(x.names().length).toBe(4);
+    expect(x.page().querySelector('.chosen')).toBeNull();
+    await x.settle(() => x.path() === '/access/admin-users');
+  });
+
+  it('opens a link to one barangay, and says who else works there', async () => {
+    officeLists();
+    add('1', { scope: ['Bacolod'] });
+    const x = await open('/access/admin-users?barangay=Tawad');
+    await x.settle(() => x.names().length > 0);
+    expect(x.names()).toEqual(['MSWDO Staff 2']);
+    expect(x.words(x.page().querySelector('.chosen'))).toContain(
+      "One person works for the whole LGU, so also for Tawad. They aren't in this list.",
+    );
+  });
+
+  it('sorts from A to Z with numbers in their order, or the newest account first', async () => {
+    officeLists();
+    add('10');
+    add('9');
+    const x = await open();
+    await x.settle(() => x.names().length === 4);
+    expect(x.names()).toEqual(['MSWDO Staff 2', 'Staff 9', 'Staff 10', 'Super Admin']);
+    x.pick('Order', 'new');
+    expect(x.names()).toEqual(['Staff 9', 'Staff 10', 'MSWDO Staff 2', 'Super Admin']);
+    await x.settle(() => x.path() === '/access/admin-users?sort=new');
+  });
+
+  it('shows ten on a page with the total, and keeps the page while a person is open and after', async () => {
+    officeLists();
+    for (let i = 1; i <= 12; i++) add(String(i));
+    const x = await open();
+    await x.settle(() => x.names().length === 10);
+    expect(x.words(x.page().querySelector('app-table-foot span'))).toBe('Showing 1–10 of 14');
+    x.press(x.page().querySelector<HTMLElement>('app-table-foot button[title="Next page"]'));
+    expect(x.names()).toEqual(['Staff 10', 'Staff 11', 'Staff 12', 'Super Admin']);
+    await x.settle(() => x.path() === '/access/admin-users?page=2');
+    // Anywhere in the row will do.
+    x.press(x.row('Staff 11').querySelector<HTMLElement>('td.o'));
+    await x.settle(() => !!x.panel() && x.path() === '/access/admin-users?page=2&person=p-11');
+    expect(x.words(x.panel()!.querySelector('#au-who'))).toBe('Staff 11');
+    x.press(x.panel()!.querySelector<HTMLElement>('button[aria-label=Close]'));
+    await x.settle(() => !x.panel() && x.path() === '/access/admin-users?page=2');
+    expect(x.names()[0]).toBe('Staff 10');
+    // The keys are back at the name that was pressed.
+    expect(document.activeElement).toBe(x.row('Staff 11').querySelector('.nm'));
+  });
+
+  it('follows a new person in the address while the page is open: on another page of the list, and one turned off', async () => {
+    officeLists();
+    for (let i = 1; i <= 12; i++) add(String(i));
+    add('off', { name: 'Zeny Off', disabled_at: T0 });
+    const x = await open();
+    await x.settle(() => x.names().length === 10);
+    expect(x.names()).not.toContain('Zeny Off');
+    await x.harness.navigateByUrl('/access/admin-users?person=p-off');
+    await x.settle(() => x.words(x.panel()?.querySelector('#au-who')) === 'Zeny Off');
+    expect(x.words(x.panel())).toContain('Turned off');
+    // Another one from the search on top, with this one still open.
+    await x.harness.navigateByUrl('/access/admin-users?person=mswdo2');
+    await x.settle(() => x.words(x.panel()?.querySelector('#au-who')) === 'MSWDO Staff 2');
+    expect(x.body.querySelectorAll('app-admin-user-panel').length).toBe(1);
+    // Nobody in the address: the person closes.
+    await x.harness.navigateByUrl('/access/admin-users');
+    await x.settle(() => !x.panel());
+  });
+
+  it('asks before something typed for the open person is lost to another one', async () => {
+    officeLists();
+    add('1');
+    const x = await open('/access/admin-users?person=mswdo2');
+    await x.settle(() => !!x.panel()?.querySelector('button[aria-label="Change the name of MSWDO Staff 2"]'));
+    x.press(x.panel()!.querySelector<HTMLElement>('button[aria-label="Change the name of MSWDO Staff 2"]'));
+    const box = x.body.querySelector<HTMLInputElement>('[role=alertdialog] input')!;
+    box.value = 'MSWDO Staff 22';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    x.harness.detectChanges();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await x.harness.navigateByUrl('/access/admin-users?person=p-1');
+    await x.settle(() => x.path() === '/access/admin-users?person=mswdo2');
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(x.words(x.panel()!.querySelector('#au-who'))).toBe('MSWDO Staff 2');
+    expect(x.body.querySelector<HTMLInputElement>('[role=alertdialog] input')!.value).toBe('MSWDO Staff 22');
+    ask.mockReturnValue(true);
+    await x.harness.navigateByUrl('/access/admin-users?person=p-1');
+    await x.settle(() => x.words(x.panel()?.querySelector('#au-who')) === 'Staff 1');
+    expect(x.body.querySelector('[role=alertdialog]')).toBeNull();
+  });
+
+  it('opens the box a link asks for, once, and takes that out of the address', async () => {
+    officeLists();
+    const x = await open('/access/admin-users?person=mswdo2&change=name');
+    await x.settle(() => !!x.body.querySelector('[role=alertdialog]'));
+    expect(x.words(x.body.querySelector('[role=alertdialog] h2'))).toBe('Change the name');
+    await x.settle(() => x.path() === '/access/admin-users?person=mswdo2');
+  });
+
+  it('gives no number before the list was read, and says when it can’t be', async () => {
+    officeLists();
+    let down = true;
+    api.on((c) => (down && c.method === 'GET' && c.path === '/staff/users' ? envelope(500, 'INTERNAL') : undefined), true);
+    const x = await open();
+    await x.settle(() => !!x.page().querySelector('app-list-state [role=alert]'));
+    expect(x.words(x.page().querySelector('app-list-state'))).toContain("The staff accounts couldn't be read.");
+    expect(x.chips()).toEqual([]);
+    expect(x.page().querySelector('app-table-foot')).toBeNull();
+    down = false;
+    x.press(x.page().querySelector<HTMLElement>('app-list-state button'));
+    await x.settle(() => x.names().length === 2);
+    expect(x.page().querySelector('app-list-state [role=alert]')).toBeNull();
+    // A later read that fails takes nothing away: the rows stay, and the page says from when they are.
+    down = true;
+    x.press(x.page().querySelector<HTMLElement>('button[aria-label="Read the list again"]'));
+    await x.settle(() => !!x.page().querySelector('app-list-state [role=alert]'));
+    expect(x.names().length).toBe(2);
+    expect(x.words(x.page().querySelector('app-list-state'))).toContain("The list couldn't be read again.");
+    expect(x.words(x.page().querySelector('app-list-state'))).toContain('What you see is from');
+  });
+
+  it('reads on past the first 500, and never shows a part as if it were everybody', async () => {
+    officeLists();
+    const later = add('late');
+    fa.users.pop();
     api.on((c) => {
-      if (c.method !== 'GET') return undefined;
-      if (c.path === '/staff/coordination-access/mswdo2')
-        return {
-          status: 200,
-          body: {
-            person_id: 'mswdo2',
-            version: 1,
-            scope: { lgu: false, office_ids: [office.id], barangay_ids: [], event_ids: [], centre_ids: [] },
-          },
-        };
-      if (/^\/staff\/(command|alert|damage|report)-office-access$/.test(c.path))
-        return { status: 200, body: { items: [], offices: [office], next_cursor: null } };
-      return undefined;
+      if (c.method !== 'GET' || c.path !== '/staff/users') return undefined;
+      return c.search.includes('cursor=c2')
+        ? { status: 200, body: { items: [later], next_cursor: null } }
+        : { status: 200, body: { items: structuredClone(fa.users), next_cursor: 'c2' } };
     }, true);
-    const { body, settle, text, click } = await open('/access/admin-users', me);
-    await settle(() => text().includes('MSWDO Staff 2'));
-    click('MSWDO Staff 2', 'td button');
-    const area = () =>
-      Array.from(body.querySelectorAll('ul.acc > li'))
-        .find((li) => li.querySelector('.lbl')?.textContent === 'Emergency contacts')
-        ?.querySelector('b')?.textContent;
-    await settle(() => area() === office.name);
-    // The directory's context is not asked: it is refused to anyone who can't open the Coordination directory.
-    expect(calls('/staff/coordination-context', 'GET').length).toBe(0);
+    const x = await open();
+    await x.settle(() => x.names().length > 0);
+    expect(x.names()).toContain('Staff late');
+    expect(x.words(x.chips()[0])).toBe('All 3');
   });
 
-  it('offers See, not Change, for offices the Offices page would not let them change (live test, 19 Dec 2026)', async () => {
-    const me = adminMe(['admin-users', 'permissions'], { 'Admin users': ['View'], Permissions: ['View', 'Grant', 'Revoke'] });
-    fa.users.push({
-      ...structuredClone(fa.users[1]),
-      id: 'u-e1',
-      person_id: 'editor1',
-      name: 'Synthetic Administrator',
-      email: 'e1@milagros-admin.test',
-    });
-    const { body, settle, text, click } = await open('/access/admin-users', me);
-    await settle(() => text().includes('e1@milagros-admin.test'));
-    click('Synthetic Administrator', 'td button');
-    expect(text()).toContain('You cannot change your own access.');
-    const own = body.querySelector('a[href="/access/permissions/office-access?person=editor1"]')!;
-    expect(own.textContent!.trim()).toBe('See');
-    expect(own.getAttribute('aria-label')).toBe('See the offices of Synthetic Administrator');
-    click('MSWDO Staff 2', 'td button');
-    expect(body.querySelector('a[href="/access/permissions/office-access?person=mswdo2"]')!.textContent!.trim()).toBe('Change');
+  it('names who works in front of an empty Sakuna list, and leads to the page that gives them an office', async () => {
+    officeLists({ 'p-has': ['o-mho'] });
+    add('needs', { person: { tabs: DAMAGE } });
+    add('has', { person: { tabs: DAMAGE } });
+    const x = await open();
+    await x.settle(() => x.chips().some((c) => x.words(c) === 'Needs an office 1'));
+    x.chip('Needs an office');
+    expect(x.names()).toEqual(['Staff needs']);
+    expect(x.page().querySelector('.chosen a')!.getAttribute('href')).toBe('/access/permissions/office-access?show=needs');
   });
 
-  it('on a phone each person is a card: the shared card table, and every value has its label (live check, 26 Dec 2026)', async () => {
-    const { body, settle } = await open();
-    await settle(() => !!body.querySelector('.tablewrap tbody tr'));
-    const table = body.querySelector('.tablewrap table')!,
-      labels = ['Name', 'Role', 'Barangays', 'Sections', 'Status'];
-    expect(table.classList.contains('as-cards')).toBe(true);
-    expect(Array.from(table.querySelectorAll('thead th')).map((th) => th.textContent!.trim())).toEqual(labels);
-    for (const row of Array.from(table.querySelectorAll('tbody tr')))
-      expect(Array.from(row.querySelectorAll('td')).map((td) => td.getAttribute('data-label'))).toEqual(labels);
+  it('says what it can’t tell when the offices can’t be read, instead of calling nobody without one', async () => {
+    add('needs', { person: { tabs: DAMAGE } });
+    const x = await open();
+    await x.settle(() => !!x.page().querySelector('.unsure'));
+    expect(x.words(x.page().querySelector('.unsure'))).toContain(
+      "The offices couldn't be read, so this list can't say who needs an office.",
+    );
+    expect(x.chips().some((c) => x.words(c).startsWith('Needs an office'))).toBe(false);
   });
 
-  it('turns an account off only after the red confirm; a conflict shows the yellow warning with Updated', async () => {
-    const { body, settle, text, click, confirm } = await open();
-    await settle(() => text().includes('MSWDO Staff 2'));
-    click('MSWDO Staff 2', 'td button');
-    click('Turn the account off');
-    expect(body.querySelector('[role=alertdialog] .btn.danger')).not.toBeNull();
-    expect(calls('/staff/users/u-m2', 'PATCH').length).toBe(0);
-    fa.users[1].scope = ['Tawad'];
-    fa.users[1].version = 5;
-    confirm();
-    await settle(() => !!body.querySelector('.note.warn'));
-    expect(text()).toContain('Someone else changed MSWDO Staff 2');
-    expect(text()).toContain('Brgy. Tawad');
-    expect(body.querySelectorAll('.pill.tone-gold').length).toBeGreaterThan(0);
-    click('Turn the account off');
-    confirm();
-    await settle(() => text().includes('turned off and signed out'));
-    expect(calls('/staff/users/u-m2', 'PATCH').at(-1)!.body).toEqual({ disabled: true, expected_version: 5 });
-  });
-
-  it('shows no change buttons to someone with Admin users but no Grant or Revoke on Permissions (the server checks Permissions)', async () => {
-    const me = adminMe(['admin-users', 'roles'], { 'Admin users': ['View', 'Grant', 'Revoke'], Roles: ['View', 'Grant', 'Revoke'] });
-    const { body, settle, text, click } = await open('/access/admin-users', me);
-    await settle(() => text().includes('MSWDO Staff 2'));
-    click('MSWDO Staff 2', 'td button');
-    expect(text()).toContain('Changing people needs the Grant or Revoke action on Permissions.');
-    expect(body.querySelector('button[aria-label="Change the role of MSWDO Staff 2"]')).toBeNull();
-    expect(body.querySelector('button[aria-label="Change the barangays of MSWDO Staff 2"]')).toBeNull();
-    expect(body.querySelector('[role=group][aria-label=Account]')).toBeNull();
-  });
-
-  it('changing a role needs Roles as well (apply-role is a Roles route); barangays need only Permissions', async () => {
-    const me = adminMe(['admin-users', 'permissions'], { 'Admin users': ['View'], Permissions: ['View', 'Grant', 'Revoke'] });
-    const { body, settle, text, click } = await open('/access/admin-users', me);
-    await settle(() => text().includes('MSWDO Staff 2'));
-    click('MSWDO Staff 2', 'td button');
-    expect(body.querySelector('button[aria-label="Change the barangays of MSWDO Staff 2"]')).not.toBeNull();
-    expect(body.querySelector('button[aria-label="Change the role of MSWDO Staff 2"]')).toBeNull();
-    // Without the list of roles, no "comes with the role" claim is made.
-    expect(text()).not.toContain('Comes with the role.');
-    expect(text()).toContain('Turn the account off');
-  });
-
-  it('says a role that was deleted meanwhile no longer exists, instead of "someone else changed"', async () => {
-    api.on((c) => (c.method === 'POST' && c.path === '/staff/users/u-m2/apply-role' ? envelope(404, 'NOT_FOUND') : undefined), true);
-    const { harness, body, settle, text, click, confirm } = await open();
-    await settle(() => text().includes('MSWDO Staff 2'));
-    click('MSWDO Staff 2', 'td button');
-    click('Change', 'button[aria-label="Change the role of MSWDO Staff 2"]');
-    await settle(() => body.querySelectorAll('[role=alertdialog] option').length > 1);
-    const sel = body.querySelector<HTMLSelectElement>('[role=alertdialog] select')!;
-    sel.value = 'desk-clerk';
-    sel.dispatchEvent(new Event('change'));
-    harness.detectChanges();
-    confirm();
-    await settle(() => text().includes('That role no longer exists. Choose another role.'));
-    expect(text()).not.toContain('Someone else changed MSWDO Staff 2');
-  });
-
-  it('opens a person past the first page of the list by reading them on their own', async () => {
-    const extra = {
-      ...structuredClone(fa.users[1]),
-      id: 'u-m9',
-      person_id: 'mswdo9',
-      name: 'MSWDO Staff 9',
-      email: 'mswdo9@milagros-admin.test',
-    };
-    api.on((c) => (c.method === 'GET' && c.path === '/staff/users/mswdo9' ? { status: 200, body: extra } : undefined), true);
-    const { settle, text } = await open('/access/admin-users?person=mswdo9');
-    await settle(() => text().includes('mswdo9@milagros-admin.test'));
-    expect(calls('/staff/users/mswdo9', 'GET').length).toBe(1);
-  });
-
-  it('lets the Super Admin set their own relief reviews (the server allows it), and no one else theirs', async () => {
+  it('offers Create staff account and Who has which offices only to someone who can use them', async () => {
+    officeLists();
+    const top = (x: Awaited<ReturnType<typeof open>>) =>
+      Array.from(x.page().querySelectorAll('.banner a.btn')).map((a) => x.words(a) + ' ' + a.getAttribute('href'));
     const sa = await open();
-    await sa.settle(() => sa.text().includes('MSWDO Staff 2'));
-    sa.click('Super Admin', 'td button');
-    expect(sa.body.querySelector('a[aria-label="Change the relief reviews of Super Admin"]')).not.toBeNull();
+    await sa.settle(() => sa.names().length === 2);
+    expect(top(sa)).toEqual(['Who has which offices /access/permissions/office-access', 'Create staff account /access/admin-users/create']);
     TestBed.inject(AccessService).signOut();
     TestBed.resetTestingModule();
-    const me = adminMe(['admin-users', 'permissions'], { 'Admin users': ['View'], Permissions: ['View', 'Grant', 'Revoke'] });
-    const other = await open('/access/admin-users', me);
-    await other.settle(() => other.text().includes('MSWDO Staff 2'));
-    other.click('Super Admin', 'td button');
-    expect(other.body.querySelector('a[aria-label="Change the relief reviews of Super Admin"]')).toBeNull();
-    other.click('MSWDO Staff 2', 'td button');
-    expect(other.body.querySelector('a[aria-label="Change the relief reviews of MSWDO Staff 2"]')).not.toBeNull();
+    // Someone who may look at the accounts and at nothing else.
+    const viewer = await open('/access/admin-users', adminMe(['admin-users'], { 'Admin users': ['View'] }));
+    await viewer.settle(() => viewer.names().length === 2);
+    expect(top(viewer)).toEqual([]);
+    // Without the roles nothing is said about a role, and there is no filter for something the page doesn't know.
+    expect(viewer.words(viewer.row('MSWDO Staff 2'))).not.toContain('different');
+    expect(viewer.page().querySelector('select[aria-label=Office]')).toBeNull();
+    expect(viewer.page().querySelector('.unsure')).toBeNull();
   });
 
   it('knows what a role does to barangays and which changes add or take away (Milagros-Backend grants.ts)', () => {
@@ -407,45 +376,5 @@ describe('A5 admin users (API mode)', () => {
     expect(scopeChange(['Tawad'], 'lgu')).toEqual({ adds: true, removes: false });
     expect(scopeChange(['Tawad'], ['Tawad', 'Bacolod'])).toEqual({ adds: true, removes: false });
     expect(scopeChange(['Tawad', 'Bacolod'], ['Bacolod'])).toEqual({ adds: false, removes: true });
-  });
-
-  it('counts a role change as a Put back only when it undoes the change just before it', () => {
-    const gave = { at: '2026-12-15T09:23:00Z', before: { roleKey: 'content-editor' }, after: { roleKey: 'mdrrmo-staff' } };
-    const back = { at: '2026-12-15T09:30:00Z', before: { roleKey: 'mdrrmo-staff' }, after: { roleKey: 'content-editor' } };
-    expect(undidTheOneBefore(back, gave)).toBe(true);
-    // Two days later the role is given again: a new change, which Put back may undo.
-    const again = { at: '2026-12-17T02:38:00Z', before: { roleKey: 'content-editor' }, after: { roleKey: 'mdrrmo-staff' } };
-    expect(undidTheOneBefore(again, back)).toBe(false);
-    expect(undidTheOneBefore(again, undefined)).toBe(false);
-    expect(undidTheOneBefore({ ...back, at: undefined }, gave)).toBe(false);
-  });
-
-  it("says where a person's sections come from: the role alone, or changed on their page", () => {
-    const role = { sakuna: { subs: ['hotlines'], items: { Hotlines: ['View'] } } };
-    expect(sectionsFrom(role, role)).toBe('Comes with the role.');
-    const more = {
-      sakuna: { subs: ['hotlines', 'coordination-directory'], items: { Hotlines: ['View'], 'Coordination directory': ['View'] } },
-    };
-    expect(sectionsFrom(more, role)).toBe('Their role, plus extra access given here.');
-    expect(sectionsFrom({}, role)).toBe('Their role, with some access taken away here.');
-    expect(sectionsFrom(more, undefined)).toBe('Set by their role, and any changes made here.');
-  });
-
-  it('lists how a person differs from their role, by section (owner, 18 Dec 2026)', () => {
-    const role = { sakuna: { subs: ['hotlines'], items: { Hotlines: ['View'] } }, payments: { subs: ['p'], items: { P: ['View'] } } };
-    const label = (t: string) => ({ sakuna: 'Sakuna', payments: 'Payments', balita: 'Balita & Events' })[t] ?? t;
-    expect(roleDifference(structuredClone(role), role, label)).toEqual({ extra: [], missing: [], inside: [] });
-    const have = { sakuna: { subs: ['hotlines'], items: { Hotlines: ['View', 'Edit'] } }, balita: { subs: ['b'], items: { B: ['View'] } } };
-    expect(roleDifference(have, role, label)).toEqual({ extra: ['Balita & Events'], missing: ['Payments'], inside: ['Sakuna'] });
-  });
-
-  it('says whether emergency-contact access comes from the role or was given on their page', () => {
-    const view = ['View'];
-    const edit = ['View', 'Edit coordination contacts'];
-    expect(contactsFrom(view, view)).toBe('Their role lets them see contacts only (view only).');
-    expect(contactsFrom(view, [])).toBe('Given here: they can see contacts only (view only).');
-    expect(contactsFrom(edit, view)).toBe('Changed here: they can see contacts and add and change contacts.');
-    expect(contactsFrom([], view)).toBe('Taken away here: they can’t open emergency contacts.');
-    expect(contactsFrom([], [])).toBe('Their role doesn’t open emergency contacts.');
   });
 });
