@@ -271,6 +271,25 @@ export function accessGap(have: Tabs | null | undefined, role: Tabs | null | und
   };
 }
 export const noGap = (g: AccessGap) => !g.more.length && !g.less.length && !g.other.length;
+/**
+ * What of somebody's access none of these gives: whole sections, and the sections that stay with a page or an action less. With
+ * the role as it is now and as it was before a change, only what was given to this person by hand is left.
+ */
+export function accessLost(
+  have: Tabs | null | undefined,
+  gives: readonly (Tabs | null | undefined)[],
+): { sections: string[]; inside: string[] } {
+  const lost: ReturnType<typeof accessLost> = { sections: [], inside: [] };
+  for (const s of opensSections(have)) {
+    const given = new Set(gives.flatMap((g) => [...atoms(g ?? {}, s.key)]));
+    if ([...atoms(have!, s.key)].every((x) => given.has(x))) continue;
+    lost[gives.some((g) => pagesHere(g, s.key).length) ? 'inside' : 'sections'].push(s.label);
+  }
+  return lost;
+}
+/** "Payments, and some pages or actions in Tulong"; '' when nothing goes. */
+export const lostWords = ({ sections, inside }: ReturnType<typeof accessLost>): string =>
+  [listWords(sections), inside.length ? 'some pages or actions in ' + listWords(inside) : ''].filter(Boolean).join(', and ');
 /** Same pages and actions, also for what this portal doesn't show: nothing to give again. */
 export function sameTicks(a: Tabs | null | undefined, b: Tabs | null | undefined): boolean {
   const flat = (t: Tabs | null | undefined) =>

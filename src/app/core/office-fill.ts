@@ -44,7 +44,7 @@ export interface RoleBefore extends RoleSetup {
  * who has none (Milagros-Backend access/role-rulings.ts `assignRoleRulingOffices`: the two MDRRMO roles). So nobody has to
  * ask the Super Admin for it afterwards (26 Dec 2026: the Municipal Administrator was told to, for nothing).
  */
-const BRINGS_OFFICE: ReadonlySet<string> = new Set(['mdrrmo', 'mdrrmo-staff']);
+export const BRINGS_OFFICE: ReadonlySet<string> = new Set(['mdrrmo', 'mdrrmo-staff']);
 
 /**
  * The office ids a role gives in one section: the choice set on the role there, else its own office (and every office for

@@ -5,16 +5,14 @@ import { describeError } from './api-client';
 import { contactActions } from './contacts-access';
 import { CoordinationApi, type CoordinationScope } from './coordination-api';
 import { OfficeAccessApi, type Ref } from './office-access-api';
-import { roleGives, sectionsWithQueues } from './office-fill';
-import { accessGap, barangayChange, listWords, someNames } from './role-rules';
+import { BRINGS_OFFICE, officeFor, roleGives, sectionsWithQueues } from './office-fill';
+import { accessGap, accessLost, barangayChange, listWords, someNames } from './role-rules';
 import { type RoleOfficeKey, type RoleRecord, RolesApi } from './roles-api';
 
 /** How someone who holds a role differs from what it gives now. */
 export interface Behind {
   /** In words: "Not yet: Payments. Also: Sakuna". */
   words: string;
-  /** Sections they have beyond the role: giving it again takes these away. */
-  more: string[];
 }
 /** Someone who holds a role, as its People and the question after a save show them. */
 export interface Holder {
@@ -58,23 +56,27 @@ export class RoleBehind {
   /** Offices by section and person, and contacts by person, for the role looked at last. */
   private readonly offices = signal<ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>>(new Map());
   private readonly areas = signal<ReadonlyMap<string, CoordinationScope | null>>(new Map());
+  /** The offices and contacts of the people who hold it are on their way: until then nobody knows what is somebody's own. */
+  readonly comparing = signal(false);
   private turn = 0;
+  private reads = 0;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.abort.abort());
   }
 
-  /** Reads everyone again. What was read before stays when it fails. */
+  /** Reads everyone again; the newest read counts. What was read before stays when it fails. */
   async readEveryone(): Promise<void> {
-    if (this.reading()) return;
+    const read = ++this.reads;
     this.reading.set(true);
     this.problem.set('');
     try {
-      this.everyone.set(await this.rolesApi.everyone(this.abort.signal));
+      const all = await this.rolesApi.everyone(this.abort.signal);
+      if (read === this.reads) this.everyone.set(all);
     } catch (e) {
-      if (!this.abort.signal.aborted) this.problem.set("The staff accounts couldn't be read. " + describeError(e));
+      if (read === this.reads && !this.abort.signal.aborted) this.problem.set("The staff accounts couldn't be read. " + describeError(e));
     } finally {
-      this.reading.set(false);
+      if (read === this.reads) this.reading.set(false);
     }
   }
 
@@ -83,8 +85,16 @@ export class RoleBehind {
    * compared: the page then says nothing about it, instead of something wrong.
    */
   async readSetup(role: RoleRecord): Promise<void> {
-    const turn = ++this.turn,
-      me = this.access.signedIn(),
+    const turn = ++this.turn;
+    this.comparing.set(true);
+    try {
+      await this.compare(role, turn);
+    } finally {
+      if (turn === this.turn) this.comparing.set(false);
+    }
+  }
+  private async compare(role: RoleRecord, turn: number): Promise<void> {
+    const me = this.access.signedIn(),
       superAdmin = !!me?.superAdmin && !this.access.viewingAs();
     this.offices.set(new Map());
     this.areas.set(new Map());
@@ -136,13 +146,37 @@ export class RoleBehind {
       const c = role.contacts,
         area = this.areas().get(id);
       if (c && area !== undefined && !sameContacts(c, area)) words.push('Other emergency contacts');
-      if (words.length) out.set(id, { words: words.join('. '), more: gap.more });
+      if (words.length) out.set(id, { words: words.join('. ') });
     }
     return out;
   }
 
+  /**
+   * Something they have would go with the role though the role never gave it: ticked or chosen for them by hand. `before` is the
+   * role as it was until its last changes, as far as this visit saw them. For a role that was changed on another day that isn't
+   * known: then only a whole section beyond the role counts, and People says in words what else differs.
+   */
+  private own(u: PermissionUser, role: RoleRecord, officeList: readonly Ref[], before: readonly RoleRecord[]): boolean {
+    if (u.disabled_at || barangayChange(u.scope, role.scope) === 'none') return true;
+    const all = [role, ...before],
+      lost = accessLost(
+        u.person?.tabs,
+        all.map((r) => r.grant),
+      );
+    if (lost.sections.length || !before.length) return lost.sections.length > 0;
+    if (lost.inside.length) return true;
+    const area = this.areas().get(u.person_id);
+    if (role.contacts && area && !all.some((r) => cameWith(r, area, officeList))) return true;
+    // Their offices go only where the role sets them; anywhere else the ones they have stay.
+    return sectionsWithQueues(role.grant ?? {}).some((d) => {
+      if (!officeList.length || !role.offices?.[d.key as RoleOfficeKey]) return false;
+      const given = all.flatMap((r) => roleGives(r, d, officeList) ?? []);
+      return (this.offices().get(d.key)?.get(u.person_id) ?? []).some((id) => !given.includes(id));
+    });
+  }
+
   /** Everyone who holds it, first the ones something is the matter with, then by name. Empty until their names are known. */
-  holders(role: RoleRecord, officeList: readonly Ref[]): Holder[] {
+  holders(role: RoleRecord, officeList: readonly Ref[], before: readonly RoleRecord[] = []): Holder[] {
     if (!this.everyone()) return [];
     const gaps = this.of(role, officeList),
       me = this.access.signedIn()?.id;
@@ -158,7 +192,7 @@ export class RoleBehind {
           off: !!u?.disabled_at,
           behind,
           can: !!behind && id !== me,
-          own: !!behind?.more.length || !!u?.disabled_at || (!!u && barangayChange(u.scope, role.scope) === 'none'),
+          own: !!u && this.own(u, role, officeList, before),
         };
       })
       .sort((a, b) => Number(!!b.behind) - Number(!!a.behind) || a.name.localeCompare(b.name));
@@ -170,3 +204,10 @@ const sameContacts = (c: NonNullable<RoleRecord['contacts']>, area: Coordination
   !!area &&
   area.lgu === c.lgu &&
   (c.lgu || (sameIds(c.office_ids, area.office_ids) && (!c.barangay_ids.length || sameIds(c.barangay_ids, area.barangay_ids))));
+/** Whether these contacts can have come with the role: the ones it sets or, where it sets none, those of its own office. */
+function cameWith(r: RoleRecord, area: CoordinationScope, officeList: readonly Ref[]): boolean {
+  if (r.contacts) return sameContacts(r.contacts, area);
+  if (area.lgu) return BRINGS_OFFICE.has(r.key);
+  const own = officeFor(r.office, officeList);
+  return !own || sameIds(area.office_ids, [own.id]);
+}

@@ -4,7 +4,7 @@ import type { PermissionUser } from '../../core/admin-permissions-api';
 import { BARANGAYS } from '../../core/barangays';
 import { RoleBehind } from '../../core/role-behind';
 import type { GiveTo } from '../../core/role-give';
-import { accessGap, barangayChange, listWords, people, someNames } from '../../core/role-rules';
+import { accessLost, barangayChange, lostWords, people, someNames } from '../../core/role-rules';
 import type { RoleRecord } from '../../core/roles-api';
 import { textHas } from '../../core/text-match';
 import { TableSearch } from '../board/table-tools';
@@ -48,7 +48,7 @@ interface Choice {
                 <span><b>{{ c.name }}</b><small>{{ c.email || 'No email yet' }}</small></span>
               </label>
               <span class="has">{{ c.role || 'No role yet' }}</span>
-              <span class="ch" [class.warn]="c.on && !!c.changes">{{ c.why || (c.on ? c.changes || 'Nothing of theirs goes.' : '') }}</span>
+              <span class="ch" [class.warn]="c.on && !!c.changes">{{ c.why || (c.on ? c.changes || 'They lose no pages or actions.' : '') }}</span>
               @if (c.on && barangayRole()) {
                 <div class="br">
                   <span [class.warn]="!c.places.length">Barangays: <b>{{ c.places.length ? some(c.places) : 'none yet' }}</b></span>
@@ -120,6 +120,8 @@ export class RoleGiveTo {
   /** Office and barangay names by id, for what the role gives. */
   readonly names = input<ReadonlyMap<string, string>>(new Map());
   readonly officeList = input<readonly { id: string; name: string }[]>([]);
+  /** Something on the role isn't saved yet: people would get it as it was. */
+  readonly unsaved = input(false);
   /** Who is chosen, by person id. The page keeps it, so it can ask before it is lost. */
   readonly chosen = model<readonly string[]>([]);
   readonly cancel = output<void>();
@@ -138,8 +140,7 @@ export class RoleGiveTo {
   private readonly picked = computed(() => this.staff().filter((u) => this.chosen().includes(u.person_id)));
 
   private choice(u: PermissionUser): Choice {
-    const on = this.chosen().includes(u.person_id),
-      goes = on ? accessGap(u.person?.tabs, this.role().grant).more : [];
+    const on = this.chosen().includes(u.person_id);
     return {
       id: u.person_id,
       name: u.name,
@@ -147,14 +148,15 @@ export class RoleGiveTo {
       role: u.role,
       on,
       why: this.cannot(u),
-      changes: [
-        goes.length ? `They lose ${listWords(goes)}.` : '',
-        on && barangayChange(u.scope, this.role().scope) === 'whole' ? 'They get the whole LGU.' : '',
-      ]
-        .filter(Boolean)
-        .join(' '),
+      changes: on ? this.changes(u) : '',
       places: this.placesOf(u),
     };
+  }
+  /** What they lose with it: whole sections, and pages or actions in a section this role opens as well (R15). */
+  private changes(u: PermissionUser): string {
+    const goes = lostWords(accessLost(u.person?.tabs, [this.role().grant])),
+      whole = barangayChange(u.scope, this.role().scope) === 'whole';
+    return [goes ? `They lose ${goes}.` : '', whole ? 'They get the whole LGU.' : ''].filter(Boolean).join(' ');
   }
   private cannot(u: PermissionUser): string {
     if (u.role_key === this.role().key) return 'Has it already.';
@@ -206,6 +208,7 @@ export class RoleGiveTo {
 
   /** Why it can't be given yet, beside the button. */
   protected readonly off = computed(() => {
+    if (this.unsaved()) return 'People get the role as it is saved. Save or discard the changes first.';
     if (!this.picked().length) return 'Choose someone first.';
     if (!this.barangayRole() || !this.mayPlace()) return '';
     const without = this.picked().filter((u) => !this.placesOf(u).length);
