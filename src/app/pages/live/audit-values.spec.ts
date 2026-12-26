@@ -117,6 +117,16 @@ describe('The lines under an entry of a record’s history (L6, W56)', () => {
     // An older server doesn't say which of them changed.
     expect(under(entry('resident.update', hidden, hidden))).toEqual(['Private: What changed is not shown here']);
   });
+  it('says that something private changed in a household, whose address stands in a group of its own', () => {
+    const was = { info: { complete_address: '[withheld]', water_source: 'Deep well' }, other_families: [] };
+    const household = (after: object, extra: Partial<AuditEntry> = {}) =>
+      under(entry('household.update', was, { ...was, family_name: null, ...after }, extra));
+    expect(household({})).toEqual(['Private: What changed is not shown here']);
+    expect(household({}, { changed: ['complete_address'] })).toEqual(['Private, not shown here: Address']);
+    expect(household({ family_name: '[withheld]' })).toEqual(['Private, not shown here: Family name']);
+    // What isn't private is told as before.
+    expect(household({ info: { ...was.info, water_source: 'Faucet' } })).toEqual(['Water source: Deep well → Faucet']);
+  });
   it('says what a new record was made with, and what a deleted one was, without repeating the sentence', () => {
     expect(under(entry('relief_item.create', null, { name: 'Rice', unit: 'kg', status: 'active', version: 1, note: '' }))).toEqual([
       'Status: Active',

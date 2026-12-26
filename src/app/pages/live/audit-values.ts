@@ -315,9 +315,10 @@ function differences(b: Saved, a: Saved, depth: number, t: Telling): Change[] {
     // The name beside an id says it ("Barangay: Tawad → Bara").
     if (/_ids?$/.test(k) && [k.replace(/_ids?$/, ''), k.replace(/_ids?$/, '_name'), k.replace(/_ids?$/, '_label')].some((x) => x in a))
       continue;
-    // Only saved with this entry, not before it: what it is now.
+    // Only saved with this entry, not before it: what it is now, or its name when it is private.
     if (!(k in b)) {
-      out.push(...saved({ [k]: a[k] }, depth, t));
+      if (a[k] === WITHHELD) t.hidden.push(k);
+      else out.push(...saved({ [k]: a[k] }, depth, t));
       continue;
     }
     // The server counts a banner's place from 0; the portal's Order starts at 1.
@@ -390,8 +391,12 @@ export function entryLines(e: AuditEntry, names?: AuditNames, says = ''): Change
   const secret =
     !!t.hidden.length || PERSONAL.has(e.entity) || !!e.resident || [...Object.values(a), ...Object.values(b)].includes(WITHHELD);
   if (unsaid.length) lines.push(list(secret ? 'Private, not shown here' : 'Also changed', unsaid));
-  else if (!lines.length && both && Object.values(a).includes(WITHHELD)) lines.push(say('Private', 'What changed is not shown here'));
+  // An older server hides a private detail before and after alike: nothing differs, though a family's address was changed.
+  else if (both && !t.told.size && (PERSONAL.has(e.entity) ? hides(a) : Object.values(a).includes(WITHHELD)))
+    lines.push(say('Private', 'What changed is not shown here'));
   return lines;
 }
 /** Records about residents: what isn't told about them is private. */
 const PERSONAL = new Set(['resident', 'resident_user', 'household', 'family', 'family_vulnerability']);
+/** A private value anywhere in what was saved: a household keeps its details in a group of their own. */
+const hides = (v: unknown): boolean => v === WITHHELD || (!!v && typeof v === 'object' && Object.values(v).some((x) => hides(x)));
