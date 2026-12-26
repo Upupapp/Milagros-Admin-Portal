@@ -9,6 +9,7 @@ import {
   openingPlanProblem,
   readinessStateLabel,
   readinessActionLabel,
+  centreAttentionText,
   readinessReasonLabel,
 } from '../../core/centre-readiness-copy';
 import {
@@ -267,6 +268,8 @@ export class LiveCentreReadiness {
   readonly stateLabel = readinessStateLabel;
   readonly actionLabel = readinessActionLabel;
   readonly reasonLabel = readinessReasonLabel;
+  /** S6 (26 Dec 2026): who inside needs another room, or has needs to record, while check-in stays open. */
+  readonly attention = computed(() => centreAttentionText(this.detail()));
   readonly onlyApprover = ONLY_APPROVER_NOTE;
   readonly plans = OPENING_PLANS;
   readonly planNote = openingPlanNote;

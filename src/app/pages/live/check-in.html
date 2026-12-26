@@ -31,6 +31,7 @@
     @case ('search') {
       <!-- FI-1 (24 Dec 2026): who approves it again, and its readiness page, beside the reason check-in is closed. -->
       @if (notReady(); as why) { <p class="note warn" role="status">{{ why }}@if (approverWords(); as who) { {{ ' ' + who }} }@if (readinessLink(); as l) { {{ ' ' }}<a [routerLink]="l">Open its readiness</a> }@if (stopped()) { {{ ' ' }}<a routerLink="/sakuna/evacuee-monitoring" [queryParams]="{ center: centreId(), status: 'inside' }">See who is inside</a> }</p> }
+      @if (attention(); as who) { <p class="note warn" role="status">{{ who }}{{ ' ' }}<a routerLink="/sakuna/evacuee-monitoring" [queryParams]="{ center: centreId(), status: 'inside' }">See who is inside</a></p> }
       <section class="card">
         @if (!canSearch()) { <p class="fine">Finding a family needs Register evacuees on Evacuee monitoring. Ask an administrator, or open the family from Evacuees.</p> } @else {
           @if (officesRead() && !offices().length) { <app-office-assignment-hint domain="evacuation" /> }
@@ -57,7 +58,7 @@
               }</ul>
               @if (searched() && canAddFamily()) { <p class="fine">Not them? <button type="button" class="linkish" (click)="adding.set(true)">Add family</button></p> }
             } @else if (searching()) { <p class="fine">Searching…</p> } @else {
-              <div class="row"><div class="t grow"><b>No family found for “{{ searched() }}”</b><span>{{ partly() ? 'Looked at part of the list. Type more of the name.' : 'Looked at every member’s name. Try another name, or ' + (canAddFamily() ? 'add them now.' : 'ask the Super Admin to add them. Until then, write their names on paper.') }}</span></div>
+              <div class="row"><div class="t grow"><b>No family found for “{{ searched() }}”</b><span>{{ partly() ? 'Looked at part of the list. Type more of the name.' : 'Looked at every member’s name. Try another name, or ' + (canAddFamily() ? 'add them now.' : 'ask someone who may record arrivals to add them. Until then, write their names on paper.') }}</span></div>
               @if (canAddFamily()) { <button type="button" class="btn primary" (click)="adding.set(true)">Add family</button> }</div>
             }
             @if (leftOut() && !searching()) { <p class="fine">{{ plural(leftOut(), 'family', 'families') }} with {{ byPart() ? 'part of this name' : 'this name' }} can’t be checked in: {{ results().length || partly() || !canAddFamily() ? 'the household record needs correcting first.' : 'their account was closed, or the household record needs correcting. Add them as a new family, so that nobody waits at the door.' }}</p> }
@@ -116,7 +117,7 @@
           @if (canArrive() && canManage()) {
             @if (unknownPeople().length) {
               <div class="sec"><h3>Does anyone need help?<span class="req-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></h3>
-              @if (!canRecordNeeds()) { <div class="row"><p class="note warn grow">Not recorded yet for {{ plural(unknownPeople().length, 'person', 'people') }}. Ask the Super Admin, or someone with Household vulnerability access, to record it. Then press Check again.</p><button type="button" class="btn small" [disabled]="reading() || recording() || !!pending()" (click)="checkRooms()">Check again</button></div> }
+              @if (!canRecordNeeds()) { <div class="row"><p class="note warn grow">Not recorded yet for {{ plural(unknownPeople().length, 'person', 'people') }}. Ask someone who may register evacuees, or the Super Admin, to record it. Then press Check again.</p><button type="button" class="btn small" [disabled]="reading() || recording() || !!pending()" (click)="checkRooms()">Check again</button></div> }
               @else if (toAsk().length) { <div class="row"><button type="button" [class]="'btn pick' + (noneNeeds() ? ' on' : '')" [attr.aria-pressed]="noneNeeds()" [disabled]="recording()" (click)="noneNeeds.set(!noneNeeds()); problem.set('')">{{ (noneNeeds() ? '✓ ' : '') + 'No one ' + (someNeed() ? 'else ' : '') + 'needs help' }}</button><span class="fine grow">If someone does, click “Add a need” beside their name.</span></div> }
               @else { <p class="fine">Answered for everyone ticked.</p> }</div>
             }
@@ -184,7 +185,7 @@
           <app-admission-reference [reference]="d.reference" />
           <div class="sec row"><span class="fine grow">{{ d.inside }}</span>
           <a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/family', d.registration]">Open family</a>
-          @if (canRecordNeeds()) { <a class="btn" [routerLink]="['/residents/household-vulnerability/edit', d.needsFamily]">Update needs</a> }
+          @if (canOpenNeeds()) { <a class="btn" [routerLink]="['/residents/household-vulnerability/edit', d.needsFamily]">Update needs</a> }
           @if (d.rest.length) { <button type="button" class="btn" (click)="checkInRest()">{{ restLabel(d.rest) }}</button> }
           @if (canSearch()) { <button type="button" class="btn primary" (click)="searchAgain()">Next family</button> }</div>
         </section>

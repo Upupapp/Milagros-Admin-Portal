@@ -19,7 +19,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { CentreProfile, CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi, RView } from '../../core/centre-readiness-api';
-import { centreStopText, shutReasons } from '../../core/centre-readiness-copy';
+import { centreAttentionText, centreStopText, shutReasons } from '../../core/centre-readiness-copy';
 import { admissionReference, rememberAdmission } from '../../core/command-admission-api';
 import { dateTime } from '../../core/dates';
 import { EvacIdentity, EvacuationApi, nameSearchQ } from '../../core/evacuation-api';
@@ -29,7 +29,6 @@ import { NACentre, NARoom, NormalArrivalApi } from '../../core/normal-arrival-ap
 import { NormalArrivalModel } from '../../core/normal-arrival-model';
 import { plural } from '../../core/overview';
 import { load, save } from '../../core/persist';
-import { canAddResident } from '../../core/registry-api';
 import { reliefReferenceFromTyped, reliefReferenceValid } from '../../core/relief-qr';
 import { holdsAll, markWords, queryWords, textHas } from '../../core/text-match';
 import { typedWork } from '../../core/typed-work';
@@ -130,7 +129,7 @@ const ID_CHECKS = [
 const ROOMS_READING = 'The rooms are still being read. Try again in a moment.';
 /** For staff who can't record needs themselves; taken back once the page reads that a colleague did. */
 const NEEDS_FIRST =
-  'Their needs have to be recorded first. Ask the Super Admin, or someone with Household vulnerability access. Then press Check again.';
+  'Their needs have to be recorded first. Ask someone who may register evacuees, or the Super Admin. Then press Check again.';
 const CHANGED = 'This family or the center changed just now. Check who is here, then press Record arrival again.';
 /** Another desk was first, or an earlier press was saved after all: there is no one left in this family to check in. */
 const ALL_IN = 'They are checked in already, so nothing was recorded twice. You can go on with the next family.';
@@ -198,9 +197,14 @@ export class CheckInPage {
   );
   readonly canManage = computed(() => this.canView() && this.may('Manage evacuation'));
   readonly canSearch = computed(() => this.canView() && this.may('Register evacuees'));
-  readonly canAddFamily = computed(() => this.canSearch() && this.canManage() && canAddResident(this.access.current()));
-  /** Needs are recorded on the family's vulnerability record, under that page's own access. */
-  readonly canRecordNeeds = computed(() => {
+  readonly canAddFamily = computed(() => this.canSearch() && this.canManage());
+  /**
+   * S2 (decided 26 Dec 2026): whoever checks families in also records the help they need, and adds a family that isn't on
+   * record (`canAddFamily`). Until then both took rights on Residents, which no role at the desk has.
+   */
+  readonly canRecordNeeds = computed(() => (this.canSearch() && this.canManage()) || this.canOpenNeeds());
+  /** The family's own page in Residents, under that page's own access. */
+  readonly canOpenNeeds = computed(() => {
     const p = this.access.current();
     return canOpenSub(p, 'residents', 'household-vulnerability') && can(p, 'residents', 'Household vulnerability', 'Edit');
   });
@@ -270,6 +274,8 @@ export class CheckInPage {
   });
   /** EC-4: what stops check-in while the approval still holds: someone inside needs help, not a new approval. */
   readonly stopped = computed(() => centreStopText(this.readiness()));
+  /** S6 (26 Dec 2026): someone inside who needs another room, or whose needs aren't recorded. Check-in goes on. */
+  readonly attention = computed(() => centreAttentionText(this.readiness()));
   /** FI-1 (24 Dec 2026): who approves this center's readiness, by name, read from its team when it can't take anyone. */
   readonly approvers = signal<string[]>([]);
   readonly approverWords = computed(() => {

@@ -9,7 +9,7 @@ import { canManageAudiences } from '../../core/audiences';
 import { bareBarangay, barangayShort } from '../../core/barangays';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi, RView } from '../../core/centre-readiness-api';
-import { centreStop, shutReasons } from '../../core/centre-readiness-copy';
+import { centreAttentionText, centreStop, shutReasons } from '../../core/centre-readiness-copy';
 import { CommandApi, CommandResourceBundle } from '../../core/command-api';
 import { CoordinationApi, CoordinationContact } from '../../core/coordination-api';
 import { dateShort, dayTime, fmtDate, instant, manilaDay } from '../../core/dates';
@@ -216,6 +216,19 @@ export class UpkeepReader extends ListReader<UpkeepKind, UpkeepRow> {
           kind: 'readiness',
           item: c.name,
           what: 'Not ready to take people · ' + readinessWhy(v),
+          where: c.barangay ? barangayShort(c.barangay) : 'Not recorded',
+          barangays: c.barangay ? [c.barangay] : [],
+          due: today,
+          link: ['/sakuna/centre-readiness', c.id],
+        });
+    // S6 (26 Dec 2026): the center stays open for others, so whoever needs another room is easily forgotten.
+    for (const [c, v] of views)
+      if (v?.applicability.available && centreAttentionText(v))
+        rows.push({
+          key: 'needs:' + c.id,
+          kind: 'readiness',
+          item: c.name,
+          what: 'Someone inside needs another room, or a need recorded',
           where: c.barangay ? barangayShort(c.barangay) : 'Not recorded',
           barangays: c.barangay ? [c.barangay] : [],
           due: today,

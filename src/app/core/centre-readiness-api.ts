@@ -214,6 +214,11 @@ export interface RView {
   applicability: {
     available: boolean;
     reasons: string[];
+    /**
+     * S6 (decided 26 Dec 2026): people inside whose room can't give the help they need, or whose needs aren't recorded. They
+     * stop nobody's check-in any more; an older server omits this and lists them in `reasons`.
+     */
+    attention?: string[];
     source_authority: 'unavailable' | 'approved_current';
     physical_execution: RPhysicalExecution;
   };

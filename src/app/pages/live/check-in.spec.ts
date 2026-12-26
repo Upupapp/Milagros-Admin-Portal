@@ -468,15 +468,17 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(page.canOpen(other)).toBe(false);
   });
 
-  it('a name nobody has says so; Add family needs the access that adds a resident', async () => {
+  it('a name nobody has says so; Add family needs the access that records arrivals', async () => {
+    current.set(person(EVAC.filter((a) => a !== 'Manage evacuation')));
+    signedIn.set(current());
     evacuation['identities'].mockResolvedValue({ items: [], next_cursor: null });
     await open();
     await until(() => page.officesRead(), tick);
     page.type('Nobody');
     await shows('No family found for “Nobody”');
     expect(button('Add family')).toBeUndefined();
-    // Only the Super Admin can add a family (core/roles.ts), so the page names them, and what to do meanwhile.
-    expect(text()).toContain('ask the Super Admin to add them. Until then, write their names on paper.');
+    // Whom to ask, and what to do meanwhile.
+    expect(text()).toContain('ask someone who may record arrivals to add them. Until then, write their names on paper.');
   });
 
   it('a scanned QR that is another of the family’s QRs is named (25 Dec 2026)', async () => {
@@ -509,6 +511,8 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
   });
 
   it('CI-3 (25 Dec 2026): first and last name find someone with a middle name, in one person’s name only', async () => {
+    current.set(person(EVAC.filter((a) => a !== 'Manage evacuation')));
+    signedIn.set(current());
     const family = (id: string, family_name: string, ...names: string[]) =>
       identity({
         family_id: id,
@@ -1626,8 +1630,31 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     await until(() => page.centreBarangay() === 'Bara', tick);
   });
 
-  it('needs nobody here may record stop the arrival, with who can do it', async () => {
+  it('S2: the desk adds a family and records its needs without any right on Residents (26 Dec 2026)', async () => {
     current.set(person(EVAC, false));
+    signedIn.set(current());
+    await openFamily();
+    expect(page.canAddFamily()).toBe(true);
+    page.tick('juan', true);
+    await ready();
+    expect(text()).toContain('Does anyone need help?');
+    expect(text()).not.toContain('Ask the Super Admin');
+    page.noneNeeds.set(true);
+    page.chooseCheck('Barangay ID shown');
+    page.inPerson.set(true);
+    await page.record();
+    await shows('Sample checked in');
+    expect(api.needs.save).toHaveBeenCalled();
+  });
+
+  it('needs nobody here may record stop the arrival, with who can do it', async () => {
+    // Someone who may record an arrival, and neither registers families nor edits their needs.
+    current.set(
+      person(
+        EVAC.filter((a) => a !== 'Register evacuees'),
+        false,
+      ),
+    );
     signedIn.set(current());
     await openFamily();
     page.tick('juan', true);
@@ -1635,7 +1662,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     page.chooseCheck('Barangay ID shown');
     page.inPerson.set(true);
     await page.record();
-    expect(page.problem()).toContain('Their needs have to be recorded first. Ask the Super Admin');
+    expect(page.problem()).toContain('Their needs have to be recorded first. Ask someone who may register evacuees');
     expect(api.needs.save).not.toHaveBeenCalled();
     // Practice run RG14 (26 Dec 2026): a colleague records them, and the page reads it: nobody has to open the family again.
     await ready();
