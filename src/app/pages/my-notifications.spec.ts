@@ -251,6 +251,8 @@ describe('Post a notice to all staff (Notifications › Broadcasts)', () => {
   it('is on Broadcasts for the Super Admin only, not on System settings, and the notice reaches the System notices', async () => {
     expect((await open('/settings/barangays')).q('.announce')).toHaveLength(0);
     const t = await open('/notifications/broadcasts');
+    expect(t.q('.announce')).toHaveLength(0); // a button, not a card on the page
+    t.click(t.q<HTMLButtonElement>('button').find((b) => text(b) === 'Notice to all staff')!);
     expect(text(t.q('.announce h2')[0])).toBe('Post a notice to all staff');
     const title = t.q<HTMLInputElement>('.announce input[name=title]')[0];
     const submit = t.q<HTMLButtonElement>('.announce button[type=submit]')[0];
@@ -274,7 +276,7 @@ describe('Post a notice to all staff (Notifications › Broadcasts)', () => {
           .some((x) => /^Notice sent to \d+ staff\.$/.test(x.text)),
       () => t.tick(),
     );
-    expect(title.value).toBe('');
+    expect(t.q('.announce')).toHaveLength(0); // the pop-up closes once it is sent
     // Another staff person finds it under System updates.
     const m = await open('/dashboard/my-work-queue?tab=system', 'mswdo2', true);
     m.choose('Category', 'system');
@@ -283,5 +285,6 @@ describe('Post a notice to all staff (Notifications › Broadcasts)', () => {
     const viewer = await open('/notifications/broadcasts', 'viewer');
     expect(viewer.q('h1').length).toBe(1);
     expect(viewer.q('.announce')).toHaveLength(0);
+    expect(viewer.q('button').some((b) => text(b) === 'Notice to all staff')).toBe(false);
   });
 });

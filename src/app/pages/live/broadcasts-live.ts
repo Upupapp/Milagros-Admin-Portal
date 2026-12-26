@@ -148,6 +148,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
  */
 @Component({
   selector: 'app-live-broadcasts',
+  host: { '(document:keydown.escape)': 'closeCompose()' },
   imports: [PageFrame, ListState, ConfirmDialog, RouterLink, AnnounceNotice, Icon, BroadcastPhone],
   template: `
     <app-page-frame [tab]="tab" active="broadcasts" title="Broadcasts" desc="Notices sent to residents' phones and app inbox." [live]="true" />
@@ -155,9 +156,12 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     <!-- UI audit (Kim, 21 Dec 2026): the list takes the full width; "New broadcast" opens the form above it. -->
     <!-- Owner (26 Dec 2026): a form in three narrow parts beside the phone, so no field runs the width of the page. -->
+    <!-- Owner (26 Dec 2026): New broadcast opens in a pop-up over the list. -->
     @if (composing() && canSend()) {
-      <section class="card compose" aria-labelledby="new-h">
-        <div class="head"><h2 id="new-h">New broadcast</h2><button type="button" class="btn small" (click)="composing.set(false)">Close</button></div>
+      <div class="pop">
+      <div class="scrim" (click)="closeCompose()"></div>
+      <section class="compose" role="dialog" aria-modal="true" aria-labelledby="new-h">
+        <div class="head"><h2 id="new-h">New broadcast</h2><button type="button" class="btn small" (click)="closeCompose()">Close</button></div>
         <div class="cgrid">
           <div class="col">
             <h3 class="ph"><span class="pn">1</span>What to say</h3>
@@ -214,10 +218,11 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
           <app-broadcast-phone class="pv" [title]="title()" [body]="body()" [category]="cat()" [at]="now() || !at() ? '' : isoAt()" [optIn]="optIn()" [setting]="setting()" />
         </div>
       </section>
+      </div>
     }
     <div>
       <section class="card" aria-labelledby="bc-h">
-        <div class="head"><h2 id="bc-h">Sent and scheduled</h2>@if (polling()) { <span class="muted" role="status">Sending… the list updates by itself.</span> }@if (canSend() && !composing()) { <button type="button" class="btn primary small new" (click)="composing.set(true)">+ New broadcast</button> }</div>
+        <div class="head"><h2 id="bc-h">Sent and scheduled</h2>@if (polling()) { <span class="muted" role="status">Sending… the list updates by itself.</span> }<span class="acts"><app-announce-notice />@if (canSend()) { <button type="button" class="btn primary small" (click)="composing.set(true)">+ New broadcast</button> }</span></div>
         <app-list-state [loading]="loading() && !items().length" [error]="error()" [count]="items().length" what="broadcasts" empty="No broadcasts yet." (retry)="load()" />
         @if (items().length) {
           <div class="tablewrap"><table class="rows"><caption class="sr-only">Broadcasts</caption>
@@ -246,8 +251,6 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
         }
       </section>
     </div>
-    <!-- UI audit (Kim, 21 Dec 2026): the Super Admin's notice to all staff moved here from System settings › Barangays. -->
-    <app-announce-notice class="staff" />
     @if (confirming()) {
       <app-confirm-dialog [title]="now() ? 'Send this broadcast now?' : 'Schedule this broadcast?'" [confirmLabel]="now() ? 'Send now' : 'Schedule'" [busy]="busy()" (confirm)="send()" (cancel)="confirming.set(false)">
         <p>{{ confirmSentence() }}</p>
@@ -263,7 +266,9 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
     LIST_STYLES +
     FIELD_STYLES +
     `
-    .compose { margin-bottom: var(--s-3); }
+    .pop { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: var(--s-4); }
+    .scrim { position: absolute; inset: 0; background: rgb(15 23 42 / 0.45); }
+    .compose { position: relative; width: min(78rem, 100%); max-height: calc(100vh - 2 * var(--s-4)); overflow: auto; box-sizing: border-box; padding: var(--s-5); border-radius: var(--r-lg); background: var(--white); box-shadow: 0 20px 50px rgb(15 23 42 / 0.25); }
     .cgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--phone-w); gap: var(--s-5); align-items: stretch; }
     @media (max-width: 1280px) { .cgrid { grid-template-columns: minmax(0, 1fr) var(--phone-w); } .col { grid-column: 1; } .pv { grid-column: 2; grid-row: 1 / span 2; align-self: start; } }
     @media (max-width: 860px) { .cgrid { grid-template-columns: 1fr; } .pv { grid-column: 1; grid-row: auto; } }
@@ -289,8 +294,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
     .send { margin-top: auto; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--brand-50); }
     .send p { margin: 0; } .send .btn { justify-content: center; }
     .sum { display: flex; align-items: flex-start; gap: var(--s-2); color: var(--brand-700); font-weight: 500; } .sum app-icon { flex: none; margin-top: var(--s-0); }
-    .head .new { margin-left: auto; }
-    .staff { display: block; margin-top: var(--s-3); }
+    .head .acts { margin-left: auto; display: flex; align-items: center; gap: var(--s-2); }
     .head { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); margin-bottom: var(--s-2); }
     .t { font-weight: 500; color: var(--ink); } .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; } .blk { display: block; }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
@@ -454,6 +458,10 @@ export class LiveBroadcasts {
   }
   protected phones(b: Broadcast) {
     return phaseOf(b) === 'Scheduled' ? '' : phoneText(b.delivery);
+  }
+  /** Close, Escape or the dimmed page: closes and keeps what was typed, unless a confirm is open or it is sending. */
+  protected closeCompose() {
+    if (!this.busy() && !this.confirming()) this.composing.set(false);
   }
   protected atText = () => (this.at() ? dateTime(manilaToIso(this.at())) : '');
   protected isoAt = () => manilaToIso(this.at());

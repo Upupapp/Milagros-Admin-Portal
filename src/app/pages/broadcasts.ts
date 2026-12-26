@@ -60,7 +60,7 @@ import { AnnounceNotice } from './announce-notice';
     </div>
 
     <section class="card stack rise d4" style="gap: var(--s-2)" aria-labelledby="r-h">
-      <h2 id="r-h">Recent broadcasts</h2>
+      <div class="rhead"><h2 id="r-h">Recent broadcasts</h2><app-announce-notice /></div>
       <div class="scroll-x">
         <table style="min-width: 560px"><caption class="sr-only">Recent broadcasts</caption>
           <thead><tr><th>Message</th><th>Audience</th><th>When</th><th>Status</th></tr></thead>
@@ -73,8 +73,6 @@ import { AnnounceNotice } from './announce-notice';
       </div>
       <p class="muted">Nothing is really sent from this sample.</p>
     </section>
-    <!-- UI audit (Kim, 21 Dec 2026): the Super Admin's notice to all staff moved here from System settings › Barangays. -->
-    <app-announce-notice />
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
@@ -85,6 +83,7 @@ import { AnnounceNotice } from './announce-notice';
     .preview { flex: 1 1 300px; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4); border-radius: var(--r-xl); background: var(--banner); color: var(--white); box-shadow: var(--shadow-feature); } .preview h2 { font-size: var(--fs-lg); font-weight: 600; }
     .alert { display: flex; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-lg); background: var(--white); color: var(--ink); } .alert img { border-radius: var(--r-md); flex: none; }
     .dim { font-size: var(--fs-xs); color: var(--brand-200); }
+    .rhead { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
   `,
 })
 export class Broadcasts {
