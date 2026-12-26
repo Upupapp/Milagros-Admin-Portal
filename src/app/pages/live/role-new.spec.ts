@@ -110,6 +110,30 @@ describe('New role (API mode)', () => {
     expect(p.text()).not.toContain('Still needed: a title');
   });
 
+  it('an office list that could not be read is read again with one press, and the offices can be chosen', async () => {
+    let down = true;
+    const offices = [{ id: 'o-mho', name: 'Municipal Health Office' }];
+    api.on(
+      (c) =>
+        c.path !== '/staff/coordination-context'
+          ? undefined
+          : down
+            ? envelope(503, 'UNAVAILABLE')
+            : { status: 200, body: { person_id: 'sa', super_admin: true, scope: null, actions: [], choices: { offices, events: [] } } },
+      true,
+    );
+    const p = await open('/access/roles/new');
+    const office = () => p.body.querySelector<HTMLSelectElement>('select[name=role-office]')!;
+    await p.settle(() => p.text().includes("The office list couldn't be read, so another office can't be chosen now."));
+    expect(office().options.length).toBe(1);
+    down = false;
+    p.press('Try again');
+    await p.settle(() => office().options.length === 2);
+    expect(p.text()).not.toContain('The office list');
+    p.put('select[name=role-office]', 'Municipal Health Office');
+    expect(office().value).toBe('Municipal Health Office');
+  });
+
   it('starting from another role after all, or from nothing, takes back what the first one filled in', async () => {
     fa.db['roles'].push({
       ...structuredClone(fa.db['roles'][0]),

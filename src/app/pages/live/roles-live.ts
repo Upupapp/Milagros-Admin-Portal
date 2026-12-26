@@ -110,7 +110,7 @@ const canScroll = () => typeof window !== 'undefined' && !/jsdom/i.test(navigato
             @case ('details') {
               <div class="two">
                 <section class="card part" aria-label="Details">
-                  <app-role-details [value]="draft.details()" (valueChange)="draft.details.set($event)" [locked]="!mayChange() || saving()" [officeNames]="officeNames()" [groupNames]="groupNames()" [titleProblem]="titleWrong()" />
+                  <app-role-details [value]="draft.details()" (valueChange)="draft.details.set($event)" [locked]="!mayChange() || saving()" [officeNames]="officeNames()" [officesRead]="draft.officesRead()" (again)="readPlaces()" [groupNames]="groupNames()" [titleProblem]="titleWrong()" />
                   @if (mayDelete()) {
                     <p class="del"><span>{{ r.holders.length ? 'Its people get another role first.' : 'Nobody holds it.' }}</span> <button type="button" class="btn small danger" [disabled]="saving() || giving.busy()" (click)="deleting.set(true)"><app-icon name="trash" [size]="14" />Delete this role</button></p>
                   } @else if (notDeleted(); as why) { <p class="del"><span>{{ why }}</span></p> }
@@ -158,7 +158,7 @@ const canScroll = () => typeof window !== 'undefined' && !/jsdom/i.test(navigato
             }
             @case ('offices') {
               <section class="card part" aria-label="Offices">
-                <app-role-offices [value]="draft.offices()" (valueChange)="draft.offices.set($event)" [tabs]="draft.ticks().tabs" [roleOffice]="draft.details().office" [offices]="draft.officeList()" [locked]="!mayChange() || saving()" [accessLink]="true" [superAdminOnly]="!isSuperAdmin()" (toAccess)="setTab('access')" />
+                <app-role-offices [value]="draft.offices()" (valueChange)="draft.offices.set($event)" [tabs]="draft.ticks().tabs" [roleOffice]="draft.details().office" [offices]="draft.officeList()" [officesRead]="draft.officesRead()" (again)="readPlaces()" [locked]="!mayChange() || saving()" [accessLink]="true" [superAdminOnly]="!isSuperAdmin()" (toAccess)="setTab('access')" />
               </section>
             }
             @case ('contacts') {
@@ -553,15 +553,16 @@ export class RolesLive {
     }
   }
   /** Offices from a list this person can read (live test, 19 Dec 2026: no refused read in the background), and barangays. */
-  private async readPlaces() {
+  protected async readPlaces() {
+    this.draft.officesRead.update((x) => (x === 'failed' ? 'reading' : x));
     const [offices, barangays] = await Promise.all([
-      this.officeApi.officeChoices(this.access.current(), this.abort.signal).catch(() => []),
+      this.officeApi.officeChoices(this.access.current(), this.abort.signal).catch(() => null),
       this.coord.barangays(this.abort.signal).then(
         (b) => b.items,
         () => [],
       ),
     ]);
-    this.draft.officeList.set([...offices].sort((a, b) => a.name.localeCompare(b.name)));
+    this.draft.useOffices(offices);
     this.barangays.set(barangays);
   }
   /** The role as the server has it now; null when it isn't there any more. */

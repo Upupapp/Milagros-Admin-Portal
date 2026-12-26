@@ -9,6 +9,9 @@ import { AccessService, type TabGrant } from '../../core/access';
 import { DOMAINS, OfficeAccessApi, readsDirectory, readsOfficeLists } from '../../core/office-access-api';
 import { FIELD_STYLES } from './live-bits';
 
+/** The office list: on its way, read, or not to be had now. */
+export type OfficesRead = 'reading' | 'read' | 'failed';
+
 /**
  * The parts of a role that are not its pages and actions (owner, 18 Dec 2026, option B: everything a role gives is set
  * on the role). Used by Roles › a role (tabs) and Roles › New role (steps), so both look and work the same.
@@ -22,6 +25,9 @@ import { FIELD_STYLES } from './live-bits';
 @Component({
   selector: 'app-role-details',
   template: `
+    @if (officesRead() === 'failed') {
+      <p class="note bad" role="status">The office list couldn't be read, so another office can't be chosen now. <button type="button" class="btn small" (click)="again.emit()">Try again</button></p>
+    }
     <fieldset [disabled]="locked()">
       <div class="grid">
         <label class="field">Title<span class="req-mark" aria-hidden="true">*</span>
@@ -35,7 +41,8 @@ import { FIELD_STYLES } from './live-bits';
             @for (o of officeNames(); track o) { <option [value]="o" [selected]="o === listedOffice()">{{ o }}</option> }
           </select>
           @if (otherOffice() && officeNames().length) { <small>Whoever gets this role sees nobody's records through this office. Choose one from the list, or choose the offices under Offices.</small> }
-          @else if (!officeNames().length) { <small>The office list couldn't be read, so another office can't be chosen now.</small> }
+          @else if (officesRead() === 'reading') { <small>Reading the office list…</small> }
+          @else if (officesRead() === 'read' && !officeNames().length) { <small>You can't see the list of offices. Ask the Super Admin to choose another one.</small> }
         </label>
         <label class="field">Level
           <select name="role-level" [value]="value().level" (change)="set('level', $any($event.target).value)">
@@ -74,6 +81,7 @@ import { FIELD_STYLES } from './live-bits';
     fieldset{border:0;padding:0;margin:0;min-width:0}
     .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-3) var(--s-4);align-items:start}
     .wide{grid-column:1/-1}
+    .note{margin:0 0 var(--s-3)}
     .field small{color:var(--muted);font-size:var(--fs-xs)}
     .more summary{cursor:pointer;min-height:var(--ctl-sm);display:list-item;font-size:var(--fs-sm);font-weight:500;color:var(--brand-700)}
     .more .grid{margin-top:var(--s-2)}
@@ -85,6 +93,9 @@ export class RoleDetails {
   readonly locked = input(false);
   /** The offices of the office list, by name; empty while it isn't read. */
   readonly officeNames = input<string[]>([]);
+  readonly officesRead = input<OfficesRead>('read');
+  /** Read the office list again. */
+  readonly again = output<void>();
   readonly groupNames = input<string[]>([]);
   /** What is wrong with the title, said under it. */
   readonly titleProblem = input('');
@@ -336,7 +347,9 @@ export function roleOfficeSections(tabs: Record<string, TabGrant>): { key: RoleO
                 @for (o of offices(); track o.id) {
                   <label class="opt" [class.on]="chosen(s.key, o.id)"><input type="checkbox" [checked]="chosen(s.key, o.id)" (change)="toggle(s.key, o.id)" />{{ o.name }}</label>
                 }
-                @if (!offices().length) { <p class="muted">The office list couldn't be read.</p> }
+                @if (officesRead() === 'reading') { <p class="muted" role="status">Reading the office list…</p> }
+                @else if (officesRead() === 'failed') { <p class="muted" role="status">The office list couldn't be read. <button type="button" class="btn small" (click)="again.emit()">Try again</button></p> }
+                @else if (!offices().length) { <p class="muted">You can't see the list of offices. Ask the Super Admin to choose them.</p> }
               </div>
               @if (!(value()?.[s.key]?.office_ids?.length)) { <p class="warn">Choose at least one office.</p> }
             } @else if (!modeOf(s.key)) { <p class="muted said">Not chosen yet: they keep the office they have, or see nothing.</p> }
@@ -380,6 +393,9 @@ export class RoleOfficesEditor {
   /** The role's office (Details), for "Its own office". */
   readonly roleOffice = input('');
   readonly offices = input<readonly { id: string; name: string }[]>([]);
+  readonly officesRead = input<OfficesRead>('read');
+  /** Read the office list again. */
+  readonly again = output<void>();
   readonly locked = input(false);
   /** On a role's page: a button to the What this role can do tab when the role opens no Sakuna page. */
   readonly accessLink = input(false);
@@ -512,7 +528,8 @@ export function roleOfficesFull(
     own = ownOfficeKnown(roleOffice, offices);
   for (const s of roleOfficeSections(tabs)) {
     const c = v?.[s.key] ?? (own ? { mode: 'own' as const, office_ids: [] } : null);
-    if (c) out[s.key] = c;
+    // In the server's own order: after a lost answer what was sent is compared with what is saved.
+    if (c) out[s.key] = { ...c, office_ids: c.mode === 'list' ? [...new Set(c.office_ids)].sort() : [] };
   }
   return Object.keys(out).length ? out : null;
 }

@@ -78,6 +78,13 @@ describe('RoleDraft', () => {
     expect(RoleDraft.holds(role({ version: 2, group: 'Mine' }), sent)).toBe(true);
     expect(RoleDraft.holds(role({ version: 2 }), sent)).toBe(false);
   });
+  it('knows it also when two offices were ticked in another order than the server keeps them in', () => {
+    const d = opened();
+    d.offices.set({ damage: { mode: 'list', office_ids: ['o2', 'o1'] } });
+    const saved = { damage: { mode: 'list' as const, office_ids: ['o1', 'o2'] } };
+    expect(d.body(true).offices).toEqual(saved);
+    expect(RoleDraft.holds(role({ version: 2, offices: saved }), d.body(true))).toBe(true);
+  });
   it('says every change in words, for "See the list" (R33)', () => {
     const d = opened();
     d.details.update((x) => ({ ...x, scope: 'barangay', group: '' }));

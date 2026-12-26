@@ -14,7 +14,7 @@ import {
   emptyDetails,
 } from '../../core/roles-api';
 import { accessLines, withoutRepeats } from './grant-editor';
-import { roleOfficesFull } from './role-parts';
+import { roleOfficesFull, type OfficesRead } from './role-parts';
 
 type Tabs = Record<string, TabGrant>;
 export type RoleBody = Parameters<RolesApi['update']>[1];
@@ -82,6 +82,7 @@ export class RoleDraft {
   /** The list of sections, and the office list; empty until they were read. */
   readonly catalog = signal<PermissionCatalog | null>(null);
   readonly officeList = signal<readonly { id: string; name: string }[]>([]);
+  readonly officesRead = signal<OfficesRead>('reading');
   /** The role everything was last taken over from, and the way back (R11). */
   readonly taken = signal<{ title: string; undo: () => void } | null>(null);
 
@@ -134,6 +135,11 @@ export class RoleDraft {
   useCatalog(c: PermissionCatalog) {
     this.catalog.set(c);
     this.ticks.update((d) => withoutUnknowns(d, c));
+  }
+  /** The office list as it was read; null when it couldn't be read now (an earlier one stays). */
+  useOffices(list: readonly { id: string; name: string }[] | null) {
+    if (list) this.officeList.set([...list].sort((a, b) => a.name.localeCompare(b.name)));
+    this.officesRead.set(list || this.officeList().length ? 'read' : 'failed');
   }
   /**
    * Takes over what another role gives: its ticks, its offices and its contacts, also where it sets none (R11: only half of

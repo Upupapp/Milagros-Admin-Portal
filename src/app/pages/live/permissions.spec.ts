@@ -454,7 +454,7 @@ describe("one staff member's page", () => {
   });
 
   it('while nobody knows whether it was saved nothing else can be changed, so the bar with Check now stays', async () => {
-    const { ready, section, page, tick, press, settle, bar, body } = await open();
+    const { ready, section, page, tick, press, settle, bar, list } = await open();
     await ready();
     section('Sakuna');
     tick(page('hotlines'));
@@ -464,7 +464,7 @@ describe("one staff member's page", () => {
     expect(page('hotlines').disabled).toBe(true);
     expect(page('damage-and-needs').disabled).toBe(true);
     press('Offices', 'app-person-tabs a');
-    const offices = () => body.querySelector<HTMLSelectElement>('select[aria-label="Offices for Relief & logistics"]');
+    const offices = () => list('Offices for Relief & logistics');
     await settle(() => !!offices());
     expect(offices()!.disabled).toBe(true);
     expect(bar()).toContain('Check now');

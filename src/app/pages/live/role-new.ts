@@ -67,7 +67,7 @@ const LABELS = {
               <button type="button" class="btn small" [disabled]="!!detailsNeed()" (click)="toStep('Review')">Go straight to Review</button>
             }
           </div>
-          <app-role-details [value]="draft.details()" (valueChange)="draft.details.set($event)" [locked]="saving()" [officeNames]="officeNames()" [groupNames]="groupNames()" [titleProblem]="titleWrong()" />
+          <app-role-details [value]="draft.details()" (valueChange)="draft.details.set($event)" [locked]="saving()" [officeNames]="officeNames()" [officesRead]="draft.officesRead()" (again)="readPlaces()" [groupNames]="groupNames()" [titleProblem]="titleWrong()" />
         </section>
         <section class="card stack">
           <h2 class="sr-only">What this role can do</h2>
@@ -80,7 +80,7 @@ const LABELS = {
         </section>
         <section class="card stack">
           <h2 class="sr-only">Offices</h2>
-          <app-role-offices [value]="draft.offices()" (valueChange)="draft.offices.set($event)" [tabs]="draft.ticks().tabs" [roleOffice]="draft.details().office" [offices]="draft.officeList()" [locked]="saving()" [superAdminOnly]="!isSuperAdmin()" />
+          <app-role-offices [value]="draft.offices()" (valueChange)="draft.offices.set($event)" [tabs]="draft.ticks().tabs" [roleOffice]="draft.details().office" [offices]="draft.officeList()" [officesRead]="draft.officesRead()" (again)="readPlaces()" [locked]="saving()" [superAdminOnly]="!isSuperAdmin()" />
         </section>
         <section class="card stack">
           <h2 class="sr-only">Emergency contacts</h2>
@@ -305,15 +305,16 @@ export class RoleNew {
     }
   }
   /** Office names from a list this person can read (no refused Coordination directory read, live test 19 Dec 2026), and barangays. */
-  private async readPlaces() {
+  protected async readPlaces() {
+    this.draft.officesRead.update((x) => (x === 'failed' ? 'reading' : x));
     const [offices, barangays] = await Promise.all([
-      this.officeApi.officeChoices(this.access.current(), this.abort.signal).catch(() => []),
+      this.officeApi.officeChoices(this.access.current(), this.abort.signal).catch(() => null),
       this.coord.barangays(this.abort.signal).then(
         (b) => b.items,
         () => [],
       ),
     ]);
-    this.draft.officeList.set([...offices].sort((a, b) => a.name.localeCompare(b.name)));
+    this.draft.useOffices(offices);
     this.barangays.set(barangays);
   }
 
