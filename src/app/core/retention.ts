@@ -55,6 +55,8 @@ export interface RetentionDue {
   count: number;
   oldest_at: string | null;
   kept_back: number;
+  /** Of those, the requests that stay as long as a payment for them is kept; missing on an older server. */
+  kept_for_payment?: number;
 }
 
 /** What a kind of record is called, what it holds, from when its time counts, and what is gone with it. */
@@ -106,7 +108,10 @@ export const RETENTION_KINDS: Readonly<Record<string, RetentionKind>> = {
     what: 'Dokyu requests, with their papers and chat.',
     after: FINISHED,
     made: 'after they were filed',
-    counted: 'Finished means released, cancelled or rejected. ' + APPEAL + ' One with money still owed back stays until it is refunded.',
+    counted:
+      'Finished means released, cancelled or rejected. ' +
+      APPEAL +
+      ' One with money still owed back stays until it is refunded, and a paid one as long as its payment is kept.',
     gone: ['Each one goes with its papers and its chat. The resident no longer sees it in the app.', FEWER('requests')],
   },
   assistance_applications: {

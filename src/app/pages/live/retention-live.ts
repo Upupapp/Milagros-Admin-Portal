@@ -567,15 +567,19 @@ export class LiveRetention {
           ', and later each one when its time is over.'
         : 'None is that old yet. From ' + when + ' on, each one is deleted when its time is over.',
     ];
-    if (d.kept_back)
+    const paid = d.kept_for_payment ?? 0,
+      held = d.kept_back - paid;
+    if (held > 0)
       lines.push(
-        num(d.kept_back) +
+        num(held) +
           ' more ' +
-          (d.kept_back === 1 ? 'is' : 'are') +
+          (held === 1 ? 'is' : 'are') +
           ' that old but ' +
-          (d.kept_back === 1 ? 'stays' : 'stay') +
+          (held === 1 ? 'stays' : 'stay') +
           ' for now: an appeal is still possible, or money is still owed back or not matched yet.',
       );
+    if (paid === 1) lines.push('1 more is that old but stays as long as its payment is kept.');
+    else if (paid) lines.push(num(paid) + ' more are that old but stay as long as their payments are kept.');
     return [...lines, ...kind.gone, ...(wait ? [wait] : [])];
   });
   protected readonly saveLabel = computed(() => {

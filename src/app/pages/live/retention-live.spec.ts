@@ -206,6 +206,18 @@ describe('Settings › Data retention (API mode)', () => {
     expect(boxText()).not.toContain('more');
   });
 
+  it('counts a paid request that stays as long as its payment is kept on its own', async () => {
+    const server = fakeRetention(api);
+    server.due = { count: 4, oldest_at: null, kept_back: 13, kept_for_payment: 12 };
+    const { row, boxText, fill, press, settle } = await open();
+    row('Document requests').press('Set a rule');
+    fill('3', 'years');
+    press('Next');
+    await settle(() => boxText().includes('4 document requests are that old'));
+    expect(boxText()).toContain('1 more is that old but stays for now: an appeal is still possible, or money is still owed back');
+    expect(boxText()).toContain('12 more are that old but stay as long as their payments are kept.');
+  });
+
   it('keeps for good without a question or a period', async () => {
     fakeRetention(api);
     const { row, choose, type, press, settle, box } = await open();

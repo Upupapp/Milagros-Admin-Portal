@@ -1,7 +1,7 @@
 import { StaffMe, can, canOpenSub } from '../app/core/access';
 import type { BarangayFacts, HallFacts } from '../app/core/barangay-facts';
 import { BARANGAYS } from '../app/core/barangays';
-import type { CleanUp, RetentionDecision, RetentionRule } from '../app/core/retention';
+import type { CleanUp, RetentionDecision, RetentionDue, RetentionRule } from '../app/core/retention';
 import type { Call } from './fake-api';
 import { envelope, fakeBackend } from './fake-api';
 import { STAFF_ME } from './staff-me.fixtures';
@@ -36,7 +36,10 @@ export function fakeRetention(api: ReturnType<typeof fakeBackend>, safe = true) 
   const state = {
     rules,
     last_sweep: null as CleanUp | null,
-    due: { count: 41, oldest_at: '2022-03-04T02:00:00.000Z' as string | null, kept_back: 3 },
+    due: { count: 41, oldest_at: '2022-03-04T02:00:00.000Z' as string | null, kept_back: 3 } as Omit<
+      RetentionDue,
+      'record' | 'keep_days' | 'starts_at'
+    >,
     /** How many there are of a kind and from when; the others have none yet, and the log is too long to count. */
     figures: { payments: [1204, '2025-11-03T02:00:00.000Z'], audit_log: [null, null] } as Record<string, [number | null, string | null]>,
     /** What the next save or stop does after it is done: its answer is lost. */
