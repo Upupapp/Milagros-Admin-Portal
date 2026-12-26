@@ -111,6 +111,12 @@ describe('services from the server (API mode, A3)', () => {
     await settle(() => text().includes('DOK-2026-0001'));
   });
 
+  it('leads on to the right section when a link names the wrong one, with the rest of the address', async () => {
+    const { settle, text, router } = await open('sa', '/requests/dokyu/tul-1?panel=chat');
+    await settle(() => text().includes('TUL-2026-0001') && router.url === '/requests/tulong/tul-1?panel=chat');
+    expect(text()).not.toContain('Your current access does not include this request');
+  });
+
   it('renders the server steps, claims, and hides Approve from someone without the Approve action, saying who takes it', async () => {
     const { settle, text, find, click } = await open('tawad1', '/requests/dokyu/req-tawad');
     await settle(() => text().includes('DOK-2026-0002'));

@@ -39,7 +39,8 @@ const SECTIONS: Record<string, { label: string; link: string; sub?: string }[]> 
       </nav>
     }
   `,
-  styles: `:host { display: block; min-width: 0; }`,
+  // Without tabs it takes no room, so what stands beside it starts at the left edge.
+  styles: `:host { display: block; min-width: 0; } :host(:empty) { display: none; }`,
 })
 export class AccessTabs {
   /** The Access control section: roles, admin-users, permissions or audit-log. */
