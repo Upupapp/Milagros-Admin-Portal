@@ -187,6 +187,17 @@ describe('manager and approver of a center (Kim, 16 Dec 2026)', () => {
     expect((await open()).componentInstance.picking()).toBe(false);
   });
 
+  it('an approver whose account is off: somebody else has to be chosen, and Save isn’t offered as the way out', async () => {
+    const { text } = await card(
+      team({
+        approvers: [{ person_id: 'left', name: 'Account turned off', role: '', version: 1, sees_inside: false, has_access: false }],
+      }),
+    );
+    expect(text()).toContain('Nobody can do this until somebody else is chosen. Click Change.');
+    expect(text()).not.toContain('then Save to give it');
+    expect(text()).not.toContain('Can’t see the families inside, so can’t do this yet');
+  });
+
   it('says what saving gives; someone named before without it can be saved again as they are', async () => {
     const named = (id: string, name: string, has_access: boolean) => ({
       person_id: id,

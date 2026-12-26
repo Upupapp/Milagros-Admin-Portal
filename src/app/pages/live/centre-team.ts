@@ -154,13 +154,19 @@ export class CentreTeam {
   readonly assigned = computed(() => !!this.team()?.managers.length && !!this.team()?.approvers.length);
   protected readonly rows = computed(() => {
     const t = this.team(),
+      // The server's name for someone whose account is turned off or deleted: saving them again gives nothing.
+      gone = (list: RTeam['managers']) => list.length > 0 && list.every((p) => p.name === 'Account turned off'),
       row = (does: string, list: RTeam['managers'], lacks: string) => ({
         does,
         name: list.map((p) => p.name).join(', '),
         role: list.length === 1 ? list[0].role : '',
         initials: list.length ? initialsOf(list[0].name) : '',
-        blind: list.length && !list.some((p) => p.sees_inside) ? 'Can’t see the families inside, so can’t do this yet' : '',
-        needs: list.some((p) => !p.has_access) ? lacks + ' Click Change, then Save to give it.' : '',
+        blind: list.length && !gone(list) && !list.some((p) => p.sees_inside) ? 'Can’t see the families inside, so can’t do this yet' : '',
+        needs: gone(list)
+          ? 'Nobody can do this until somebody else is chosen. Click Change.'
+          : list.some((p) => !p.has_access)
+            ? lacks + ' Click Change, then Save to give it.'
+            : '',
       });
     return [
       row('Sends for approval', t?.managers ?? [], 'Has no Center configuration access.'),

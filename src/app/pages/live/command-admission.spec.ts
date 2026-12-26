@@ -546,7 +546,7 @@ describe('transport admission: who may approve the closure', () => {
     };
     const stage = ['CLOSURE_PROPOSAL_REQUIRED', 'CENTRE_ADMISSION_DEPENDENCY_UNAVAILABLE', 'ADMISSION_REVIEW_REQUIRED'];
     expect(say('MISSING_ACTION', ...stage, 'MDRRMO_ASSIGNMENT_REQUIRED')).toBe(
-      'Your role can’t close incidents on Command & response. The MDRRMO office isn’t in your Command & response office assignment.',
+      'Your role can’t close incidents on Command & response. MDRRMO isn’t one of your offices for Command & response.',
     );
     // Before the closure is sent, an officer who can approve it reads nothing about it.
     expect(say(...stage)).toBe('');

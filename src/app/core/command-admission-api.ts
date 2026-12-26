@@ -162,7 +162,7 @@ const REVIEW_REASON_WORDS: Record<AdmissionReviewReason, string> = {
   ACTUAL_MDRRMO_REVIEWER_REQUIRED: 'You are viewing as someone else. Approving needs your own account.',
   MISSING_ACTION: 'Your role can’t close incidents on Command & response.',
   COMMAND_SCOPE_REQUIRED: 'This report is outside your offices, disasters or barangays.',
-  MDRRMO_ASSIGNMENT_REQUIRED: 'The MDRRMO office isn’t in your Command & response office assignment.',
+  MDRRMO_ASSIGNMENT_REQUIRED: 'MDRRMO isn’t one of your offices for Command & response.',
   MDRRMO_ASSIGNMENT_SUPER_ADMIN: 'A Super Admin can’t hold the MDRRMO assignment, so an MDRRMO officer approves it.',
   INDEPENDENT_ADMISSION_REVIEW_REQUIRED: 'You recorded the center admission, so someone else approves it.',
   INDEPENDENT_CLOSURE_REVIEW_REQUIRED: 'You proposed this closure, so someone else approves it.',
