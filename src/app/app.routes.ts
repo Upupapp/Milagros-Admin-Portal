@@ -123,7 +123,8 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: view === 'matrix' ? [subGuard, personPageGuard] : [subGuard],
         // Test matrix E6.3 (24 Dec 2026): leaving a contact edit with unsaved changes asks first.
-        ...(view === 'verify' ? { canDeactivate: [leaveContactEdit] } : {}),
+        // B5 (26 Dec 2026): so does what one person can do with emergency contacts.
+        ...(view === 'verify' ? { canDeactivate: [leaveContactEdit] } : view === 'matrix' ? { canDeactivate: [leaveTyped] } : {}),
         // Flow 4 (17 Dec 2026): the directory is a board like Hotlines (its banner draws the Hotlines tabs itself).
         data: { tab, sub, view, ...(view === 'directory' ? { board: true } : {}) },
         title: COORDINATION_TITLES[view] + ' · Milagros Admin',
