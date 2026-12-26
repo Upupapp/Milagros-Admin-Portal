@@ -140,7 +140,7 @@ export class RoleDetails {
         </div>
         @if (superAdminOnly()) { <p class="muted">Only the Super Admin can set these for someone. Ask them to give this role, or to check the person afterwards.</p> }
         @if (area()?.lgu === false) {
-          @if (loadError()) { <p class="note bad" role="alert">{{ loadError() }} <button type="button" class="btn small" (click)="load()">Try again</button></p> } @else if (officesNote()) { <p class="note warn">{{ officesNote() }}</p> }
+          @if (loadError()) { <p class="note bad" role="status">{{ loadError() }} <button type="button" class="btn small" (click)="load()">Try again</button></p> } @else if (officesNote()) { <p class="note warn">{{ officesNote() }}</p> }
           <div class="pick">
             <fieldset [disabled]="fixed()">
               <legend>Offices</legend>

@@ -46,11 +46,13 @@ const LABELS = {
     @if (!mayGive()) {
       <section class="card stack"><h2>You can't make roles</h2><p>Ask the Super Admin if the town needs another role.</p></section>
     } @else {
+      <!-- A list that couldn't be read is a status, never an alert: an alert brings its step forward, and that took the person
+           away from the title they were typing (26 Dec 2026). -->
       <app-page-parts label="New role steps" [wide]="true" [seenOnly]="true" [leave]="leave">
         <section class="card stack">
           <h2 class="sr-only">Details</h2>
           <div class="from">
-            @if (unread()) { <p class="note bad" role="alert">The roles couldn't be read, so none can be started from. <button type="button" class="btn small" (click)="load()">Try again</button></p> }
+            @if (unread()) { <p class="note bad" role="status">The roles couldn't be read, so none can be started from. <button type="button" class="btn small" (click)="load()">Try again</button></p> }
             @else {
               <label class="start"><span>Start from (Optional)</span>
                 <select name="role-from" aria-label="Start from another role" [disabled]="saving() || !sources().length" (change)="startFrom($any($event.target).value)">
@@ -73,7 +75,7 @@ const LABELS = {
           @if (draft.catalog(); as c) {
             <app-grant-editor [catalog]="c" [draft]="draft.ticks()" (draftChange)="draft.ticks.set($event)" subject="this role" [(selected)]="open" [limited]="draft.details().scope === 'barangay'" [locked]="saving()" />
           } @else if (sectionsProblem() === 'denied') { <p class="hint">Pages and actions can be chosen only by someone who may open What people can do. Ask the Super Admin, or start from another role.</p> }
-          @else if (sectionsProblem()) { <p class="note bad" role="alert">The list of pages couldn't be read. <button type="button" class="btn small" (click)="readSections()">Try again</button></p> }
+          @else if (sectionsProblem()) { <p class="note bad" role="status">The list of pages couldn't be read. <button type="button" class="btn small" (click)="readSections()">Try again</button></p> }
           @else { <p class="hint" role="status">Reading the list of pages…</p> }
         </section>
         <section class="card stack">

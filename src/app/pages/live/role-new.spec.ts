@@ -88,6 +88,15 @@ describe('New role (API mode)', () => {
     await p.settle(() => TestBed.inject(Router).url.includes('/access/roles?id=tulong-desk-bacolod&tab=people&give=new'));
   });
 
+  it('lists that could not be read never take somebody away from the step they are in', async () => {
+    api.on((c) => (c.path === '/staff/access/catalog' ? envelope(500, 'INTERNAL') : undefined), true);
+    const p = await open('/access/roles/new');
+    await p.settle(() => p.text().includes("The list of pages couldn't be read."));
+    p.put(TITLE, 'Records clerk');
+    expect(p.step()).toContain('Details');
+    expect(p.text()).not.toContain('Still needed: a title');
+  });
+
   it('starting from another role after all, or from nothing, takes back what the first one filled in', async () => {
     fa.db['roles'].push({
       ...structuredClone(fa.db['roles'][0]),
