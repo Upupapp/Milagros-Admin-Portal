@@ -108,7 +108,7 @@ const PAGES: Readonly<Record<string, Readonly<Record<string, PageLine>>>> = {
       what: 'Needs and risks of each household',
       does: [
         ['Edit', 'Write down the needs and risks'],
-        ['Verify', 'Confirm what was written down'],
+        ['Verify', 'Confirm what was written down', ['Edit']],
       ],
     },
     'barangay-updates': {

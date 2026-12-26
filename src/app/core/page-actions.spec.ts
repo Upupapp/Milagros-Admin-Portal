@@ -111,6 +111,9 @@ describe('what may be ticked', () => {
               a.name,
             ).toContain(need);
       }
+    // Verify shows on that page only for someone who may also change it (practice run, 26 Dec 2026).
+    const vulnerability = sections.flatMap((s) => s.pages).find((p) => p.name === 'Households › Vulnerability')!;
+    expect(vulnerability.actions.find((x) => x.key === 'Verify')!.needs).toEqual(['Edit']);
     // The desk that checks families in: the old "Check in" did nothing.
     expect(actions('sakuna', 'evacuee-monitoring')).toEqual([
       'View evacuee needs',
