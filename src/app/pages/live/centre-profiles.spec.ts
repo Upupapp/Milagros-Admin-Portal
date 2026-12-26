@@ -1371,7 +1371,7 @@ describe('center page: Readiness sends what Setup holds', () => {
     const before = read.mock.calls.length;
     api.edit.mockResolvedValue({ entity_id: 'centre', version: 2 });
     api.get.mockResolvedValue(centre(2));
-    p.setText('name', 'Synthetic renamed');
+    p.setText('address', 'Synthetic new address');
     p.save();
     expect(p.confirmEnds()).toBe(true);
     p.save(true);
@@ -1408,7 +1408,7 @@ describe('center page: Readiness sends what Setup holds', () => {
     vi.spyOn(p, 'canLinkSetup').mockReturnValue(false);
     api.edit.mockResolvedValue({ entity_id: 'centre', version: 2 });
     api.get.mockResolvedValue(centre(2));
-    p.setText('name', 'Synthetic renamed');
+    p.setText('address', 'Synthetic new address');
     p.save();
     fixture.detectChanges();
     const ask = el.querySelector('app-confirm-dialog')!.textContent!;

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { routes } from '../app.routes';
 import { AccessService } from '../core/access';
 import { API_CONFIG } from '../core/api-config';
+import { StaffPassword } from '../core/staff-password';
 import { fakeBackend } from '../../testing/fake-api';
 import { until } from '../../testing/until';
 
@@ -41,7 +42,7 @@ describe('the account menu', () => {
 
   it('opens from the name, and leads to the page', async () => {
     const { access, tick, $, router } = await open(true);
-    await until(() => !!$('.me button'), tick);
+    await until(() => !!$('.me button') && !!TestBed.inject(StaffPassword).offered(), tick);
     const button = $<HTMLButtonElement>('.me button')!;
     expect(button.textContent).toContain('Your account');
     // One link, so no "menu" for a screen reader, which would promise the arrow keys (B23, 26 Dec 2026).

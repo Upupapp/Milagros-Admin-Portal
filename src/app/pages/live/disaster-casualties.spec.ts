@@ -134,7 +134,7 @@ describe('the dead, injured and missing people of a disaster', () => {
     s.press('Add to the list');
     expect(s.el().querySelector('[role="alert"]')!.textContent).toContain('Choose dead, injured or missing.');
     expect(s.box('Where they are treated')).toBeNull();
-    s.el().querySelector<HTMLInputElement>('input[type="radio"][value="injured"]')!.click();
+    s.box('Injured')!.click();
     s.type('Last name', 'Dumating');
     s.type('First name', 'Rosenda');
     s.type('Age', '42');
@@ -214,7 +214,7 @@ describe('the dead, injured and missing people of a disaster', () => {
     s.press('Cancel');
     s.press('Found alive');
     const confirm = () =>
-      [...s.el().querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent!.trim() === 'Found alive')!;
+      [...s.el().querySelectorAll<HTMLButtonElement>('app-confirm-dialog button')].find((b) => b.textContent!.trim() === 'Found alive')!;
     expect(confirm().disabled).toBe(true);
     s.type('Where and how?', 'Came home');
     s.api.takeOff.mockResolvedValueOnce(list([], { record: true }));
@@ -232,7 +232,7 @@ describe('the dead, injured and missing people of a disaster', () => {
     expect(s.text()).toContain('1 person not checked yet is left out.');
     const approved = { number: 1, approved_at: '2026-12-26T04:00:00Z', approved_by: 'MDRRMO Head', dead: 0, injured: 1, missing: 0 };
     s.api.approve.mockResolvedValueOnce(list(items, { approve: true }, { list: { ...approved, changed_since: false } }));
-    [...s.el().querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent!.trim() === 'Approve')!.click();
+    [...s.el().querySelectorAll<HTMLButtonElement>('app-confirm-dialog button')].find((b) => b.textContent!.trim() === 'Approve')!.click();
     await until(() => s.text().includes('Approved list 1'));
     expect(s.api.approve.mock.calls[0][1]).toMatchObject({ dead: 0, injured: 1, missing: 0 });
     expect(s.text()).toContain('Nothing changed since this list.');

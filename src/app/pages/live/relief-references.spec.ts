@@ -706,7 +706,10 @@ describe('ReliefReferencesPanel', () => {
     expect(x.render()).not.toContain('and that time has passed');
     expect(x.panel.error()).toBe('');
     x.api.editItem.mockResolvedValueOnce(item({ version: 3, unit_code: 'pack' }));
+    // S10 (27 Dec 2026): a date that passed stops no pack any more, so a new unit can, and saving asks first (R2).
     await x.panel.save();
+    expect(x.panel.asking()?.text).toContain('Packs already approved with this item may be refused');
+    await x.panel.save(true);
     const sent = x.api.editItem.mock.calls[0][1].data;
     expect(sent.unit_code).toBe('pack');
     expect(Date.parse(sent.provenance.expires_at)).toBeGreaterThan(Date.now() + 300 * DAY);
@@ -723,7 +726,7 @@ describe('ReliefReferencesPanel', () => {
     expect(x.render()).toContain('Edit item');
     expect(still()).toBeUndefined();
     await x.panel.edit('item', itemId);
-    expect(x.render()).toContain('after that, it can’t be approved or handed out. If they are still right, say so here, then save.');
+    expect(x.render()).toContain('. If they are still right, say so here, then save.');
     still()!.click();
     expect(x.render()).not.toContain('say so here, then save');
     expect(Date.parse(x.panel.draft().expires_at)).toBeGreaterThan(Date.now() + 300 * DAY);

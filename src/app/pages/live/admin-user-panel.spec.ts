@@ -610,7 +610,7 @@ describe('Admin users: one person (API mode)', () => {
 
   it('26 Dec 2026: a Super Admin turns off the account of another one and changes nothing else of it; an older server offers nothing', async () => {
     const second = { ...structuredClone(fa.users[0]), id: 'u-sa2', person_id: 'sa2', name: 'Synthetic second Super Admin' };
-    fa.users.push({ ...second, last_in_at: T0 } as (typeof fa.users)[number]);
+    fa.users.push({ ...second, last_in_at: T0 } as unknown as (typeof fa.users)[number]);
     const x = await open('sa2');
     await x.settle(() => x.words(x.panel()!.querySelector('#au-who')) === second.name);
     expect(x.words(x.panel())).toContain('When this person leaves, turn the account off below.');
