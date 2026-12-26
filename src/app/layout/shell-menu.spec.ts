@@ -150,5 +150,8 @@ describe('the side menu and the bar above the page', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     await t.settle(() => asked() > 2);
     expect(asked()).toBe(3);
+    // It asks for the number alone, which the server doesn't log.
+    const questions = api.calls.filter((c) => c.path === '/staff/request-chats').map((c) => new URLSearchParams(c.search));
+    expect(questions.every((q) => q.get('filter') === 'unread' && q.get('count_only') === '1')).toBe(true);
   });
 });
