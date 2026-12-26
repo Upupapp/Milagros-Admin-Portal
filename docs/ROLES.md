@@ -28,7 +28,7 @@ since 19 December 2026 (option A, below). Anyone who can open Permissions but no
 - **Giving the role sets them, the same everywhere** (owner, 19 Dec 2026, "make sure all is centralized"). Admin users,
   Create staff account and moving people off a deleted role all call `setUpFromRole` (`core/office-fill.ts`): in the
   sections the role sets, the person's offices become the role's; a role that sets its emergency contacts replaces the
-  person's contacts area. Back to the role's access only fills what is empty. Evacuee monitoring and Relief & logistics
+  person's contacts area. Back to the role only fills what is empty. Evacuee monitoring and Relief & logistics
   are set only when the Super Admin gives the role (the server's rule).
 - **One preview of what a role gives** (`RoleGives`, `pages/live/role-gives.ts`) on Create staff account and a person's
   Change role: what they can do, offices and emergency contacts, as three cards.
@@ -54,8 +54,8 @@ since 19 December 2026 (option A, below). Anyone who can open Permissions but no
 - **Creating an account picks a role.** Create staff account asks for name, email, role and barangays; the account
   starts with the role's access and lands on the person's page.
 - **A person can differ from their role.** Their page says "Comes with the role" or lists what was added or taken away
-  there, with **Back to the role's access** to undo the differences.
-- **The role fills the rest.** Giving a role (on creating, changing the role, or Back to the role's access) fills the
+  there, with **Back to the role** to undo the differences.
+- **The role fills the rest.** Giving a role (on creating, changing the role, or Back to the role) fills the
   person's Sakuna office assignments from the role's office, and their emergency contacts area from the role's
   contacts (or, when the role sets none, its office and their barangays), only where none is set (`core/office-fill.ts`). Office assignments has "Fill N from their roles" for
   people given a role before this.

@@ -730,7 +730,7 @@ describe("one staff member's page", () => {
     tick(page('hotlines'));
     first = (c) => (c.method === 'PUT' ? envelope(422, 'INVALID_GRANT') : undefined);
     press('Save');
-    await settle(() => bar().includes("press Back to the role's access"));
+    await settle(() => bar().includes('press Back to the role, then tick here again'));
     first = null;
     press('Save');
     await settle(() => router.url.startsWith('/access/admin-users'));

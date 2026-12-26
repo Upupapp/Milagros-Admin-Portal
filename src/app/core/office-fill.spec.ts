@@ -292,7 +292,7 @@ describe('Contacts from the role (owner, 19 Dec 2026)', () => {
     expect(c.assigned).toEqual([{ lgu: true, office_ids: [], barangay_ids: [], event_ids: [], centre_ids: [], expected_version: 4 }]);
     expect(words).toBe('They see every emergency contact, as their role sets.');
   });
-  it("keeps the area they have when only filling (Back to the role's access)", async () => {
+  it("keeps the area they have when only filling (Back to the role)", async () => {
     const c = coord({ lgu: false, office_ids: ['o9'], barangay_ids: [] });
     expect(await fillContactsFromRole(c.api, { personId: 'p1', tabs, scope: 'lgu' }, 'MDRRMO', role, false)).toBe('');
     expect(c.assigned).toEqual([]);

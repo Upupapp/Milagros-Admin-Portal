@@ -271,6 +271,7 @@ describe('Admin users: one person (API mode)', () => {
     x.confirm();
     await x.settle(() => x.words(x.box()).includes('no longer in the portal'));
     expect(x.words(x.box())).toContain('What they can do still includes "SYNTHETIC Relief Rehearsal R2" on Tulong');
+    expect(x.words(x.box())).toContain('Press Cancel, then Back to the role');
     expect(x.words(x.box())).not.toContain('Unknown item');
   });
 

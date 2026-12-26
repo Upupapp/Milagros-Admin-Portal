@@ -702,7 +702,7 @@ export class LivePermissionsPage {
   }
   /** Today's server refuses every save while something is stored that the portal no longer has. */
   private wayOut() {
-    return `They still have something that is no longer in the portal (${this.gone().join('; ')}), and the server takes no change until it is off. Go to their page in Admin users and press Back to the role's access, then tick here again what is extra.`;
+    return `They still have something that is no longer in the portal (${this.gone().join('; ')}), and the server takes no change until it is off. Go to their page in Admin users and press Back to the role, then tick here again what is extra.`;
   }
   /** `opened`: Emergency contacts was given just now, so their role's contacts come along (as when the role is given). */
   private async finish(epoch: number, { opened, gave, also }: { opened: boolean; gave: boolean; also: string }) {

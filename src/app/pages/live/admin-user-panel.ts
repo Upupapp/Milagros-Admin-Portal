@@ -189,7 +189,7 @@ const emptyLists = (needs: readonly DomainSpec[]) =>
       @if (u(); as u) {
         @if (maySeeAs() || (u.disabled_at ? mayGrant() || mayRevoke() : mayRevoke())) {
           <footer class="foot">
-            @if (maySeeAs()) { <button type="button" class="btn" [disabled]="busy()" (click)="seeAs(u)" [attr.aria-label]="'See the portal as ' + u.name"><app-icon name="eye" [size]="16" />{{ switching() ? 'Switching…' : 'See the portal as them' }}</button> }
+            @if (maySeeAs()) { <button type="button" class="btn" [disabled]="busy()" (click)="seeAs(u)" [attr.aria-label]="'See the portal as ' + u.name"><app-icon name="eye" [size]="16" />{{ access.switchingTo() === u.person_id ? 'Switching…' : 'See the portal as them' }}</button> }
             @if (!u.disabled_at) { @if (mayRevoke()) { <button type="button" class="btn end" (click)="start('off')">Turn the account off</button> } }
             @else {
               @if (mayRevoke()) { <button type="button" class="btn danger" (click)="start('delete')">Delete the account</button> }
@@ -320,7 +320,7 @@ export class AdminUserPanel {
   protected readonly book = inject(StaffBook);
   private readonly memory = inject(RoleMemory);
   private readonly api = inject(ApiClient);
-  private readonly access = inject(AccessService);
+  protected readonly access = inject(AccessService);
   private readonly offices = inject(OfficeAccessApi);
   private readonly coord = inject(CoordinationApi);
   private readonly services = inject(ServicesApi);
@@ -364,8 +364,6 @@ export class AdminUserPanel {
   protected readonly box = signal<Box | null>(null);
   protected readonly boxNote = signal<Message | null>(null);
   protected readonly busy = signal(false);
-  /** The view is being switched to this person's. */
-  protected readonly switching = signal(false);
   /** The answer to a save got lost and the account couldn't be read either: the box looks again before it sends anything. */
   protected readonly unsure = signal(false);
   protected readonly newName = signal('');
@@ -1259,20 +1257,19 @@ export class AdminUserPanel {
   }
   /**
    * A save the server refused because their access still names something the portal no longer has (seen live 20 Dec 2026: a
-   * removed Tulong program). Saving What they can do takes such a leftover off, so say so.
+   * removed Tulong program). Back to the role takes such a leftover off on every server, so say so.
    */
   private leftover(e: unknown): string | null {
     const what = e instanceof ApiError ? grantLeftover(e.code, e.details) : null;
     return what
       ? 'What they can do still includes ' +
           what +
-          ', which is no longer in the portal. Open What they can do with Change and save it once: that takes it off. Then try again.'
+          ', which is no longer in the portal, so nothing can be saved yet. Press Cancel, then Back to the role: that takes it off. Then try again.'
       : null;
   }
 
   protected async seeAs(u: StaffAccount) {
     this.busy.set(true);
-    this.switching.set(true);
     this.access.rememberViewAsReturn('/access/admin-users?person=' + encodeURIComponent(u.person_id));
     try {
       await this.access.viewAs(u.person_id);
@@ -1280,7 +1277,6 @@ export class AdminUserPanel {
     } catch (e) {
       this.msg.set({ kind: 'bad', text: "The view couldn't be switched. " + describeError(e) });
     } finally {
-      this.switching.set(false);
       this.busy.set(false);
     }
   }

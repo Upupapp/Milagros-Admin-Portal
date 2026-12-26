@@ -546,7 +546,7 @@ describe('Audit log page: days, pages, the way there and back', () => {
     s.choose('From', '2026-12-20');
     await s.settle(() => asked(get).at(-1)!['from'] === '2026-12-20');
     s.button('Clear')!.click();
-    await s.settle(() => s.url() === '/access/audit-log');
+    await s.settle(() => s.url() === '/access/audit-log' && asked(get).at(-1)!['from'] === undefined);
     expect(asked(get).at(-1)).toMatchObject({ from: undefined, to: undefined, actor_person_id: undefined });
   });
 
