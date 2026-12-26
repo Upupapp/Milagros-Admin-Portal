@@ -3,6 +3,7 @@ import { AccessService, can } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { isVersionConflict } from '../../core/content-api';
 import { tabByKey } from '../../core/nav';
+import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
@@ -215,177 +216,125 @@ interface Week {
   version: number;
 }
 
-export interface Branding {
-  app_name: string;
-  brand_line: string;
-  primary_color: string;
-  seal_file_id: string | null;
-  seal_approved: boolean;
-}
-/** The official Milagros seal shipped with the portal (downscaled only); used while no seal file is set. */
-const DEFAULT_SEAL = 'img/seal.png';
+/**
+ * What the app and this portal look like, and where each part shows (B1, 26 Dec 2026). Every value is built into the app
+ * (Upupapp/Milagros-Mobile) and into this portal: the app reads none of them from the server, so nothing can be saved here.
+ * When one changes in the app or in styles.css, it changes here too; scripts/style-check.test.mjs compares the colors.
+ */
+const BRAND_NAMES = [
+  { what: 'Seal', value: 'The official seal of the municipality', where: 'The app, the ID card, this portal and the reports' },
+  { what: 'App name', value: 'Milagros', where: 'Under the app’s icon on the phone' },
+  { what: 'Full name', value: 'Milagros, Masbate Mobile', where: 'The help pages in the app' },
+  { what: 'Line under it', value: 'Municipality of Milagros, Masbate', where: 'The app’s opening and sign-in screens, the ID card' },
+  { what: 'Greeting', value: 'Hamos sa Milagros!', where: 'The posters in the app, the sign-in page here' },
+  { what: 'This portal', value: 'Milagros Admin', where: 'Above the menu and in the browser tab' },
+] as const;
+const BRAND_COLORS = [
+  { name: 'Seal green', code: '#347800', token: '--brand', where: 'Main buttons and the open part of the menu' },
+  { name: 'Deep green', code: '#245500', token: '--brand-700', where: 'The green top of each page, and headings in the app' },
+  { name: 'Gold', code: '#FF9F16', token: '--gold', where: 'Highlights, such as the count on the bell' },
+  { name: 'Light gray', code: '#F4F6FA', token: '--paper', where: 'The page behind the white cards' },
+] as const;
 
 /**
- * System settings › Branding (API mode): `GET`/`PUT /staff/settings/branding`. The seal is locked to the LGU's
- * official file (Paul): no picker, no upload, `seal_file_id` is never sent. No version on settings: the page re-reads
- * before saving.
+ * System settings › Branding (API mode): the brand sheet. It only says how things are, so it has no button, asks the server
+ * for nothing and can't fail or be out of date. The two pictures are drawn with the portal's own colors and seal, after the
+ * app's Home (screens/home/home_screen.dart) and the portal's top bar (layout/shell.ts).
  */
 @Component({
   selector: 'app-live-branding',
-  imports: [PageFrame, ListState],
+  imports: [PageFrame, Icon],
   template: `
-    <app-page-frame [tab]="tab" active="branding" title="Branding" desc="The app name, color and seal residents see." [live]="true" />
-    @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
-    @if (conflict()) { <div class="note warn" role="alert">{{ conflict() }}</div> }
-    @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
-    <app-list-state [loading]="loading()" [error]="error()" [count]="b() ? 1 : 0" what="settings" empty="Branding is not set." (retry)="load()" />
-    @if (b(); as v) {
-      <section class="card stack rise brand" aria-label="Branding">
-        <div class="seal">
-          <img [src]="defaultSeal" alt="Official seal of the Municipality of Milagros" width="120" height="120" />
-          <span class="muted">The official seal of the Municipality of Milagros.</span>
-        </div>
-        <!-- Full width, seal on the left and the details on the right (owner, 11 Dec 2026: 5A). -->
-        <div class="bbody stack">
-        @if (!editing()) {
-          <dl class="kv">
-            <div><dt>App name</dt><dd>{{ v.app_name }}@if (updated().has('app_name')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
-            <div><dt>Line under the name</dt><dd>{{ v.brand_line || 'None' }}@if (updated().has('brand_line')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
-            <div><dt>Main color</dt><dd><span class="swatch" [style.background]="v.primary_color"></span>{{ v.primary_color }}@if (updated().has('primary_color')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
-            <div><dt>Seal</dt><dd>Official seal (locked)</dd></div>
+    <app-page-frame [tab]="tab" active="branding" title="Branding" [desc]="desc" [live]="true" pill="Look only" />
+    <p class="did-note info">These are part of the app and the portal, so they can't be changed here. To change one, ask the system administrator.</p>
+    <div class="two">
+      <section class="card" aria-labelledby="bs-names">
+        <h2 id="bs-names">The names and the seal</h2>
+        <div class="names">
+          <img class="seal" src="img/seal.png" alt="Seal of the Municipality of Milagros" width="120" height="120" />
+          <dl>
+            @for (n of names; track n.what) {
+              <div><dt>{{ n.what }}</dt><dd><b>{{ n.value }}</b><small><span class="sr-only">Where it shows: </span>{{ n.where }}</small></dd></div>
+            }
           </dl>
-          @if (canEdit()) { <button type="button" class="btn small" style="align-self: flex-start" (click)="open()">Edit branding</button> }
-          @else { <p class="muted">Changing branding needs the Edit action on Branding.</p> }
-        } @else {
-          <label class="field">App name<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" maxlength="40" [value]="name()" (input)="name.set($any($event.target).value)" /></label>
-          <label class="field">Line under the name<input type="text" maxlength="120" [value]="line()" (input)="line.set($any($event.target).value)" /></label>
-          <div class="field">
-            <label for="brand-colour">Main color<span class="req-mark" aria-hidden="true">*</span></label>
-            <div class="colour">
-              <input type="color" [value]="validColor()" (input)="color.set($any($event.target).value.toUpperCase())" aria-label="Pick the main color" />
-              <input id="brand-colour" type="text" aria-required="true" maxlength="7" [value]="color()" (input)="color.set($any($event.target).value)" placeholder="#1D4ED8" />
-            </div>
-          </div>
-          <dl class="kv"><div><dt>Seal</dt><dd>Official seal (locked)<span class="muted note1">Only the LGU's official seal file is used; it cannot be changed here.</span></dd></div></dl>
-          @if (formProblem()) { <p class="muted" role="status">{{ formProblem() }}</p> }
-          <div class="wrap" style="gap: var(--s-2)">
-            <button type="button" class="btn primary" [disabled]="busy() || !!formProblem()" (click)="save()">{{ busy() ? 'Saving…' : 'Save branding' }}</button>
-            <button type="button" class="btn" [disabled]="busy()" (click)="editing.set(false)">Cancel</button>
-          </div>
-        }
         </div>
       </section>
-    }
+      <section class="card" aria-labelledby="bs-colors">
+        <h2 id="bs-colors">The colors</h2>
+        <ul class="colors">
+          @for (c of colors; track c.code) {
+            <li><span class="sq" [style.background]="'var(' + c.token + ')'" aria-hidden="true"></span><span class="ctext"><b>{{ c.name }}</b><span class="code">{{ c.code }}</span><small><span class="sr-only">Where it shows: </span>{{ c.where }}</small></span></li>
+          }
+        </ul>
+      </section>
+    </div>
+    <section class="card" aria-labelledby="bs-look">
+      <h2 id="bs-look">How it looks</h2>
+      <div class="looks">
+        <figure>
+          <div class="app" role="img" aria-label="The top of the app’s home screen: the seal, the name Milagros, a bell, the words Hello, Milagros!, and a search field.">
+            <div class="arow"><img src="img/seal.png" alt="" width="42" height="42" /><b>MILAGROS</b><app-icon name="bell" [size]="20" /></div>
+            <span class="hello">Hello, Milagros!</span>
+            <span class="ask">How can we help you today?</span>
+            <span class="afind"><app-icon name="search" [size]="18" />Search services or offices</span>
+          </div>
+          <figcaption class="muted">The top of the app</figcaption>
+        </figure>
+        <figure>
+          <div class="portal" role="img" aria-label="The top of this portal: the seal, the name Milagros Admin, the search, a bell with a gold count, and the green top of a page.">
+            <div class="bar">
+              <img src="img/seal.png" alt="" width="40" height="40" /><span class="pname"><b>Milagros Admin</b><small>Milagros, Masbate</small></span>
+              <span class="pfind"><app-icon name="search" [size]="16" />Search (Ctrl K)</span>
+              <span class="pbell"><app-icon name="bell" /><i>2</i></span>
+            </div>
+            <div class="under"><div class="green"><span class="pchip"><app-icon [name]="tab.icon" [size]="24" /></span><span><b>Branding</b><small>{{ desc }}</small></span></div></div>
+          </div>
+          <figcaption class="muted">The top of this portal</figcaption>
+        </figure>
+      </div>
+    </section>
   `,
-  styles:
-    LIST_STYLES +
-    FIELD_STYLES +
-    `
-    .brand { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: var(--s-3) var(--s-5); }
-    .seal { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); flex: 0 0 auto; max-width: 12rem; text-align: center; } .seal app-content-thumb, .seal img { width: 120px; flex: none; }
-    .bbody { flex: 1 1 20rem; min-width: 0; gap: var(--s-3); }
-    .colour { display: flex; gap: var(--s-2); align-items: center; } .colour input[type=color] { flex: none; width: var(--ctl); height: var(--ctl); padding: 0; border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); cursor: pointer; }
-    .note1 { display: block; font-size: var(--fs-xs); }
-    .swatch { display: inline-block; width: 14px; height: 14px; border-radius: var(--r-sm); border: 1px solid var(--line); margin-right: var(--s-1); vertical-align: -2px; }
-    .notice.bad { background: var(--rose-50); color: var(--rose); }
-    .note.warn { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); line-height: 1.5; }
-    .upd { margin-left: var(--s-1); }
+  styles: `
+    :host { display: flex; flex-direction: column; gap: var(--s-3); }
+    .card { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; } h2 { margin: 0; }
+    b { font-weight: 500; } small { display: block; font-size: var(--fs-xs); color: var(--muted); }
+    .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+    /* The seal stands beside the names, and above them in the middle where both don't fit. */
+    .names { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-5); }
+    .seal { flex: none; width: 120px; height: 120px; margin: 0 auto; }
+    dl { flex: 1 1 280px; min-width: 0; margin: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+    dl > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 0 var(--s-3); }
+    dl > div + div { padding-top: var(--s-2); border-top: 1px solid var(--line); }
+    dt { font-size: var(--fs-sm); color: var(--muted); } dd { margin: 0; font-size: var(--fs-md); color: var(--ink); overflow-wrap: anywhere; } dd b { display: block; }
+    /* The colors fill their card: one height each, two in a row or one below the other, never three and one. */
+    .colors { flex: 1; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(210px, (100% - var(--s-3)) / 2)), 1fr)); grid-auto-rows: 1fr; gap: var(--s-2); }
+    .colors li { display: grid; grid-template-columns: 64px minmax(0, 1fr); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+    .sq { border-right: 1px solid var(--line); print-color-adjust: exact; }
+    .ctext { align-self: center; padding: var(--s-2) var(--s-3); font-size: var(--fs-md); color: var(--ink); } .ctext b { display: block; }
+    .code { font-size: var(--fs-sm); color: var(--slate); font-variant-numeric: tabular-nums; }
+    .looks { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: var(--s-3) var(--s-5); }
+    figure { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; } figcaption { text-align: center; }
+    /* The app's Home: white, with its pale green light at the upper right. Cut below, as the screen goes on. */
+    .app { flex: 1; display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-4); border: var(--s-1) solid var(--ink); border-bottom: 0; border-radius: var(--r-xl) var(--r-xl) 0 0; background: radial-gradient(circle at 100% 0, var(--glow) 0, var(--glow-clear) 65%), var(--white); color: var(--ink); }
+    .arow { display: flex; align-items: center; gap: var(--s-2); margin-bottom: var(--s-3); } .arow b { flex: 1; font-size: var(--fs-md); letter-spacing: 2px; }
+    .hello { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.6px; line-height: 1.15; } .ask { font-size: var(--fs-md); color: var(--muted); }
+    .afind { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-3); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--white); color: var(--muted); font-size: var(--fs-md); }
+    .portal { flex: 1; display: flex; flex-direction: column; border: 1px solid var(--line); border-bottom: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; overflow: hidden; background: var(--paper); color: var(--ink); }
+    .bar { display: flex; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-2) var(--s-3); background: var(--white); border-bottom: 1px solid var(--line); } .bar img { border-radius: 50%; box-shadow: var(--shadow-sm); }
+    .pname { flex: 1; min-width: 0; } .pname b { display: block; font-size: var(--fs-md); font-weight: 600; }
+    .pfind { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--paper); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+    .pbell { position: relative; flex: none; display: grid; place-items: center; width: var(--ctl); height: var(--ctl); border: 1px solid var(--line); border-radius: 50%; background: var(--white); box-shadow: var(--shadow-sm); }
+    .pbell i { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; display: grid; place-items: center; border-radius: var(--r-pill); background: var(--gold); font-size: var(--fs-xs); font-style: normal; font-weight: 600; }
+    .under { flex: 1; display: flex; padding: var(--s-3); }
+    .green { flex: 1; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-xl); background: var(--banner); color: var(--white); } .green b { display: block; font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.4px; } .green small { font-size: var(--fs-sm); color: var(--brand-100); }
+    .pchip { flex: none; display: grid; place-items: center; width: var(--ctl-lg); height: var(--ctl-lg); border-radius: 50%; background: var(--on-brand-soft); }
+    @media (max-width: 1000px) { .two { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 700px) { .looks { grid-template-columns: minmax(0, 1fr); } .app { width: min(100%, 320px); align-self: center; } .pfind { display: none; } }
   `,
 })
 export class LiveBranding {
-  private readonly api = inject(ApiClient);
-  private readonly toasts = inject(Toasts);
-  private readonly access = inject(AccessService);
   protected readonly tab = tabByKey('settings')!;
-  protected readonly defaultSeal = DEFAULT_SEAL;
-  protected readonly b = signal<Branding | null>(null);
-  protected readonly loading = signal(false);
-  protected readonly error = signal('');
-  protected readonly notice = signal('');
-  protected readonly problem = signal('');
-  protected readonly conflict = signal('');
-  protected readonly updated = signal<ReadonlySet<string>>(new Set());
-  protected readonly busy = signal(false);
-  protected readonly editing = signal(false);
-  protected readonly name = signal('');
-  protected readonly line = signal('');
-  protected readonly color = signal('');
-  protected readonly canEdit = computed(() => {
-    const me = this.access.current();
-    return !!me && (me.superAdmin || can(me, 'settings', 'Branding', 'Edit'));
-  });
-  protected readonly validColor = computed(() => (/^#[0-9a-fA-F]{6}$/.test(this.color().trim()) ? this.color().trim() : '#1D4ED8'));
-  protected readonly formProblem = computed(() => {
-    if (this.name().trim().length < 2) return 'The app name needs at least 2 characters.';
-    if (!/^#[0-9a-fA-F]{6}$/.test(this.color().trim())) return 'Write the color as # and six letters or digits, for example #1D4ED8.';
-    return '';
-  });
-
-  constructor() {
-    effect(() => {
-      this.access.current();
-      untracked(() => void this.load());
-    });
-  }
-
-  async load() {
-    this.loading.set(true);
-    this.error.set('');
-    try {
-      this.b.set(await this.api.get<Branding>('/staff/settings/branding'));
-    } catch (e) {
-      this.b.set(null);
-      this.error.set(describeError(e));
-    } finally {
-      this.loading.set(false);
-    }
-  }
-
-  protected open() {
-    const v = this.b()!;
-    this.clear();
-    this.name.set(v.app_name);
-    this.line.set(v.brand_line);
-    this.color.set(v.primary_color);
-    this.editing.set(true);
-  }
-  private clear() {
-    this.notice.set('');
-    this.problem.set('');
-    this.conflict.set('');
-    this.updated.set(new Set());
-  }
-
-  protected async save() {
-    const seen = this.b()!;
-    this.busy.set(true);
-    this.clear();
-    try {
-      const now = await this.api.get<Branding>('/staff/settings/branding');
-      const keys = (['app_name', 'brand_line', 'primary_color'] as const).filter((k) => now[k] !== seen[k]);
-      if (keys.length) {
-        this.b.set(now);
-        this.editing.set(false);
-        this.updated.set(new Set(keys));
-        this.conflict.set(
-          'Someone else changed the branding while you had it open. Their version is shown with the changes tagged Updated; check it and try again.',
-        );
-        return;
-      }
-      const body: Record<string, unknown> = {
-        app_name: this.name().trim(),
-        brand_line: this.line().trim(),
-        primary_color: this.color().trim().toUpperCase(),
-      };
-      // The seal is locked to the LGU's official file: seal_file_id is never sent and nothing is uploaded.
-      this.b.set(await this.api.put<Branding>('/staff/settings/branding', body));
-      this.editing.set(false);
-      this.notice.set('Branding saved.');
-      this.toasts.success('Branding saved.');
-    } catch (e) {
-      this.problem.set(e instanceof ApiError && e.status === 400 && e.serverMessage ? e.serverMessage + '.' : describeError(e));
-    } finally {
-      this.busy.set(false);
-    }
-  }
+  protected readonly desc = 'The names, the seal and the colors of the app and this portal.';
+  protected readonly names = BRAND_NAMES;
+  protected readonly colors = BRAND_COLORS;
 }
