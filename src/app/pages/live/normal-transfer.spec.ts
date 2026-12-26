@@ -322,7 +322,8 @@ describe('normal transfer conflict card and reasons', () => {
     expect(el.textContent).not.toContain('Someone changed this family');
     const hint = el.querySelector('.transfer-record .hint')!.textContent!;
     expect(hint).toContain('Only staff who have this center among their receiving centers can record arrivals here.');
-    expect(hint).toContain('Access control › Office assignments');
+    // B17 (26 Dec 2026): the way there, as the portal's own pages and tabs are named today.
+    expect(hint).toContain('Access control › Admin users › your name › Offices › Evacuees');
     expect(hint).not.toContain('explicit');
     page.model.conflict.set(true);
     fixture.detectChanges();

@@ -1,5 +1,7 @@
 import { ApiError, describeError } from './api-client';
 import { DISASTER_ENDED, SERVER_COPY, grantLeftover, serverCopy } from './error-copy';
+import { RECEIVING_CENTRES_WHERE } from './normal-transfer-presentation';
+import { FAQ_ITEMS } from './sakuna-faq';
 
 describe('plain wording for server errors (owner, 20 Dec 2026)', () => {
   const refused = (code: string, message: string, details?: unknown) => describeError(new ApiError(400, code, message, details));
@@ -88,6 +90,23 @@ describe('plain wording for server errors (owner, 20 Dec 2026)', () => {
     // The waiting list's refusals were already worded; they still are.
     expect(say(409, 'DECISION_STAGE_REQUIRED')).toContain('Reload the page');
     expect(say(409, 'DECISION_CHANGED')).toContain('Reload it and decide again');
+  });
+
+  it('sends staff to the page that gives offices, as the portal names it today (B17, 26 Dec 2026)', () => {
+    const say = (code: string) => describeError(new ApiError(403, code, 'Server words'));
+    expect(say('RECEIVING_ASSIGNMENT_REQUIRED')).toContain(
+      'The Super Admin gives receiving centers on your page: Access control › Admin users › your name › Offices › Evacuees.',
+    );
+    expect(say('ALERT_OFFICE_UNASSIGNED')).toBe(
+      'No advisory office is assigned to you. Ask the Super Admin to add one on your page: Admin users › your name › Offices › Advisories & alerts.',
+    );
+    // Someone who can open Admin users has no "Office assignments" page of its own any more: it is a person's Offices.
+    const all = Object.values(SERVER_COPY).flatMap((c) => (typeof c === 'string' ? [c] : [c.template, c.else]));
+    expect(all.filter((t) => /office (assignments|access)/i.test(t))).toEqual([]);
+    expect(FAQ_ITEMS.filter(({ item }) => item.a.some((t) => /office (assignments|access)/i.test(t))).map(({ item }) => item.id)).toEqual(
+      [],
+    );
+    expect(RECEIVING_CENTRES_WHERE).toContain('Admin users › your name › Offices › Evacuees');
   });
 
   it('says an ended disaster in the damage words when the refusal names it, and keeps the event line otherwise (I31)', () => {
