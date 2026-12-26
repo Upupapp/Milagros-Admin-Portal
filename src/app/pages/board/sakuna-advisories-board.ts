@@ -8,6 +8,7 @@ import { AlertsApi, AlertTask, CanonicalAlert, everyAdvisory, writtenBy } from '
 import { textHas } from '../../core/text-match';
 import { tabByKey } from '../../core/nav';
 import { dateTime, manilaDay } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { printSheet } from '../../core/print';
 import { Icon } from '../../core/ui';
 import { ListState } from '../live/live-bits';
@@ -215,7 +216,9 @@ export class SakunaAdvisoriesBoard {
     );
   });
   private readonly names = signal(new Map<string, string>());
-  protected readonly now = signal(Date.now());
+  private readonly serverClock = inject(ServerClock);
+  /** By the server's clock: a computer whose date is wrong called an advisory ended that still ran (26 Dec 2026). */
+  protected readonly now = signal(this.serverClock.near());
   /**
    * E2E (11 Dec 2026): when each withdrawn or replaced advisory ended, by id, from its history (the server keeps no such
    * time on the advisory, and its `updated_at` moves with later changes). Read for the History view's rows only.
@@ -500,7 +503,7 @@ export class SakunaAdvisoriesBoard {
       const ended = this.view() === 'history' ? this.paged().rows.filter((a) => this.ended(a)) : [];
       untracked(() => void this.loadEndedTimes(ended));
     });
-    const tick = setInterval(() => this.now.set(Date.now()), 30_000);
+    const tick = setInterval(() => this.now.set(this.serverClock.near()), 30_000);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(tick);
       sub?.unsubscribe();
@@ -539,7 +542,7 @@ export class SakunaAdvisoriesBoard {
       const out = await everyAdvisory(this.api, {}, abort.signal);
       if (epoch !== this.epoch) return;
       this.rows.set(out);
-      this.now.set(Date.now());
+      this.now.set(this.serverClock.near());
       if (out.some((a) => a.content.audience === 'communities')) void this.loadNames(epoch, abort.signal);
       if (this.may('Approve advisory')) void this.loadWrote(out, epoch, abort.signal);
       void this.loadFollowups(out, epoch, abort.signal);

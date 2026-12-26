@@ -1,7 +1,8 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiError, describeError, isStaleWrite } from '../../core/api-client';
-import { manilaDay, realDate } from '../../core/dates';
+import { realDate } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { noAnswer } from '../../core/lost-answer';
 import { ReliefStockApi, type RecordExpiry, type StockLot } from '../../core/relief-stock-api';
 import { Toasts } from '../../core/toast';
@@ -82,6 +83,7 @@ const LABELS = { '/expiry_kind': 'Expiry', '/expires_on': 'Expiry date', '/reaso
 })
 export class BatchExpiry {
   private readonly api = inject(ReliefStockApi);
+  private readonly serverClock = inject(ServerClock);
   private readonly toasts = inject(Toasts);
   readonly lot = input.required<StockLot>();
   /** Saved, or someone else changed the batch: the page reads it again. */
@@ -101,7 +103,7 @@ export class BatchExpiry {
     if (!this.reason().trim()) out.push('How you know');
     return out;
   });
-  readonly past = computed(() => this.kind() === 'known' && realDate(this.date()) && this.date() < manilaDay());
+  readonly past = computed(() => this.kind() === 'known' && realDate(this.date()) && this.date() < this.serverClock.today());
   private sent: RecordExpiry | null = null;
   /** What was filled in asks once before it is lost; the batch's page hands the question to the router. */
   readonly typed = typedWork({

@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
-import { BlockState, Source, deniedSource, formatCount, manilaToday, plural, shiftDay, stateOf } from '../../core/overview';
+import { BlockState, Source, deniedSource, formatCount, plural, shiftDay, stateOf } from '../../core/overview';
 import { ServiceAnalytics, ServiceAnalyticsApi, waitDays } from '../../core/service-analytics-api';
 const upper = (t: string) => t[0].toUpperCase() + t.slice(1);
 import { AutoRefresh } from '../live/live-refresh';
@@ -12,6 +12,7 @@ import { staffTotal, workStatus } from '../../core/work-items';
 import { OverviewBlock } from './overview-block';
 import { statusText, TONE_FILL, toneOf } from '../../core/status';
 import { weekday } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 
 const validQueue = (q: unknown): q is StaffWorkQueue =>
   !!q && typeof q === 'object' && typeof (q as StaffWorkQueue).total === 'number' && Array.isArray((q as StaffWorkQueue).items);
@@ -251,6 +252,7 @@ export class RequestCharts {
     return readable.length ? formatCount(readable.reduce((n, x) => n + x!.released_in_range, 0)) : 'Not available';
   });
   private readonly refresher = new AutoRefresh(() => this.load(true));
+  private readonly serverClock = inject(ServerClock);
   constructor() {
     effect(() => {
       this.kinds();
@@ -261,7 +263,7 @@ export class RequestCharts {
   }
   async load(quiet: boolean): Promise<boolean> {
     if (!quiet) this.errors.set({}); // "Try again" shows that it is reading, also when it fails once more
-    const to = manilaToday(),
+    const to = this.serverClock.today(),
       from = shiftDay(to, -6);
     const out = await Promise.all(
       this.kinds().map(async (k) => {

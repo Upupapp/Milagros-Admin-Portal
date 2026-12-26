@@ -7,6 +7,7 @@ import { BarList, Donut, TrendColumns } from './sakuna-charts';
 import { ExportButtons } from './export-buttons';
 import { can } from '../../core/access';
 import { fmtDate } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 
 const LEVEL: Record<string, string> = { info: 'Info', warning: 'Warning', danger: 'Danger' };
 const AUDIENCE: Record<string, string> = { communities: 'Chosen communities', municipality_public: 'Whole municipality' };
@@ -71,7 +72,7 @@ const STATE = (s: string) => (s === 'In_review' ? 'In review' : s);
 export class AdvisorySummary {
   private readonly api = inject(SakunaAnalyticsApi);
   private readonly access = inject(AccessService);
-  readonly defaults = last90();
+  readonly defaults = last90(inject(ServerClock).near());
   readonly from = signal(this.defaults.from);
   readonly to = signal(this.defaults.to);
   readonly data = signal<AdvisoryAnalytics | null>(null);

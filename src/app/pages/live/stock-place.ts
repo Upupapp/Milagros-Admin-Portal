@@ -8,6 +8,7 @@ import { reliefCatalogueShown, seesAllRelief } from '../../core/relief-catalogue
 import { qtyUnit } from '../../core/relief-qty';
 import { ReliefStockApi } from '../../core/relief-stock-api';
 import { StockBook, categoryText, stockRows, unitText } from '../../core/relief-stock-table';
+import { ServerClock } from '../../core/server-clock';
 import {
   BROUGHT_BACK_TEXT,
   HOLDS_STOCK_TEXT,
@@ -214,6 +215,7 @@ export class StockPlacePage {
   private readonly relief = inject(ReliefApi);
   private readonly route = inject(ActivatedRoute);
   private readonly stockApi = inject(ReliefStockApi);
+  private readonly serverClock = inject(ServerClock);
   readonly book = new StockBook(this.stockApi, this.relief);
   protected readonly base = STOCK_BASE;
   protected readonly plural = plural;
@@ -244,6 +246,7 @@ export class StockPlacePage {
     stockRows(
       [],
       this.book.lots().filter((l) => (this.kind === 'warehouse' ? l.warehouse.id : l.item.id) === this.id),
+      this.serverClock.near(),
     ),
   );
   readonly lotCount = computed(() => this.rows().length);

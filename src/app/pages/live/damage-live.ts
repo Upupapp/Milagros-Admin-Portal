@@ -610,7 +610,7 @@ export class LiveDamagePage {
     if (!this.editable()) return '';
     if (this.dirty()) return 'Not saved yet';
     const at = b.assessment.updated_at;
-    return 'Saved ' + (manilaDay(at) === manilaDay() ? timeOfDay(at) : dateTime(at));
+    return 'Saved ' + (manilaDay(at) === this.serverClock.today() ? timeOfDay(at) : dateTime(at));
   });
   readonly categoryLabels = DAMAGE_LABELS;
   readonly statusLabels: Record<DamageAssessment['status'], string> = {

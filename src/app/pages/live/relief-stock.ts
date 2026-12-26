@@ -29,7 +29,7 @@ import {
 import { OfficeAssignmentHint } from './office-hint';
 import { revealAlert } from '../reveal-alert';
 import { plainKey } from '../../core/plain-words';
-import { dateTime, manilaDay, realDate } from '../../core/dates';
+import { dateTime, realDate } from '../../core/dates';
 import { StockBatchApi } from '../../core/stock-batch-api';
 import type { CreateBatch } from '../../core/stock-batch-api';
 import type { ReliefLot } from '../../core/relief-api';
@@ -199,7 +199,7 @@ export class ReliefStockPage {
   });
   readonly pastNewExpiry = computed(() => {
     const b = this.newBatch();
-    return b.expiry === 'known' && realDate(b.date) && b.date < manilaDay();
+    return b.expiry === 'known' && realDate(b.date) && b.date < this.serverClock.today();
   });
   /** The Item box: the warehouse office's items in use, and the chosen batch's item even when it is no longer in use. */
   readonly items = computed(() => {

@@ -11,8 +11,8 @@ const IMPORTED_SPAN_DAYS = 3660;
  * The incident register's dates for imported reports: the 3660 days ending today (the default 90 days hide them). Used by
  * an import's summary link and, since test matrix F6.9 (24 Dec 2026), by the register's own Imported filter.
  */
-export function importedIncidentRange(now = new Date()): { from: string; to: string } {
-  return { from: manilaDay(now.getTime() - (IMPORTED_SPAN_DAYS - 1) * 86400_000), to: manilaDay(now) };
+export function importedIncidentRange(now: Date | number = Date.now()): { from: string; to: string } {
+  return { from: manilaDay(new Date(now).getTime() - (IMPORTED_SPAN_DAYS - 1) * 86400_000), to: manilaDay(now) };
 }
 
 /** One kind of import as the wizard shows it. A new kind is one entry here (and its area's `kinds`). */

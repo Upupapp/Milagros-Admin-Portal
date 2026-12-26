@@ -21,6 +21,7 @@ import { BarangayIds } from '../../core/incident-register-api';
 import { FIELD_STYLES } from './live-bits';
 import { Clock } from '../../core/clock';
 import { fmtDate } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 
 const MAX_FILES = 5;
 const RELATIONSHIPS: ChildRelationship[] = ['Son', 'Daughter', 'Grandchild', 'Other Relative', 'Non-Relative'];
@@ -147,8 +148,10 @@ export class BarangayUpdateForm {
   protected readonly kinds = UPDATE_KINDS;
   protected readonly relationships = RELATIONSHIPS;
   protected readonly maxFiles = MAX_FILES;
-  /** Today in Manila: the latest date an update can name. */
-  protected readonly max = inject(Clock).today;
+  private readonly clock = inject(Clock);
+  private readonly serverClock = inject(ServerClock);
+  /** Today in Manila, by the server's clock: the latest date an update can name. */
+  protected readonly max = computed(() => this.serverClock.today(this.clock.now()));
   /** The person's own barangays (all 27 for the whole LGU). */
   protected readonly barangays = computed(() => {
     const me = this.access.current();
