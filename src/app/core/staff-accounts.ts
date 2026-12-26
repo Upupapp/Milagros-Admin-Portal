@@ -1,4 +1,4 @@
-import { apiHidden, canOpenSub, type Person, type Scope, type TabGrant } from './access';
+import { apiHidden, can, canOpenSub, type Person, type Scope, type TabGrant } from './access';
 import { displayLabel } from './display-text';
 import { feesInServices } from './guards';
 import { TABS } from './nav';
@@ -87,13 +87,14 @@ export interface SectionPages {
   pages: string[];
 }
 const WITHHELD = TABS.flatMap((t) => t.subs.filter((s) => apiHidden(t.key, s.slug)).map((s) => t.key + '/' + s.slug));
+const asPerson = (tabs: Tabs): Person => ({ id: '', name: '', role: '', superAdmin: false, scope: 'lgu', tabs, withheld: WITHHELD });
 
 /**
  * The pages this access opens, as the side menu lists them for that person (`layout/shell.ts`): a tick that opens nothing
  * in the portal is left out, and so is a section without a page.
  */
 export function pagesOf(tabs: Tabs): SectionPages[] {
-  const p: Person = { id: '', name: '', role: '', superAdmin: false, scope: 'lgu', tabs, withheld: WITHHELD };
+  const p = asPerson(tabs);
   return TABS.flatMap((t) => {
     if (!tabs[t.key]) return [];
     const own: readonly { label: string }[] =
@@ -104,6 +105,13 @@ export function pagesOf(tabs: Tabs): SectionPages[] {
           : t.subs.filter((s) => canOpenSub(p, t.key, s.slug) && !feesInServices(p, t.key, s.slug));
     return own.length ? [{ key: t.key, label: t.label, pages: own.map((s) => displayLabel(s.label)) }] : [];
   });
+}
+
+/** Whether this account can open Relief & logistics, which somebody who reviews relief requests needs first. */
+export function opensRelief(u: StaffAccount): boolean {
+  if (u.super_admin) return true;
+  const p = asPerson(tabsOf(u));
+  return canOpenSub(p, 'sakuna', 'relief-and-logistics') && can(p, 'sakuna', 'Relief & logistics', 'View');
 }
 
 /** "Dashboard, Sakuna and 3 more": the sections someone opens, on one line. '' when they open nothing. */

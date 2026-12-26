@@ -10,6 +10,7 @@ import {
   noRole,
   nothingChanges,
   officeSum,
+  opensRelief,
   opensText,
   pagesOf,
   roleName,
@@ -106,6 +107,16 @@ describe('a staff account in words (core/staff-accounts.ts)', () => {
     expect(opensText(person({ super_admin: true }))).toBe('Everything');
     const five: Tabs = { ...tabs, support: { subs: ['help-and-faq'], items: {} }, payments: { subs: ['transactions'], items: {} } };
     expect(opensText(person({ person: { tabs: five } }))).toBe('Dashboard, Dokyu and 3 more');
+  });
+
+  it('knows who can open Relief & logistics, which relief reviews need first', () => {
+    const relief = (actions: string[]) =>
+      person({ person: { tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': actions } } } } });
+    expect(opensRelief(relief(['View']))).toBe(true);
+    // Something to do there without the right to look at it opens nothing.
+    expect(opensRelief(relief(['Approve relief']))).toBe(false);
+    expect(opensRelief(person({ person: { tabs: HOTLINES } }))).toBe(false);
+    expect(opensRelief(person({ super_admin: true, person: null }))).toBe(true);
   });
 
   it('says what a change gives, takes and leaves: sections, pages, programs and what they can do', () => {
