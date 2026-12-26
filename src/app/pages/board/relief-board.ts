@@ -516,7 +516,7 @@ export class ReliefBoard {
           query: { status: k.status },
         });
     }
-    const now = Date.now(),
+    const now = this.serverClock.near(),
       seen = new Set<string>();
     for (const r of this.round.rows() ?? []) {
       const ends = Date.parse(r.closes_at),

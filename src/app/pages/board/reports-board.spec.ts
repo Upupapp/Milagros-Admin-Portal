@@ -10,6 +10,7 @@ import { STAFF_ME } from '../../../testing/staff-me.fixtures';
 import { until } from '../../../testing/until';
 import { Clock } from '../../core/clock';
 import { manilaDay } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { periodRange } from './reports-board';
 
 /** Reports & executive, Overview (owner, 18 Dec 2026): the relief report is its last card. Every row is synthetic. */
@@ -418,6 +419,28 @@ describe('Reports & executive: Overview (API mode)', () => {
       await t.settle(() => asked.at(-1)!.includes('from=2026-12-19&to=2026-12-25'));
       vi.setSystemTime(new Date('2026-12-25T16:01:00Z'));
       TestBed.inject(Clock).tick();
+      await t.settle(() => asked.at(-1)!.includes('from=2026-12-20&to=2026-12-26'));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('on a computer two days fast, the last 7 days and the latest day in To are the server’s (practice run, 26 Dec 2026)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-28T02:00:00Z'));
+      const t = await open(undefined, '/sakuna/reports-and-executive?period=custom&from=2026-12-01&to=2026-12-20');
+      await t.settle(() => asked.length > 0);
+      // An answer says the time: there it is 26 Dec.
+      TestBed.inject(ServerClock).learn({ server_time: '2026-12-26T02:00:00Z' }, Date.now());
+      const to = () =>
+        Array.from(t.main().querySelectorAll('label.vfield.day'))
+          .find((l) => l.querySelector('span')!.textContent === 'To')!
+          .querySelector('input')!;
+      await t.settle(() => to().max === '2026-12-26');
+      const period = t.main().querySelector<HTMLSelectElement>('select[aria-label="Period"]')!;
+      period.value = '7';
+      period.dispatchEvent(new Event('change'));
       await t.settle(() => asked.at(-1)!.includes('from=2026-12-20&to=2026-12-26'));
     } finally {
       vi.useRealTimers();

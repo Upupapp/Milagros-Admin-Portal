@@ -15,6 +15,7 @@ import {
 } from '../../core/coordination-api';
 import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
+import { ServerClock } from '../../core/server-clock';
 import { auditActor, auditVerb, contactValue, editChanges } from '../../core/coordination-words';
 import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
@@ -278,6 +279,24 @@ describe('Section 33: the directory as tiles, service chips and rows', () => {
     // A filter with no contact says how to see the others.
     el.querySelectorAll<HTMLButtonElement>('.dtile')[1].click();
     await settle(() => (el.textContent ?? '').includes('Choose All contacts or All services'));
+  });
+
+  // Practice run, 26 Dec 2026: on a computer two days fast, every contact read two days less than it had left.
+  it('counts the days left by the server’s clock, also on a computer whose date is wrong', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T04:00:00Z') });
+    try {
+      const { el, settle } = await setup('directory', {
+        list: () => {
+          // An answer says the time: it is 26 Dec.
+          TestBed.inject(ServerClock).learn({ server_time: '2026-12-26T04:00:00Z' }, Date.now());
+          return Promise.resolve({ items: [live('a')], next_cursor: null });
+        },
+      });
+      await settle(() => el.querySelectorAll('tbody tr.rowlink').length === 1);
+      expect(el.querySelector('tbody tr .life small')!.textContent).toBe('8 Jun 2027 · 164 days');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows one tab row (the Hotlines group) and links to who can work on the contacts only for someone who can open it', async () => {

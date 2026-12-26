@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AccessService } from '../../core/access';
 import { Clock } from '../../core/clock';
 import { BarangayIds } from '../../core/incident-register-api';
+import { ServerClock } from '../../core/server-clock';
 import { until } from '../../../testing/until';
 import { OverviewController } from './overview-controller';
 
@@ -71,5 +72,16 @@ describe('an overview left open past midnight (O6, 25 Dec 2026)', () => {
     await typhoon.h.fixture.whenStable();
     expect(typhoon.address()).toContain('from=2026-12-01&to=2026-12-20');
     expect(asked).toEqual(['2026-12-01 to 2026-12-20']);
+  });
+
+  // Practice run, 26 Dec 2026: on a computer two days fast, "Last 7 days" went on to 28 Dec and left two days of reports out.
+  it('on a computer whose date is wrong, the last 7 days and today are the server’s', async () => {
+    const { h, reads } = await open('/overview');
+    await reads('2026-12-18 to 2026-12-24');
+    // An answer says the time: there it is still 22 Dec.
+    TestBed.inject(ServerClock).learn({ server_time: '2026-12-22T15:50:00Z' }, Date.now());
+    await reads('2026-12-16 to 2026-12-22');
+    (h.routeDebugElement!.componentInstance as Page).ctl.set({ preset: 'today' });
+    await reads('2026-12-22 to 2026-12-22');
   });
 });

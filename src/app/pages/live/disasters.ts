@@ -758,19 +758,21 @@ export class Disasters {
   }
   protected readonly tiers = ['highest', 'middle', 'monitoring'] as const;
   protected readonly tierLabel = TIER_LABEL;
-  protected readonly until = (iso: string) => untilText(iso, this.clock.now());
+  /** About now by the server's clock, for "due in 3 h" and "overdue"; it moves on with the page's clock. */
+  private readonly rightNow = () => this.serverClock.near(this.clock.now());
+  protected readonly until = (iso: string) => untilText(iso, this.rightNow());
   /** R2: overdue from the due time, so a page left on a wall screen says it without a reload. */
   protected late(s: DisasterSitrep | null) {
-    return !!s && sitrepOverdue(s, this.clock.now());
+    return !!s && sitrepOverdue(s, this.rightNow());
   }
   /** UI review FE-07: "overdue, due 5 h ago" up to 48 hours, then "overdue by 9 days". */
   protected lateLine(iso: string) {
-    const t = lateText(iso, this.clock.now());
+    const t = lateText(iso, this.rightNow());
     return t.startsWith('due') ? 'overdue, ' + t : t;
   }
   /** "was due 5 h ago, at 1 Dec, 5:00 PM", then "is overdue by 9 days (due 24 Nov, 5:00 PM)". */
   protected lateSentence(iso: string) {
-    const t = lateText(iso, this.clock.now());
+    const t = lateText(iso, this.rightNow());
     return t.startsWith('due') ? 'was ' + t + ', at ' + this.short(iso) : 'is ' + t + ' (due ' + this.short(iso) + ')';
   }
   protected readonly short = dayTime;
@@ -1199,7 +1201,7 @@ export class Disasters {
   private incEpoch = 0;
   private advEpoch = 0;
   protected readonly route = recordRoute;
-  protected readonly ago = (iso: string) => waited(iso, this.clock.now());
+  protected readonly ago = (iso: string) => waited(iso, this.rightNow());
   protected typeWords(t: string) {
     return typeLabel(t);
   }

@@ -971,7 +971,7 @@ export class LiveCoordinationPage {
   lineOf(c: Pick<CoordinationContact, 'state'>): CoordinationAvailability['value'] {
     const a = c.state.availability;
     const until = Date.parse(a?.expires_at ?? '');
-    return a && a.value !== 'unknown' && Number.isFinite(until) && until > Date.now() ? a.value : 'unknown';
+    return a && a.value !== 'unknown' && Number.isFinite(until) && until > this.serverClock.near() ? a.value : 'unknown';
   }
   /** The saved contact has a number to call: only then can a test call mark its line (test matrix E6.4). */
   hasPhone(c: Pick<CoordinationContact, 'state'>) {
@@ -1063,7 +1063,7 @@ export class LiveCoordinationPage {
   /** Needs a check within 30 days: not verified, or its verification runs out within 30 days. */
   due(c: CoordinationContact) {
     const until = Date.parse(c.state.verification?.expires_at ?? '');
-    return !c.verification_current || !Number.isFinite(until) || until - this.clock.now() <= 30 * DAY;
+    return !c.verification_current || !Number.isFinite(until) || until - this.serverClock.near(this.clock.now()) <= 30 * DAY;
   }
   /** Directory: how many loaded contacts are marked for each disaster. */
   readonly taggedCounts = computed(() => disasterCounts(this.rows()));
@@ -1106,8 +1106,9 @@ export class LiveCoordinationPage {
     if (!c.verification_current || !v) return { text: c.state.revoked_at ? 'Taken back' : v ? 'Ran out' : 'Not verified', left: 0 };
     const from = Date.parse(v.checked_at),
       to = Date.parse(v.expires_at),
-      days = Math.max(0, Math.ceil((to - Date.now()) / DAY));
-    const left = to > from ? Math.round(Math.min(1, Math.max(0, (to - Date.now()) / (to - from))) * 100) : 0;
+      ahead = to - this.serverClock.near(),
+      days = Math.max(0, Math.ceil(ahead / DAY));
+    const left = to > from ? Math.round(Math.min(1, Math.max(0, ahead / (to - from))) * 100) : 0;
     return { text: fmtDate(v.expires_at) + ' · ' + days + (days === 1 ? ' day' : ' days'), left };
   }
   appPill(c: CoordinationContact) {
@@ -1154,7 +1155,7 @@ export class LiveCoordinationPage {
   readonly previewAvailability = computed(() => {
     const a = this.contact()?.state.availability;
     if (!a || a.value === 'unknown') return '';
-    const now = Date.now(),
+    const now = this.serverClock.near(),
       from = Date.parse(a.checked_at ?? ''),
       to = Date.parse(a.expires_at ?? '');
     if (!(from <= now && to > now)) return '';

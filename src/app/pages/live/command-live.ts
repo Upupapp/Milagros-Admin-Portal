@@ -1117,7 +1117,7 @@ export class LiveCommandPage {
   readinessWord(r: CommandResourceBundle): string {
     if (r.reason === 'readiness_missing_or_expired') {
       const c = r.resource.readiness;
-      return c && Date.parse(c.expires_at) <= Date.now()
+      return c && Date.parse(c.expires_at) <= this.serverClock.near()
         ? 'The readiness check expired ' + this.time(c.expires_at) + '. Check readiness again before the next dispatch.'
         : 'Check readiness again before the next dispatch.';
     }
@@ -1537,7 +1537,8 @@ export class LiveCommandPage {
   }
   private rowClock() {
     const checked = this.liveCheckedAt();
-    return Math.max(Date.now(), checked ? Date.parse(checked) : 0);
+    // By the server's clock: on a computer two days fast, a report of this morning "waited 2 days" (26 Dec 2026).
+    return this.serverClock.near(Math.max(Date.now(), checked ? Date.parse(checked) : 0));
   }
   /**
    * CMD-4 (25 Dec 2026): what a team that asks for more help needs, and how long ago it asked, until its next update. The
