@@ -322,6 +322,20 @@ describe('S06-I connected staff workflow', () => {
     expect(page.canWrite('Record evacuee assistance')).toBe(true);
     expect(api.recordAssistance).toHaveBeenCalledTimes(1);
   });
+  it('26 Dec 2026: Check what was saved says so when no reference is typed, or not a whole one', async () => {
+    const { page, api, fixture } = await setup();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement,
+      check = [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Check what was saved')!;
+    expect(check.disabled).toBe(false);
+    check.click();
+    expect(page.notice()).toBe('Type the save reference first, then check what was saved.');
+    page.recoveryInput.set('4f2a');
+    check.click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('That save reference isn’t complete. Check it, then try again.');
+    expect(api.command).not.toHaveBeenCalled();
+  });
   it('keeps an unanswered check unresolved with no automatic retry, new UUID or empty successful result', async () => {
     const { page, api } = await setup();
     api.recordAssistance.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));

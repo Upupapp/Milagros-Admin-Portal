@@ -1225,6 +1225,8 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     on.dispatchEvent(new Event('change'));
     await t.settle(() => api.calls.some((c) => c.path === '/staff/coordination-contacts/c2/publish'));
     expect(api.calls.find((c) => c.path === '/staff/coordination-contacts/c2/publish')!.body).toMatchObject({ expected_version: 5 });
+    // The list read again here still says it isn't shown, and so does the switch: it stayed on after a refused one (26 Dec 2026).
+    expect(on.checked).toBe(false);
     // Live: switching off asks why, then withdraws with the reason.
     await t.settle(() => !!card('TEST live desk').querySelector('input[role=switch]') && !t.text().includes('Checking current'));
     const off = card('TEST live desk').querySelector<HTMLInputElement>('input[role=switch]')!;

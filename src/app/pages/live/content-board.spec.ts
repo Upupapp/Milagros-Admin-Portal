@@ -9,6 +9,7 @@ import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ContentApi, ContentItem, changedFields, stamp } from '../../core/content-api';
 import { Fitted, ImageCropper } from '../../core/content-image';
+import { Toasts } from '../../core/toast';
 import { envelope, fakeBackend } from '../../../testing/fake-api';
 import { fakeContent } from '../../../testing/fake-content';
 import { until } from '../../../testing/until';
@@ -128,6 +129,50 @@ describe('A4 content pages from the server (API mode)', () => {
     expect(ui.body.querySelector('tbody tr')?.textContent).toContain('Replied');
     expect(ui.text()).toContain('New · 0');
     expect(ui.text()).toContain('Replied · 1');
+  });
+
+  it('26 Dec 2026: another tab pressed while the answered report is read again leaves no grey buttons, and says the reply was sent', async () => {
+    let replied = false;
+    let letGo: () => void = () => undefined;
+    const slow = new Promise<void>((go) => (letGo = go));
+    const row = () => ({
+      id: 'support-one',
+      ref: 'PR-SYNTHETIC',
+      category: 'App issue',
+      text: 'Synthetic report',
+      name: 'Synthetic citizen',
+      barangay: 'Tawad',
+      status: replied ? 'Replied' : 'New',
+      replies: replied ? [{ text: 'Synthetic reviewed reply', by: 'Assigned staff' }] : [],
+      created_at: '2026-10-30T01:00:00Z',
+    });
+    api.on((c) => {
+      if (c.path === '/staff/problem-reports' && c.method === 'GET')
+        return { status: 200, body: { items: [row()], counts: { all: 1, new: replied ? 0 : 1, replied: replied ? 1 : 0, closed: 0 } } };
+      if (c.path === '/staff/problem-reports/support-one' && c.method === 'GET')
+        return { status: 200, body: row(), ...(replied ? { after: slow } : {}) };
+      if (c.path === '/staff/problem-reports/support-one/reply' && c.method === 'POST') {
+        replied = true;
+        return { status: 200, body: row() };
+      }
+      return undefined;
+    }, true);
+    const ui = await open('sa', '/support/problem-reports');
+    const toast = vi.spyOn(TestBed.inject(Toasts), 'success');
+    await ui.settle(() => ui.text().includes('PR-SYNTHETIC'));
+    ui.click('PR-SYNTHETIC');
+    await ui.settle(() => !!ui.find('Reply'));
+    const before = calls('/staff/problem-reports/support-one').length;
+    ui.click('Reply');
+    ui.type('Reply to the resident', 'Synthetic reviewed reply');
+    ui.click('Reply', '[role=alertdialog] button');
+    // It is sent, and the report is being read again on a slow line. The clerk goes on to another tab.
+    await ui.settle(() => calls('/staff/problem-reports/support-one').length > before && !ui.body.querySelector('[role=alertdialog]'));
+    ui.click(/^Replied/, '.segbar button');
+    letGo();
+    await ui.settle(() => toast.mock.calls.length === 1);
+    expect(String(toast.mock.calls[0][0])).toContain('Reply sent');
+    await ui.settle(() => !!ui.find('Reply') && !ui.find('Reply')!.hasAttribute('disabled'));
   });
 
   it('FE-26: Close shows only to someone with Close, and sends the closing note', async () => {

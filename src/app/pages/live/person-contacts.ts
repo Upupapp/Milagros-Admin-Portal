@@ -244,7 +244,7 @@ export class PersonContacts {
       @switch (store().state()) {
         @case ('ok') {
           @if (store().may()) {
-            @if (!store().want()) { <p class="none">They see no contacts yet. Choose which ones.</p> }
+            @if (!store().want() && store().actions().includes('View')) { <p class="none">They see no contacts yet. Choose which ones.</p> }
             <div class="mode" role="radiogroup" aria-label="Which contacts they see">
               <label class="opt">
                 <input type="radio" name="pc-which" [checked]="!!store().want() && !store().limited()" [disabled]="busy()" (change)="store().choose(true)" />

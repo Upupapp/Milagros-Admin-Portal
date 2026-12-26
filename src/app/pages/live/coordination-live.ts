@@ -978,7 +978,10 @@ export class LiveCoordinationPage {
   }
   setLine(value: CoordinationAvailability['value']) {
     const c = this.contact();
-    if (!c || this.dirty() || !this.allowed('Availability') || value === this.lineOf(c)) return;
+    if (!c || this.dirty() || !this.allowed('Availability')) return;
+    // Working (or Not working) pressed again is a new test call, and its days count from today (26 Dec 2026): it did nothing and
+    // said nothing, so the status ran out though the number had been called again. Only "Not checked" twice changes nothing.
+    if (value === 'unknown' && this.lineOf(c) === 'unknown') return;
     // E6.4: Working or Not working means someone called the number; a contact without one can only go back to Not checked.
     if (value !== 'unknown' && !this.hasPhone(c)) {
       this.error.set('A phone number is needed to test the line. Add one under Phone, then Save changes. Nothing was saved.');

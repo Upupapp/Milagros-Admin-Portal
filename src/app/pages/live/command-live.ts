@@ -4495,8 +4495,17 @@ export class LiveCommandPage {
     );
   }
   newIntake() {
+    if (this.busy() || this.writing()) return;
     this.readPending();
-    if (this.pendingHere() || this.pendingStorageError() || this.busy() || this.writing()) return;
+    // A new report with no answer yet keeps its form until it is known whether it was saved.
+    if (!this.bundle() && (this.pendingHere() || this.pendingStorageError())) return;
+    // "Add and validate" with no answer to its validation (26 Dec 2026): the button did nothing while the next caller was on the
+    // line. That report is saved and waits on its card at the top, where it is checked; it isn't sent again from here, which
+    // would open it over the new one.
+    this.retryTask = null;
+    this.retryFor.set(null);
+    this.retryAvailable.set(false);
+    this.sent = null;
     this.bundle.set(null);
     this.fields.set(emptyCommandFields());
     this.uploads.set([]);

@@ -196,7 +196,8 @@ interface Row extends BarangayFacts {
     .kb { display: flex; flex-direction: column; gap: var(--s-0); font-size: var(--fs-2xs); color: var(--muted); }
     .kh { color: var(--slate); }
     .kr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1); }
-    .kl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* A long name (Poblacion West) goes on in a second line, so it can be told from its neighbour. */
+    .kl { overflow-wrap: anywhere; line-height: 1.2; }
     .kr b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
     /* Four narrow cards have no room for the three names beside the figure: the figure stands alone there. */
     @media (max-width: 1279px) { .kpirow > app-kpi-card { container: kpi / inline-size; } .kb { display: none; } }
@@ -207,7 +208,7 @@ interface Row extends BarangayFacts {
     .blist .rowpick, .call { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); min-width: 0; overflow-wrap: anywhere; }
     .call { justify-content: center; }
     .call .t { font-size: var(--fs-sm); }
-    .tlist td { padding-block: var(--s-2); }
+    @media (min-width: 961px) { .tlist td { padding-block: var(--s-2); } }
     .tlist td.tgo span { width: var(--s-6); height: var(--s-6); visibility: visible; color: var(--muted); }
     @media (max-width: 960px) {
       .tlist tbody tr { position: relative; }
@@ -219,7 +220,9 @@ interface Row extends BarangayFacts {
       .blist.tlist tbody tr { flex-flow: row wrap; gap: var(--s-1) var(--s-4); }
       .blist.tlist td { flex: none; gap: var(--s-1); }
       .blist.tlist td:nth-child(-n + 2) { flex: 1 0 100%; justify-content: flex-start; }
-      .blist.tlist td:nth-child(2)::before { content: none; }
+      /* A captain or a number says itself what it is; "Not on record yet" doesn't. */
+      .blist.tlist td:nth-child(2)::before { margin-right: 0; }
+      .blist.tlist td:nth-child(2):has(.call)::before { content: none; }
       .ppl { display: none; }
     }
     .scrim { position: fixed; inset: 0; z-index: 40; background: var(--brand-veil); }
@@ -372,7 +375,7 @@ export class LiveBarangays {
         tone: 'tone-brand-soft',
         value: num(sum((b) => b.has)),
         say: '',
-        note: 'Of ' + num(sum((b) => b.population_2020)) + ' people in the 2020 census',
+        note: 'Of ' + num(sum((b) => b.population_2020)) + ' in the 2020 census',
         head: 'Most of them in',
         side: top(all, (b) => b.has ?? 0),
         link: this.may().registry ? '/residents/resident-registry' : null,
@@ -385,7 +388,9 @@ export class LiveBarangays {
         tone: 'tone-slate',
         value: num(bare.length),
         say: '',
-        note: whole === null ? 'Staff of the whole LGU serve them' : this.wholeText(whole, 'them'),
+        // Short, or the card's two lines cut the last words off beside its three names.
+        note:
+          whole === null ? 'Staff of the whole LGU serve them' : `${num(whole)} of the whole LGU ${whole === 1 ? 'serves' : 'serve'} them`,
         head: 'Have their own',
         side: top(all, (b) => b.staff ?? 0),
         ...filter('no-staff', bare.length),
@@ -396,7 +401,7 @@ export class LiveBarangays {
         tone: mute.length ? 'tone-gold' : 'tone-green',
         value: num(mute.length),
         say: halls.length ? '' : this.noHall(),
-        note: 'No name and no number on record',
+        note: 'No name, no number',
         head: 'On record',
         side: halls.length
           ? [

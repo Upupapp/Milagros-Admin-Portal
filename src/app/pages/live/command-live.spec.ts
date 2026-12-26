@@ -1311,6 +1311,17 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(page.eventId()).toBe('e-new');
     expect(el.textContent).not.toContain('Someone updated this incident');
   });
+  it('26 Dec 2026: “Use their version instead” waits while the person’s own save has no answer yet, instead of doing nothing', async () => {
+    const { fixture, el, page } = await render(['View', 'Edit'], caseAt('received', null));
+    const theirs = () =>
+      Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Use their version instead')!;
+    page.latest.set(bundleOf(caseAt('validated', 'e-new', 2)));
+    fixture.detectChanges();
+    expect(theirs().disabled).toBe(false);
+    page.pendingStorageError.set(true);
+    fixture.detectChanges();
+    expect(theirs().disabled).toBe(true);
+  });
   it('unlinks a report with null and says it is no longer linked', async () => {
     const { fixture, el, api, save } = await render(['View', 'Edit'], caseAt('responding', 'e-old'));
     expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Sample flood (test)');

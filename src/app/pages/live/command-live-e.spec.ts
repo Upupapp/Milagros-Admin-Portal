@@ -642,6 +642,25 @@ describe('Test matrix E and flow improvements on Command & response', () => {
       expect(s.page.callFollowUp()).toEqual({ id: 'case-1', ref: 'IR-2026-0101' });
       expect(s.page.error()).toContain('Report IR-2026-0101 was saved, but it was not validated');
     });
+    it('26 Dec 2026: with no answer to the validation, “Add another report” still starts the next caller’s report', async () => {
+      const s = await loaded(setup('intake'));
+      vi.spyOn(s.page as unknown as { applyCase: (b: CommandBundle) => void }, 'applyCase').mockImplementation((b) => s.page.bundle.set(b));
+      fill(s.page);
+      s.page.callConfirmed.set(true);
+      s.api.create.mockResolvedValue(bundle());
+      s.api.verify.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
+      await s.page.create();
+      await until(() => !!s.page.callFollowUp() && !s.page.busy() && !s.page.writing());
+      expect(s.page.pendingHere()).not.toBeNull();
+      s.page.newIntake();
+      expect(s.page.bundle()).toBeNull();
+      expect(s.page.fields().title).toBe('');
+      expect(s.page.pendingHere()).toBeNull();
+      // The first report waits on its card, where it is checked. It isn't sent again from here, over the new one.
+      const waiting = s.page.pending()!;
+      expect(waiting).not.toBeNull();
+      expect(s.page.canRetry(waiting)).toBe(false);
+    });
   });
 
   describe('FI-17: teams checked for the shift in one go', () => {

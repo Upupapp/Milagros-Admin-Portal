@@ -256,7 +256,7 @@ interface SectionView {
       .tiles{grid-template-columns:minmax(0,1fr)}
       .pick{flex-wrap:wrap}
       .nm{flex:1 1 6rem}
-      .what{order:9;flex:1 0 100%;padding-left:calc(var(--s-4) + var(--s-3));white-space:normal}
+      .what{order:9;flex:1 0 100%;padding-left:calc(var(--s-4) + var(--s-3));white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
       .what:empty{display:none}
       .acts,.with{margin-left:var(--s-3)}
     }`,

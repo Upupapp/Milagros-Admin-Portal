@@ -87,6 +87,7 @@ import { FoundStatus, STATUS_KINDS, StatusKind, StatusRow, findStatuses } from '
     .way { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0; padding: 0; list-style: none; }
     .way li { display: inline-flex; align-items: center; gap: var(--s-2); }
     .then { display: inline-flex; color: var(--muted); }
+    .tcard > .bhead { padding-bottom: var(--s-3); }
     .says tbody tr, .says tbody tr:hover { cursor: default; background: none; }
     .says th, .says td { text-align: left; vertical-align: top; }
     .says th:first-child { width: 24%; }
@@ -105,6 +106,8 @@ import { FoundStatus, STATUS_KINDS, StatusKind, StatusRow, findStatuses } from '
       .says tbody td.can { grid-area: 1 / 2; }
       .says tbody td.can::before { content: attr(data-label) ':'; margin: 0; }
     }
+    /* The search has a line of its own there, so it is as wide as the bar above it. */
+    @media (max-width: 700px) { .vfields { flex: 1 1 100%; } .vfields > [role='search'] { flex: 1 1 auto; } }
     @media (max-width: 560px) { dl > div { grid-template-columns: minmax(0, 1fr); } }
   `,
 })

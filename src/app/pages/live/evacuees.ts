@@ -1283,7 +1283,15 @@ export class LiveEvacuees {
     const ref = this.pendingRef(),
       uuid = ref?.uuid ?? this.recoveryInput().trim();
     if (ref?.plan) return this.checkPlan(ref.plan);
-    if (!uuidPattern.test(uuid) || !this.recoverySupported() || !this.can('Record evacuee assistance') || this.access.viewingAs()) return;
+    if (!uuidPattern.test(uuid)) {
+      this.notice.set(
+        uuid
+          ? 'That save reference isn’t complete. Check it, then try again.'
+          : 'Type the save reference first, then check what was saved.',
+      );
+      return;
+    }
+    if (!this.recoverySupported() || !this.can('Record evacuee assistance') || this.access.viewingAs()) return;
     void this.run(async (g) => {
       const ask = () => this.api.command(uuid, this.controller.signal),
         id = this.id,

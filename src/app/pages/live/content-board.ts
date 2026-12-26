@@ -876,7 +876,8 @@ export class LiveContentBoard {
       this.may('Reply');
     this.busy.set(true);
     this.clearMessages();
-    let sent = false;
+    let sent = false,
+      said = false;
     try {
       await this.api.act(
         this.area.path,
@@ -896,8 +897,10 @@ export class LiveContentBoard {
       this.picked.set(fresh);
       this.notice.set(this.doneText(a, x));
       this.toasts.success(this.doneText(a, x));
+      said = true;
     } catch (e) {
       if (!current()) return;
+      said = true;
       this.acting.set(null);
       this.picked.set(null);
       // Refused by the server (4xx): not sent, for certain. Anything else (no answer, a server fault) may have been saved.
@@ -931,7 +934,10 @@ export class LiveContentBoard {
         /* Keep details cleared when current read is unavailable. */
       }
     } finally {
-      if (current()) this.busy.set(false);
+      // 26 Dec 2026: another tab or a search pressed while the report was read again left every button here grey until the
+      // page was opened anew, and nothing said that the reply was sent.
+      this.busy.set(false);
+      if (sent && !said && actor === this.access.signedIn() && person === this.access.current()) this.toasts.success(this.doneText(a, x));
     }
   }
 
