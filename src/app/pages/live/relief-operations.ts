@@ -11,6 +11,7 @@ import { reliefCatalogueShown, seesAllRelief } from '../../core/relief-catalogue
 import { CurrentRound, canStartRound, getsByOperation, type CurrentRoundRow } from '../../core/relief-current-round';
 import { isRefused } from '../../core/refused-read';
 import { ASSESSMENT_CONTRACT, ReliefIntakeApi } from '../../core/relief-intake-api';
+import { ReliefListsApi } from '../../core/relief-lists-api';
 import { notReceivedYet } from '../../core/relief-intake-assessment';
 import type { StaffQueue, StaffQueueQuery } from '../../core/relief-intake-types';
 import { typedWork } from '../../core/typed-work';
@@ -70,7 +71,8 @@ export function archiveError(e: unknown): string | null {
  * in the operation was handed out, so the family received it (edge cases L23, 25 Dec 2026: an older server's "given out"
  * requests also hold the ones released from the warehouse and not received yet, which are left out). Its "closed" ones are
  * only declined and cancelled, so nothing handed out is missed or counted twice. Read 20 a page (the most the server
- * lists), at most ten pages: past that the count ends in "+".
+ * lists), at most ten pages: past that the count ends in "+". S9 (27 Dec 2026): the families that got their pack by list have
+ * no request, so `lists` adds them; a family that got one each way counts once.
  */
 /** `at`: when it was counted. `old` (P3-7, 26 Dec 2026): it could not be counted again since, so the list says from when it is. */
 export type HandedOut = 'reading' | 'failed' | { n: number; more: boolean; at?: string; old?: boolean };
@@ -78,8 +80,9 @@ export async function countHandedOut(
   api: Pick<ReliefIntakeApi, 'queue'>,
   cycleId: string,
   signal?: AbortSignal,
+  lists?: Pick<ReliefListsApi, 'served'>,
 ): Promise<{ n: number; more: boolean }> {
-  const families = new Set<string>();
+  const families = new Set<string>(lists ? await lists.served(cycleId, signal) : []);
   let cursor: string | undefined;
   for (let i = 0; i < 10; i++) {
     const page = await api.queue({ contract: ASSESSMENT_CONTRACT, stage: 'given_out', cycle_id: cycleId, limit: 20, cursor }, signal);
@@ -466,6 +469,7 @@ export class ReliefOperationsPage {
   private readonly api = inject(ReliefApi);
   private readonly current = inject(CurrentRound);
   private readonly intakes = inject(ReliefIntakeApi);
+  private readonly lists = inject(ReliefListsApi);
   /** An operation's own page opens the close form here with ?close=<id> (one close form, 21 Dec 2026). */
   private readonly askClose = inject(ActivatedRoute).snapshot.queryParamMap.get('close');
   private readonly router = inject(Router);
@@ -688,7 +692,7 @@ export class ReliefOperationsPage {
     const worker = async () => {
       for (let c = queue.shift(); c; c = queue.shift()) {
         try {
-          set(c.id, { ...(await countHandedOut(this.intakes, c.id, signal)), at: new Date().toISOString() });
+          set(c.id, { ...(await countHandedOut(this.intakes, c.id, signal, this.lists)), at: new Date().toISOString() });
         } catch {
           const was = this.handed().get(c.id);
           set(c.id, typeof was === 'object' && was.at ? { ...was, old: true } : 'failed');

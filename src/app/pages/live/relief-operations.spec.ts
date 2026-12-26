@@ -9,6 +9,7 @@ import { ReliefApi, type ReliefCycle } from '../../core/relief-api';
 import { CurrentRound, type CurrentRoundRow } from '../../core/relief-current-round';
 import type { ProgramRuleSummary } from '../../core/relief-program-summary';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { ReliefListsApi } from '../../core/relief-lists-api';
 import type { StaffQueueQuery } from '../../core/relief-intake-types';
 import { until } from '../../../testing/until';
 import {
@@ -156,6 +157,10 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
         { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
         { provide: ReliefApi, useValue: api },
         { provide: ReliefIntakeApi, useValue: { queue: intakesQueue } },
+        {
+          provide: ReliefListsApi,
+          useValue: { served: vi.fn().mockResolvedValue([]), lists: vi.fn().mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'x')) },
+        },
         { provide: PinnedDisasters, useValue: { items: signal([{ id: 'ev-ben', name: 'Typhoon Ben' }]), refresh: vi.fn() } },
         { provide: CurrentRound, useValue: current },
       ],

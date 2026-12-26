@@ -8,6 +8,7 @@ import { shownFrom } from '../../core/dates';
 import { ReliefApi, type ReliefCloseImpact, type ReliefCycle, type ReliefPlanRead } from '../../core/relief-api';
 import { CurrentRound, type CurrentRoundRow } from '../../core/relief-current-round';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { ReliefListsApi } from '../../core/relief-lists-api';
 import { DisastersApi } from '../../core/disasters-api';
 import { ReliefStockApi } from '../../core/relief-stock-api';
 import type { ProgramRuleSummary } from '../../core/relief-program-summary';
@@ -193,6 +194,10 @@ async function setup(
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
       { provide: ReliefApi, useValue: api },
       { provide: ReliefIntakeApi, useValue: { queue } },
+      {
+        provide: ReliefListsApi,
+        useValue: { served: vi.fn().mockResolvedValue([]), lists: vi.fn().mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'x')) },
+      },
       { provide: DisastersApi, useValue: disasters },
       { provide: CurrentRound, useValue: current },
       { provide: ReliefStockApi, useValue: opts.stock ?? {} },

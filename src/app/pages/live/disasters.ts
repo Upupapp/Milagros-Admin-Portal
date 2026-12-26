@@ -82,6 +82,7 @@ import { DISASTER_STATE_LABEL, DISASTER_STATE_TONE } from '../../core/status';
 import { printSheet } from '../../core/print';
 import { ReliefApi, type ReliefCycle } from '../../core/relief-api';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { ReliefListsApi } from '../../core/relief-lists-api';
 import { seesAllRelief } from '../../core/relief-catalogue-access';
 import { textHas } from '../../core/text-match';
 import { countHandedOut } from './relief-operations';
@@ -1454,6 +1455,7 @@ export class Disasters {
   // ------------------------------------------------- FI-21 and FI-18 (24 Dec 2026): what is still open, the Mayor's page
   private readonly reliefApi = inject(ReliefApi);
   private readonly intakeApi = inject(ReliefIntakeApi);
+  private readonly listsApi = inject(ReliefListsApi);
   protected readonly canRelief = computed(() => this.opens('relief-and-logistics'));
   /** D2 (25 Dec 2026): only the Super Admin is sent every office's relief operations; anyone else reads whose these are. */
   protected readonly ownRelief = computed(() => this.canRelief() && !seesAllRelief(this.access));
@@ -1724,7 +1726,9 @@ export class Disasters {
       // Families served, for the newest few operations (one count each; open ones first).
       const relief = ops
         ? await Promise.all(
-            ops.slice(0, 6).map(async (op) => ({ op, served: await countHandedOut(this.intakeApi, op.id).catch(() => null) })),
+            ops
+              .slice(0, 6)
+              .map(async (op) => ({ op, served: await countHandedOut(this.intakeApi, op.id, undefined, this.listsApi).catch(() => null) })),
           )
         : null;
       // Another disaster was opened meanwhile: its figures don't belong on this one's sheet.

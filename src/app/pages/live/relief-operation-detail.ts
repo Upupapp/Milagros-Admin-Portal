@@ -17,6 +17,7 @@ import {
 import { reliefCatalogueShown, seesAllRelief } from '../../core/relief-catalogue-access';
 import { CurrentRound, canStartRound, getsByOperation } from '../../core/relief-current-round';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { ReliefListsApi } from '../../core/relief-lists-api';
 import { DisastersApi, canReadDisasters } from '../../core/disasters-api';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
@@ -25,6 +26,7 @@ import { revealPart } from '../reveal-alert';
 import { RELIEF_STYLES, ReliefRulePending, ReliefTabs } from './relief-kit';
 import { ReliefUnfinished } from './relief-unfinished-note';
 import { ReliefPlanChange } from './relief-plan-change';
+import { ReliefListsCard } from './relief-lists-card';
 import {
   archiveError,
   countHandedOut,
@@ -49,7 +51,7 @@ import { printSheet } from '../../core/print';
  */
 @Component({
   selector: 'app-relief-operation-detail',
-  imports: [RouterLink, ReliefTabs, ReliefRulePending, ReliefUnfinished, ReliefPlanChange, Icon, BackLink, Pager, NotHere],
+  imports: [RouterLink, ReliefTabs, ReliefRulePending, ReliefUnfinished, ReliefPlanChange, ReliefListsCard, Icon, BackLink, Pager, NotHere],
   providers: [TypedParts],
   template: `
     <app-relief-tabs scope="none" active="operations" />
@@ -243,6 +245,10 @@ import { printSheet } from '../../core/print';
             }
           </section>
         }
+        @if (c.event_id && !c.draft) {
+          <!-- S9 (decided 26 Dec 2026): in a disaster, families on a list approved once get their relief without a request. -->
+          <app-relief-lists-card [operation]="c.id" [turn]="turn()" />
+        }
         @if (c.sites?.length || mayPlan() || planDone()) {
           <section class="rcard" aria-labelledby="op-plan">
             <div class="rtitle">
@@ -359,6 +365,9 @@ export class ReliefOperationDetailPage {
   private readonly api = inject(ReliefApi);
   private readonly current = inject(CurrentRound);
   private readonly intakes = inject(ReliefIntakeApi);
+  private readonly lists = inject(ReliefListsApi);
+  /** Goes up with every reading of the page: its lists are read again too. */
+  protected readonly turn = signal(0);
   private readonly disasters = inject(DisastersApi);
   /** The disaster it serves, once read (FI-32); null for a regular operation or someone who can't open disasters. */
   readonly disaster = signal<{ id: string; name: string } | null>(null);
@@ -496,7 +505,10 @@ export class ReliefOperationDetailPage {
   /** A changed plan that is not saved is asked about before the page is left. */
   readonly typed = typedWork({
     read: () => ({ plan: this.parts.read() }),
-    ask: 'The plan isn’t saved yet. Leave this page and discard your changes?',
+    ask: () =>
+      this.planning()
+        ? 'The plan isn’t saved yet. Leave this page and discard your changes?'
+        : 'The list isn’t made yet. Leave this page and lose what you typed?',
   });
   /**
    * On a hand-out day what was handed out and is on hold changes by the minute, and a row that gave packs has to stay. The
@@ -733,7 +745,7 @@ export class ReliefOperationDetailPage {
     this.handed.update((h) => (h && typeof h === 'object' && h.at ? h : 'reading'));
     this.counting.set(true);
     try {
-      const n = await countHandedOut(this.intakes, c.id, signal);
+      const n = await countHandedOut(this.intakes, c.id, signal, this.lists);
       if (epoch === this.epoch) this.handed.set({ ...n, at: new Date().toISOString() });
     } catch (e) {
       if (epoch === this.epoch && !signal.aborted)
@@ -778,6 +790,7 @@ export class ReliefOperationDetailPage {
     this.planReading.set(false);
     this.counting.set(false);
     void this.current.load(true);
+    this.turn.update((n) => n + 1);
     try {
       const c = await this.api.cycle(this.id, controller.signal);
       if (epoch !== this.epoch) return;

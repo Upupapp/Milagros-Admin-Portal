@@ -14,6 +14,7 @@ import { IncidentRegisterApi, RegisterItem } from '../../core/incident-register-
 import { SakunaAnalyticsApi } from '../../core/sakuna-analytics-api';
 import { ReliefApi, ReliefCycle } from '../../core/relief-api';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { ReliefListsApi } from '../../core/relief-lists-api';
 import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 
@@ -234,6 +235,10 @@ async function setup(
       { provide: SakunaAnalyticsApi, useValue: analytics },
       { provide: ReliefApi, useValue: relief },
       { provide: ReliefIntakeApi, useValue: intake },
+      {
+        provide: ReliefListsApi,
+        useValue: { served: vi.fn().mockResolvedValue([]), lists: vi.fn().mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'x')) },
+      },
       { provide: ExecutiveApi, useValue: reports },
     ],
   });

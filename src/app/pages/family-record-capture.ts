@@ -41,6 +41,8 @@ export class FamilyRecordCapture {
   /** Only Scan QR until the camera can't be used; QR image then shows as the other way in (Kim, 16 Dec 2026). */
   readonly imageAfterFailure = input(false);
   readonly context = input('');
+  /** The longest code this page takes: a Resident ID's is longer than a family's (relief by list reads both). */
+  readonly longest = input(256);
   readonly decoded = output<string>();
   readonly active = signal(false);
   readonly working = signal(false);
@@ -115,7 +117,7 @@ export class FamilyRecordCapture {
   }
   private accept(text: string) {
     this.stop();
-    if (!text || text.length > 256) {
+    if (!text || text.length > this.longest()) {
       this.message.set('This QR isn’t a family’s QR for check-in. Type a name in Find the family.');
       return;
     }

@@ -410,6 +410,16 @@ export const routes: Routes = [
         canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/relief-operation-detail').then((m) => m.ReliefOperationDetailPage),
       },
+      // S9 (decided 26 Dec 2026): a list of families of an operation, approved once, and its counter.
+      {
+        path: 'sakuna/relief-and-logistics/lists/:id',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'sakuna', sub: 'relief-and-logistics' },
+        title: 'Relief list · Milagros Admin',
+        canDeactivate: [leaveTyped],
+        loadComponent: () => import('./pages/live/relief-list').then((m) => m.ReliefListPage),
+      },
       {
         path: 'sakuna/relief-and-logistics/mapping-recovery',
         pathMatch: 'full',
