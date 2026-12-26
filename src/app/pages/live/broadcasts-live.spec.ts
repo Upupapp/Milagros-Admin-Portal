@@ -264,12 +264,12 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     let dialog = body.querySelector('[role=alertdialog]')!.textContent!.replace(/\s+/g, ' ');
     expect(dialog).toContain('goes now to the app inbox of every resident with an app account in the whole LGU.');
     click('Cancel', '[role=alertdialog] button');
-    const select = Array.from(body.querySelectorAll('label'))
-      .find((l) => l.textContent!.includes('Shown under'))!
-      .querySelector('select')!;
-    select.value = 'balita';
-    select.dispatchEvent(new Event('change'));
+    const tile = Array.from(body.querySelectorAll<HTMLButtonElement>('[aria-label="Shown under"] button')).find(
+      (t) => t.querySelector('b')!.textContent!.trim() === 'Balita',
+    )!;
+    tile.click();
     click('Send broadcast');
+    expect(tile.getAttribute('aria-pressed')).toBe('true');
     dialog = body.querySelector('[role=alertdialog]')!.textContent!.replace(/\s+/g, ' ');
     expect(dialog).toContain(
       'goes now only to residents in the whole LGU who turned on Balita notices in the app. Everyone else is skipped',

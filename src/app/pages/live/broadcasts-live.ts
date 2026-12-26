@@ -11,6 +11,8 @@ import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits
 import { Toasts } from '../../core/toast';
 import { DELIVERY_LABELS, toneOf } from '../../core/status';
 import { AnnounceNotice } from '../announce-notice';
+import { Icon } from '../../core/ui';
+import { BroadcastPhone } from './broadcast-phone';
 
 export type Delivery = Partial<Record<'sent' | 'failed' | 'no_device' | 'muted' | 'paused', number>>;
 export interface Broadcast {
@@ -146,57 +148,92 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
  */
 @Component({
   selector: 'app-live-broadcasts',
-  imports: [PageFrame, ListState, ConfirmDialog, RouterLink, AnnounceNotice],
+  imports: [PageFrame, ListState, ConfirmDialog, RouterLink, AnnounceNotice, Icon, BroadcastPhone],
   template: `
     <app-page-frame [tab]="tab" active="broadcasts" title="Broadcasts" desc="Notices sent to residents' phones and app inbox." [live]="true" />
     @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     <!-- UI audit (Kim, 21 Dec 2026): the list takes the full width; "New broadcast" opens the form above it. -->
+    <!-- Owner (26 Dec 2026): a form in three narrow parts beside the phone, so no field runs the width of the page. -->
     @if (composing() && canSend()) {
       <section class="card compose" aria-labelledby="new-h">
         <div class="head"><h2 id="new-h">New broadcast</h2><button type="button" class="btn small" (click)="composing.set(false)">Close</button></div>
         <div class="cgrid">
-          <div class="side stack">
-            <label class="field">Title<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" maxlength="120" [value]="title()" (input)="title.set($any($event.target).value)" /></label>
-            <label class="field">Message<span class="req-mark" aria-hidden="true">*</span><textarea rows="4" aria-required="true" maxlength="1000" [value]="body()" (input)="body.set($any($event.target).value)"></textarea></label>
-            <label class="field">Shown under<select [value]="cat()" (change)="cat.set($any($event.target).value)">@for (c of cats; track c[0]) { <option [value]="c[0]" [selected]="c[0] === cat()">{{ c[1] }}</option> }</select></label>
-            <p class="muted" role="note">{{ optIn() ? 'Only residents who turned on ' + setting() + ' notices in the app get this. Everyone else is skipped.' : 'Every resident with an app account gets this in their app inbox.' }}</p>
-            <label class="field">Kind<select [value]="level()" (change)="level.set($any($event.target).value)"><option value="info" [selected]="level() === 'info'">Information</option><option value="warning" [selected]="level() === 'warning'">Warning</option></select></label>
+          <div class="col">
+            <h3 class="ph"><span class="pn">1</span>What to say</h3>
+            <label class="field">
+              <span class="lrow">Title<span class="req-mark" aria-hidden="true">*</span><span class="count">{{ title().length }}/120</span></span>
+              <input type="text" aria-required="true" maxlength="120" placeholder="Such as: Water interruption on Friday" [value]="title()" (input)="title.set($any($event.target).value)" />
+            </label>
+            <label class="field grow">
+              <span class="lrow">Message<span class="req-mark" aria-hidden="true">*</span><span class="count">{{ body().length }}/1000</span></span>
+              <textarea rows="8" aria-required="true" maxlength="1000" placeholder="What residents need to know, and what to do." [value]="body()" (input)="body.set($any($event.target).value)"></textarea>
+            </label>
+            <p class="muted small">The phone alert shows the title and message as written here. An active template for this kind of notice can change the wording.</p>
           </div>
-          <div class="side stack">
-            <fieldset class="edit"><legend>Who gets it</legend>
-              <label class="opt"><input type="radio" name="aud" [checked]="whole()" (change)="whole.set(true)" /> The whole LGU</label>
-              <label class="opt"><input type="radio" name="aud" [checked]="!whole()" (change)="whole.set(false)" /> Only these barangays</label>
-              @if (!whole()) { <div class="brgys">@for (b of barangays; track b) { <label class="opt"><input type="checkbox" [checked]="chosen().includes(b)" (change)="flip(b)" /> {{ b }}</label> }</div> }
-            </fieldset>
-            <fieldset class="edit"><legend>When</legend>
-              <label class="opt"><input type="radio" name="when" [checked]="now()" (change)="now.set(true)" /> Send now</label>
-              <label class="opt"><input type="radio" name="when" [checked]="!now()" (change)="now.set(false)" /> At a set time (Manila)</label>
-              @if (!now()) { <label class="field">Date and time<span class="req-mark" aria-hidden="true">*</span><input type="datetime-local" aria-required="true" [value]="at()" (input)="at.set($any($event.target).value)" /></label> }
-            </fieldset>
+          <div class="col">
+            <h3 class="ph"><span class="pn">2</span>Where it shows in the app</h3>
+            <div class="tiles" role="group" aria-label="Shown under">
+              @for (c of tiles; track c.key) {
+                <button type="button" class="tile" [class.on]="cat() === c.key" [attr.aria-pressed]="cat() === c.key" (click)="cat.set(c.key)">
+                  <span class="ti"><app-icon [name]="c.icon" [size]="16" /></span>
+                  <span class="tt"><b>{{ c.label }}</b><small>{{ c.reach }}</small></span>
+                </button>
+              }
+            </div>
+            <div class="kind">
+              <span class="kl" id="kind-l">Kind</span>
+              <div class="segbar fill" role="group" aria-labelledby="kind-l">
+                <button type="button" [class.on]="level() === 'info'" [attr.aria-pressed]="level() === 'info'" (click)="level.set('info')">Information</button>
+                <button type="button" class="warn" [class.on]="level() === 'warning'" [attr.aria-pressed]="level() === 'warning'" (click)="level.set('warning')">Warning</button>
+              </div>
+            </div>
+            <h3 class="ph sep"><span class="pn">3</span>Who and when</h3>
+            <div class="segbar fill" role="group" aria-label="Who gets it">
+              <button type="button" [class.on]="whole()" [attr.aria-pressed]="whole()" (click)="whole.set(true)">Whole LGU</button>
+              <button type="button" [class.on]="!whole()" [attr.aria-pressed]="!whole()" (click)="whole.set(false)">Choose barangays</button>
+            </div>
+            @if (!whole()) {
+              <div class="chips" role="group" aria-label="Barangays">
+                @for (b of barangays; track b) { <button type="button" class="bchip" [class.on]="chosen().includes(b)" [attr.aria-pressed]="chosen().includes(b)" (click)="flip(b)">{{ b }}</button> }
+              </div>
+              <span class="muted small">{{ chosen().length ? chosen().length + ' of ' + barangays.length + ' barangays chosen' : 'Tap the barangays that should get it.' }}</span>
+            }
+            <div class="segbar fill" role="group" aria-label="When">
+              <button type="button" [class.on]="now()" [attr.aria-pressed]="now()" (click)="now.set(true)">Send now</button>
+              <button type="button" [class.on]="!now()" [attr.aria-pressed]="!now()" (click)="now.set(false)">Set a time</button>
+            </div>
+            @if (!now()) { <label class="field">Date and time (Manila)<span class="req-mark" aria-hidden="true">*</span><input type="datetime-local" aria-required="true" [value]="at()" (input)="at.set($any($event.target).value)" /></label> }
+            <div class="send">
+              <p class="sum"><app-icon name="send" [size]="16" /><span>{{ summary() }}</span></p>
+              <p class="small" role="note">{{ optIn() ? 'Only residents who turned on ' + setting() + ' notices in the app get this. Everyone else is skipped: nothing in their inbox, no phone alert.' : 'Every resident with an app account gets this in their app inbox. Residents who turned off ' + setting() + ' get no phone alert.' }}</p>
+              @if (formProblem()) { <p class="muted small" role="status">{{ formProblem() }}</p> }
+              <button type="button" class="btn primary" [disabled]="busy() || !!formProblem()" (click)="confirming.set(true)">{{ now() ? 'Send broadcast' : 'Schedule broadcast' }}</button>
+            </div>
           </div>
-        </div>
-        <div class="send">
-          @if (formProblem()) { <p class="muted" role="status">{{ formProblem() }}</p> }
-          <button type="button" class="btn primary" [disabled]="busy() || !!formProblem()" (click)="confirming.set(true)">{{ now() ? 'Send broadcast' : 'Schedule broadcast' }}</button>
+          <app-broadcast-phone class="pv" [title]="title()" [body]="body()" [category]="cat()" [at]="now() || !at() ? '' : isoAt()" [optIn]="optIn()" [setting]="setting()" />
         </div>
       </section>
     }
     <div>
       <section class="card" aria-labelledby="bc-h">
-        <div class="head"><h2 id="bc-h">Broadcasts</h2>@if (polling()) { <span class="muted" role="status">Sending… the list updates by itself.</span> }@if (canSend() && !composing()) { <button type="button" class="btn primary small new" (click)="composing.set(true)">+ New broadcast</button> }</div>
+        <div class="head"><h2 id="bc-h">Sent and scheduled</h2>@if (polling()) { <span class="muted" role="status">Sending… the list updates by itself.</span> }@if (canSend() && !composing()) { <button type="button" class="btn primary small new" (click)="composing.set(true)">+ New broadcast</button> }</div>
         <app-list-state [loading]="loading() && !items().length" [error]="error()" [count]="items().length" what="broadcasts" empty="No broadcasts yet." (retry)="load()" />
         @if (items().length) {
-          <div class="tablewrap"><table><caption class="sr-only">Broadcasts</caption>
-            <thead><tr><th>Notice</th><th>For</th><th>Status</th><th>When</th><th>Reached</th><th><span class="sr-only">Actions</span></th></tr></thead>
+          <div class="tablewrap"><table class="rows"><caption class="sr-only">Broadcasts</caption>
+            <thead class="sr-only"><tr><th>Notice</th><th>For</th><th>Status</th><th>When</th><th>Reached</th><th>Actions</th></tr></thead>
             <tbody>
               @for (b of items(); track b.id) {
                 <tr>
-                  <td><span class="t">{{ b.title }}</span><div class="muted small">{{ category(b) }} · {{ b.level === 'warning' ? 'Warning' : 'Information' }}</div></td>
+                  <td><span class="nt"><span class="ni"><app-icon [name]="iconOf(b)" [size]="16" /></span><span><span class="t">{{ b.title }}</span><span class="muted small blk">{{ category(b) }} · {{ b.level === 'warning' ? 'Warning' : 'Information' }}</span></span></span></td>
                   <td>{{ audienceText(b) }}</td>
                   <td class="nowrap"><span [class]="'pill tone-' + tone(b)">{{ phase(b) }}</span></td>
-                  <td class="nowrap">{{ whenText(b) }}</td>
-                  <td>{{ reached(b) }}@if (phones(b); as ph) { <div class="muted small">Phones: {{ ph }}</div> }</td>
+                  <td class="nowrap small">{{ whenText(b) }}</td>
+                  <td class="reach">
+                    <span class="small">{{ reached(b) }}</span>
+                    @if (barOf(b); as w) { <span class="bar" aria-hidden="true"><span [style.width.%]="w" [class.going]="phase(b) === 'Sending'"></span></span> }
+                    @if (phones(b); as ph) { <span class="muted small blk">Phones: {{ ph }}</span> }
+                  </td>
                   <td class="nowrap">
                     <a class="btn small" [routerLink]="['/notifications/delivery-log']" [queryParams]="{ broadcast: b.id }">Delivery log</a>
                     @if (b.status === 'Scheduled' && canSend()) { <button type="button" class="btn small danger" [disabled]="busy()" (click)="cancelling.set(b)">{{ phase(b) === 'Sending' ? 'Stop sending' : 'Cancel' }}</button> }
@@ -226,17 +263,46 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
     LIST_STYLES +
     FIELD_STYLES +
     `
-    .side { gap: var(--s-2); } .side .field, .side .edit { width: 100%; }
-    .compose { margin-bottom: var(--s-3); } .cgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); align-items: start; } @media (max-width: 900px) { .cgrid { grid-template-columns: 1fr; } }
-    .send { display: flex; justify-content: flex-end; align-items: center; gap: var(--s-2); margin-top: var(--s-3); } .send p { margin: 0; }
+    .compose { margin-bottom: var(--s-3); }
+    .cgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--phone-w); gap: var(--s-5); align-items: stretch; }
+    @media (max-width: 1280px) { .cgrid { grid-template-columns: minmax(0, 1fr) var(--phone-w); } .col { grid-column: 1; } .pv { grid-column: 2; grid-row: 1 / span 2; align-self: start; } }
+    @media (max-width: 860px) { .cgrid { grid-template-columns: 1fr; } .pv { grid-column: 1; grid-row: auto; } }
+    .col { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    .ph { display: flex; align-items: center; gap: var(--s-2); margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+    .ph.sep { margin-top: var(--s-1); padding-top: var(--s-3); border-top: 1px dashed var(--line); }
+    .pn { display: grid; place-items: center; width: var(--s-6); height: var(--s-6); border-radius: 50%; background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-xs); font-weight: 600; }
+    .lrow { display: flex; align-items: baseline; gap: var(--s-0); } .count { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); }
+    .field.grow { flex: 1 1 auto; } .field.grow textarea { flex: 1 1 auto; min-height: 12rem; }
+    .tiles { display: flex; flex-direction: column; gap: var(--s-1); }
+    .tile { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+    .tile:hover { border-color: var(--brand-300); }
+    .tile.on { border-color: var(--brand); background: var(--brand-50); box-shadow: var(--focus-ring); }
+    .ti { flex: none; display: grid; place-items: center; width: var(--ctl-sm); height: var(--ctl-sm); border-radius: var(--r-sm); background: var(--brand-50); color: var(--brand-700); }
+    .tile.on .ti { background: var(--brand); color: var(--white); }
+    .tt { display: flex; flex-direction: column; } .tt b { font-weight: 500; color: var(--ink); } .tt small { font-size: var(--fs-xs); color: var(--muted); }
+    .kind { display: flex; align-items: center; gap: var(--s-3); } .kl { font-size: var(--fs-sm); font-weight: 500; }
+    .segbar.fill { display: flex; flex-wrap: nowrap; } .segbar.fill > button { flex: 1 1 0; justify-content: center; }
+    .segbar > button.warn.on { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+    .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); max-height: 9rem; overflow: auto; }
+    .bchip { min-height: var(--ctl-sm); padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--white); color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+    .bchip.on { background: var(--brand); border-color: var(--brand); color: var(--white); }
+    .send { margin-top: auto; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--brand-50); }
+    .send p { margin: 0; } .send .btn { justify-content: center; }
+    .sum { display: flex; align-items: flex-start; gap: var(--s-2); color: var(--brand-700); font-weight: 500; } .sum app-icon { flex: none; margin-top: var(--s-0); }
     .head .new { margin-left: auto; }
     .staff { display: block; margin-top: var(--s-3); }
     .head { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); margin-bottom: var(--s-2); }
-    .t { font-weight: 500; } .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
+    .t { font-weight: 500; color: var(--ink); } .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; } .blk { display: block; }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
-    .edit { display: flex; flex-direction: column; gap: var(--s-1); border: 0; padding: 0; margin: 0; } .edit legend { font-size: var(--fs-sm); font-weight: 500; margin-bottom: var(--s-1); }
-    .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); } .opt input { width: 18px; height: 18px; accent-color: var(--brand); }
-    .brgys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-1) var(--s-3); max-height: 220px; overflow: auto; }
+    table.rows { border-collapse: separate; border-spacing: 0 var(--s-2); }
+    table.rows td { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); vertical-align: middle; background: var(--white); }
+    table.rows td:first-child { border-left: 1px solid var(--line); border-radius: var(--r-md) 0 0 var(--r-md); }
+    table.rows td:last-child { border-right: 1px solid var(--line); border-radius: 0 var(--r-md) var(--r-md) 0; }
+    .nt { display: flex; align-items: center; gap: var(--s-3); }
+    .ni { flex: none; display: grid; place-items: center; width: var(--ctl); height: var(--ctl); border-radius: var(--r-tile); background: var(--brand-50); color: var(--brand-700); }
+    .reach { min-width: 12rem; }
+    .bar { display: block; height: var(--s-1); margin: var(--s-1) 0; border-radius: var(--r-pill); background: var(--slate-50); overflow: hidden; }
+    .bar > span { display: block; height: 100%; background: var(--brand); } .bar > span.going { background: var(--gold); }
   `,
 })
 export class LiveBroadcasts {
@@ -245,7 +311,12 @@ export class LiveBroadcasts {
   private readonly access = inject(AccessService);
   protected readonly tab = tabByKey('notifications')!;
   protected readonly barangays = BARANGAYS.map((b) => b.name);
-  protected readonly cats = Object.entries(CATEGORY_LABELS);
+  /** "Shown under" as tiles, each with who it reaches (server policy, see OPT_IN_CATEGORIES); icons as the app's inbox draws them. */
+  protected readonly tiles = [
+    { key: 'advisories', label: 'Advisories', icon: 'alert', reach: 'Every app inbox' },
+    { key: 'events', label: 'Events', icon: 'calendar', reach: 'Only if Events notices are on' },
+    { key: 'balita', label: 'Balita', icon: 'megaphone', reach: 'Only if Balita notices are on' },
+  ];
   protected readonly items = signal<Broadcast[]>([]);
   protected readonly loading = signal(false);
   protected readonly error = signal('');
@@ -285,6 +356,13 @@ export class LiveBroadcasts {
       this.now() ? ' now' : ' on ' + this.atText(),
     ),
   );
+  /** One line above Send: who gets it, where and when. */
+  protected readonly summary = computed(() => {
+    const who = this.optIn() ? 'Residents with ' + this.setting() + ' notices on' : 'Every resident with the app';
+    const n = this.chosen().length;
+    const where = this.whole() ? 'the whole LGU' : n ? n + (n === 1 ? ' barangay' : ' barangays') : 'the barangays you choose';
+    return who + ' in ' + where + ', ' + (this.now() ? 'now' : this.atText() || 'at the time you set') + '.';
+  });
   protected readonly formProblem = computed(() => {
     if (this.title().trim().length < 3) return 'Write a title of at least 3 characters.';
     if (this.body().trim().length < 3) return 'Write a message of at least 3 characters.';
@@ -378,6 +456,15 @@ export class LiveBroadcasts {
     return phaseOf(b) === 'Scheduled' ? '' : phoneText(b.delivery);
   }
   protected atText = () => (this.at() ? dateTime(manilaToIso(this.at())) : '');
+  protected isoAt = () => manilaToIso(this.at());
+  protected iconOf = (b: Broadcast) => this.tiles.find((t) => t.key === b.category)?.icon ?? 'bell';
+  /** The row's bar: how far a sending one has got (server percent), full once sent; none before it starts or when cancelled. */
+  protected barOf(b: Broadcast): number {
+    const ph = phaseOf(b);
+    if (ph === 'Sent') return 100;
+    if (ph === 'Sending') return Math.max(2, b.progress?.percent ?? 0);
+    return 0;
+  }
   protected flip(b: string) {
     this.chosen.update((all) => (all.includes(b) ? all.filter((x) => x !== b) : [...all, b]));
   }
