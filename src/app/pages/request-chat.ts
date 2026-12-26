@@ -374,7 +374,8 @@ export class RequestChat {
   private markRead() {
     const list = this.messages();
     const last = list[list.length - 1];
-    if (!last || !this.canReply() || last.id === this.marked || !list.some((m) => m.from === 'resident')) return;
+    // Seen by whoever looks as this person is not seen by the office.
+    if (!last || !this.canReply() || this.access.viewingAs() || last.id === this.marked || !list.some((m) => m.from === 'resident')) return;
     this.marked = last.id;
     void this.chats.read(this.requestId(), last.id, this.kind()).catch(() => (this.marked = ''));
   }

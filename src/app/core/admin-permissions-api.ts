@@ -35,6 +35,8 @@ export interface PermissionUser {
   scope: Scope;
   tab_count: number;
   disabled_at: string | null;
+  /** When they were last in the portal, for whoever may change accounts; null: not since this is kept. Absent: an older server. */
+  last_in_at?: string | null;
   demo: boolean;
   version: number;
   person?: Person;

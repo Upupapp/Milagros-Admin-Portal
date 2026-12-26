@@ -4,9 +4,10 @@ import type { ReliefApi } from './relief-api';
 import { warehouseInUse } from './relief-warehouse-remove';
 
 /**
- * N3 (25 Dec 2026): every item and warehouse has a "Check again by", filled in a year ahead when it is made. Once it has
- * passed, the server approves and hands out nothing with that item, and hands out nothing from that warehouse. Staff only
- * found out at the hand-out table. Upkeep now lists what is due, and the record's own form can say "Still right today" early.
+ * N3 (25 Dec 2026): every item and warehouse has a "Check again by", filled in a year ahead when it is made. Upkeep lists what is
+ * due, and the record's own form can say "Still right today" early. Decided 26 Dec 2026: a passed day is only a reminder. Before,
+ * the server approved and handed out nothing with that item or from that warehouse, and staff found out at the hand-out table.
+ * Goods past their own expiry date still can't be handed out.
  */
 const DAY = 86_400_000;
 /** How long before the day it is said. */
@@ -35,14 +36,11 @@ export function checkAgainState(expires_at: string, now = Date.now()): 'past' | 
  */
 export const checkedUntilItCloses = <P extends { expires_at: string }>(p: P, closes_at: string): P =>
   Date.parse(p.expires_at) < Date.parse(closes_at) ? { ...p, expires_at: closes_at } : p;
-/** What stops once the day has passed. */
-export const checkAgainStops = (kind: CheckAgain['kind']) =>
-  kind === 'item' ? 'it can’t be approved or handed out' : 'nothing can be handed out from it';
 /** What is due about a record, on Upkeep's list. */
 export function checkAgainWords(r: Pick<CheckAgain, 'kind' | 'expires_at'>, now = Date.now()): string {
   return checkAgainState(r.expires_at, now) === 'past'
-    ? 'Past its “Check again by” day, so ' + checkAgainStops(r.kind)
-    : 'Check it again by ' + fmtDate(r.expires_at) + '; after that, ' + checkAgainStops(r.kind);
+    ? 'Past its “Check again by” day. Check its details; relief goes on meanwhile'
+    : 'Check its details again by ' + fmtDate(r.expires_at);
 }
 
 /** The items and warehouses in use that are due. The lists don't carry the day, so each record is read, four at a time. */

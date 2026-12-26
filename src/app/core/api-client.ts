@@ -91,6 +91,11 @@ const COPY: Record<string, string> = {
   PAYMENT_NOT_PENDING: 'This payment is no longer waiting to be paid.',
   ALREADY_PAID: 'This request is already paid.',
   VIEW_AS_FORBIDDEN: 'Only the Super Admin can view the portal as someone else.',
+  // Decided 26 Dec 2026: viewing as someone else is to look only, and staff limited to some barangays manage their own people.
+  VIEW_AS_READ_ONLY: 'You are only looking at the portal as someone else, so nothing was saved. Go back to your own view first.',
+  STAFF_OUT_OF_SCOPE: 'You manage only the staff of your own barangays. Ask the Super Admin for the others, and for roles.',
+  ACCESS_RIGHT_SUPER_ADMIN_ONLY:
+    'Only the Super Admin gives someone the right to give or take away access (Grant and Revoke on Permissions).',
   SUPER_ADMIN_ONLY: 'Only the Super Admin, signed in as themselves, can do this.',
   VERSION_CONFLICT: 'Someone else changed this record. Reload it and try again.',
   ROLE_BUILT_IN: 'This role cannot be deleted on this server yet. Change it instead.',
@@ -409,6 +414,10 @@ export class ApiClient {
   }
 
   async request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
+    // Looking at the portal as someone else is to look only (decided 26 Dec 2026; the server refuses it too). Signing out and
+    // going on to another person still work.
+    if (method !== 'GET' && !opts.anonymous && this.viewAs() && !/^\/(auth|staff\/view-as)\//.test(path))
+      throw new ApiError(403, 'VIEW_AS_READ_ONLY', 'Looking only');
     // An access token about to expire is renewed first (shared with any other call doing the same). When that gets no answer
     // the call goes out all the same: the token may have a moment left, and a 401 below asks once more. A command that may
     // not be sent again is not sent at all, because its 401 would end the session.

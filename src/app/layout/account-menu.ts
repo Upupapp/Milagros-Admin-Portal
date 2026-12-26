@@ -16,7 +16,7 @@ import { Icon, initials } from '../core/ui';
   template: `
     @let me = access.current();
     <div class="me" [title]="me.name + ' · ' + me.role">
-      @if (canChange()) {
+      @if (hasMenu()) {
         <button #opener type="button" class="mebtn" [attr.aria-expanded]="open()" aria-controls="account-menu" (click)="toggle()">
           <!-- On a small screen only the avatar shows, so the button carries its own name. -->
           <span class="sr-only">Your account</span>
@@ -25,10 +25,11 @@ import { Icon, initials } from '../core/ui';
           <app-icon name="down" [size]="14" />
         </button>
         @if (open()) {
-          <!-- One link, so a plain list and no "menu": that promises a screen reader the arrow keys (B23, 26 Dec 2026). -->
+          <!-- Plain links and no "menu": that promises a screen reader the arrow keys (B23, 26 Dec 2026). -->
           <div class="pop" id="account-menu">
             <p class="whom"><b>{{ me.name }}</b>@if (me.role !== me.name) { <small>{{ me.role }}</small> }</p>
-            <a #item class="go" routerLink="/account/password" (click)="open.set(false)"><app-icon name="lock" [size]="16" />Change password</a>
+            @if (canChange()) { <a #item class="go" routerLink="/account/password" (click)="open.set(false)"><app-icon name="lock" [size]="16" />Change password</a> }
+            <a #item class="go" routerLink="/account/status-labels" (click)="open.set(false)"><app-icon name="info" [size]="16" />What each status means</a>
           </div>
         }
       } @else {
@@ -57,7 +58,9 @@ export class AccountMenu {
   private readonly item = viewChild<ElementRef<HTMLElement>>('item');
   protected readonly open = signal(false);
   protected readonly initials = computed(() => initials(this.access.current().name));
-  /** Only one's own password can be changed, so there is no menu while viewing the portal as someone else. */
+  /** Everybody has the guide to the statuses (26 Dec 2026). */
+  protected readonly hasMenu = computed(() => this.access.mode === 'api' && this.access.signedIn());
+  /** Only one's own password can be changed, so not while viewing the portal as someone else. */
   protected readonly canChange = computed(() => this.access.mode === 'api' && !!this.passwords.offered() && !this.access.viewingAs());
 
   constructor() {
@@ -67,7 +70,7 @@ export class AccountMenu {
       untracked(() => void this.passwords.ask().catch(() => {}));
     });
     effect(() => {
-      if (!this.canChange()) this.open.set(false);
+      if (!this.hasMenu()) this.open.set(false);
     });
     // Opened with the keyboard, the next key is already for its link.
     effect(() => this.item()?.nativeElement.focus());

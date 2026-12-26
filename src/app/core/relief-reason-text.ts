@@ -154,7 +154,7 @@ const TEXT: Record<string, string> = {
 
   // Stock and hand-out
   APPROVED_SOURCE_CHANGED:
-    'The program was paused or archived, its allowance was stopped, its item or the family changed after approval, or the item is past its “Check again by” day. The approval must be checked again.',
+    'The program was paused or archived, its allowance was stopped, or its item or the family changed after approval. The approval must be checked again.',
   APPROVED_PROGRAM_ARCHIVED:
     'This program was archived, so nothing can be handed out from it. Cancel the approved relief with a reason the family can read, or have the program restored first, in Tulong, Programs.',
   APPROVED_PROGRAM_PAUSED:

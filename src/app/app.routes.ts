@@ -112,6 +112,13 @@ export const routes: Routes = [
         title: 'Change password · Milagros Admin',
         loadComponent: () => import('./pages/live/change-password').then((m) => m.ChangePasswordPage),
       },
+      // Decided 26 Dec 2026: every staff member can look up what a status means. Before, only whoever opens Settings could.
+      {
+        path: 'account/status-labels',
+        canMatch: [apiMode],
+        title: 'What each status means · Milagros Admin',
+        loadComponent: () => import('./pages/live/status-labels-live').then((m) => m.LiveStatusLabels),
+      },
       // Dashboard redesign DB-03: each section's Overview, before every `:tab/:sub` pattern (overview-routes.ts).
       ...OVERVIEW_ROUTES,
       ...[

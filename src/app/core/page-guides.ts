@@ -767,7 +767,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'The advisory views',
       target: 'app-sakuna-advisories-board app-board-tabs',
-      body: 'Live now is what residents see. Compose writes one, Audiences sets who receives them, Approvals holds drafts waiting for a decision, and History has the past ones.',
+      body: 'Live now is what residents see. Staff of a barangay also read there what the whole municipality is told. Compose writes one, Audiences sets who receives them, Approvals holds drafts waiting for a decision, and History has the past ones.',
     },
     {
       title: 'New or print',
@@ -1336,3 +1336,5 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     },
   ],
 };
+// The same page, opened from the account menu by staff without Settings (26 Dec 2026).
+PAGE_GUIDES['account/status-labels'] = PAGE_GUIDES['settings/status-labels'];

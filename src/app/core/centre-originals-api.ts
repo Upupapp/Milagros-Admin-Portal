@@ -135,7 +135,7 @@ export class CentreOriginalsApi {
         return;
       }
       if (this.api.viewAs()) {
-        reject(new ApiError(403, 'VIEW_AS_FORBIDDEN', 'Use your actual account'));
+        reject(new ApiError(403, 'VIEW_AS_READ_ONLY', 'Use your actual account'));
         return;
       }
       const xhr = new XMLHttpRequest();

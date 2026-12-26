@@ -496,7 +496,9 @@ describe('Sakuna step 2: Disasters', () => {
     expect(s.text()).not.toContain('counted for the whole municipality');
     await s.go('/sakuna/disasters/d1');
     await until(() => s.text().includes('No advisory that goes only to Barangay Tawad is in effect.'));
-    expect(s.text()).toContain('One for the whole municipality may be: it isn’t listed here, and residents see it in the app.');
+    expect(s.text()).toContain(
+      'One for the whole municipality may be: read it on Advisories & alerts, under “For the whole municipality”.',
+    );
     expect(s.text()).not.toContain('No advisories are in effect now.');
     // The printed page says the same.
     const print = vi.spyOn(window, 'print').mockImplementation(() => {});

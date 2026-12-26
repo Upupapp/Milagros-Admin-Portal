@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { ACCESS_CHANGE_SHOWS, AccessService, can, canOpenSub } from '../../core/access';
+import { ACCESS_CHANGE_SHOWS, AccessService, can, canOpenSub, notMyStaff } from '../../core/access';
 import { AdminPermissionsApi, PermissionCatalog, PermissionUserDetail } from '../../core/admin-permissions-api';
 import { ApiError, describeError } from '../../core/api-client';
 import { contactActions } from '../../core/contacts-access';
@@ -191,7 +191,8 @@ export class LivePermissionsPage {
     if (t.super_admin) return 'The Super Admin can do everything; there is nothing to set.';
     if (this.access.viewingAs()) return 'You are seeing the portal as someone else. Go back to your own view to change people.';
     if (this.self()) return 'This is your own account. Another administrator changes it.';
-    return may.grant || may.revoke ? '' : 'You can look only. Ask the Super Admin if you need to change this.';
+    if (!may.grant && !may.revoke) return 'You can look only. Ask the Super Admin if you need to change this.';
+    return notMyStaff(this.access.current(), t.scope);
   });
   private readonly mayChange = computed(() => !!this.target() && !this.why());
   /** Grant gives, Revoke takes away. */

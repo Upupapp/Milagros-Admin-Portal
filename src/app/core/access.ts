@@ -84,6 +84,18 @@ export function scopeChange(before: Scope, after: Scope): { adds: boolean; remov
 }
 
 /**
+ * Decided 26 Dec 2026: somebody limited to some barangays manages only staff limited to these barangays. Why this person isn't
+ * one of them; '' when they may be changed. The server has the same rule.
+ */
+export function notMyStaff(me: Person, theirs: Scope): string {
+  const mine = me.scope;
+  if (me.superAdmin || mine === 'lgu') return '';
+  return theirs === 'lgu' || theirs.some((b) => !mine.includes(b))
+    ? `You manage only the staff of ${mine.join(' and ') || 'no barangay yet'}. Ask the Super Admin if something has to change here.`
+    : '';
+}
+
+/**
  * Request chat (FE-12; the server's rule is BE-10's `request-chat/offices.ts`). A request's chat belongs to the request,
  * so no new grantable action is added: whoever can open the request (its queue, View on its item, its barangay) reads
  * the chat, and whoever works the item (one of its working actions) answers it. View alone reads without replying, as

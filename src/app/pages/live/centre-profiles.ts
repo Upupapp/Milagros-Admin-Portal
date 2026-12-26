@@ -36,6 +36,7 @@ import {
   PublicCentre,
   blankCentreProfile,
   centreLeaseRemaining,
+  changesApproved,
   reportedServiceFields,
   normalizedReportedServices,
   ReportedServiceKey,
@@ -1142,9 +1143,14 @@ export class LiveCentreProfiles {
   }
   /** Test matrix D2.11, D4.2: a profile or setup change ends an approval in force; said before the save. */
   readonly approvalEnds = computed(() => approvalEndsNote(this.readiness()));
+  /** What was changed in the form ends that approval; a corrected name, manager, phone number or map pin doesn't (26 Dec 2026). */
+  readonly profileEndsApproval = computed(() => {
+    const c = this.record();
+    return c && changesApproved(c.state.profile, this.draft()) ? this.approvalEnds() : '';
+  });
   /** What saving the profile ends, said beside Save: the readiness approval, and sharing with residents. */
   saveEndsNote() {
-    return [this.approvalEnds(), this.record()?.sharing_current ? this.shareEndsNote() : ''].filter(Boolean).join(' ');
+    return [this.profileEndsApproval(), this.record()?.sharing_current ? this.shareEndsNote() : ''].filter(Boolean).join(' ');
   }
   /** Before saving a shared center: saving ends sharing, and who shares it again. */
   shareEndsNote() {
@@ -1405,7 +1411,7 @@ export class LiveCentreProfiles {
       return;
     }
     this.saveTried.set(false);
-    if (c && this.approvalEnds() && !confirmed) {
+    if (c && this.profileEndsApproval() && !confirmed) {
       this.confirmEnds.set(true);
       return;
     }

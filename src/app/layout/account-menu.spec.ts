@@ -55,6 +55,10 @@ describe('the account menu', () => {
     expect($('.pop')!.id).toBe(button.getAttribute('aria-controls'));
     const item = $('.pop a')!;
     expect(item.textContent!.trim()).toBe('Change password');
+    expect(Array.from($('.pop')!.querySelectorAll('a')).map((a) => a.textContent!.trim())).toEqual([
+      'Change password',
+      'What each status means',
+    ]);
     expect(document.activeElement).toBe(item);
     item.click();
     await until(() => router.url === '/account/password', tick);
@@ -83,21 +87,40 @@ describe('the account menu', () => {
   });
 
   for (const offered of [false, undefined])
-    it(`stays plain text when the server ${offered === false ? 'does not offer it' : 'is an older one'}`, async () => {
+    it(`has only the guide to the statuses when the server ${offered === false ? 'offers no password change' : 'is an older one'}`, async () => {
       const { access, tick, $ } = await open(offered, 'mswdo2', '/account/password');
       await until(() => !!document.body.querySelector('main')?.textContent?.includes('not available here'), tick);
-      expect($('.me button')).toBeNull();
       expect($('.me b')!.textContent).toBe(access.current().name);
+      $<HTMLButtonElement>('.me button')!.click();
+      tick();
+      expect(Array.from($('.pop')!.querySelectorAll('a')).map((a) => a.textContent!.trim())).toEqual(['What each status means']);
       expect(document.body.querySelector('main')!.textContent).toContain('Changing your password is not available here.');
       expect(document.body.querySelector('main input')).toBeNull();
     });
 
-  it('is plain text while viewing the portal as someone else, and the page offers no form', async () => {
+  it('26 Dec 2026: staff without Settings read what each status means, from their own menu', async () => {
+    const { tick, $, router, access } = await open(true);
+    expect(access.current().tabs['settings']).toBeUndefined();
+    await until(() => !!$('.me button'), tick);
+    $<HTMLButtonElement>('.me button')!.click();
+    tick();
+    Array.from($('.pop')!.querySelectorAll('a'))
+      .find((a) => a.textContent!.includes('What each status means'))!
+      .click();
+    await until(() => router.url.startsWith('/account/status-labels'), tick);
+    await until(() => !!document.body.querySelector('main table'), tick);
+    expect(document.body.querySelector('main h1')!.textContent).toBe('Status labels');
+    expect(document.body.querySelector('main button.info')).not.toBeNull();
+  });
+
+  it('offers no password change while viewing the portal as someone else, and the page offers no form', async () => {
     const { access, tick, $ } = await open(true, 'sa', '/account/password');
     await until(() => !!$('.me button') && !!document.body.querySelector('main form'), tick);
     await access.viewAs('mswdo2');
     tick();
-    expect($('.me button')).toBeNull();
+    $<HTMLButtonElement>('.me button')!.click();
+    tick();
+    expect($('.pop')!.textContent).not.toContain('Change password');
     expect(document.body.querySelector('main form')).toBeNull();
     expect(document.body.querySelector('main')!.textContent).toContain('You can change only your own password.');
   });

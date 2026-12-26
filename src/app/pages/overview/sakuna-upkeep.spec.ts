@@ -399,9 +399,9 @@ describe('FI-49 upkeep list', () => {
       '/sakuna/relief-and-logistics/warehouses?edit=w1',
     ]);
     const rows = Array.from(r.el.querySelectorAll('tbody tr')).map((x) => x.textContent!);
-    expect(rows[0]).toContain('Past its “Check again by” day, so it can’t be approved or handed out');
+    expect(rows[0]).toContain('Past its “Check again by” day. Check its details; relief goes on meanwhile');
     expect(rows[0]).toContain('Overdue since');
-    expect(rows[3]).toContain('after that, nothing can be handed out from it');
+    expect(rows[3]).toContain('Check its details again by');
     expect(rows[3]).toContain('Brgy. Tawad');
     // One that could not be read is said, never left out as if it were fine.
     expect(r.el.textContent).toContain('Items and warehouses to check again: 1 could not be read.');

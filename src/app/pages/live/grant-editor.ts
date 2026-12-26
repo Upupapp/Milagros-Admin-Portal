@@ -1,5 +1,5 @@
 import { Component, ElementRef, Injector, afterNextRender, computed, inject, input, model, signal } from '@angular/core';
-import type { TabGrant } from '../../core/access';
+import { AccessService, type TabGrant } from '../../core/access';
 import type { PermissionCatalog } from '../../core/admin-permissions-api';
 import { displayLabel } from '../../core/display-text';
 import {
@@ -129,6 +129,7 @@ interface SectionView {
                                   </span>
                                 </label>
                               }
+                              @if (v.s.key === 'access' && p.item === 'Permissions' && !passesRights() && !locked()) { <p class="hint">Only the Super Admin gives someone Grant or Revoke here.</p> }
                             </div>
                           }
                           @if (along()?.at === v.s.key + '/' + p.slug) { <p class="with" role="status">{{ along()!.text }}</p> }
@@ -265,6 +266,7 @@ interface SectionView {
 export class GrantEditor {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly access = inject(AccessService);
   readonly catalog = input.required<PermissionCatalog>();
   /** What is being edited; changes are written back here. */
   readonly draft = model.required<GrantDraft>();
@@ -417,7 +419,16 @@ export class GrantEditor {
   }));
   private allowed(next: () => GrantDraft) {
     const may = this.may();
-    return may.give === may.take ? may.give : staysWithin(this.saved() ?? this.draft(), this.draft(), next(), may);
+    const ok = may.give === may.take ? may.give : staysWithin(this.saved() ?? this.draft(), this.draft(), next(), may);
+    return ok && (this.passesRights() || !this.addsRight(next()));
+  }
+  /** Decided 26 Dec 2026: the right to give or take away access comes from the Super Admin only. Who has it already keeps it. */
+  protected readonly passesRights = computed(() => !!this.access.signedIn()?.superAdmin);
+  private readonly rightsOf = (d: GrantDraft | null) =>
+    (d?.tabs['access']?.items['Permissions'] ?? []).filter((a) => a === 'Grant' || a === 'Revoke');
+  private addsRight(next: GrantDraft) {
+    const had = [...this.rightsOf(this.saved()), ...this.rightsOf(this.draft())];
+    return this.rightsOf(next).some((a) => !had.includes(a));
   }
   protected pageOff = (s: AccessSection, p: AccessPage) => !this.allowed(() => this.withPage(s, p));
   protected actionOff = (s: AccessSection, item: string, action: string) => !this.allowed(() => this.withAction(s, item, action));

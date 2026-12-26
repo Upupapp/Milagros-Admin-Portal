@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient } from './api-client';
+import type { TownAdvisory } from './town-advisories';
 export interface AlertRow {
   id: string;
   version: number;
@@ -374,6 +375,10 @@ export class AlertsApi {
   }
   get(id: string, signal?: AbortSignal) {
     return this.client.get<AlertBundle>(this.root + '/' + id, { signal });
+  }
+  /** The advisories for the whole municipality, as anyone reads them, without an account too (see `town-advisories.ts`). */
+  town(query: { cursor?: string; limit?: number }, signal?: AbortSignal) {
+    return this.client.get<AlertPage<TownAdvisory>>('/public/alert-feed', { query, signal });
   }
   create(body: { client_uuid: string; content: AlertContent }, dispatchGuard?: () => boolean) {
     return this.client.post<AlertBundle>(this.root, body, { retryUnauthorized: false, dispatchGuard });

@@ -157,8 +157,13 @@ export class RoleNew {
   private made = false;
 
   private readonly viewingAs = computed(() => !!this.access.viewingAs());
-  /** The server makes a role only for Grant on Permissions (Milagros-Backend access/admin.ts `createRole`). */
-  protected readonly mayGive = computed(() => !this.viewingAs() && can(this.access.current(), 'access', 'Permissions', 'Grant'));
+  /** The server makes a role only for Grant on Permissions, and for someone who works for the whole town (`createRole`). */
+  protected readonly mayGive = computed(
+    () =>
+      !this.viewingAs() &&
+      can(this.access.current(), 'access', 'Permissions', 'Grant') &&
+      (this.access.current().superAdmin || this.access.current().scope === 'lgu'),
+  );
   /** Giving it to people afterwards also takes something off them, and needs Admin users to choose from. */
   protected readonly mayGiveTo = computed(
     () =>

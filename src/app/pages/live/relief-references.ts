@@ -6,7 +6,7 @@ import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub, visibleBarangays } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
-import { checkAgainState, checkAgainStops } from '../../core/relief-check-again';
+import { checkAgainState } from '../../core/relief-check-again';
 import { reliefLocalTime, reliefNowToMinute, reliefTimeFromPHT } from '../../core/relief-time';
 import { ReliefStockApi, exactDecimalValid, readAllLots } from '../../core/relief-stock-api';
 import {
@@ -540,13 +540,7 @@ export class ReliefReferencesPanel {
     const e = this.editing(),
       d = this.draft();
     if (!e || e.kind === 'cycle' || !d.active || checkAgainState(d.expires_at) !== 'soon') return '';
-    return (
-      'These details are to be checked again by ' +
-      dateTime(d.expires_at) +
-      '; after that, ' +
-      checkAgainStops(e.kind) +
-      '. If they are still right, say so here, then save.'
-    );
+    return 'These details are to be checked again by ' + dateTime(d.expires_at) + '. If they are still right, say so here, then save.';
   }
   /** The person says the details are still right: checked now, and again in a year, as a new record starts. */
   stillRight() {
@@ -847,12 +841,12 @@ export class ReliefReferencesPanel {
   }
 
   /**
-   * Whether this change can stop packs already approved: a real change to an item in use. An item out of use or past its
-   * "Check again by" has its packs refused already, so saving it can only help.
+   * Whether this change can stop packs already approved: a real change to an item in use. An item out of use has its packs
+   * refused already, so saving it can only help.
    */
   private stopsPacks(e: { kind: ReliefReferenceKind; record: ReferenceRecord }, data: ReferenceData): boolean {
     const r = e.record;
-    return e.kind === 'item' && r.active && Date.parse(r.provenance.expires_at) > Date.now() && !referenceMatches(r, r.id, data);
+    return e.kind === 'item' && r.active && !referenceMatches(r, r.id, data);
   }
   /**
    * Saves the form: a create, or an edit of the record being edited at its last-read version. A change that can stop packs

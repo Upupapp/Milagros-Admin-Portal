@@ -1,8 +1,9 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { advisoriesLeftOut, limitedArea, noAdvisoryLine } from '../../core/advisory-scope';
+import { limitedArea } from '../../core/advisory-scope';
 import { ScopeNote } from '../scope-note';
+import { TownAdvisories } from './town-advisories';
 import { ApiError, describeError } from '../../core/api-client';
 import { AlertsApi, AlertTask, CanonicalAlert, everyAdvisory, writtenBy } from '../../core/alerts-api';
 import { textHas } from '../../core/text-match';
@@ -41,7 +42,7 @@ const pageIn = (v: string | null | undefined) => (/^[1-9]\d{0,4}$/.test(v ?? '')
  */
 @Component({
   selector: 'app-sakuna-advisories-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, OfficeAssignmentHint, ScopeNote, Pager, TableSearch],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, OfficeAssignmentHint, ScopeNote, Pager, TableSearch, TownAdvisories],
   template: `
     <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisories & alerts" [board]="true" [live]="true" icon="megaphone" [figures]="figures()" [desc]="desc">
       <app-scope-note inBanner />
@@ -75,7 +76,7 @@ const pageIn = (v: string | null | undefined) => (/^[1-9]\d{0,4}$/.test(v ?? '')
         <div class="quiet">
           <section class="qhero" aria-labelledby="q-h" role="status">
             <span class="qart" aria-hidden="true"><app-icon name="megaphone" [size]="56" /></span>
-            <span class="qtext"><span class="qkick">Live now</span><h2 id="q-h">{{ mineOnly() ? 'No advisory only for ' + mineOnly() + ' is live' : 'All quiet · 0 advisories live' }}</h2><span class="qsub">{{ mineOnly() ? 'One for the whole municipality may be in effect, and residents see it in the app. To know, check the Milagros app or ask the MDRRMO.' : 'No advisory is in effect, so residents see none in the app. Danger, Warning and Information are all at 0.' }}</span></span>
+            <span class="qtext"><span class="qkick">Live now</span><h2 id="q-h">{{ mineOnly() ? 'No advisory only for ' + mineOnly() + ' is live' : 'All quiet · 0 advisories live' }}</h2><span class="qsub">{{ mineOnly() ? 'What the whole municipality is told now is in the card below.' : 'No advisory is in effect, so residents see none in the app. Danger, Warning and Information are all at 0.' }}</span></span>
           </section>
           <nav class="qacts" aria-label="Quick actions">
             @if (canCompose()) {
@@ -125,6 +126,8 @@ const pageIn = (v: string | null | undefined) => (/^[1-9]\d{0,4}$/.test(v ?? '')
           }
         </section>
       }
+      <!-- 26 Dec 2026: what the whole municipality is told now, for staff limited to some barangays, with an office here or not. -->
+      @if (view() === 'live' && townToo()) { <app-town-advisories /> }
     }
   `,
   styles:
@@ -417,8 +420,12 @@ export class SakunaAdvisoriesBoard {
           : this.view() === 'followups'
             ? 'No follow-up is open.'
             : this.levelPick()
-              ? noAdvisoryLine(this.mineOnly(), 'No ' + this.levelWord() + ' advisory is in effect.', this.levelWord())
-              : noAdvisoryLine(this.mineOnly()),
+              ? 'No ' +
+                this.levelWord() +
+                ' advisory ' +
+                (this.mineOnly() ? 'that goes only to ' + this.mineOnly() + ' ' : '') +
+                'is in effect.'
+              : 'No advisory ' + (this.mineOnly() ? 'that goes only to ' + this.mineOnly() + ' ' : '') + 'is in effect.',
   );
   /** M8: the barangays a limited person's advisories are for; '' for whole-town staff, who are given every advisory. */
   protected readonly mineOnly = computed(() =>
@@ -426,8 +433,13 @@ export class SakunaAdvisoriesBoard {
     this.rows().some((a) => a.content.audience === 'municipality_public') ? '' : limitedArea(this.access.current()),
   );
   protected readonly leftOut = computed(() =>
-    this.mineOnly() && this.canView() && !this.noOffice() && !this.loading() && !this.quiet() ? advisoriesLeftOut(this.mineOnly()) : '',
+    this.mineOnly() && this.canView() && !this.noOffice() && !this.loading() && !this.quiet()
+      ? `Listed here: the advisories that go to ${this.mineOnly()} and nowhere else.` +
+        (this.view() === 'live' ? ' Those for the whole municipality are in the card below the list.' : '')
+      : '',
   );
+  /** Staff limited to some barangays, on a server that leaves the town-wide advisories out of their list. */
+  protected readonly townToo = computed(() => !!this.mineOnly());
 
   /** Live now with nothing in effect, read without error, for someone with an advisory office: the quiet board. */
   protected readonly quiet = computed(

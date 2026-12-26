@@ -18,7 +18,8 @@ describe('relief reason text', () => {
       expect(said).toContain('past its “Check again by” day');
       expect(said).toContain('Ask whoever manages the relief catalogue to check it again');
     }
-    expect(reasonText('APPROVED_SOURCE_CHANGED')).toContain('or the item is past its “Check again by” day');
+    // 26 Dec 2026: the passed day is only a reminder, so it no longer stops an approved pack.
+    expect(reasonText('APPROVED_SOURCE_CHANGED')).not.toContain('Check again by');
     // 26 Dec 2026: an archived or paused program is named, with what to do.
     expect(reasonText('APPROVED_PROGRAM_ARCHIVED')).toContain('Cancel the approved relief with a reason');
     expect(reasonText('APPROVED_PROGRAM_PAUSED')).toContain('until it is resumed. The approval stays.');

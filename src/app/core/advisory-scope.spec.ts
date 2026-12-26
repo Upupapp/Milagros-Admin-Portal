@@ -17,7 +17,7 @@ describe('what a limited person’s advisory lists leave out', () => {
     expect(noAdvisoryLine('')).toBe('No advisory is in effect.');
     expect(noAdvisoryLine('', 'No advisories are in effect now.')).toBe('No advisories are in effect now.');
     expect(noAdvisoryLine('Barangay Tawad')).toBe(
-      'No advisory that goes only to Barangay Tawad is in effect. One for the whole municipality may be: it isn’t listed here, and residents see it in the app.',
+      'No advisory that goes only to Barangay Tawad is in effect. One for the whole municipality may be: read it on Advisories & alerts, under “For the whole municipality”.',
     );
     expect(noAdvisoryLine('Barangay Tawad', '', 'Danger')).toContain('No Danger advisory that goes only to Barangay Tawad is in effect.');
     expect(advisoriesLeftOut('your barangays')).toContain('You see only the advisories that go to your barangays and nowhere else.');
