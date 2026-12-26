@@ -306,7 +306,9 @@ const emptyLists = (needs: readonly DomainSpec[]) =>
     .opt { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); } .opt input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--brand); }
     .brs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s-3); margin: 0; padding: 0; border: 0; min-width: 0; } .brs legend { padding: 0; color: var(--slate); font-size: var(--fs-sm); }
     .plan { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); } .plan > div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--s-2); } .plan dt { color: var(--muted); } .plan dd { margin: 0; color: var(--ink); }
-    @media (max-width: 480px), (pointer: coarse) { .word:not(.in), .opt { min-height: var(--ctl-lg); } .pen, .shut { width: var(--ctl-lg); height: var(--ctl-lg); } .foot .btn { flex: 1 1 auto; justify-content: center; } .foot .end { margin-left: 0; } }
+    @media (max-width: 480px), (pointer: coarse) { .word:not(.in), .opt { min-height: var(--ctl-lg); } .pen, .shut { width: var(--ctl-lg); height: var(--ctl-lg); } .foot .btn { flex: 1 1 auto; justify-content: center; } .foot .end { margin-left: 0; }
+      /* The small words in a sentence: more to press for a finger, nothing moves. */
+      .word.in { padding-block: var(--s-3); margin-block: calc(-1 * var(--s-3)); } }
     @media (max-width: 480px) { .rows > li { grid-template-columns: minmax(0, 1fr) auto; } .rows .k { order: 1; align-self: center; } .rows .word:not(.in) { order: 2; } .rows .v { order: 3; grid-column: 1 / -1; } }
   `,
 })
@@ -557,7 +559,13 @@ export class AdminUserPanel {
     if (!u.email) out.push("No email yet, so they can't sign in. An email can't be added here yet. The system administrator can do it.");
     if (u.disabled_at) return out;
     if (!this.opens())
-      out.push(this.hasNoRole() ? 'No role yet, so they open nothing. Give them one under Role.' : 'They can sign in but open nothing.');
+      out.push(
+        this.hasNoRole()
+          ? 'No role yet, so they open nothing. Give them one under Role.'
+          : u.email
+            ? 'They can sign in but open nothing.'
+            : 'They also open nothing yet.',
+      );
     else if (u.scope !== 'lgu' && !u.scope.length && this.sections().some((s) => !tabByKey(s.key)?.lguOnly))
       out.push('No barangay yet, so they see no records. Choose theirs under Barangays.');
     const needs = this.officeFacts()?.needs ?? [];

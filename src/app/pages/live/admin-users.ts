@@ -50,7 +50,7 @@ const QUICK: readonly { key: Show; label: string }[] = [
 /** What a quick choice means for these people, and what to do for them. */
 const SAYS: Partial<Record<Show, { what: string; todo: string }>> = {
   'no-email': { what: "They can't sign in yet. An email can't be added here. The system administrator can do it.", todo: '' },
-  nothing: { what: 'They can sign in but open nothing.', todo: 'Open a person to give them a role.' },
+  nothing: { what: 'They open nothing yet.', todo: 'Open a person to give them a role.' },
   'no-barangay': { what: 'They open pages but see no records in them.', todo: 'Open a person to choose their barangays.' },
   'needs-office': { what: 'They open a Sakuna list that stays empty until they have an office.', todo: '' },
   different: {
