@@ -250,7 +250,6 @@ const PAGES: Readonly<Record<string, Readonly<Record<string, PageLine>>>> = {
       what: 'Requests, stock and hand-outs. A hand-out also needs View and Approve on its program, under Tulong',
       words: 'packs warehouse goods inventory',
       does: [
-        ['Request relief', 'Ask for relief for a family'],
         ['Approve relief', 'Decide a request, and set the goods aside'],
         ['Approve make-up packs', 'Give the second yes for a make-up pack'],
         ['Release relief', 'Hand goods out of a warehouse'],
@@ -292,7 +291,7 @@ const PAGES: Readonly<Record<string, Readonly<Record<string, PageLine>>>> = {
   payments: {
     transactions: {
       what: 'What residents paid. Taking payments comes with a Treasurer’s role, not with a tick',
-      does: [['Refund', 'Give a payment back']],
+      does: [['Refund', 'Give a payment back. This needs a Treasurer’s role too']],
     },
   },
   balita: {
@@ -365,6 +364,7 @@ export const UNUSED_ACTIONS: Readonly<Record<string, readonly string[]>> = {
     'Transfer',
     'Receive',
     'Check out',
+    'Request relief',
     'View checkout private',
     'Prepare checkout',
     'Observe checkout',

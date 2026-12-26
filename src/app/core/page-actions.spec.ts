@@ -123,6 +123,8 @@ describe('what may be ticked', () => {
       'Record evacuee assistance',
       'Export reports',
     ]);
+    // No page of the live portal asks for relief in a family’s name, so that tick gave nothing (practice run, 26 Dec 2026).
+    expect(actions('sakuna', 'relief-and-logistics')).not.toContain('Request relief');
     expect(actions('access', 'admin-users')).toEqual([]);
     expect(actions('access', 'permissions')).toEqual(['Grant', 'Revoke']);
     expect(actions('support', 'help-and-faq')).toEqual(['Reply']);

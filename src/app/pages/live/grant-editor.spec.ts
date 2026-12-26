@@ -286,7 +286,7 @@ describe('the tick list', () => {
           tabs: {
             sakuna: {
               subs: ['relief-and-logistics', 'damage-and-needs'],
-              items: { 'Relief & logistics': ['View', 'Request relief'], 'Damage & needs': ['View'] },
+              items: { 'Relief & logistics': ['View', 'Receive relief'], 'Damage & needs': ['View'] },
             },
           },
         },
@@ -299,7 +299,7 @@ describe('the tick list', () => {
     expect(mark('Relief & logistics')).toBe('');
     e.press(e.button('View, Release relief'));
     expect(mark('Relief & logistics: Release relief')).toBe('Extra');
-    expect(mark('Relief & logistics: Request relief')).toBe('Taken away');
+    expect(mark('Relief & logistics: Receive relief')).toBe('Taken away');
     expect(mark('Relief & logistics: Approve relief')).toBe('');
   });
 
