@@ -399,10 +399,9 @@ export class PersonOffices {
   }
 
   // Saving.
-  /** Holds on to what is about to be saved: once the ticks are saved, an office would no longer count as coming along with them. */
-  hold() {
-    const now = this.changed();
-    this.touched.update((t) => now.reduce((all, r) => withOne(all, r.d.key, r.want), t));
+  /** Holds on to what is still to be saved: once the ticks are saved, an office would no longer count as coming along with them. */
+  hold(rows: readonly OfficeRow[] = this.changed()) {
+    this.touched.update((t) => rows.reduce((all, r) => withOne(all, r.d.key, r.want), t));
   }
   private forget(key: OfficeDomain) {
     this.touched.update((t) => withoutOne(t, key));

@@ -23,12 +23,12 @@
       @for (n of needs(); track n.key) {
         <div class="rw">
           <span>{{ n.text }}</span>
-          @if (n.button && (n.again || !why())) { <button type="button" class="btn small" [disabled]="saving()" (click)="n.run!()">{{ n.button }}</button> }
+          @if (n.button && (n.again || !why())) { <button type="button" class="btn small" [disabled]="busy()" (click)="n.run!()">{{ n.button }}</button> }
         </div>
       }
       @if (along(); as names) {
         <div class="rw">
-          <label><input type="checkbox" [checked]="offices.takeAlong()" [disabled]="saving()" (change)="offices.takeAlong.set($any($event.target).checked)" /><span>Also take off {{ names }}: with these ticks they don’t need them any more.</span></label>
+          <label><input type="checkbox" [checked]="offices.takeAlong()" [disabled]="busy()" (change)="offices.takeAlong.set($any($event.target).checked)" /><span>Also take off {{ names }}: with these ticks they don’t need them any more.</span></label>
         </div>
       }
       @if (differText()) {
@@ -38,10 +38,10 @@
         </div>
         @if (differOpen()) {
           @for (p of extra(); track part(p)) {
-            <div class="rw one"><span>Extra: {{ part(p) }}</span>@if (mayPart(p, false)) { <button type="button" class="btn small" [disabled]="saving()" [attr.aria-label]="'Take off ' + part(p)" (click)="putPart(p, false)">Take off</button> }</div>
+            <div class="rw one"><span>Extra: {{ part(p) }}</span>@if (mayPart(p, false)) { <button type="button" class="btn small" [disabled]="busy()" [attr.aria-label]="'Take off ' + part(p)" (click)="putPart(p, false)">Take off</button> }</div>
           }
           @for (p of less(); track part(p)) {
-            <div class="rw one"><span>Taken away: {{ part(p) }}</span>@if (mayPart(p, true)) { <button type="button" class="btn small" [disabled]="saving()" [attr.aria-label]="'Give back ' + part(p)" (click)="putPart(p, true)">Give back</button> }</div>
+            <div class="rw one"><span>Taken away: {{ part(p) }}</span>@if (mayPart(p, true)) { <button type="button" class="btn small" [disabled]="busy()" [attr.aria-label]="'Give back ' + part(p)" (click)="putPart(p, true)">Give back</button> }</div>
           }
         }
       }
@@ -50,11 +50,11 @@
 
   @if (!t.super_admin) {
     @switch (tab()) {
-      @case ('offices') { <app-person-offices [store]="offices" [busy]="saving()" [self]="self()" [focus]="domain()" /> }
-      @case ('contacts') { <app-person-contacts [store]="contacts" [person]="t.person_id" [busy]="saving()" [self]="self()" /> }
+      @case ('offices') { <app-person-offices [store]="offices" [busy]="busy()" [self]="self()" [focus]="domain()" /> }
+      @case ('contacts') { <app-person-contacts [store]="contacts" [person]="t.person_id" [busy]="busy()" [self]="self()" /> }
       @default {
         <section class="card" aria-label="What they can do">
-          <app-grant-editor [catalog]="catalog()!" [(draft)]="draft" [saved]="saved()" subject="they" [limited]="t.scope !== 'lgu'" [base]="base()" [canToggle]="canToggle" [locked]="saving()" [look]="!!why()" [(selected)]="section" />
+          <app-grant-editor [catalog]="catalog()!" [(draft)]="draft" [saved]="saved()" subject="they" [limited]="t.scope !== 'lgu'" [base]="base()" [canToggle]="canToggle" [locked]="busy()" [look]="!!why()" [(selected)]="section" />
         </section>
       }
     }
