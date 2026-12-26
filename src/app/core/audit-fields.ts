@@ -101,10 +101,11 @@ const KEPT = /^(?:PWD|4Ps|RSBSA|FishR|Official|SitRep|Resident ID)/;
 /** "completeAddress" and "complete_address" are one field. */
 const plain = (key: string) => key.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase();
 
-/** The name of a saved field: "Address", "Date of birth". A payment's own number is its payment number. */
+/** The name of a saved field: "Address", "Date of birth". A payment's own number is its payment number, a role's mode its offices. */
 export function fieldLabel(key: string, record = ''): string {
   const k = plain(key);
   if (k === 'ref') return record === 'payment' ? 'Payment no.' : 'Number';
+  if (k === 'mode' && record === 'role') return 'Offices';
   const own = Object.hasOwn(FIELDS, k) ? FIELDS[k] : plainKey(k.replace(/^is_|_(?:ids?|at|centavos)$/g, ''));
   // The portal writes "center"; the server's own names say "centre".
   return (own.charAt(0).toUpperCase() + own.slice(1)).replace(/([Cc])entre/g, '$1enter');

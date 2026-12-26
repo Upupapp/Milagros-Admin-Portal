@@ -68,6 +68,8 @@ const QUIET = new Set([
   'attached_to',
   // Codes behind a name the entry already says in words ("Gave … the role MDRRMO staff").
   'role_key',
+  // The server's own mark on a role: whether the LGU's list of offices has its office.
+  'listed',
   // How the server came to it, for its own use.
   'changed',
   'fields',
@@ -155,12 +157,22 @@ function textWords(key: string, v: string, names?: AuditNames): string {
   if (CODED.test(key) && /^[a-z][a-z0-9]*(?:[- ][a-z0-9]+)*$/.test(v)) return plainKey(v.replace(/[- ]/g, '_'));
   return v.length > LONG ? v.slice(0, LONG).trimEnd() + '…' : v;
 }
+/** Whose requests somebody with a role sees, in the words of the role's own page (`role-parts.ts`). */
+const ROLE_OFFICES: Readonly<Record<string, string>> = {
+  own: 'Its own office',
+  all: 'Every office',
+  list: 'Offices that were chosen',
+  none: 'No office',
+};
 /** A saved value in words: a list joined, yes or no, dates as dates, an amount in pesos. */
 export function valueWords(key: string, v: unknown, names?: AuditNames, entity?: string): string {
   if (empty(v)) return key === 'tabs' || key === 'grant' ? 'Nothing' : NONE;
   if (typeof v === 'boolean') return v ? 'Yes' : 'No';
   if (typeof v === 'number') return key.endsWith('_centavos') ? peso(v) : String(v);
   if (key === 'scope' && v === 'lgu') return 'Whole LGU';
+  // Only a role has this one: each person with it works for their own barangays.
+  if (key === 'scope' && v === 'barangay') return 'Own barangays';
+  if (key === 'mode' && entity === 'role' && typeof v === 'string' && ROLE_OFFICES[v]) return ROLE_OFFICES[v];
   if (typeof v === 'string') return textWords(key, v, names);
   if (Array.isArray(v)) {
     if (key === 'office_access' || key === 'officeAccess')
@@ -401,7 +413,7 @@ function saved(o: Saved, depth: number, t: Telling): Change[] {
     } else if (any(obj(v))) {
       if (depth < 2) out.push(...saved(obj(v), depth + 1, t));
     } else {
-      const said = valueWords(key, v, t.names);
+      const said = valueWords(key, v, t.names, t.entity);
       if ((said !== v || !isId(v)) && !(NAMING.test(key) && t.says?.includes(said))) out.push(say(label, said));
     }
   }

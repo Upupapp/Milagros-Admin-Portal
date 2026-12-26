@@ -367,6 +367,7 @@ export const AUDIT_ROWS = `
   @container log (max-width: 34rem) {
     .log > li { grid-template: 'what what go' auto 'at who go' auto / max-content minmax(0, 1fr) auto; gap: var(--s-1) var(--s-2); }
   }
-  @media (pointer: coarse) { a.rec { padding-block: var(--s-2); } }
+  /* Room for a finger around the record's name that doesn't push the lines apart. */
+  @media (pointer: coarse) { a.rec { margin-block: calc(-1 * var(--s-2)); padding-block: var(--s-2); } }
   .foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
 `;

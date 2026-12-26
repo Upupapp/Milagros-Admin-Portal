@@ -195,6 +195,29 @@ describe('The lines under an entry of a record’s history (L6, W56)', () => {
     expect(auditSentence(gone)).toContain('Coastal cleanup');
     expect(under(gone)).toEqual(['Status: Published']);
   });
+  it('says a role’s offices as its page does, and leaves out the server’s own mark about the list of offices', () => {
+    const role = {
+      title: 'Desk staff',
+      office: 'MSWDO',
+      level: 'Staff',
+      listed: true,
+      scope: 'lgu',
+      offices: {
+        relief: { mode: 'own', office_ids: [] },
+        reports: { mode: 'own', office_ids: [] },
+        damage: { mode: 'all', office_ids: [] },
+      },
+    };
+    const lines = under(entry('role.create', null, role));
+    expect(lines).toEqual(
+      expect.arrayContaining(['Office: MSWDO', 'Level: Staff', 'Barangays: Whole LGU', 'Offices: Its own office', 'Offices: Every office']),
+    );
+    expect(lines.filter((x) => x.startsWith('Offices: '))).toHaveLength(2);
+    expect(lines.join(' ')).not.toMatch(/Listed|Mode/);
+    expect(under(entry('role.update', role, { ...role, listed: false, scope: 'barangay' }))).toEqual([
+      'Barangays: Whole LGU → Own barangays',
+    ]);
+  });
   it('adds nothing under a look, a status the sentence says, and a time that is the entry’s own', () => {
     expect(under(entry('resident.read', null, { fields: ['name'] }))).toEqual([]);
     expect(under(entry('request.transition', { status: 'Submitted' }, { status: 'Under Review' }))).toEqual([]);

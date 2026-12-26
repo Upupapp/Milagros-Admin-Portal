@@ -221,7 +221,8 @@ const asEntry = (r: AuditRef): AuditEntry => ({
     .was { color: var(--slate); font-weight: 400; } .to { margin: 0 var(--s-2); color: var(--muted); font-weight: 400; }
     .lnk { padding: 0; border: 0; background: none; color: var(--brand-700); font: inherit; font-weight: 500; cursor: pointer; } .lnk:hover { text-decoration: underline; }
     .more .lnk { margin-top: var(--s-1); }
-    @media (pointer: coarse) { .lnk { min-height: var(--ctl); } }
+    /* Room for a finger around "Show" that doesn't push the lines apart. */
+    @media (pointer: coarse) { .lnk { position: relative; } .lnk::after { content: ''; position: absolute; inset: calc(-1 * var(--s-3)) calc(-1 * var(--s-2)); } }
     @container log (max-width: 52rem) { .hist > li { grid-template: 'at what' auto 'at who' auto 'at more' auto / 4rem minmax(0, 1fr); } }
     @container log (max-width: 34rem) {
       .hist > li { grid-template: 'what what' auto 'at who' auto 'more more' auto / max-content minmax(0, 1fr); }
