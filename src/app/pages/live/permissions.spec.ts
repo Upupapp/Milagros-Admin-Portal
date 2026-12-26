@@ -688,7 +688,9 @@ describe("one staff member's page", () => {
     tick(page('relief-and-logistics'));
     press('Save');
     await settle(() => router.url.startsWith('/access/admin-users'));
-    expect(said.mock.calls.at(-1)![0]).toContain('Any offices they have for Relief & logistics stay set until the Super Admin takes them off.');
+    expect(said.mock.calls.at(-1)![0]).toContain(
+      'Any offices they have for Relief & logistics stay set until the Super Admin takes them off.',
+    );
   });
 
   it('Offices: every section they can open at once, saved exactly as chosen, a warehouse only under its office', async () => {
