@@ -530,11 +530,12 @@ export class StaffCreatePage {
     }
     const w = this.wanted();
     if (w && e instanceof ApiError && (e.code === 'NAME_TAKEN' || e.code === 'DUPLICATE')) {
-      this.people.set(await this.api.everyone().catch(() => this.people()));
+      const everyone = await this.api.everyone().catch(() => null);
+      if (everyone) this.people.set(everyone);
       return this.refuse(
         e.code === 'NAME_TAKEN'
           ? { name: { value: w.name, text: 'Someone else has this name. Add a middle initial or the office.' } }
-          : { email: { value: w.email, text: usedBy(e) } },
+          : { email: { value: w.email, text: usedBy(e, !!everyone) } },
       );
     }
     const at: Refusals = {};
@@ -630,11 +631,13 @@ export class StaffCreatePage {
 
 /**
  * Whose email it is when nobody in the staff list has it. A newer server says so (`details.account`); today's only says that
- * it is used, and then it is a resident's, or of someone whose staff account was deleted.
+ * it is used, and then it is a resident's, or of someone whose staff account was deleted. When the staff list couldn't be read
+ * again (`read`), it may also be a colleague's new account, so no more is said than what is sure.
  */
-function usedBy(e: ApiError): string {
+function usedBy(e: ApiError, read: boolean): string {
   const who = (e.details as { account?: string } | undefined)?.account;
   if (who === 'resident') return "This email belongs to a resident's account in the app. Use another email.";
   if (who === 'deleted') return 'This email belonged to a staff account that was deleted. Use another email.';
+  if (who === 'staff' || !read) return 'This email already has an account. Look for it in Admin users, or use another email.';
   return "This email already has an account: a resident's in the app, or a staff account that was deleted. Use another email.";
 }

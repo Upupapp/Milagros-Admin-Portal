@@ -1086,4 +1086,17 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
     expect(p.el().querySelector('.gives')!.textContent).toContain('Sakuna');
     expect(p.text()).not.toContain("couldn't be read");
   });
+
+  it.each([[undefined], [{ account: 'staff' }]])(
+    'a used email, and the staff list could not be read again: says only what is sure (N3, %j)',
+    async (details) => {
+      const p = await open();
+      p.fill();
+      staff.next('POST', NEW, () => envelope(409, 'DUPLICATE', 'taken', { details }));
+      staff.next('GET', NEW, lost);
+      p.press('Create account');
+      await p.says('This email already has an account. Look for it in Admin users, or use another email.');
+      expect(p.text()).not.toContain("a resident's");
+    },
+  );
 });
