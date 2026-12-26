@@ -62,8 +62,9 @@ since 19 December 2026 (option A, below). Anyone who can open Permissions but no
 - **What the contact actions mean** is on the role's Emergency contacts tab, beside each tick box (it was the Roles ›
   Emergency contacts table, removed because it repeated the editor).
 - **Access the portal no longer lists** is taken off by itself on the next save, and named in the review.
-- **History.** Access control › Audit log has no tabs: Who and Record filters, and a double-click on a row opens that
-  record's whole history (`/access/audit-log/history`; an emergency contact opens its own history page).
+- **History.** Access control › Audit log has no tabs: choices for the days, for personal files and for views, and Who and
+  Record filters. One press on a row opens that record's whole history (`/access/audit-log/history`; an emergency contact
+  opens its own history page).
 
 The law behind each position (below) is kept here and in the role's Legal basis field; it is not shown on the role
 (owner, 18 Dec 2026), because staff do not need it to work.
