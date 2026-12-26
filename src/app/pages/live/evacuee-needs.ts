@@ -5,6 +5,7 @@ import { ApiError, describeError } from '../../core/api-client';
 import { BarangayIds } from '../../core/incident-register-api';
 import { plural, reasonText } from '../../core/overview';
 import { CentreAnalytics, SakunaAnalyticsApi, SupportNeeds, blockState, last90, newField, usable } from '../../core/sakuna-analytics-api';
+import { ServerClock } from '../../core/server-clock';
 import { KpiCard } from '../kpi-card';
 import { BOARD_STYLES } from '../board/board-kit';
 import { num } from '../../core/money';
@@ -83,6 +84,7 @@ export class EvacueeNeeds {
   private readonly access = inject(AccessService);
   private readonly api = inject(SakunaAnalyticsApi);
   private readonly ids = inject(BarangayIds);
+  private readonly serverClock = inject(ServerClock);
   protected readonly reply = signal<CentreAnalytics | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
@@ -257,7 +259,7 @@ export class EvacueeNeeds {
       const scope = this.access.scopeFilter();
       const barangay_id = scope && scope !== 'ALL' ? (await this.ids.byName()).get(scope) : undefined;
       if (scope && scope !== 'ALL' && !barangay_id) throw new ApiError(0, 'BARANGAY_UNKNOWN', 'Barangay not found');
-      const r = await this.api.centres({ ...last90(), barangay_id });
+      const r = await this.api.centres({ ...last90(this.serverClock.near()), barangay_id });
       if (epoch === this.epoch) this.reply.set(r);
     } catch (e) {
       if (epoch === this.epoch) {

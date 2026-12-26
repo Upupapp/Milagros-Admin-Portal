@@ -548,6 +548,75 @@ describe('A4 content pages from the server (API mode)', () => {
     );
   });
 
+  it('events: the counts on the filter buttons follow an archive made under Published (C16)', async () => {
+    fc.db['events'].push({ ...fc.db['events'][0], id: 'e2', title: 'Old bazaar', status: 'Archived' });
+    const ui = await open('sa', '/balita/events');
+    await ui.settle(() => ui.text().includes('Published · 1') && ui.text().includes('Archived · 1'));
+    ui.click(/^Published/);
+    await ui.settle(() => !ui.text().includes('Old bazaar') && ui.text().includes('Eye screening'));
+    ui.click('Eye screening');
+    ui.click('Archive');
+    ui.click('Archive', '[role=alertdialog] button');
+    await ui.settle(() => ui.text().includes('Published · 0'));
+    expect(ui.text()).toContain('Archived · 2');
+  });
+
+  it('pop-ups: New offers only the tabs without one, and says so when every tab has one (C19)', async () => {
+    const poster = (tab: string) => ({
+      id: 'p-' + tab,
+      key: tab,
+      status: 'Live',
+      live: { tab, title: 'Poster ' + tab, audience: 'everyone' },
+      draft: null,
+      edited_by: 'Seed',
+      edited_at: null,
+      version: 1,
+    });
+    let tabs = ['home', 'tulong', 'balita', 'events', 'dokyu'];
+    api.on(
+      (c) => (c.path === '/staff/posters' && c.method === 'GET' ? { status: 200, body: { items: tabs.map(poster) } } : undefined),
+      true,
+    );
+    let ui = await open('sa', '/app-content/tab-pop-up-posters');
+    await ui.settle(() => ui.text().includes('Poster dokyu'));
+    ui.click(/New pop-up/);
+    expect(ui.text()).toContain('All app tabs already have a pop-up');
+    expect(ui.text()).toContain('open its current pop-up in the list and press Edit.');
+    expect(ui.field('App tab')).toBeFalsy();
+    const buttons = Array.from(document.querySelectorAll('[role=alertdialog] button')).map((b) => b.textContent!.trim());
+    expect(buttons).toEqual(['OK']);
+    ui.click('OK', '[role=alertdialog] button');
+    expect(ui.text()).not.toContain('All app tabs already have a pop-up');
+    ui.click('Poster dokyu');
+    expect(ui.text()).toContain('Not edited yet');
+    expect(ui.text()).not.toContain('by Seed');
+    TestBed.inject(AccessService).signOut();
+    TestBed.resetTestingModule();
+    tabs = ['home', 'tulong', 'dokyu'];
+    ui = await open('sa', '/app-content/tab-pop-up-posters');
+    await ui.settle(() => !!ui.find(/New pop-up/));
+    ui.click(/New pop-up/);
+    expect(ui.text()).not.toContain('All app tabs already have a pop-up');
+    const labels = (f: string) => Array.from(ui.field(f)!.querySelectorAll('option')).map((o) => o.textContent!.trim());
+    expect(labels('App tab')).toEqual(['Balita', 'Events']);
+    expect(ui.field('App tab')!.value).toBe('balita');
+    expect(labels('Shown to')).toEqual(['Everyone', 'Verified residents']);
+    // A new one is made in a box over the page (Kim, 26 Dec 2026); Escape closes it.
+    const box = () => document.querySelector('[role=dialog][aria-labelledby=ed-h]');
+    expect(box()!.contains(ui.field('App tab')!)).toBe(true);
+    expect(document.querySelectorAll('#ed-h').length).toBe(1);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await ui.settle(() => !box());
+    // An existing one is edited in the same box, and shows its own tab, which cannot change.
+    ui.click('Poster home');
+    ui.click('Edit');
+    expect(ui.field('App tab')!.value).toBe('home');
+    expect(box()!.contains(ui.field('App tab')!)).toBe(true);
+    ui.click('Cancel', '[role=dialog] button');
+    await ui.settle(() => !box());
+    expect(ui.find('Edit')).toBeTruthy();
+  });
+
   it('events: publishing one that is already over asks first; one still to come does not (content-30)', async () => {
     fc.db['events'].push(
       { ...fc.db['events'][0], id: 'e2', title: 'Past drive', status: 'Draft', starts_on: '2020-12-02', ends_on: null },
@@ -1120,6 +1189,14 @@ describe('content form rules', () => {
     expect(check(' health ', items[1])).toContain('another category already has this name');
     expect(check('Health', items[0])).toBeNull(); // its own name
     expect(check('Schools', null)).toBeNull();
+  });
+
+  it('a record nobody edited says so, never "Not yet by Seed" (C19, C20)', () => {
+    for (const area of ['posters', 'welcome']) {
+      const last = AREAS[area].facts.find((f) => f.label === 'Last edit')!;
+      expect(last.value({ id: 'x', edited_at: null, edited_by: 'Seed' })).toBe('Not edited yet');
+      expect(last.value({ id: 'x', edited_at: '2026-12-03T01:00:00Z', edited_by: 'Content editor' })).toBe('3 Dec 2026 by Content editor');
+    }
   });
 
   it('welcome lines stop at 25 characters with a counter, and a screen without a picture shows the built-in one (content-23, X03)', () => {

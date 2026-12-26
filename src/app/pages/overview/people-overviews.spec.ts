@@ -356,14 +356,26 @@ describe('DB-33 Payments overview', () => {
     expect(text).not.toMatch(/bank transfer|deposit|treasury confirm|confirmed by treasury|Confirm with/i);
   });
 
-  it('collected is net of refunds; pending means a checkout started; problems name failed, expired and refunded', async () => {
+  it('collected is net of refunds; pending is not paid yet, online or at the office; problems name failed, expired and refunded', async () => {
     const { tile, block } = await render(PaymentsOverview, PAYMENTS);
     expect(tile('Collected')).toBe('Collected ₱100.00 ↑ ₱100.00 Up ₱100.00 on the previous 7 days Paid, net of refunds, in range');
-    expect(tile('Pending')).toBe('Pending 1 Checkout started, not yet paid');
+    expect(tile('Pending')).toBe('Pending 1 Not paid yet, online or at the office');
     // GF-30: the board's "Failed or expired" card names both stored states; P-k5 is the e-wallet share.
     expect(tile('Failed or expired')).toBe('Failed or expired 2 ↓ 1 Down 1 on the previous 7 days 1 failed · 1 expired, started in range');
     expect(tile('Paid by e-wallet')).toBe('Paid by e-wallet 80% GCash and Maya, of the amount collected');
     expect(block('Problems')).toContain('Failed 1 Expired 1 Refunded 0 Reconciliation discrepancies Not in your access');
+  });
+
+  it('a card counting two states opens a list with both (P9)', async () => {
+    const { el, tile } = await render(PaymentsOverview, PAYMENTS);
+    const href = (label: string) =>
+      Array.from(el.querySelectorAll('.tile'))
+        .find((x) => x.textContent!.trim().startsWith(label))!
+        .querySelector('a')!
+        .getAttribute('href');
+    expect(tile('Payments')).toContain('Paid in range, refunded ones included');
+    expect(href('Payments')).toContain('status=paid-or-refunded');
+    expect(href('Failed or expired')).toContain('status=failed-or-expired');
   });
 
   it('prints pesos and counts per method, lists request references only, and words statuses as stored', async () => {

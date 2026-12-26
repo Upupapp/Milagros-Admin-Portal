@@ -1414,7 +1414,7 @@ export class Disasters {
     this.evacFailed.set(false);
     this.evacSay.set('Reading today’s counts…');
     try {
-      const r = await this.analyticsApi.centres(last90());
+      const r = await this.analyticsApi.centres(last90(this.serverClock.near()));
       if (epoch !== this.evacEpoch) return;
       const c = centresInside(r, { everyOffice: this.access.current().superAdmin }),
         failed = !c && [r.managed, r.roster].some((b) => b?.status === 'unavailable');
@@ -1435,7 +1435,7 @@ export class Disasters {
     this.advReply.set(null);
     if (!id || !this.canAdvisories()) return;
     try {
-      const r = await this.analyticsApi.advisories({ ...last90(), event_id: id });
+      const r = await this.analyticsApi.advisories({ ...last90(this.serverClock.near()), event_id: id });
       if (epoch === this.advEpoch) this.advReply.set(r);
     } catch (e) {
       if (epoch !== this.advEpoch) return;

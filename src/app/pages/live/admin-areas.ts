@@ -1,5 +1,5 @@
 import type { ContentItem } from '../../core/content-api';
-import { Area, lines, nullIfBlank, orNot, s, taken, when } from './content-areas';
+import { Area, lastEdit, lines, nullIfBlank, orNot, s, taken, when } from './content-areas';
 import { fmtDate } from '../../core/dates';
 import { num } from '../../core/money';
 import { barangayHall } from '../../core/barangays';
@@ -376,7 +376,7 @@ export const A5_AREAS: Record<string, Area> = {
       {
         label: 'Last edit',
         keys: ['edited_by', 'updated_at'],
-        value: (x) => when(x['updated_at']) + (x['edited_by'] ? ' by ' + s(x['edited_by']) : ''),
+        value: (x) => lastEdit(x['updated_at'], x['edited_by']),
       },
     ],
     fields: [
@@ -462,7 +462,7 @@ export const A5_AREAS: Record<string, Area> = {
       {
         label: 'Last edit',
         keys: ['edited_by', 'updated_at'],
-        value: (x) => fmtDate(s(x['updated_at'])) + (x['edited_by'] ? ' by ' + s(x['edited_by']) : ''),
+        value: (x) => lastEdit(x['updated_at'], x['edited_by']),
       },
     ],
     fields: [

@@ -5,7 +5,8 @@ import { ApiError } from '../../core/api-client';
 import { bareBarangay } from '../../core/barangays';
 import { DamageApi } from '../../core/damage-api';
 import type { DamageAssessment, DamageEvent } from '../../core/damage-api';
-import { fmtDate, manilaDay } from '../../core/dates';
+import { fmtDate } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { EvacuationApi } from '../../core/evacuation-api';
 import { IncidentRegisterApi, recordRoute, statusLabel } from '../../core/incident-register-api';
 import type { RegisterItem } from '../../core/incident-register-api';
@@ -232,6 +233,9 @@ export class DamageBarangayRecords {
   private readonly evacuation = inject(EvacuationApi);
   private readonly damage = inject(DamageApi);
   private readonly reliefApi = inject(ReliefDistributionApi);
+  private readonly serverClock = inject(ServerClock);
+  /** The last day the disaster's records are read for. */
+  private readonly today = computed(() => this.serverClock.today());
   protected readonly shown = SHOWN;
   /** A part the server refuses says so, as Overview and Reports do, with no "Try again" (live run H2.TGT.2). */
   protected readonly denied = NOT_IN_ACCESS;
@@ -283,7 +287,7 @@ export class DamageBarangayRecords {
     if (this.canReports())
       return {
         link: ['/sakuna/reports-and-executive'],
-        query: { period: 'custom', from: this.from() || manilaDay(), to: manilaDay(), event: this.eventId(), barangay: this.barangay() },
+        query: { period: 'custom', from: this.from() || this.today(), to: this.today(), event: this.eventId(), barangay: this.barangay() },
         words: 'See these hand-outs in Reports',
       };
     if (!this.canNeeds()) return null;
@@ -323,7 +327,7 @@ export class DamageBarangayRecords {
     this.incidents.set({ state: 'reading' });
     try {
       const page = await this.register.list(
-        { event_id: this.eventId(), barangay_id: this.barangayId(), ...(this.from() ? { from: this.from(), to: manilaDay() } : {}) },
+        { event_id: this.eventId(), barangay_id: this.barangayId(), ...(this.from() ? { from: this.from(), to: this.today() } : {}) },
         null,
         10,
         signal,
@@ -392,7 +396,7 @@ export class DamageBarangayRecords {
     this.relief.set({ state: 'reading' });
     try {
       const r = await this.reliefApi.get(
-        { from: this.from() || manilaDay(), to: manilaDay(), barangay_ids: this.barangayId(), event_id: this.eventId() },
+        { from: this.from() || this.today(), to: this.today(), barangay_ids: this.barangayId(), event_id: this.eventId() },
         signal,
       );
       if (signal?.aborted) return;

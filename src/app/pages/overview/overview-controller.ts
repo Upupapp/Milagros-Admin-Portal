@@ -5,6 +5,7 @@ import { map } from 'rxjs';
 import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { Clock } from '../../core/clock';
+import { ServerClock } from '../../core/server-clock';
 import { BarangayIds } from '../../core/incident-register-api';
 import {
   BAD_SHAPE,
@@ -32,6 +33,9 @@ import {
   stateOf,
 } from '../../core/overview';
 import { AutoRefresh } from '../live/live-refresh';
+
+/** Midday of a day in Milagros: the ranges count their days from it. */
+const noon = (day: string) => new Date(day + 'T12:00:00+08:00');
 
 /** The query an analytics endpoint takes: the page's filters, as the server names them. */
 export type ApiQuery = Record<string, string>;
@@ -65,6 +69,7 @@ export class OverviewController {
   private readonly route = inject(ActivatedRoute);
   private readonly ids = inject(BarangayIds);
   private readonly clock = inject(Clock);
+  private readonly serverClock = inject(ServerClock);
   private readonly readers: ReaderImpl<unknown>[] = [];
   private abort: AbortController | null = null;
   private epoch = 0;
@@ -77,12 +82,14 @@ export class OverviewController {
     { initialValue: {} as Record<string, string | undefined> },
   );
 
+  /** Today by the server's clock: on a computer whose date is wrong, "Last 7 days" ended on another day (26 Dec 2026). */
+  readonly today = computed(() => this.serverClock.today(this.clock.now()));
   /** The barangays this person may pick, from their own scope. */
   readonly choices = computed(() => barangayChoices(this.access.current(), this.section));
   readonly filters: Signal<OverviewFilters> = computed(() => {
-    // Read again on a new day: "Last 7 days" ends today.
-    this.clock.today();
     return filtersFromQuery(this.query(), {
+      // Read again on a new day: "Last 7 days" ends today.
+      now: noon(this.today()),
       section: this.section,
       barangays: this.choices().names,
       header: this.access.scopeFilter(),
@@ -150,16 +157,16 @@ export class OverviewController {
       });
     // O6 (25 Dec 2026): left open past midnight, the page stopped at yesterday, and the night's reports were in no figure. A
     // period picked on the page is in the address with its dates, so those move on too; dates of their own stay.
-    let day = untracked(this.clock.today);
+    let day = untracked(this.today);
     effect(() => {
-      const today = this.clock.today(),
+      const today = this.today(),
         was = day;
       day = today;
       if (today === was) return;
       untracked(() => {
         const from = this.query()['from'],
           to = this.query()['to'];
-        const preset = from && to ? presetOf(from, to, new Date(was + 'T12:00:00+08:00')) : 'custom';
+        const preset = from && to ? presetOf(from, to, noon(was)) : 'custom';
         if (preset !== 'custom') this.set({ preset }, true);
       });
     });
@@ -216,7 +223,8 @@ export class OverviewController {
     const f = { ...this.filters(), ...patch };
     // Before the address changes: "All" leaves the key out of the address, so the remembered value must already be blank.
     if (patch.section !== undefined) this.opts.remember?.set(patch.section);
-    if (patch.preset && patch.preset !== 'custom') Object.assign(f, presetRange(patch.preset as Exclude<RangePreset, 'custom'>));
+    if (patch.preset && patch.preset !== 'custom')
+      Object.assign(f, presetRange(patch.preset as Exclude<RangePreset, 'custom'>, noon(this.today())));
     if (rangeProblem(f.from, f.to, MAX_RANGE_DAYS_OF[this.section])) return;
     void this.router.navigate([], {
       relativeTo: this.route,

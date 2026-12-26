@@ -82,6 +82,7 @@
       @if(model.selection();as selection) {
         <section class="card"><h2>{{phaseName(model.phase())}}</h2><p><strong>{{selection.source.centre_label}} / {{selection.source.room_label}}</strong> → <strong>{{selection.destination.centre_label}} / {{selection.destination.room_label}}</strong></p>
           <ul>@for(id of selection.member_ids;track id){<li>{{memberName(id)}}</li>}</ul>
+          @if(arrivalNote();as others){<p class="notice" role="status">{{others}}</p>}
           @if(model.phase()==='reserve'){<p class="notice">Reservation keeps these people recorded at the source. Destination reserved counts change when the reservation is recorded.</p>}
           @else if(model.phase()==='cancel'){<p class="notice">Cancelling frees the reserved place. It doesn’t record anyone leaving or coming back.</p>}
           @else {

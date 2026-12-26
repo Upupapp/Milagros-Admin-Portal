@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { readOverviewQuery, undatedNote } from '../../core/list-filters';
+import { PAYMENT_PAIRS, readOverviewQuery, undatedNote } from '../../core/list-filters';
 import { AccessService, can, canOpenRequest, canRecordPayment } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
@@ -137,11 +137,15 @@ export class LivePayments {
   private readonly api = inject(ServicesApi);
   protected readonly tab = tabByKey('payments')!;
   protected readonly desc = pageFor('payments', 'transactions')?.desc ?? 'Every payment for a request.';
-  protected readonly statuses = ['All', 'pending', 'paid', 'refund_due', 'refunded', 'failed', 'expired'];
   protected readonly methods = ['All', 'Onsite', 'GCash', 'Maya'];
   /** §9: status, method and barangay from an overview tile's link. */
   private readonly fromOverview = readOverviewQuery(inject(ActivatedRoute), this.access, 'payments');
   protected readonly undated = undatedNote(this.fromOverview);
+  /** The states, and the pair of them an overview card opened this list with ("Failed or expired"). */
+  protected readonly statuses = [
+    ...['All', 'pending', 'paid', 'refund_due', 'refunded', 'failed', 'expired'],
+    ...Object.keys(PAYMENT_PAIRS).filter((p) => p === this.fromOverview.status),
+  ];
   protected readonly status = signal(this.statuses.includes(this.fromOverview.status) ? this.fromOverview.status : 'All');
   protected readonly method = signal(this.methods.includes(this.fromOverview.method) ? this.fromOverview.method : 'All');
   /** Payment, request or Official Receipt no., or the resident's name; asked of the server once typing pauses. */
@@ -267,7 +271,8 @@ export class LivePayments {
     this.error.set('');
     this.noAccess.set('');
     try {
-      const r = await this.api.payments({
+      const pair = PAYMENT_PAIRS[this.status()];
+      const query = {
         status: this.status() === 'All' ? undefined : toRefund ? 'paid' : this.status(),
         refund_due: toRefund || undefined,
         q: this.q() || undefined,
@@ -275,7 +280,8 @@ export class LivePayments {
         barangay: this.scope() || undefined,
         limit: PAGE,
         cursor: cursor ?? undefined,
-      });
+      };
+      const r = await (pair ? this.both(pair, query) : this.api.payments(query));
       if (seq !== this.readSeq) return;
       const byServer = typeof r.paid_centavos === 'number';
       this.rows.update((all) => (cursor ? [...all, ...r.items.filter((x) => !all.some((y) => y.id === x.id))] : r.items));
@@ -296,6 +302,30 @@ export class LivePayments {
     } finally {
       if (seq === this.readSeq) this.loading.set(false);
     }
+  }
+
+  /**
+   * The server lists one state at a time, so a pair is read as two lists put together, newest first. The cursor holds where
+   * each list is (null once it ended) and its totals.
+   */
+  private async both(pair: readonly string[], q: Parameters<ServicesApi['payments']>[0] & { cursor?: string }) {
+    type Part = { status: string; cursor?: string | null; total?: number; paid?: number };
+    const at: Part[] = q.cursor ? JSON.parse(q.cursor) : pair.map((status) => ({ status }));
+    const reads = await Promise.all(
+      at.map((p) => (p.cursor === null ? null : this.api.payments({ ...q, status: p.status, cursor: p.cursor }))),
+    );
+    const now = at.map((p, i): Part => {
+      const r = reads[i];
+      return r ? { status: p.status, cursor: r.next_cursor ?? null, total: r.total, paid: r.paid_centavos } : p;
+    });
+    const sum = (k: 'total' | 'paid') => (now.every((p) => typeof p[k] === 'number') ? now.reduce((n, p) => n + p[k]!, 0) : undefined);
+    return {
+      items: reads.flatMap((r) => r?.items ?? []).sort((a, b) => b.created_at.localeCompare(a.created_at)),
+      total: sum('total'),
+      paid_centavos: sum('paid'),
+      unpaid_requests: reads[0]?.unpaid_requests,
+      next_cursor: now.some((p) => p.cursor !== null) ? JSON.stringify(now) : null,
+    };
   }
 
   protected more() {
@@ -524,7 +554,7 @@ export class LivePayments {
   protected cash = peso;
   protected label(s: string) {
     if (s === 'refund_due') return 'To refund';
-    return s === 'All' ? 'All' : s.charAt(0).toUpperCase() + s.slice(1);
+    return s.charAt(0).toUpperCase() + s.slice(1).replaceAll('-', ' ');
   }
   /** Payments are for Dokyu requests (Tulong never charges). */
   protected kindOf(_p: Payment) {

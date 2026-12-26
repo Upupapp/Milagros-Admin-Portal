@@ -5,7 +5,8 @@ import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
 import { centresInside, placesOf } from '../../core/centres-inside';
 import { Clock } from '../../core/clock';
-import { dateTime, dayTime, manilaDay, realDate, shownFrom } from '../../core/dates';
+import { dateTime, dayTime, realDate, shownFrom } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { NO_STATES, eventChoice, openFirst } from '../../core/disaster-states';
 import { PinnedDisasters } from '../../core/disasters-api';
 import { exportFileName, nameFor } from '../../core/file-names';
@@ -267,8 +268,9 @@ export class ReportsBoard {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly clock = inject(Clock);
-  /** Today in Manila, also past midnight on a page left open. */
-  protected readonly today = this.clock.today;
+  private readonly serverClock = inject(ServerClock);
+  /** Today in Manila by the server's clock, also past midnight on a page left open and on a computer whose date is wrong. */
+  protected readonly today = computed(() => this.serverClock.today(this.clock.now()));
   /** The address the page was opened with: `?period=`, `?from=` and `?to=` (chosen dates), `?event=` and `?barangay=`. */
   private readonly asked = this.route.snapshot?.queryParamMap;
   protected readonly when = dateTime;
@@ -667,7 +669,7 @@ export class ReportsBoard {
 
   setPeriod(v: string) {
     this.period.set(v);
-    const r = periodRange(v, manilaDay());
+    const r = periodRange(v, this.serverClock.today());
     if (!r) return;
     this.to.set(r.to);
     this.from.set(r.from);
@@ -680,7 +682,7 @@ export class ReportsBoard {
   private startDay(k: 'from' | 'to') {
     const p = this.startPeriod();
     if (p === 'custom') return this.asked!.get(k)!;
-    return periodRange(p, manilaDay())![k];
+    return periodRange(p, this.serverClock.today())![k];
   }
   setDay(k: 'from' | 'to', v: string) {
     if (realDate(v)) (k === 'from' ? this.from : this.to).set(v);
@@ -717,7 +719,7 @@ export class ReportsBoard {
       return;
     }
     // Days ahead have no figures; they would show as empty days and run on in the print.
-    if (this.to() > manilaDay()) {
+    if (this.to() > this.serverClock.today()) {
       this.error.set('The last day can’t be after today.');
       return;
     }

@@ -50,7 +50,6 @@ import { CHARTS, ChartHover, ChartTip, Column, Layer, LegendItem, Part, dayShort
 import { readableKeys, seriesOf, weekAgoChange, withSpark } from '../../core/board-series';
 import { OCCUPANCY_NOTE, occupancyBand } from './bands';
 import { SectionCard } from './section-cards';
-import { Clock } from '../../core/clock';
 import { CoordinationApi } from '../../core/coordination-api';
 import { LEVEL_LABEL, PinnedDisasters } from '../../core/disasters-api';
 import { sakunaEntries } from '../../core/sakuna-groups';
@@ -626,7 +625,6 @@ export class SakunaOverview {
   // ------------------------------------------------------------ FI-49: the upkeep part
   /** The lists are read only when the Upkeep part is open (eight sources, some one read per center or barangay). */
   readonly upkeep = new UpkeepReader();
-  private readonly clock = inject(Clock);
   private readonly allQuery = toSignal(
     this.route.queryParamMap.pipe(map((m) => Object.fromEntries(m.keys.map((k) => [k, m.get(k) ?? ''])) as Record<string, string>)),
     { initialValue: {} as Record<string, string> },
@@ -1582,7 +1580,7 @@ export class SakunaOverview {
       if (this.part() !== 'upkeep') return;
       this.access.current();
       // Edge check R2: past midnight the lists are read again for the new day, so what fell due says so.
-      const day = this.clock.today();
+      const day = this.ctl.today();
       untracked(() => this.upkeep.load(this.upkeep.today() !== day));
     });
     // FI-29: the waiting lists likewise, when their part opens; viewing as someone else reads them again (as nothing).

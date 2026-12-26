@@ -69,7 +69,7 @@ describe('Table toolbar and footer (owner, 12 Dec 2026, option B)', () => {
   it('C7 (25 Dec 2026): on a phone a fact takes one short line, and the arrow none', () => {
     // The table's own cell padding and lines come first; the phone's rules must stand after them to win.
     const phone = TABLE_STYLES.split('@media (max-width: 960px)')[1] ?? '';
-    expect(phone).toMatch(/\.tlist td \{ padding-block: 0; border-bottom: 0; \}/);
+    expect(phone).toMatch(/\.tlist td \{ padding: 0 var\(--s-1\); border-bottom: 0; \}/);
     expect(phone).toMatch(/\.tlist td\.tgo \{ display: none; \}/);
   });
 });

@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { dateTime } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { DisastersApi, canReadDisasters } from '../../core/disasters-api';
 import { Import, ImportKind, ImportsApi, RowOutcome, StoredRow } from '../../core/imports-api';
 import { RemoteList } from '../../core/remote-list';
@@ -171,6 +172,7 @@ export class ImportSummary {
   private readonly api = inject(ImportsApi);
   private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private readonly disasters = inject(DisastersApi);
   protected readonly num = num;
   readonly id = input.required<string>();
@@ -217,7 +219,9 @@ export class ImportSummary {
     const r = IMPORT_KINDS[i.kind as ImportKind]?.records;
     if (!r || !r.opens(me)) return null;
     // Imported reports are older than the register's default 90 days: open it on the imported ones over 10 years.
-    return i.kind === 'incidents' ? { ...r, query: { ...r.query, source: 'imported', ...importedIncidentRange() } } : r;
+    return i.kind === 'incidents'
+      ? { ...r, query: { ...r.query, source: 'imported', ...importedIncidentRange(this.serverClock.near()) } }
+      : r;
   });
 
   protected readonly rows = new RemoteList<StoredRow>(async (cursor) => {

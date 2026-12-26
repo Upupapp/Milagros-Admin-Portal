@@ -12,6 +12,7 @@ import { CommandApi } from '../../core/command-api';
 import { CoordinationApi, CoordinationContact, waitsForApp } from '../../core/coordination-api';
 import { DamageApi, DamageAssessment, allDamageAssessments } from '../../core/damage-api';
 import { ago, instant, manilaDay } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { Disaster, PinnedDisasters, canReadDisasters } from '../../core/disasters-api';
 import { EvacuationApi } from '../../core/evacuation-api';
 import { BarangayIds, typeLabel } from '../../core/incident-register-api';
@@ -182,8 +183,9 @@ export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
   private readonly coverage = inject(ReliefCoverageApi);
   private readonly transfersApi = inject(NormalTransferApi);
   private readonly evacuation = inject(EvacuationApi);
+  private readonly serverClock = inject(ServerClock);
 
-  /** When the lists were read (for "waiting over a day"). */
+  /** When the lists were read, by the server's clock (for "waiting over a day"). */
   readonly now = signal(Date.now());
   /** Viewing as someone else: nothing is read. */
   readonly viewingAs = signal(false);
@@ -200,7 +202,7 @@ export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
     return this.access.current().id + (this.access.viewingAs() ? ':as' : '');
   }
   protected begin(now: number): void {
-    this.now.set(now);
+    this.now.set(this.serverClock.near(now));
     this.viewingAs.set(!!this.access.viewingAs());
   }
   protected readLists(s: AbortSignal, run: RunList<WaitingKind, WaitingRow>, on: (kind: WaitingKind) => boolean): void {

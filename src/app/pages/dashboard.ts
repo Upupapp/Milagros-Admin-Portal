@@ -296,7 +296,7 @@ export class Dashboard {
       {
         label: statusText('Mark to Release'),
         value: fmt(t.release),
-        note: 'Waiting for pickup',
+        note: 'Dokyu, waiting for pickup',
         icon: 'box',
         tone: 'green',
         link: this.link('dokyu', 'release-and-pickup'),

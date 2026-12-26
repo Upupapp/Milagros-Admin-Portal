@@ -980,7 +980,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'Add a pop-up',
       target: 'app-live-content-board app-page-frame .btn.gold',
-      body: 'New pop-up asks for a picture, a title, the app tab, a caption, subtitle and tagline, and who sees it. You only see the button when your access allows.',
+      body: 'Press New pop-up for a tab that has none, and fill in the form. Each app tab can have only one. To change a pop-up, open it in the list and press Edit.',
     },
     {
       title: 'The list',

@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, signal, untracked } from '@angular/core';
 import { manilaDay } from './dates';
 
 /**
@@ -11,6 +11,7 @@ import { manilaDay } from './dates';
  * somebody typed is sent as typed. Ages and lists on screen can keep the computer's clock ({@link Clock}).
  *
  * `today()` is the day by that clock, for a day the portal offers and for the latest day it takes (live check, 26 Dec 2026).
+ * `near()` is the time that day is worked out from, for the days a list or a figure covers and for what is overdue or expired.
  */
 @Injectable({ providedIn: 'root' })
 export class ServerClock {
@@ -48,5 +49,14 @@ export class ServerClock {
   /** Today in Milagros, "2026-12-26", or the day at `here`. Read in a computed, it follows when an answer says the time. */
   today(here = Date.now()): string {
     return manilaDay(here + this.dayAhead());
+  }
+
+  /**
+   * About now, by the server's clock: for "the last 7 days", what is overdue and what has expired, and never for a time that is
+   * sent (practice run, 26 Dec 2026: on a computer two days fast, "Last 7 days" went on two days past today and left two days
+   * out). As `today()`, it also knows the time from an answer's `Date` header. Nothing that reads it is told when it changes.
+   */
+  near(here = Date.now()): number {
+    return here + untracked(this.dayAhead);
   }
 }

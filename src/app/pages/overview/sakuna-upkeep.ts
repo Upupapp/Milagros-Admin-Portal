@@ -13,6 +13,7 @@ import { centreStop, shutReasons } from '../../core/centre-readiness-copy';
 import { CommandApi, CommandResourceBundle } from '../../core/command-api';
 import { CoordinationApi, CoordinationContact } from '../../core/coordination-api';
 import { dateShort, dayTime, fmtDate, instant, manilaDay } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { DisastersApi, PinnedDisasters, canReadDisasters } from '../../core/disasters-api';
 import { BarangayIds } from '../../core/incident-register-api';
 import { BlockState } from '../../core/overview';
@@ -127,8 +128,10 @@ export class UpkeepReader extends ListReader<UpkeepKind, UpkeepRow> {
   private readonly relief = inject(ReliefApi);
   private readonly config = inject(API_CONFIG);
 
-  /** The Manila day the lists were read for. */
-  readonly today = signal(manilaDay());
+  private readonly serverClock = inject(ServerClock);
+
+  /** The Manila day the lists were read for, by the server's clock. */
+  readonly today = signal(this.serverClock.today());
 
   constructor() {
     super(UPKEEP_KINDS);
@@ -144,10 +147,10 @@ export class UpkeepReader extends ListReader<UpkeepKind, UpkeepRow> {
     return this.access.current().id;
   }
   protected begin(now: number): void {
-    this.today.set(manilaDay(now));
+    this.today.set(this.serverClock.today(now));
   }
   protected readLists(s: AbortSignal, run: RunList<UpkeepKind, UpkeepRow>, on: (kind: UpkeepKind) => boolean): void {
-    const now = Date.now();
+    const now = this.serverClock.near();
     // Barangay id → name, for lists that name barangays by id. Without it those rows say "Not recorded" for the place.
     const names = this.ids
       .byName()

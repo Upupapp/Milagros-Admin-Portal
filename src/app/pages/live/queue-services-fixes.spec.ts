@@ -156,6 +156,27 @@ describe('Request queue: what waits for whom', () => {
     expect(requests.mock.calls.every(([q]) => q.status !== 'for-release')).toBe(true);
     expect(sourceText('Mobile App')).toBe('Mobile App');
   });
+  it.each([
+    ['Cancelled', false],
+    ['Rejected', false],
+    ['Expired', false],
+    ['Declined', false],
+    ['Under Verification', true],
+    ['Released', true],
+  ])('a request that is %s shows steps in the side preview: %s (T8)', async (status, steps) => {
+    const r = request({ kind: 'tulong', status });
+    const t = mount(
+      DokyuQueueBoard,
+      sa,
+      { requests: queue({ all: 1 }, { all: [r] }), request: vi.fn().mockResolvedValue(r) },
+      { tab: 'tulong', query: { status: 'all' } },
+    );
+    await until(() => !!t.el.querySelector('.bpanel .kvs'), t.tick);
+    const panel = t.el.querySelector('.bpanel')!;
+    expect(panel.querySelector('.tag')!.textContent!.trim()).toBe(status);
+    expect(!!panel.querySelector('app-step-progress')).toBe(steps);
+    if (!steps) expect(panel.textContent).not.toMatch(/Step 1|Next:/);
+  });
   it('puts an appeal to decide under To approve in My work queue (X06)', () => {
     expect(phaseOf('Decide the appeal', 'Under Review')).toBe('decide');
   });

@@ -9,7 +9,13 @@ import { describeError } from '../../core/api-client';
 import { admissionReference, rememberAdmission } from '../../core/command-admission-api';
 import { NormalTransferApi } from '../../core/normal-transfer-api';
 import { NormalTransferModel } from '../../core/normal-transfer-model';
-import { counterText, physicalStageText, transferReasonText, transferStateText } from '../../core/normal-transfer-presentation';
+import {
+  arrivalByOthersText,
+  counterText,
+  physicalStageText,
+  transferReasonText,
+  transferStateText,
+} from '../../core/normal-transfer-presentation';
 import type { Current, Phase, Kind, TransferState } from '../../core/normal-transfer-types';
 import { plainKey } from '../../core/plain-words';
 import { plural } from '../../core/overview';
@@ -107,6 +113,18 @@ export class NormalTransferPage {
         this.model.phase() === 'receive' ? 'Receive evacuation' : 'Manage evacuation',
       ),
   );
+  /**
+   * Who records the arrival, when this person can't at the chosen center: said before anything is reserved, and before the
+   * family leaves (26 Dec 2026). On the arrival itself the server's own reason stands with the transfer.
+   */
+  readonly arrivalNote = computed(() => {
+    const context = this.model.context(),
+      to = this.model.selection()?.destination,
+      phase = this.model.phase();
+    if (!context || !to || (phase !== 'reserve' && phase !== 'depart')) return '';
+    if (context.capabilities.receive.allowed && context.receiving_centre_ids.includes(to.centre_id)) return '';
+    return arrivalByOthersText(to.centre_label, can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Receive evacuation'));
+  });
   readonly confirmationLive = computed(() => {
     this.now();
     const confirmation = this.model.confirmation();

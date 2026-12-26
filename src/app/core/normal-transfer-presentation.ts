@@ -242,6 +242,17 @@ export const RECEIVING_CENTRES_WHERE =
   'The Super Admin gives receiving centers on your page: Access control › Admin users › your name › Offices › Evacuees.';
 
 /**
+ * Said at the choice of a destination, and again before the departure, to someone who can't record the arrival there (practice
+ * run, 26 Dec 2026: a desk read it only once the family had left, and then they stood in no center until somebody else was
+ * found). `mayReceive`: their access has “Receive evacuation”, so only the center is missing.
+ */
+export const arrivalByOthersText = (centre: string, mayReceive: boolean): string =>
+  `You can’t record their arrival at ${centre}: ` +
+  (mayReceive ? 'it isn’t among your receiving centers.' : 'that needs “Receive evacuation” in your access.') +
+  ' Before they leave, make sure someone who receives families there will record it. Nobody yet? ' +
+  (mayReceive ? RECEIVING_CENTRES_WHERE : 'Ask the Super Admin.');
+
+/**
  * A transfer reason in staff words. The server's `detail` is kept where it is already plain; office wording is replaced
  * (live test D5.6, 24 Dec 2026: "Destination receipt: Current explicit receiving-center assignment required").
  */

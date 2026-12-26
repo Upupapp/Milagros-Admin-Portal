@@ -11,7 +11,7 @@ import { NeedsAction, RequestCharts } from '../overview/dashboard-blocks';
 import { DonutChart } from '../overview/charts';
 import { waitDays } from '../../core/service-analytics-api';
 import { Icon } from '../../core/ui';
-import { KpiCard } from '../kpi-card';
+import { KpiCard, KpiPart } from '../kpi-card';
 import { peso, num } from '../../core/money';
 import { dateTime } from '../../core/dates';
 
@@ -83,7 +83,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
           <section class="kpis" aria-label="Key figures">
             @for (k of kpis(); track k.label) {
               <app-kpi-card class="kpi" [label]="k.label" [icon]="k.icon" [tone]="k.tone" [value]="number(k.value)" [note]="k.sub"
-                [delta]="k.rise > 0 ? { text: '+' + number(k.rise) + ' since you looked', tone: 'gold' } : null" [link]="k.link" [linkWords]="k.link ? k.open : ''" />
+                [delta]="k.rise > 0 ? { text: '+' + number(k.rise) + ' since you looked', tone: 'gold' } : null" [link]="k.link" [query]="k.query" [parts]="k.parts" [linkWords]="k.link ? k.open : ''" />
             }
           </section>
         }
@@ -286,6 +286,8 @@ export class LiveDashboard {
             sub: sub(cs),
             link,
             open,
+            query: null as Record<string, string> | null,
+            parts: [] as KpiPart[],
           }
         : null;
     };
@@ -293,6 +295,37 @@ export class LiveDashboard {
       tm = c('tulong', 'mark_to_release'),
       cmd = c('sakuna', 'command_active'),
       older = c('sakuna', 'open_incidents');
+    // The figure counts Dokyu and Tulong together, and no list shows both: the card opens the list of the only one that has
+    // some, and when both do, each part is its own link.
+    const ready = { status: 'Mark to Release' };
+    const dokyuList = this.link('dokyu', 'release-and-pickup')
+      ? { link: this.link('dokyu', 'release-and-pickup'), query: null, words: 'Open Release & pickup' }
+      : { link: this.link('dokyu', 'request-queue'), query: ready, words: 'Open request queue' };
+    const tulongList = this.link('tulong', 'applications')
+      ? { link: this.link('tulong', 'applications'), query: ready, words: 'Open applications' }
+      : { link: this.link('tulong', 'payouts'), query: null, words: 'Open Payouts' };
+    const dText = dm ? 'Dokyu ' + this.number(dm.value) : '',
+      tText = tm ? 'Tulong ' + this.number(tm.value) : '';
+    const both = !!dm?.value && !!tm?.value;
+    const only = !dm || (!dm.value && !!tm?.value) ? tulongList : dokyuList;
+    let pickup = tile(
+      'Ready for pickup',
+      [dm, tm],
+      () => (both ? '' : [dText, tText].filter(Boolean).join(' · ')),
+      both ? null : only.link,
+      only.words,
+    );
+    if (pickup)
+      pickup = {
+        ...pickup,
+        query: both ? null : only.query,
+        parts: both
+          ? [
+              { text: dText, ...dokyuList },
+              { text: tText, ...tulongList },
+            ]
+          : [],
+      };
     // The server sends the command figure only to people who may see those incidents. Without it, a 0 from the older app
     // alone would say that nothing is open when the person just can't see it (dash-15), so the tile is left out.
     const leg = cmd || (older && older.value > 0) ? older : null;
@@ -325,13 +358,7 @@ export class LiveDashboard {
         this.link('tulong', 'applications'),
         'Open applications',
       ),
-      tile(
-        'Ready for pickup',
-        [dm, tm],
-        () => [dm ? 'Dokyu ' + this.number(dm.value) : '', tm ? 'Tulong ' + this.number(tm.value) : ''].filter(Boolean).join(' · '),
-        dm ? this.link('dokyu', 'release-and-pickup') : (this.link('tulong', 'payouts') ?? this.link('tulong', 'applications')),
-        dm ? 'Open Release & pickup' : this.link('tulong', 'payouts') ? 'Open Payouts' : 'Open applications',
-      ),
+      pickup,
       tile(
         'Active incidents',
         [cmd, leg],

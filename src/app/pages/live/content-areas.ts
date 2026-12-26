@@ -26,6 +26,8 @@ export interface Field {
   hint?: string;
   /** Shows "12 of 25" under a text. */
   count?: boolean;
+  /** Each choice is for one record only (a pop-up's app tab): gives the choice a record has. New offers the free ones. */
+  oneEach?: (x: ContentItem) => string;
   /** Set once: locked when editing a saved record, with this reason under it. */
   fixed?: string;
   /** Locked on the records whose value is kept on another page: "{text} {link}." under the field names that page. */
@@ -102,6 +104,10 @@ export interface Area {
   listOnly?: boolean;
   /** A label in the banner (Help & FAQ: "In the app", owner 18 Dec 2026). */
   bannerPill?: string;
+  /** New and Edit open in a box over the page instead of the panel beside the list (Kim, 26 Dec 2026: pop-ups). */
+  formInBox?: boolean;
+  /** Told when New is pressed while every choice of a `oneEach` field is taken (Kim, 26 Dec 2026). */
+  allMade?: { title: string; body: string };
   /** Shown above the list (the server's own note, e.g. "fixed reference data"). */
   note?: string;
   /** Barangay-scoped on the server: a barangay filter is offered within the person's scope. */
@@ -148,6 +154,8 @@ const live = (x: ContentItem) => (x['live'] ?? {}) as Record<string, unknown>;
 export const nullIfBlank = (v: unknown) => (s(v).trim() ? s(v).trim() : null);
 export const lines = (v: unknown) => (Array.isArray(v) ? v : s(v).split('\n')).map((l) => s(l).trim()).filter(Boolean);
 export const when = (iso: unknown) => fmtDate(s(iso)) || 'Not yet';
+/** "3 Dec 2026 by …", or "Not edited yet": a starting record has no real date, and its "Seed" is nobody. */
+export const lastEdit = (at: unknown, by: unknown) => (fmtDate(s(at)) ? fmtDate(s(at)) + (by ? ' by ' + s(by) : '') : 'Not edited yet');
 /** The backend's advisory levels, in words. */
 const LEVEL_LABELS: Record<string, string> = { info: 'Information advisory', warning: 'Warning', danger: 'Danger alert' };
 const levelLabel = (x: ContentItem) => LEVEL_LABELS[s(x['level'])] ?? s(x['level']);
@@ -213,6 +221,8 @@ const BRGY = BARANGAYS.map((b) => b.name);
  * Home, Tulong, Balita and Events from the bottom bar, and Dokyu, opened from Home. The app has no Services or Profile tab.
  */
 const APP_TABS: Record<string, string> = { home: 'Home', tulong: 'Tulong', balita: 'Balita', events: 'Events', dokyu: 'Dokyu' };
+/** Who sees a pop-up, in words (the server keeps `everyone` or `verified`). */
+const audienceName = (v: unknown) => (v === 'verified' ? 'Verified residents' : 'Everyone');
 const tabName = (v: unknown) => APP_TABS[s(v)] ?? cap(s(v));
 /**
  * The LGU photos the app bundles for slots with no uploaded picture (Milagros-Mobile `home_banner_carousel.dart`,
@@ -592,7 +602,7 @@ export const AREAS: Record<string, Area> = {
     facts: [
       { label: 'Live text', keys: [], value: (x) => orNot(live(x)['alt'], 'Not live yet') },
       { label: 'When tapped', keys: ['link'], value: (x) => APP_SCREENS[s(shown(x)['link'])] ?? orNot(shown(x)['link'], 'Nothing opens') },
-      { label: 'Last edit', keys: ['edited_at'], value: (x) => when(x['edited_at']) + (x['edited_by'] ? ' by ' + s(x['edited_by']) : '') },
+      { label: 'Last edit', keys: ['edited_at'], value: (x) => lastEdit(x['edited_at'], x['edited_by']) },
       {
         label: 'Published',
         keys: ['published_at'],
@@ -670,13 +680,13 @@ export const AREAS: Record<string, Area> = {
     columns: [
       { label: 'Pop-up', keys: ['title'], value: (x) => s(shown(x)['title']) },
       { label: 'Tab', keys: ['tab'], value: (x) => tabName(shown(x)['tab']) },
-      { label: 'Shown to', keys: ['audience'], value: (x) => (shown(x)['audience'] === 'verified' ? 'Verified residents' : 'Everyone') },
+      { label: 'Shown to', keys: ['audience'], value: (x) => audienceName(shown(x)['audience']) },
     ],
     facts: [
       { label: 'Caption', keys: ['caption'], value: (x) => orNot(shown(x)['caption'], 'None') },
       { label: 'Subtitle', keys: ['subtitle'], value: (x) => orNot(shown(x)['subtitle'], 'None') },
       { label: 'Live title', keys: [], value: (x) => orNot(live(x)['title'], 'Not live yet') },
-      { label: 'Last edit', keys: ['edited_at'], value: (x) => when(x['edited_at']) + (x['edited_by'] ? ' by ' + s(x['edited_by']) : '') },
+      { label: 'Last edit', keys: ['edited_at'], value: (x) => lastEdit(x['edited_at'], x['edited_by']) },
     ],
     fields: [
       { key: 'title', label: 'Title', type: 'text', required: true, min: 3, max: 120 },
@@ -687,12 +697,13 @@ export const AREAS: Record<string, Area> = {
         options: Object.keys(APP_TABS),
         optionLabel: (v) => APP_TABS[v] ?? v,
         required: true,
+        oneEach: (x) => s(shown(x)['tab'] ?? x['key']),
         fixed: 'The tab cannot change. Edit the pop-up of the other tab, or add one for it.',
       },
       { key: 'caption', label: 'Caption', type: 'text', max: 120 },
       { key: 'subtitle', label: 'Subtitle', type: 'textarea', max: 300 },
       { key: 'tagline', label: 'Tagline', type: 'text', max: 120 },
-      { key: 'audience', label: 'Shown to', type: 'select', options: ['everyone', 'verified'] },
+      { key: 'audience', label: 'Shown to', type: 'select', options: ['everyone', 'verified'], optionLabel: audienceName },
     ],
     createNeed: 'Edit',
     editNeed: 'Edit',
@@ -715,6 +726,11 @@ export const AREAS: Record<string, Area> = {
     }),
     actions: appContent('pop-up', true),
     empty: 'No pop-up posters yet.',
+    formInBox: true,
+    allMade: {
+      title: 'All app tabs already have a pop-up',
+      body: 'Each tab can have only one. To show something new on a tab, open its current pop-up in the list and press Edit.',
+    },
   },
   welcome: {
     key: 'welcome',
@@ -743,7 +759,7 @@ export const AREAS: Record<string, Area> = {
     ],
     facts: [
       { label: 'Live text', keys: [], value: (x) => s(live(x)['line_a']) + ' ' + s(live(x)['line_b']) },
-      { label: 'Last edit', keys: ['edited_at'], value: (x) => when(x['edited_at']) + (x['edited_by'] ? ' by ' + s(x['edited_by']) : '') },
+      { label: 'Last edit', keys: ['edited_at'], value: (x) => lastEdit(x['edited_at'], x['edited_by']) },
       { label: 'Published', keys: ['published_at'], value: (x) => when(x['published_at']) },
     ],
     fields: [

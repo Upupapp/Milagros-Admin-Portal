@@ -695,7 +695,7 @@ export class ReliefNextRoundPage {
     if (!this.name().trim()) return 'Give the operation a name.';
     if (!Number.isFinite(o)) return 'Choose when the operation opens.';
     if (!Number.isFinite(c) || c <= o) return 'The operation must close after it opens.';
-    if (c <= this.clock.now()) return 'The operation must close in the future.';
+    if (c <= this.serverClock.near(this.clock.now())) return 'The operation must close in the future.';
     return '';
   });
   canOpen() {

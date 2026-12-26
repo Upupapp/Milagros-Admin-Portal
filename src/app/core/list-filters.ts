@@ -27,6 +27,12 @@ export interface OverviewQuery {
 /** Not a status: the applications waiting for release, Approved and Ready for pickup together (T29). */
 export const FOR_RELEASE = 'for-release';
 
+/** Two payment states a Payments overview card counts together, so its list shows both. */
+export const PAYMENT_PAIRS: Readonly<Record<string, readonly [string, string]>> = {
+  'paid-or-refunded': ['paid', 'refunded'],
+  'failed-or-expired': ['failed', 'expired'],
+};
+
 export function readOverviewQuery(route: ActivatedRoute, access: AccessService, tab: string): OverviewQuery {
   // A route without query parameters (or a stub of one) reads as no filters.
   const q = route.snapshot?.queryParamMap;

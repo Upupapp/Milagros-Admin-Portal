@@ -454,7 +454,7 @@ export class LiveExecutivePage {
   readonly seen = computed(() => {
     const at = this.plan().observed_at;
     if (!at) return 'When it was seen';
-    return 'Seen ' + (manilaDay(at) === manilaDay() ? 'today, ' : '') + fmtDate(at);
+    return 'Seen ' + (manilaDay(at) === this.serverClock.today() ? 'today, ' : '') + fmtDate(at);
   });
   constructor() {
     revealRefusals(() => this.error());

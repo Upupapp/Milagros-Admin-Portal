@@ -9,6 +9,7 @@ import { STOCK_FILTERS, StockBook, stockFilterOf, unknownStockFilter, type Stock
 import { barangayName, bareBarangay } from '../../core/barangays';
 import { TallyBook, matchesTally, tallyRows, warehousesHolding, type ItemRow } from '../../core/relief-stock-tally';
 import { warehouseInUse } from '../../core/relief-warehouse-remove';
+import { ServerClock } from '../../core/server-clock';
 import { Icon } from '../../core/ui';
 import { OfficeAssignmentHint } from './office-hint';
 import { ActionMenu } from './report-kit';
@@ -182,6 +183,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
 export class ReliefInventoryPage {
   private readonly access = inject(AccessService);
   private readonly config = inject(API_CONFIG);
+  private readonly serverClock = inject(ServerClock);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly stockApi = inject(ReliefStockApi);
@@ -218,9 +220,9 @@ export class ReliefInventoryPage {
     const b = this.scoped();
     return !b || bareBarangay(this.book.barangays().get(w.barangay_id) ?? '').toLowerCase() === b;
   };
-  readonly rows = computed(() => tallyRows(this.ctx()?.warehouses ?? [], this.book.lots()).filter((r) => this.inScope(r.warehouse)));
+  readonly rows = computed(() => this.allRows().filter((r) => this.inScope(r.warehouse)));
   /** Rows of every warehouse, whatever barangay is chosen: what tells "no warehouses yet" from "none in this barangay". */
-  private readonly allRows = computed(() => tallyRows(this.ctx()?.warehouses ?? [], this.book.lots()));
+  private readonly allRows = computed(() => tallyRows(this.ctx()?.warehouses ?? [], this.book.lots(), this.serverClock.near()));
   /** Received and Handed out need the stock record (the ledger). */
   readonly ledger = computed(() => !!this.ctx()?.capabilities.view_ledger);
   /** Remove warehouse (22 Dec 2026): the warehouses in use, which the full list's main view counts. */
@@ -248,7 +250,7 @@ export class ReliefInventoryPage {
     const q = this.query();
     // Reads the names so a search by barangay updates once they arrive.
     this.book.barangays();
-    return this.rows().filter((r) => matchesTally(r, q, this.barangayOf));
+    return this.rows().filter((r) => matchesTally(r, q, this.barangayOf, this.serverClock.near()));
   });
   /** The rows on the page shown: only these are counted from the stock record. */
   readonly onPage = computed(() => pageOf([...this.shown()], this.page()).rows);
