@@ -330,7 +330,7 @@ describe('canonical duplicate review and write recovery', () => {
       .click();
     s.fixture.detectChanges();
     expect(s.page.asking()).toBe('different');
-    expect(document.querySelector('[role=alertdialog]')!.textContent).toContain('Confirm different people');
+    expect(document.querySelector('[role=alertdialog]')!.textContent).toContain('Different people?');
   });
   it('switches Open, Settled and All with the segmented control, and a settled pair offers Reopen at the panel top', async () => {
     const s = setup();
@@ -420,7 +420,7 @@ describe('settling a pair as the same person', () => {
     s.page.asking.set('same');
     s.fixture.detectChanges();
     const words = document.querySelector('[role=alertdialog]')!.textContent!.replace(/\s+/g, ' ');
-    expect(words).toContain('Confirm same person');
+    expect(words).toContain('Same person?');
     expect(words).toContain("If the second account's family is inside an evacuation center now, settle this pair after they have left.");
     s.page.asking.set('different');
     s.fixture.detectChanges();
