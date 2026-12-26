@@ -180,6 +180,15 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   COVERAGE_SOURCE_UNAVAILABLE: 'The source record you chose is no longer current. Reload the page and choose it again.',
   COVERAGE_STAGE_REQUIRED: 'Coverage can be recorded only while the request is Under review.',
   CURRENT_PASSWORD_WRONG: 'The current password is not right.',
+  PASSWORD_CHANGE_REQUIRED: 'Sign in again and choose your own password first.',
+  ONE_TIME_PASSWORD_EXPIRED: 'This one-time password no longer works. Ask the Super Admin for a new one.',
+  RESET_EXPIRED: 'This link no longer works, because it was made more than 24 hours ago. Ask the Super Admin for a new one.',
+  RESET_USED: 'This link was already used, or a newer password was set. Try to sign in, or ask the Super Admin for a new link.',
+  RESET_INVALID: 'This link no longer works. Ask the Super Admin for a new one.',
+  ACCOUNT_OFF: 'This account is turned off. Turn it on first.',
+  MAIL_UNAVAILABLE: 'The email could not be sent. Try again, or give a one-time password.',
+  NO_MAILBOX: 'This account’s email can’t receive messages. Give a one-time password instead.',
+  SUPER_ADMIN_LINK_ONLY: 'A Super Admin gets a link by email, never a password that someone else has seen.',
   CURRENT_REPORT_SOURCE_REVOKED:
     "Your access to part of this report has changed, so it can't be shown. Reload the page; if it still fails, ask the Super Admin about your offices and barangays.",
   CURRENT_SOURCE_SCOPE_DENIED:

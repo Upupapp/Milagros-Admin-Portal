@@ -61,6 +61,7 @@ import { AsOf, ConfirmDialog, FIELD_STYLES } from './live-bits';
 import { officeShortName } from './relief-kit';
 import { roleContactsText } from './role-gives';
 import { RoleMemory, StaffBook } from './staff-book';
+import { StaffPasswordHelp } from './staff-password-help';
 
 type BoxKind = 'name' | 'role' | 'reset' | 'scope' | 'contacts' | 'back' | 'off' | 'on' | 'delete';
 interface Box {
@@ -95,7 +96,7 @@ const emptyLists = (needs: readonly DomainSpec[]) =>
  */
 @Component({
   selector: 'app-admin-user-panel',
-  imports: [AsOf, ConfirmDialog, DialogKeys, Icon, RouterLink],
+  imports: [AsOf, ConfirmDialog, DialogKeys, Icon, RouterLink, StaffPasswordHelp],
   template: `
     <div class="scrim" (click)="leave()" aria-hidden="true"></div>
     <section class="panel" role="dialog" aria-modal="true" aria-labelledby="au-who" appDialog (dismiss)="leave()">
@@ -166,8 +167,9 @@ const emptyLists = (needs: readonly DomainSpec[]) =>
                   <div class="v"><b>{{ reviews() ?? 'Couldn’t be read now' }}</b></div>
                   <a class="word" [routerLink]="['/access/admin-users', u.person_id, 'relief-intake-assignments']" [attr.aria-label]="'Change the relief reviews of ' + u.name">Change</a></li>
               }
+              @if (mayHelpSignIn()) { <li><app-staff-password-help [user]="u" /></li> }
             </ul>
-            @if (u.email) { <p class="quiet">Forgot their password? It can't be reset here yet. The system administrator can do it.</p> }
+            @if (u.email && !mayHelpSignIn()) { <p class="quiet">Forgot their password? {{ book.superAdmin() ? "It can't be reset here yet. The system administrator can do it." : 'The Super Admin can help.' }}</p> }
           } @else if (mayReviews()) {
             <ul class="rows" [attr.aria-label]="'What ' + u.name + ' has'">
               <li><span class="k">Relief reviews</span>
@@ -175,6 +177,7 @@ const emptyLists = (needs: readonly DomainSpec[]) =>
                 <a class="word" [routerLink]="['/access/admin-users', u.person_id, 'relief-intake-assignments']" [attr.aria-label]="'Change the relief reviews of ' + u.name">Change</a></li>
             </ul>
           }
+          @if (u.super_admin && mayHelpSignIn()) { <ul class="rows" [attr.aria-label]="'How ' + u.name + ' signs in'"><li><app-staff-password-help [user]="u" /></li></ul> }
           @if (book.mayReadLog()) {
             <section class="last" aria-labelledby="au-did">
               <div class="lh"><h3 id="au-did">What they did last</h3>@if (did()?.length) { <a class="word" routerLink="/access/audit-log" [queryParams]="{ who: u.person_id }" [attr.aria-label]="'See all that ' + u.name + ' did'">See all</a> }</div>
@@ -466,6 +469,9 @@ export class AdminUserPanel {
     const u = this.u();
     return !!u && this.book.superAdmin() && u.person_id !== this.me().id && !u.disabled_at;
   });
+
+  /** The Super Admin gives them a way to choose a new password; without an email nobody signs in to the account. */
+  protected readonly mayHelpSignIn = computed(() => this.maySeeAs() && !!this.u()?.email);
 
   // ---- What they have, in words
 

@@ -27,14 +27,19 @@
   <main class="panel" (focusin)="endIntro(false)">
     <div class="sheet" [class.accounts]="!api">
       <div class="head">
-        <h2>Sign in</h2>
-        @if (api) {
+        <h2>{{ oneTime() ? 'Choose your own password' : 'Sign in' }}</h2>
+        @if (oneTime()) {
+          <p class="sub">You signed in with a one-time password. From now on you use the one you choose here.</p>
+        } @else if (api) {
           <p class="sub">Sign in with your LGU staff email and password.</p>
         } @else {
           <p class="sub">This is a demo with sample accounts and no passwords. Choose one to see the portal as that person.</p>
         }
       </div>
-      @if (api) {
+      @if (oneTime(); as o) {
+        <app-choose-password [save]="saveOwn" [not]="o.password" />
+        <button type="button" class="btn" (click)="startOver()">Sign in as someone else</button>
+      } @else if (api) {
         <form class="detail signin" (submit)="submit($event, ident.value, pw.value)" novalidate>
           @if (notice()) { <p class="note warn" role="status">{{ notice() }}</p> }
           <div class="field">

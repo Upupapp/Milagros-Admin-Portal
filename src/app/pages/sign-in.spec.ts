@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { AccessService } from '../core/access';
 import { ApiClient, ApiError, describeError } from '../core/api-client';
+import { StaffPassword } from '../core/staff-password';
 import { FIRST_PAGE_FAILED } from '../core/stale-build';
 import { until } from '../../testing/until';
 import { CALM_MS, INTRO_KEY, INTRO_MS, SignIn } from './sign-in';
@@ -225,6 +226,35 @@ describe('signing in (API build)', () => {
   it('says who to ask about a forgotten password (dash-21)', async () => {
     const { root } = await mount();
     expect(root.textContent).toContain('Forgot your password? Ask the Super Admin for help.');
+  });
+
+  it('a one-time password leads to choosing their own, and then they are in (26 Dec 2026)', async () => {
+    const signIn = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(403, 'PASSWORD_CHANGE_REQUIRED', 'server words'))
+      .mockResolvedValue(undefined);
+    const { fixture, root, type, submit, navigate } = await mount({ signInWithPassword: signIn });
+    const change = vi
+      .spyOn(TestBed.inject(StaffPassword), 'change')
+      .mockResolvedValue({ changed: true, sessions_ended: 0, session_kept: true });
+    const tick = () => fixture.detectChanges();
+    type('#signin-id', 'staff@example.test');
+    type('#signin-pw', 'Kabc-2345-defg');
+    await submit();
+    await until(() => root.textContent!.includes('Choose your own password'), tick);
+    const send = () => root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    type('#np-next', 'Kabc-2345-defg');
+    type('#np-again', 'Kabc-2345-defg');
+    send();
+    tick();
+    expect(root.textContent).toContain('Choose a password that is different from the one-time password.');
+    type('#np-next', 'Sample-New1');
+    type('#np-again', 'Sample-New1');
+    send();
+    await until(() => navigate.mock.calls.length > 0, tick);
+    expect(change).toHaveBeenCalledExactlyOnceWith('Kabc-2345-defg', 'Sample-New1');
+    expect(signIn).toHaveBeenLastCalledWith('staff@example.test', 'Sample-New1');
+    expect(navigate).toHaveBeenCalledWith('/');
   });
 
   it('is busy while the API answers, then opens the portal', async () => {

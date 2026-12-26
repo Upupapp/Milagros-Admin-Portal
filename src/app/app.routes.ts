@@ -100,6 +100,13 @@ export const routes: Routes = [
     title: 'Sign in · Milagros Admin',
     loadComponent: () => import('./pages/sign-in').then((m) => m.SignIn),
   },
+  // The link in a staff member's email (26 Dec 2026): open to whoever has it, signed in or not.
+  {
+    path: 'set-password',
+    canMatch: [apiMode],
+    title: 'Choose your password · Milagros Admin',
+    loadComponent: () => import('./pages/set-password').then((m) => m.SetPasswordPage),
+  },
   {
     path: '',
     component: Shell,
