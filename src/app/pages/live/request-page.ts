@@ -222,7 +222,7 @@ export function requestError(e: unknown): string {
                     @if (!orOk()) { <p class="fill" id="or-short">To record the payment, fill in: {{ OR_NUMBER.label }}{{ orNumber().trim() ? ' (at least ' + OR_NUMBER.min + ' characters)' : '' }}</p> }
                   }
                   @if (hasSampleNote(d.payment.fee)) { <p class="muted">Sample fee: confirm the amount with the office before you record it.</p> }
-                  <p class="muted">{{ method() === 'Onsite' ? 'Record it once the resident has paid in cash; the receipt is issued then.' : 'Online payment isn’t switched on yet, so nobody is charged online.' }}</p>
+                  <p class="muted">{{ method() === 'Onsite' ? 'Record it once the resident has paid in cash; the receipt is issued then.' : 'No real money is charged online yet.' }}</p>
               } @else if (!d.payment.paid && !CLOSED.has(d.status)) {
                 <p class="muted">{{ cashierText() }}</p>
               }
@@ -382,6 +382,12 @@ export class LiveRequestPage {
   /** The request and the person the page was last opened for. */
   private shownKey = '';
 
+  /** A fee or a receipt number typed under Payment that isn't saved yet. */
+  private typedPayment() {
+    const p = this.r()?.payment;
+    return !!p && !p.paid && !this.uncertain() && (this.changingFee() || !!(p.needs_fee ? this.amount() : this.orNumber()).trim());
+  }
+
   private currentContext() {
     const generation = this.generation,
       id = this.id(),
@@ -506,7 +512,9 @@ export class LiveRequestPage {
               ? 'Your access was changed while this was being saved. Check the status and the history here to see if it went through.'
               : this.decision() || this.step()
                 ? 'Your access was changed just now, so the step you had open was closed and nothing was sent. What you can do now is shown on this page.'
-                : '';
+                : this.typedPayment()
+                  ? 'Your access was changed just now, so what you typed under Payment was cleared. It wasn’t saved. What you can do now is shown on this page.'
+                  : '';
         this.shownKey = key;
         this.generation++;
         this.busy.set(false);

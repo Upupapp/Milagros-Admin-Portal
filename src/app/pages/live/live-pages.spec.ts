@@ -413,7 +413,8 @@ describe('residents from the server (API mode, A2)', () => {
     click('Same person: keep first account');
     const dialog = body.querySelector('[role=alertdialog]')!;
     expect(dialog.textContent).toContain('Block the second sign-up from verification');
-    expect(dialog.textContent).toContain('Neither account is deleted, and requests will not be moved.');
+    expect(dialog.textContent).toContain('Neither account is deleted. Requests sent from a second sign-up stay with it.');
+    expect(dialog.textContent).toContain('the family listed on it joins the account that is kept.');
     expect(document.activeElement!.textContent!.trim()).toBe('Cancel');
     click('Confirm same');
     await settle(() => db.duplicates[0].status === 'settled');
@@ -429,6 +430,7 @@ describe('residents from the server (API mode, A2)', () => {
     await settle(() => text().includes('Reopen this pair'));
     expect(body.querySelector('.panel-head')!.textContent).toContain('Reopen this pair');
     click('Reopen this pair');
+    expect(body.querySelector('[role=alertdialog]')!.textContent).toContain('Family members who joined the kept account stay there');
     const why = body.querySelector<HTMLTextAreaElement>('textarea')!;
     why.value = 'Wrong pair, checked again';
     why.dispatchEvent(new Event('input'));

@@ -104,6 +104,8 @@ describe('What each status means', () => {
     expect(found('more info needed')).toEqual(['id Info requested']);
     expect(found('handa nang kunin')).toEqual(['dokyu Ready for pickup', 'tulong Ready for pickup']);
     expect(found('not paid yet')).toEqual(['payments Pending']);
+    // The app says it in two ways: on the request itself, and in the list My requests.
+    expect(found('payment pending')).toEqual(['payments Pending']);
     expect(found('to be refunded')).toEqual(['payments Refund due']);
   });
 });
@@ -195,7 +197,7 @@ describe('Settings › Status labels (API mode)', () => {
     const { find, heads, rows, words, press, settle, page } = await open('sa', '/settings/status-labels?kind=payments');
     expect(page()).toContain('Money that arrives late is still counted.');
     expect(page()).toContain('The app doesn’t list an online payment that failed or expired.');
-    expect(words(rows()[0])).toContain('Pending In the app: Not paid yet The fee is not paid yet.');
+    expect(words(rows()[0])).toContain('Pending In the app: Not paid yet, but Payment pending in My requests The fee is not paid yet.');
     find('under review');
     expect(heads()).toEqual(['Status', 'Where', 'What it means', 'Who acts next', 'Can still cancel']);
     const where = rows().map((tr) => words(tr.querySelector('[data-label="Where"]')));

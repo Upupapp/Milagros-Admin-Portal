@@ -84,7 +84,7 @@
               </section>
             }</div>
             <section class="part" aria-labelledby="pair-response"><h3 id="pair-response">What the resident answered in the app</h3><p class="muted">{{ answerWords(d) }}</p></section>
-            <p class="muted">Neither account is deleted. This screen does not move requests or automatically verify either account.</p>
+            <p class="muted">Neither account is deleted, and neither is verified by this. Requests sent from a second sign-up stay with it.</p>
             @if (d.merged_request_ids.length) { <p>Earlier request moves recorded: {{ d.merged_request_ids.length }}. These earlier moves are not reversed here.</p> }
             @if (d.status === 'settled' || d.history.length) {
               <section class="part" aria-labelledby="pair-history"><h3 id="pair-history">Account decision history</h3><ol class="history">@for (h of d.history; track $index) { <li>{{ h.what }} · {{ h.by }} · <time [attr.datetime]="h.at">{{ date(h.at) }}</time></li> }</ol>@if (!d.history.length) { <p class="muted">No decision history recorded.</p> }</section>
@@ -96,9 +96,9 @@
   </div>
   @if (detail() && asking(); as action) {
     <app-confirm-dialog [title]="action === 'same' ? 'Same person' : action === 'different' ? 'Different people' : 'Reopen pair'" [confirmLabel]="'Confirm ' + action" [busy]="writing()" [disabled]="!mayAct() || (action === 'reopen' && (reason().trim().length < 10 || reason().trim().length > 500))" (confirm)="submit()" (cancel)="asking.set(null)">
-      @if (action === 'same') { <h3>Confirm same person</h3><p>Keep the first account. Block the second sign-up from verification and reject its open verification submissions. Neither account is deleted, and requests will not be moved. If the second account's family is inside an evacuation center now, settle this pair after they have left.</p> }
-      @else if (action === 'different') { <h3>Confirm different people</h3><p>Treat the accounts separately and remove the second account's block. This does not approve verification or restore earlier rejected submissions.</p> }
-      @else { <h3>Confirm reopening</h3><p>Put this pair back on hold and lift its block. Earlier verification rejections and earlier request moves remain. This is checked again when you confirm.</p><label class="field">Reason for reopening (10–500 characters)<span class="req-mark" aria-hidden="true">*</span><textarea maxlength="500" aria-required="true" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea></label> }
+      @if (action === 'same') { <h3>Confirm same person</h3><p>Keep the first account. Block the second sign-up from verification and reject its open verification submissions. Neither account is deleted. Requests sent from a second sign-up stay with it. If staff made or imported the second record, the family listed on it joins the account that is kept. If the second account's family is inside an evacuation center now, settle this pair after they have left.</p> }
+      @else if (action === 'different') { <h3>Confirm different people</h3><p>Treat the accounts separately: this pair no longer blocks the second one. This does not approve verification or restore earlier rejected submissions.</p> }
+      @else { <h3>Confirm reopening</h3><p>Put this pair back on hold and lift its block. Earlier verification rejections and earlier request moves remain. Family members who joined the kept account stay there: check both households afterwards. This is checked again when you confirm.</p><label class="field">Reason for reopening (10–500 characters)<span class="req-mark" aria-hidden="true">*</span><textarea maxlength="500" aria-required="true" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea></label> }
     </app-confirm-dialog>
   }
 }

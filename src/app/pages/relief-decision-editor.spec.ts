@@ -351,6 +351,14 @@ describe('relief plan 4.3 and 4.5: the allowance and the waiting list', () => {
     const wait = [...decision.querySelectorAll('button')].find((b) => b.textContent!.includes('Put on the waiting list'))!;
     wait.click();
     expect(intents).toEqual([{ kind: 'waiting' }]);
+    // Practice run MU.5 (26 Dec 2026): why "Make-up pack" isn't among the choices, once the family had its one.
+    const once = "This family already had its make-up pack for this period, so another one isn't open.";
+    expect(decision.textContent).not.toContain(once);
+    const before = fixture.componentInstance.context();
+    fixture.componentRef.setInput('context', { ...before, allowance: { ...before.allowance!, make_up_this_period: 1 } });
+    fixture.detectChanges();
+    expect(decision.textContent).toContain(once);
+    expect(decision.querySelector('input[value=make_up]')).toBeNull();
     // N7 (25 Dec 2026): a family in an evacuation center reads its own number of days, not "the shorter period".
     const shown = fixture.componentInstance.context();
     fixture.componentRef.setInput('context', { ...shown, allowance: { ...shown.allowance!, in_evacuation_centre: true, period_days: 3 } });

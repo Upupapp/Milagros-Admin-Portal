@@ -30,3 +30,17 @@ export function callLink(text: string | null | undefined): string | null {
   if (digits.length < 7 || digits.length > 12) return null;
   return 'tel:' + (found[0].startsWith('+') ? '+' : '') + digits;
 }
+
+/** The digits of every number in a text, each in its local form: "+63 917 123 4567" and "0917-123-4567" read the same. */
+const localDigits = (text: string) =>
+  text
+    .replace(/\+63/g, '0')
+    .replace(/\D/g, '')
+    .replace(/^63(?=\d{9,10}$)/, '0');
+
+/** Whether a list's search box holds a number written in the text, with or without its spaces, dashes or +63. */
+export const phoneHas = (text: string | null | undefined, query: string) => {
+  const typed = query.trim();
+  const q = /^[+(\d][\d\s().-]*$/.test(typed) ? localDigits(typed) : '';
+  return !!q && localDigits(text ?? '').includes(q);
+};

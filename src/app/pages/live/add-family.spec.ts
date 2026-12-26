@@ -220,7 +220,7 @@ describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
     registry.addResident.mockRejectedValueOnce(new ApiError(409, 'ALREADY_IN_REGISTRY', 'Already in the registry'));
     await page.save();
     expect(page.problem()).toBe(
-      'Juan Sample is in the records already. Close this and search for them by name to check them in. If the search doesn’t show them, add another adult of the family as the head.',
+      'Juan Sample is in the records already. Close this and search for them by name to check them in. If the search doesn’t show them, add another person of the family as the head, also a child. If nobody else came, write their name on paper and ask the Super Admin to correct the record.',
     );
   });
 

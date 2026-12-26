@@ -10,6 +10,7 @@ import { shownFrom } from '../../core/dates';
 import { num } from '../../core/money';
 import { tabByKey } from '../../core/nav';
 import { plural } from '../../core/overview';
+import { phoneHas } from '../../core/phone';
 import { toneOf } from '../../core/status';
 import { textHas } from '../../core/text-match';
 import { Icon } from '../../core/ui';
@@ -325,7 +326,11 @@ export class LiveBarangays {
     };
     return this.view()
       .filter((b) => this.belongs(b, this.show()))
-      .filter((b) => textHas([b.name, b.alt_name, b.hall?.captain, b.hall?.contact].filter(Boolean).join(' · '), this.find()))
+      .filter(
+        (b) =>
+          textHas([b.name, b.alt_name, b.hall?.captain, b.hall?.contact].filter(Boolean).join(' · '), this.find()) ||
+          phoneHas(b.hall?.contact, this.find()),
+      )
       .sort((a, b) => order[this.sort()](a, b) || byName(a, b));
   });
   protected readonly pageRows = computed(() => {
