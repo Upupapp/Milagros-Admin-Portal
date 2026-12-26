@@ -75,7 +75,7 @@ const PAGE_SIZE = 10;
     .lead { margin: 0; flex: 1 1 18rem; color: var(--ink); }
     .why { margin: 0; font-size: var(--fs-sm); color: var(--gold-800); }
     .strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); }
-    .strip p { margin: 0; flex: 1 1 20rem; font-size: var(--fs-sm); color: var(--gold-800); }
+    .strip p { margin: 0; flex: 1 1 20rem; font-size: var(--fs-sm); color: var(--gold-800); } .strip b { font-weight: 500; }
     .folk th, .folk td { text-align: left; }
     .folk th:nth-child(1) { width: 36%; } .folk th:nth-child(2) { width: 24%; }
     .folk :is(th, td):first-child { padding-left: var(--s-2); }
