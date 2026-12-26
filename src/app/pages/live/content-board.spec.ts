@@ -612,8 +612,20 @@ describe('A4 content pages from the server (API mode)', () => {
     ui.click('Edit');
     expect(ui.field('App tab')!.value).toBe('home');
     expect(box()!.contains(ui.field('App tab')!)).toBe(true);
+    // Something was typed: Escape asks first, and "No" keeps the box with the words in it (26 Dec 2026).
+    ui.type('Title', 'Typhoon notice');
+    const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const escape = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    escape();
+    expect(ask).toHaveBeenCalledExactlyOnceWith('Close and discard what you typed?');
+    expect(ui.field('Title')!.value).toBe('Typhoon notice');
+    escape();
+    await ui.settle(() => !box());
+    ui.click('Edit');
+    expect(ui.field('Title')!.value).toBe('Poster home');
     ui.click('Cancel', '[role=dialog] button');
     await ui.settle(() => !box());
+    expect(ask).toHaveBeenCalledTimes(2);
     expect(ui.find('Edit')).toBeTruthy();
   });
 

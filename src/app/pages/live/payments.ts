@@ -284,7 +284,11 @@ export class LivePayments {
       const r = await (pair ? this.both(pair, query) : this.api.payments(query));
       if (seq !== this.readSeq) return;
       const byServer = typeof r.paid_centavos === 'number';
-      this.rows.update((all) => (cursor ? [...all, ...r.items.filter((x) => !all.some((y) => y.id === x.id))] : r.items));
+      this.rows.update((all) => {
+        const now = cursor ? [...all, ...r.items.filter((x) => !all.some((y) => y.id === x.id))] : r.items;
+        // Two lists put together: the next page of one goes between the rows of the other (26 Dec 2026).
+        return pair ? [...now].sort((a, b) => b.created_at.localeCompare(a.created_at)) : now;
+      });
       this.paidCentavos.set(byServer ? r.paid_centavos! : null);
       if (!cursor) this.unpaidFound.set(r.unpaid_requests ?? null);
       this.count.set(typeof r.total === 'number' && (byServer || !filtered) ? r.total : null);

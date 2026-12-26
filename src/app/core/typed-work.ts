@@ -60,6 +60,11 @@ export class TypedKeep {
   drop() {
     this.held = null;
   }
+  /** The record that something is held on for this person ("retention:payments" is "payments" for the form "retention"), or ''. */
+  record(owner: string, form: string): string {
+    const h = this.held;
+    return h?.owner === owner && h.key.startsWith(form + ':') ? h.key.slice(form.length + 1) : '';
+  }
 }
 
 export interface TypedOptions<T extends object> {

@@ -158,7 +158,10 @@ export function waitingAccess(me: Person, mode: 'api' | 'local'): Record<Waiting
       (me.superAdmin || me.scope === 'lgu') &&
       canReadDisasters(me),
     corrections: sub('damage-and-needs') && may('Damage & needs', 'Edit assessment') && canReadDisasters(me),
-    makeup: sub('relief-and-logistics') && may('Relief & logistics', 'Approve make-up packs'),
+    makeup:
+      sub('relief-and-logistics') &&
+      may('Relief & logistics', 'Approve make-up packs') &&
+      can(me, 'sakuna', 'Relief & logistics', 'Approve relief'),
     transfers: mode === 'api' && sub('evacuee-monitoring') && may('Evacuee monitoring', 'Receive evacuation'),
     help: mode === 'api' && sub('evacuee-monitoring') && may('Evacuee monitoring', 'Record evacuee assistance'),
   };

@@ -491,6 +491,23 @@ describe('Settings › Data retention (API mode)', () => {
     expect(box()).toBeNull();
   });
 
+  it('a rule typed when the sign-in ended stands there again for the same person, not saved (26 Dec 2026)', async () => {
+    fakeRetention(api);
+    const { row, box, boxText, fill, settle } = await open();
+    row('Document requests').press('Set a rule');
+    fill('3', 'years');
+    const access = TestBed.inject(AccessService);
+    access.signOut();
+    await settle(() => !box());
+    await access.signInWithPassword('sa@milagros-admin.test', 'demo');
+    await settle(() => !!box());
+    expect(box()!.querySelector<HTMLInputElement>('.line input')!.value).toBe('3');
+    expect(box()!.querySelector<HTMLSelectElement>('.line select')!.value).toBe('years');
+    expect(box()!.querySelector<HTMLTextAreaElement>('textarea')!.value).toBe(LAW);
+    expect(boxText()).toContain('What you typed before is back. It isn’t saved yet.');
+    expect(puts()).toHaveLength(0);
+  });
+
   it('somebody who may only look reads everything and gets no buttons', async () => {
     const server = fakeRetention(api);
     server.set('payments', { action: 'keep', basis: LAW });

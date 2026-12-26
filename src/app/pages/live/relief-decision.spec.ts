@@ -157,6 +157,17 @@ describe('ReliefDecisionPage', () => {
         }) as never,
       waiting = waitingWith({ allowed: true, reasons: [] });
 
+    it('a make-up pack’s Approve and Refuse only with both rights, as the server asks (26 Dec 2026)', async () => {
+      const may = async (...actions: string[]) => {
+        const x = await setup({ who: person(['View', ...actions]), api: {}, stub: true });
+        const yes = x.page.canApproveMakeUp();
+        TestBed.resetTestingModule();
+        return yes;
+      };
+      expect(await may('Approve make-up packs')).toBe(false);
+      expect(await may('Approve relief')).toBe(false);
+      expect(await may('Approve make-up packs', 'Approve relief')).toBe(true);
+    });
     it('the server says it is open: taken off the list, back to To review, read again, and said so', async () => {
       const backToReview = vi.fn().mockResolvedValue({
         contract: 'S07-RELIEF-DECISION-1',

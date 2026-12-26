@@ -235,6 +235,12 @@ export class OfficesOverviewPage {
   protected readonly states = STATE;
   protected readonly num = num;
   protected readonly back = this.api.live ? { label: 'Admin users', link: '/access/admin-users' } : null;
+  /**
+   * One person's offices. In the live portal straight to their page: the old address is this list's own, so the way back
+   * went past the list to Admin users (practice run, 26 Dec 2026).
+   */
+  protected readonly personPath = this.api.live ? '/access/permissions' : '/access/permissions/office-access';
+  protected readonly personTab = this.api.live ? 'offices' : null;
   protected readonly gate = computed(() => officeAccessGate(this.access.current()));
 
   /** What is chosen on the page. Kept in the address, except the search: that is a person's name. */

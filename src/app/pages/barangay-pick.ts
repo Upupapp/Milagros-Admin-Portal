@@ -1,7 +1,13 @@
 import { Component, computed, inject } from '@angular/core';
-import { AccessService } from '../core/access';
+import { AccessService, Person } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
 import { Icon } from '../core/ui';
+
+/** What a list says to somebody whose barangays nobody has set yet: "none in your barangays" sounds as if all was done. */
+export const noBarangayYet = (p: Person) =>
+  p.superAdmin || p.scope === 'lgu' || p.scope.length
+    ? ''
+    : 'No barangay is set for you yet, so this list is empty. Ask the Super Admin to give you your barangays.';
 
 /**
  * A list's own Barangay filter (Kim, 20 Dec 2026). It is the same choice as the top bar's barangay selector
@@ -40,6 +46,7 @@ export class BarangayPick {
   });
   protected readonly allLabel = computed(() => {
     const n = this.barangays().length;
+    if (!n) return 'No barangay set yet';
     if (n === BARANGAYS.length) return 'All barangays';
     return n === 1 ? 'My barangay' : 'All my ' + n + ' barangays';
   });

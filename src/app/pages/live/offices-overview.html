@@ -211,7 +211,7 @@
       @for (r of rows(); track r.id) {
       <tr class="go" [class.acts]="r.give || r.me" (click)="openRow($event)">
         <td>
-          <a class="rowpick" routerLink="/access/permissions/office-access" [queryParams]="{ person: r.id, domain: chosen()?.key }"
+          <a class="rowpick" [routerLink]="personPath" [queryParams]="{ person: r.id, tab: personTab, domain: chosen()?.key }"
             ><span class="t">{{ r.name }}</span></a
           >
           @if (r.off) {<span class="pill plain tone-slate">Turned off</span>}
@@ -272,8 +272,8 @@
           <span [class]="'ol ' + l.tone"
             ><span class="words"
               >@for (w of l.who; track w.person_id) {<a
-                routerLink="/access/permissions/office-access"
-                [queryParams]="{ person: w.person_id, domain: l.only || null }"
+                [routerLink]="personPath"
+                [queryParams]="{ person: w.person_id, tab: personTab, domain: l.only || null }"
                 >{{ w.name }}</a
               ><span>{{ $last ? '' : ', ' }}</span>} @empty {<span>Nobody</span>} @if (l.more) {<span> and </span
               ><button type="button" class="link" [attr.aria-label]="'Show all ' + num(l.who.length + l.more) + ' people of ' + o.name" (click)="peopleOf(o.id, l.only)">{{ num(l.more) }} more</button>}</span

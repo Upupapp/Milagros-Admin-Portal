@@ -585,7 +585,7 @@ export class LiveRequestPage {
     } catch (e) {
       if (!current() || sequence !== this.readSequence) return null;
       if (e instanceof ApiError && (e.status === 404 || e.code === 'OUT_OF_SCOPE' || e.code === 'NO_ACCESS'))
-        this.missing.set('It may be outside your barangays or items, or the reference may be wrong.');
+        this.missing.set('It may have been deleted, or be outside your barangays or items, or the reference may be wrong.');
       // E2E2-15: another office's request (403 MISSING_ACTION on View) is an access boundary, not a failed action.
       else if (e instanceof ApiError && e.status === 403) this.missing.set(requestAccessText(e));
       else this.error.set(describeError(e));

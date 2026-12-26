@@ -392,9 +392,13 @@ export class LiveContentBoard {
   private readonly noneFree = computed(() => this.free()?.length === 0);
   /** The form is open in the box over the page. */
   protected readonly boxed = computed(() => !!this.area.formInBox && !!this.editing());
-  /** Escape, as Cancel: not while the picture or the record is being sent. */
+  /** What the form held when it was opened. */
+  private opened = '';
+  /** Escape: not while the picture or the record is being sent, and it asks before typed text or a new picture goes. */
   protected closeBox() {
-    if (!this.busy() && !this.uploading()) this.editing.set(null);
+    if (this.busy() || this.uploading()) return;
+    const typed = JSON.stringify(this.vals()) !== this.opened || this.newImage() !== undefined;
+    if (!typed || confirm('Close and discard what you typed?')) this.editing.set(null);
   }
   /** The open message that says so; null when closed. */
   protected readonly allMade = signal<Area['allMade'] | null>(null);
@@ -751,6 +755,7 @@ export class LiveContentBoard {
             ? (((f.oneEach && this.free()) || f.options)?.[0] ?? '')
             : '';
     this.vals.set(blank);
+    this.opened = JSON.stringify(blank);
     this.resetUpload();
     this.editing.set({ id: '' });
     this.clearMessages();
@@ -759,6 +764,7 @@ export class LiveContentBoard {
 
   protected startEdit(x: ContentItem) {
     this.vals.set({ ...(this.area.values?.(x) ?? {}) });
+    this.opened = JSON.stringify(this.vals());
     this.resetUpload();
     this.editing.set(x);
     this.clearMessages();

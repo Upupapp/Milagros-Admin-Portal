@@ -8,7 +8,7 @@ import { pageFor } from '../../core/pages';
 import { RemoteList } from '../../core/remote-list';
 import { QueueRow, ResidentsApi, verificationLabel } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
-import { BarangayPick } from '../barangay-pick';
+import { BarangayPick, noBarangayYet } from '../barangay-pick';
 import { PageFrame } from '../page-frame';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
 import { fmtDate } from '../../core/dates';
@@ -201,10 +201,12 @@ export class LiveVerificationQueue {
     this.query.set(words);
   }
   protected readonly heading = computed(() => (this.status() === 'Open' ? 'Waiting for review' : this.status() + ' verifications'));
-  protected readonly emptyText = computed(() =>
-    this.status() === 'Open' && !this.query() && !this.sector()
-      ? 'Nobody is waiting for verification in your barangays.'
-      : 'No verification matches these filters.',
+  protected readonly emptyText = computed(
+    () =>
+      noBarangayYet(this.access.current()) ||
+      (this.status() === 'Open' && !this.query() && !this.sector()
+        ? 'Nobody is waiting for verification in your barangays.'
+        : 'No verification matches these filters.'),
   );
 
   /** The waiting bands count the open rows the server sent for this page; there is no queue-wide figure for them. */

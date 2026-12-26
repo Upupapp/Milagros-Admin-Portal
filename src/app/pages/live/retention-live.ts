@@ -26,7 +26,7 @@ import {
   ruleText,
   sameRule,
 } from '../../core/retention';
-import { typedWork } from '../../core/typed-work';
+import { TypedKeep, typedWork } from '../../core/typed-work';
 import { Icon } from '../../core/ui';
 import { DialogKeys } from '../dialog';
 import { PageFrame } from '../page-frame';
@@ -395,7 +395,15 @@ export class LiveRetention {
     read: () => ({ choice: this.choice(), amount: this.amount(), unit: this.unit(), basis: this.basis() }),
     ask: 'You changed how long records are kept and haven’t saved it. Go on without saving?',
     saved: () => !this.editing(),
+    key: () => 'retention:' + (this.editing()?.record ?? ''),
+    write: (all) => {
+      this.choice.set(all.choice);
+      this.amount.set(all.amount);
+      this.unit.set(all.unit);
+      this.basis.set(all.basis);
+    },
   });
+  private readonly kept = inject(TypedKeep);
 
   constructor() {
     // Another person (See as), not every quiet refresh of the same one's access: that would close an open form.
@@ -403,9 +411,14 @@ export class LiveRetention {
     effect(() => {
       who();
       untracked(() => {
+        // Signed out, or another account: what was typed is held for whoever typed it.
+        this.typed.keep();
         this.list.set(null);
         this.editing.set(null);
-        void this.load().then(() => this.showLinked());
+        void this.load().then(() => {
+          this.showLinked();
+          this.takeUp();
+        });
       });
     });
   }
@@ -437,6 +450,14 @@ export class LiveRetention {
     if (!this.wanted || !this.list()) return;
     if (!this.linked()) this.note.set({ text: 'The rule in this link isn’t on the list. These are all of them.', done: false });
     else setTimeout(() => this.host.querySelector('tr.at')?.scrollIntoView?.({ block: 'center' }));
+  }
+  /** What this person typed before the sign-in ended stands in its rule again (practice run, 26 Dec 2026). */
+  private takeUp() {
+    const record = this.canEdit() ? this.kept.record(this.access.current().id, 'retention') : '',
+      r = record ? this.ruleNow(record) : null;
+    if (!r) return;
+    this.open(r);
+    if (this.typed.bringBack()) this.formNote.set('What you typed before is back. It isn’t saved yet.');
   }
   private put(rule: RetentionRule) {
     this.list.update((l) => (l ? { ...l, items: l.items.map((r) => (r.record === rule.record ? { ...r, ...rule } : r)) } : l));

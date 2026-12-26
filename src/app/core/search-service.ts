@@ -48,7 +48,7 @@ interface ServerHit {
 }
 /** One place that asks for records: what the server found, for which words and which person; null until it answers. */
 interface Asker {
-  found: WritableSignal<{ q: string; person: string; hits: Hit[] } | null>;
+  found: WritableSignal<{ q: string; person: string; hits: Hit[]; at: number } | null>;
   /** The records are being asked for, and whether the last ask failed (the pages found stay either way). */
   asking: WritableSignal<boolean>;
   failed: WritableSignal<boolean>;
@@ -61,6 +61,8 @@ export const RECORDS_PAUSE = 300;
 /** The server's own limits: 1 to 100 characters. One letter alone would only list everything. */
 const RECORDS_MIN = 2,
   RECORDS_MAX = 100;
+/** How long an answer is taken for the same words without asking again. */
+const ASK_AGAIN = 30_000;
 
 /**
  * A record the server found, as a result that opens it (E2E 25 Dec 2026, dash-07). Its link names the list and `open` the
@@ -317,7 +319,12 @@ export class SearchService {
   private answer(query: string) {
     const q = query.trim(),
       person = this.access.current().id;
-    return [this.askers.page.found(), this.askers.box.found()].find((f) => f && f.q === q && f.person === person) ?? null;
+    // The newest of the two answers.
+    return (
+      [this.askers.page.found(), this.askers.box.found()]
+        .filter((f) => f?.q === q && f.person === person)
+        .sort((a, b) => b!.at - a!.at)[0] ?? null
+    );
   }
 
   /**
@@ -340,7 +347,8 @@ export class SearchService {
     a.failed.set(false);
     const had = this.answer(q);
     if (had) a.found.set(had);
-    if (had || q.length < RECORDS_MIN || q.length > RECORDS_MAX) {
+    // After half a minute the same words are asked again: somebody added since has to be found (26 Dec 2026).
+    if ((had && Date.now() - had.at < ASK_AGAIN) || q.length < RECORDS_MIN || q.length > RECORDS_MAX) {
       a.asking.set(false);
       return;
     }
@@ -352,7 +360,7 @@ export class SearchService {
         const me = this.access.current();
         // Pages and services are already found here; a link this person can't open is never offered.
         const hits = r.items.filter((h) => h.type === 'record' && noticeLinkOpens(me, h.link, 'api')).map(recordHit);
-        a.found.set({ q, person, hits });
+        a.found.set({ q, person, hits, at: Date.now() });
       } catch {
         if (n === a.n) a.failed.set(true);
       } finally {

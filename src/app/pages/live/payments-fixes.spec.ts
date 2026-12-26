@@ -376,6 +376,24 @@ describe('Payments › Transactions', () => {
       ['expired', 'c2'],
     ]);
   });
+  it('paid and refunded together: a later page of paid ones goes above older refunded ones (26 Dec 2026)', async () => {
+    const row = (n: number, status: Payment['status'], day: string) => pay(n, { status, created_at: day + 'T01:00:00Z' });
+    const payments = vi.fn((q: { status: string; cursor?: string }) =>
+      Promise.resolve(
+        q.status === 'refunded'
+          ? { items: [row(1, 'refunded', '2026-10-05')], total: 1, paid_centavos: 0, next_cursor: null }
+          : q.cursor
+            ? { items: [row(2, 'paid', '2026-12-16')], total: 2, paid_centavos: 0, next_cursor: null }
+            : { items: [row(3, 'paid', '2026-12-17')], total: 2, paid_centavos: 0, next_cursor: 'c2' },
+      ),
+    );
+    const t = mount(LivePayments, treasurer, { payments }, {}, { status: 'paid-or-refunded' });
+    const refs = () => t.page.items().map((p: Payment) => p.ref);
+    await until(() => refs().length === 2 && !t.page.loading(), t.tick);
+    t.press('Show more payments');
+    await until(() => refs().length === 3 && !t.page.loading(), t.tick);
+    expect(refs()).toEqual(['PAY-2026-0003', 'PAY-2026-0002', 'PAY-2026-0001']);
+  });
   it('the cashier takes cash for a GCash payment still waiting, by its request (PAY-01)', async () => {
     const waiting = pay(1, { status: 'pending', provider: 'mock', method: 'GCash', request_status: 'Under Verification' });
     const payments = vi.fn().mockResolvedValue({ items: [waiting], total: 1 });

@@ -1724,7 +1724,7 @@ export class Disasters {
         : null;
       // Another disaster was opened meanwhile: its figures don't belong on this one's sheet.
       if (this.id() !== it.disaster.id) return;
-      const asOf = this.oldFigures() ? this.readAt : null;
+      const asOf = this.oldFigures() ? this.serverClock.near(this.readAt) : null;
       printSheet(
         situationSheet(
           {
@@ -1750,6 +1750,7 @@ export class Disasters {
             ownArea: this.ownArea(),
           },
           this.access.current().role,
+          this.serverClock.near(),
         ),
       );
       if (asOf)

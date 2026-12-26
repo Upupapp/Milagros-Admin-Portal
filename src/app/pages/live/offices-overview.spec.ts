@@ -524,7 +524,10 @@ describe('Who has which offices (API mode)', () => {
     // The Super Admin sees every office, which is not "someone from that office". A name leads straight to that person.
     expect(names()).toEqual([MHO.name, MSWDO.name, MDRRMO.name]);
     expect(rowOf(MDRRMO.name)).toContain('MDRRMO Staff 1 Incident reports');
-    expect(row(MDRRMO.name).querySelector('a')!.getAttribute('href')).toBe(URL + '?person=drrm&domain=command');
+    expect(row(MDRRMO.name).querySelector('a')!.getAttribute('href')).toBe(
+      // Straight to the person's page: by this list's own address, the way back went past the list (26 Dec 2026).
+      '/access/permissions?person=drrm&tab=offices&domain=command',
+    );
   });
 
   it('an office with many people shows three of them, and all of them on asking', async () => {

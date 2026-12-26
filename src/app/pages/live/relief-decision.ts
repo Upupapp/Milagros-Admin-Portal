@@ -85,9 +85,11 @@ export class ReliefDecisionPage {
       can(this.access.current(), 'sakuna', 'Relief & logistics', 'View'),
   );
   readonly canNote = computed(() => this.canView() && can(this.access.current(), 'sakuna', 'Relief & logistics', 'View relief notes'));
-  /** FI-30: only someone with Approve make-up packs sees that make-up pack's Approve and Refuse. */
+  /** FI-30: only someone with Approve make-up packs sees that make-up pack's Approve and Refuse. The server asks for Approve relief too. */
   readonly canApproveMakeUp = computed(
-    () => this.canView() && can(this.access.current(), 'sakuna', 'Relief & logistics', 'Approve make-up packs'),
+    () =>
+      this.canView() &&
+      ['Approve make-up packs', 'Approve relief'].every((a) => can(this.access.current(), 'sakuna', 'Relief & logistics', a)),
   );
   /**
    * Live test G1.7 (24 Dec 2026): a waiting request comes off the list, back to To review, only when the server says so

@@ -20,7 +20,7 @@ import {
   type ResidentRequests,
 } from '../../core/registry-api';
 import { Icon, initials } from '../../core/ui';
-import { BarangayPick } from '../barangay-pick';
+import { BarangayPick, noBarangayYet } from '../barangay-pick';
 import { PageFrame } from '../page-frame';
 import { FilterPanel } from '../filter-panel';
 import { exportError, fileNameOf, saveBlob } from './export-buttons';
@@ -548,18 +548,20 @@ export class LiveResidentRegistry {
       );
     return parts.join(' · ') + (f === 'ALL' ? '' : ' in ' + barangayName(f));
   });
-  protected readonly emptyText = computed(() =>
-    this.query() ||
-    this.kind() ||
-    this.status() ||
-    this.sector() ||
-    this.sex() ||
-    this.age() ||
-    this.life() !== 'living' ||
-    this.imported() ||
-    this.access.scopeFilter() !== 'ALL'
-      ? 'No one matches these filters.'
-      : 'No one is in the registry for your barangays yet.',
+  protected readonly emptyText = computed(
+    () =>
+      noBarangayYet(this.access.current()) ||
+      (this.query() ||
+      this.kind() ||
+      this.status() ||
+      this.sector() ||
+      this.sex() ||
+      this.age() ||
+      this.life() !== 'living' ||
+      this.imported() ||
+      this.access.scopeFilter() !== 'ALL'
+        ? 'No one matches these filters.'
+        : 'No one is in the registry for your barangays yet.'),
   );
   protected initialsOf = initials;
   protected peso = peso;

@@ -608,7 +608,14 @@ describe('FI-29 Waiting for me', () => {
         return { items: page < 7 ? [] : [pack], next_cursor: page < 7 ? String(page + 1) : null };
       });
       Object.assign(a.intakes, { queue });
-      const r = await renderList(only('relief-and-logistics', 'Relief & logistics', 'Approve make-up packs'), a);
+      // The server asks for both rights, so one alone lists nothing to do.
+      const approver = (...actions: string[]) => only('relief-and-logistics', 'Relief & logistics', ...actions);
+      TestBed.configureTestingModule({ providers: providers(a, approver('Approve make-up packs'), false) });
+      const without = TestBed.createComponent(Host).componentInstance.reader;
+      without.load();
+      expect(without.kinds()).toEqual([]);
+      TestBed.resetTestingModule();
+      const r = await renderList(approver('Approve make-up packs', 'Approve relief'), a);
       expect(r.items()).toEqual(['Sample Reyes family']);
       expect(queue.mock.calls.every(([q]) => q.stage === undefined)).toBe(true);
       expect(r.el.textContent).not.toContain('requests were read');

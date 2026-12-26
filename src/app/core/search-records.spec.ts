@@ -61,6 +61,27 @@ describe('records in the search', () => {
     });
   });
 
+  it('asks again for the same words after half a minute, so somebody added since is found (26 Dec 2026)', async () => {
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [] })
+      .mockResolvedValue({ items: [hit({ title: 'Sample Villareal' })] });
+    const s = setup(get);
+    s.askRecords('villareal');
+    await vi.advanceTimersByTimeAsync(RECORDS_PAUSE);
+    expect(s.search('villareal')).toEqual([]);
+    // In the box at the top, a moment later: the answer that is there will do.
+    s.askRecords('villareal', 'box');
+    await vi.advanceTimersByTimeAsync(RECORDS_PAUSE);
+    expect(get).toHaveBeenCalledTimes(1);
+    // Later: asked once more, and the newer answer is the one that shows.
+    await vi.advanceTimersByTimeAsync(31_000);
+    s.askRecords('villareal', 'box');
+    await vi.advanceTimersByTimeAsync(RECORDS_PAUSE);
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(s.search('villareal').map((h) => h.title)).toEqual(['Sample Villareal']);
+  });
+
   it('asks the server once typing pauses, for the last words only', async () => {
     const get = vi.fn().mockResolvedValue({ items: [hit({}), hit({ type: 'page', title: 'A page' })] });
     const s = setup(get);
