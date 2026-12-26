@@ -1194,25 +1194,30 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     },
   ],
 
-  // Access control and Settings.
+  // Access control and System settings (the pages of 26 Dec 2026).
   'access/admin-users': [
     {
       title: 'What this page is for',
-      body: 'Everyone who can sign in to the portal, with their role, the barangays they work in, how many sections they can open, and whether their account is on.',
+      body: 'Everybody with a staff account: their role, their barangays, what they can open, and what still has to be done for them.',
+    },
+    {
+      title: 'Who needs something',
+      target: 'app-live-admin-users .quick',
+      body: 'Each choice shows only some people, with how many: no email yet, no barangay yet, opens nothing yet, needs an office. A choice with nobody in it is not shown.',
+    },
+    {
+      title: 'Find somebody',
+      target: 'app-live-admin-users .ttools',
+      body: 'Search by name, email or role, or filter by office, role, barangay and status. Click a name to open that person.',
+    },
+    {
+      title: 'One person',
+      body: 'Here you change the role and the barangays in one step, open what they can do, or turn the account off. You only see what your access allows.',
     },
     {
       title: 'Create staff account',
       target: 'app-live-admin-users app-page-frame .banner > .wrap',
       body: 'Adds a new person who can sign in to the portal. You only see the button when your access allows.',
-    },
-    {
-      title: 'The people',
-      target: 'app-live-admin-users section.card',
-      body: 'One row per person. Click a name to open them.',
-    },
-    {
-      title: 'One person',
-      body: 'Their page shows their role, barangays, what they can do and their offices, each with Change. You can also see the portal as them, or turn the account off. You only see the changes your access allows.',
     },
   ],
 
@@ -1223,110 +1228,111 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     },
     {
       title: 'Find a role',
-      target: 'app-roles-live section.list',
-      body: 'Search by role or office, and show All, Elected, Head or Staff. The number beside each role is how many people hold it. Pick one to see it on the right.',
+      target: 'app-roles-list .ttools',
+      body: 'Search by role or office. The choices in the green top show some of the roles. Click a role to open it on its own page.',
     },
     {
-      title: 'Parts of the role',
-      target: 'app-roles-live .tabs',
-      body: 'Details, What it can do, Offices, Emergency contacts, and the People who hold it.',
+      title: 'Change a role',
+      body: 'On a role, change any part and press Save once. New people get the change by themselves. The people who already hold the role keep what they have, until you give them the changed role.',
     },
     {
-      title: 'Change and save',
-      target: 'app-roles-live section.det',
-      body: "Change any part, then press Save role once. People given the role from then on get the change; people who already hold it keep their access until someone presses Back to the role's access on their page.",
+      title: 'Give a role to people',
+      body: 'The tab People shows who holds the role. There you can give it to several people at once.',
     },
     {
       title: 'New role',
       target: 'app-roles-live app-page-frame .banner > .wrap',
-      body: 'Makes a new role step by step. You only see the button when your access allows.',
+      body: 'Makes a new role step by step. Start from a role that is nearly right, and only the title is left to fill in.',
     },
   ],
 
   'access/audit-log': [
     {
       title: 'What this page is for',
-      body: 'Who did what in the portal and the app, newest first.',
+      body: 'Who did what in the portal and the app, newest first, day by day.',
     },
     {
-      title: 'Narrow the log',
+      title: 'Which days',
+      target: 'app-live-audit-log .quick',
+      body: 'Today, yesterday, the last 7 days, or the days you choose. Personal files opened shows who looked at an ID photo or another private file.',
+    },
+    {
+      title: 'Who and which record',
       target: 'app-live-audit-log .vfields',
-      body: 'Show changes only, or changes and views. Pick one person under Who, or one kind of record under Record.',
+      body: 'Pick one person under Who, or one kind of record under Record. Clear shows everything again.',
     },
     {
-      title: 'The entries',
+      title: 'The lines',
       target: 'app-live-audit-log section.card',
-      body: "When, who, what happened, and the record it touched. Double-click a row to see that record's whole history. Use the arrows to go further back.",
+      body: "Click a line to see that record's whole history: what it was before and what it became.",
     },
   ],
 
   'settings/barangays': [
     {
       title: 'What this page is for',
-      body: 'The barangays the app and the portal share, with how many residents and staff each one has.',
+      body: 'Who to call in each barangay, how many people are registered there, and whether it has staff of its own.',
     },
     {
-      title: 'The barangays',
-      target: 'app-live-content-board section.card',
-      body: 'Each barangay with its 2020 population, how many residents use the app there, and how many staff work there.',
+      title: 'Find a barangay',
+      target: 'app-live-barangays .ttools',
+      body: 'Search by barangay or captain, show only some of them, or sort them.',
     },
     {
-      title: 'Read only',
-      body: 'Click a barangay to see its code. Barangays are not added or changed on this page.',
+      title: 'One barangay',
+      target: 'app-live-barangays section.bcard',
+      body: 'Click a barangay to see its captain and hall, its staff, its evacuation centers and its registered residents, each with a link to the page behind it.',
     },
   ],
 
   'settings/status-labels': [
     {
       title: 'What this page is for',
-      body: 'The status words the app and the portal share, so residents and staff see the same word for the same step.',
+      body: 'What each status means for the resident, who acts next, and how it goes on.',
     },
     {
-      title: 'The labels',
-      target: 'app-live-content-board section.card',
-      body: 'Each label, whether it is for a request or an account, whether it means the work is finished, and whether the resident can still cancel.',
+      title: 'The way of a request',
+      target: 'app-live-status-labels section.card',
+      body: 'The steps of a request from the first one to the last.',
     },
     {
-      title: 'Read only',
-      body: 'Click a label to see its key. Labels are not added or changed on this page.',
+      title: 'All labels',
+      target: 'app-live-status-labels section.bcard',
+      body: 'Every status, with what it means and whether the resident can still cancel. The words are the same in the app and in the portal.',
     },
   ],
 
   'settings/branding': [
     {
       title: 'What this page is for',
-      body: 'The app name, color and seal residents see.',
+      body: 'The names, the seal and the colors that the app and the portal show.',
     },
     {
-      title: 'The seal',
-      target: 'app-live-branding .seal',
-      body: "The municipality's official seal. It is locked and cannot be changed here.",
-    },
-    {
-      title: 'Name and color',
-      target: 'app-live-branding dl.kv',
-      body: 'The app name, the line under it, and the main color.',
-    },
-    {
-      title: 'Edit branding',
-      target: 'app-live-branding .bbody button.btn',
-      body: 'Changes the name, the line and the color. You only see the button when your access allows.',
+      title: 'Names and seal',
+      target: 'app-live-branding section.card',
+      body: "The municipality's official seal and the names residents and staff read. Nothing is changed on this page.",
     },
   ],
 
   'settings/data-retention': [
     {
       title: 'What this page is for',
-      body: 'How long each kind of record is kept, and what happens to it after that.',
+      body: 'How long each kind of record is kept, and when it is deleted.',
     },
     {
       title: 'The rules',
-      target: 'app-live-content-board section.card',
-      body: 'Each kind of record, how many days it is kept (or Always), whether it is then archived, deleted or kept, and who set the rule. Default means nobody has changed it.',
+      target: 'app-live-retention section.rules',
+      body: 'Each kind of record with its rule. Without a rule, the records are kept for good.',
     },
     {
       title: 'Change a rule',
-      body: 'Pick a rule to see its legal basis. Edit changes the days, what happens next and the basis. You only see Edit when your access allows.',
+      target: 'app-live-retention section.rules',
+      body: 'Before you save, the page says what would be deleted and from when. Look at it well: what is deleted cannot be brought back.',
+    },
+    {
+      title: 'The daily clean-up',
+      target: 'app-live-retention .pair',
+      body: 'When the last clean-up ran, what it always deletes after a fixed time, and what is always kept.',
     },
   ],
 };
