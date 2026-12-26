@@ -1,7 +1,9 @@
-import { apiHidden, scopeAfterRole, type Scope, type TabGrant } from './access';
+import { scopeAfterRole, type Scope, type TabGrant } from './access';
 import { displayLabel } from './display-text';
 import { TABS, TAB_ITEMS, tabByKey } from './nav';
+import { UNUSED_ACTIONS, actionName, isOffered, pageName } from './page-actions';
 import type { RoleOffices, RoleRecord } from './roles-api';
+import { textHas } from './text-match';
 
 /**
  * What the pages about roles work out the same way: names, what a role opens, who can take money, and how one person's
@@ -66,9 +68,14 @@ export const plainNote = (note: string | null | undefined): string =>
     .replace(/\s+([.,;])/g, '$1')
     .trim();
 
-/** The pages of a section that this portal has; what is stored for a page that isn't here yet stays stored and isn't counted (B6). */
-export const pagesHere = (tabs: Tabs | null | undefined, tab: string): string[] =>
-  (tabs?.[tab]?.subs ?? []).filter((s) => !apiHidden(tab, s));
+/**
+ * The pages of a section that can be opened in this portal, counted as the tick list counts them; what is stored for a page
+ * that isn't here yet stays stored and isn't counted (B6).
+ */
+export const pagesHere = (tabs: Tabs | null | undefined, tab: string): string[] => {
+  const known = tabByKey(tab)?.subs ?? [];
+  return (tabs?.[tab]?.subs ?? []).filter((s) => isOffered(tab, s) && known.some((k) => k.slug === s));
+};
 
 /** The sections a role opens, by the side menu's names and in its order. */
 export function opensSections(tabs: Tabs | null | undefined): { key: string; label: string; pages: number }[] {
@@ -88,6 +95,31 @@ export const opensText = (tabs: Tabs | null | undefined, most = 3): string =>
     opensSections(tabs).map((s) => s.label),
     most,
   );
+
+/**
+ * What of a role has the words someone searches for ("who can release relief?", R27): a section, a page by its name in the side
+ * menu, or an action, document or program ticked there: "Sakuna › Relief & logistics: Release relief". '' when nothing has.
+ */
+export function opensLike(tabs: Tabs | null | undefined, query: string): string {
+  const sections = opensSections(tabs),
+    whole = sections.find((s) => textHas(s.label, query));
+  if (whole) return whole.label;
+  for (const { key, label } of sections) {
+    const subs = (tabByKey(key)?.subs ?? []).filter((s) => pagesHere(tabs, key).includes(s.slug)),
+      page = subs.find((s) => textHas(pageName(key, s.slug, s.label), query) || textHas(s.label, query));
+    if (page) return `${label} › ${pageName(key, page.slug, page.label)}`;
+    for (const [item, actions] of Object.entries(tabs?.[key]?.items ?? {})) {
+      const sub = subs.find((s) => s.label === item);
+      // What stands under a page that can't be opened isn't something the role gives.
+      if (!sub && !TAB_ITEMS[key]) continue;
+      const name = sub ? pageName(key, sub.slug, sub.label) : displayLabel(item),
+        does = actions.find((a) => a !== 'View' && !UNUSED_ACTIONS[key]?.includes(a) && textHas(`${name} ${actionName(a)}`, query));
+      if (textHas(name, query)) return `${label} › ${name}`;
+      if (does) return `${label} › ${name}: ${actionName(does)}`;
+    }
+  }
+  return '';
+}
 
 /** "Sakuna (9 pages), Payments (1 page)": the same with the number of pages, for the role's own page. */
 export const opensWithPages = (tabs: Tabs | null | undefined): string =>
@@ -212,12 +244,14 @@ function written(key: string, g: TabGrant): TabGrant {
   }
   return { subs: [...subs], items };
 }
+/** The ticks of a section that do something in this portal: a difference nobody can see is no difference. */
 const atoms = (tabs: Tabs, key: string): Set<string> => {
   const g = written(key, tabs[key] ?? { subs: [], items: {} }),
-    away = new Set((tabByKey(key)?.subs ?? []).filter((s) => apiHidden(key, s.slug)).map((s) => s.label));
+    away = new Set((tabByKey(key)?.subs ?? []).filter((s) => !isOffered(key, s.slug)).map((s) => s.label)),
+    works = (a: string) => !UNUSED_ACTIONS[key]?.includes(a);
   return new Set([
-    ...g.subs.filter((s) => !apiHidden(key, s)),
-    ...Object.entries(g.items).flatMap(([item, acts]) => (away.has(item) ? [] : acts.map((a) => item + '\u0000' + a))),
+    ...g.subs.filter((s) => isOffered(key, s)),
+    ...Object.entries(g.items).flatMap(([item, acts]) => (away.has(item) ? [] : acts.filter(works).map((a) => item + '\u0000' + a))),
   ]);
 };
 export function accessGap(have: Tabs | null | undefined, role: Tabs | null | undefined): AccessGap {

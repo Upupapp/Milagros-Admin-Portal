@@ -71,15 +71,23 @@ export function contactActionWords(actions: readonly string[]): string {
 /** True when the role lets the person change contacts (not view only). */
 export const canChangeContacts = (actions: readonly string[]) => actions.includes('View') && actions.includes('Edit coordination contacts');
 
-/** See staff-only details, and what the server refuses without it (its coordination/service.ts): ticked alone they did nothing (R23). */
+/**
+ * See staff-only details, and what doesn't work without it: ticked alone they did nothing (R23). The server refuses the last three
+ * (its coordination/service.ts), and every contact made here has staff-only details, so it can't be changed either.
+ */
 const PRIVATE = 'View coordination private';
-const WITH_PRIVATE: readonly string[] = ['Verify coordination contacts', 'Revoke coordination contacts', 'Report contact availability'];
+const WITH_PRIVATE: readonly string[] = [
+  'Edit coordination contacts',
+  'Verify coordination contacts',
+  'Revoke coordination contacts',
+  'Report contact availability',
+];
 
 /**
  * Gives or takes one emergency contact action on a draft (Sakuna › Coordination directory), adding the section and the
  * page when needed: the role's Emergency contacts tab (owner, 18 Dec 2026). Taking See contacts takes them all, as
- * the page then can't be opened; the section goes when it has no pages left. Verify, Cancel a verification and Report
- * availability come with See staff-only details, and go with it.
+ * the page then can't be opened; the section goes when it has no pages left. Add and change contacts, Verify, Cancel a
+ * verification and Report availability come with See staff-only details, and go with it, as in the tick list.
  */
 export function withContactAction<D extends { tabs: Record<string, TabGrant> }>(draft: D, action: string, on: boolean): D {
   const next = structuredClone(draft);

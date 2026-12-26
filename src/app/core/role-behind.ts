@@ -6,8 +6,8 @@ import { contactActions } from './contacts-access';
 import { CoordinationApi, type CoordinationScope } from './coordination-api';
 import { OfficeAccessApi, type Ref } from './office-access-api';
 import { roleGives, sectionsWithQueues } from './office-fill';
-import { accessGap, listWords } from './role-rules';
-import { type RoleRecord, RolesApi } from './roles-api';
+import { accessGap, barangayChange, listWords, someNames } from './role-rules';
+import { type RoleOfficeKey, type RoleRecord, RolesApi } from './roles-api';
 
 /** How someone who holds a role differs from what it gives now. */
 export interface Behind {
@@ -15,6 +15,20 @@ export interface Behind {
   words: string;
   /** Sections they have beyond the role: giving it again takes these away. */
   more: string[];
+}
+/** Someone who holds a role, as its People and the question after a save show them. */
+export interface Holder {
+  id: string;
+  name: string;
+  email: string;
+  places: string;
+  /** Their account is turned off. */
+  off: boolean;
+  behind: Behind | null;
+  /** They can be given the role again: something differs, and it isn't one's own account. */
+  can: boolean;
+  /** Something of their own would go with it, or all their barangays: only when somebody says so on purpose. */
+  own: boolean;
 }
 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
@@ -113,8 +127,10 @@ export class RoleBehind {
       if (role.scope === 'barangay' && u.scope === 'lgu') words.push('Covers the whole LGU');
       const offices = sectionsWithQueues(role.grant ?? {}).filter((d) => {
         const list = this.offices().get(d.key),
-          gives = list && roleGives(role, d, officeList);
-        return !!list && !!gives && !sameIds(gives, list.get(id) ?? []);
+          gives = list && roleGives(role, d, officeList),
+          have = list?.get(id) ?? [];
+        // Where the role itself sets nothing, giving it only fills what is empty: an office chosen for this person is theirs.
+        return !!list && !!gives && (role.offices?.[d.key as RoleOfficeKey] ? !sameIds(gives, have) : !have.length && !!gives.length);
       });
       if (offices.length) words.push('Other offices for ' + listWords(offices.map((d) => d.label)));
       const c = role.contacts,
@@ -123,6 +139,29 @@ export class RoleBehind {
       if (words.length) out.set(id, { words: words.join('. '), more: gap.more });
     }
     return out;
+  }
+
+  /** Everyone who holds it, first the ones something is the matter with, then by name. Empty until their names are known. */
+  holders(role: RoleRecord, officeList: readonly Ref[]): Holder[] {
+    if (!this.everyone()) return [];
+    const gaps = this.of(role, officeList),
+      me = this.access.signedIn()?.id;
+    return role.holders
+      .map((id): Holder => {
+        const u = this.byId().get(id),
+          behind = gaps.get(id) ?? null;
+        return {
+          id,
+          name: u?.name ?? 'A staff member',
+          email: u?.email ?? '',
+          places: !u ? '' : u.scope === 'lgu' ? 'Whole LGU' : u.scope.length ? someNames(u.scope, 3) : 'None yet',
+          off: !!u?.disabled_at,
+          behind,
+          can: !!behind && id !== me,
+          own: !!behind?.more.length || !!u?.disabled_at || (!!u && barangayChange(u.scope, role.scope) === 'none'),
+        };
+      })
+      .sort((a, b) => Number(!!b.behind) - Number(!!a.behind) || a.name.localeCompare(b.name));
   }
 }
 

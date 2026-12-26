@@ -23,7 +23,7 @@ export interface GiveTo {
   /** The barangays (by name) that go with a barangay role; without them they keep the ones they have. */
   barangays?: readonly string[];
 }
-/** waiting, now: still to come. done: they have it. other: somebody changed their role meanwhile. no: refused. unsure: no answer. */
+/** waiting, now: still to come. done: they have it. other: they have another role or no account any more. no: refused. unsure: no answer. */
 export type GiveState = 'waiting' | 'now' | 'done' | 'other' | 'no' | 'unsure';
 export interface GiveRow extends GiveTo {
   state: GiveState;
@@ -32,6 +32,9 @@ export interface GiveRow extends GiveTo {
   /** What they could open, and where, before this. */
   was?: { tabs: Record<string, TabGrant>; scope: Scope };
 }
+
+/** Someone who covered the whole LGU and now has a role for barangays: the server gives them none by itself. */
+const NO_BARANGAY = 'They have no barangay yet, so they see nothing: choose their barangays on their page.';
 
 const MINUTE = 60_000;
 /** Saves a minute that go out at most. The server stops at 120, and one person takes up to eight (their role, six offices, contacts). */
@@ -147,7 +150,8 @@ export class RoleGiving {
           { superAdmin: this.asSuperAdmin(), from: row.before ? { ...row.before, ...was } : null },
         );
         this.count(role);
-        this.put(id, { state: 'done', words: set.left });
+        const nowhere = Array.isArray(given.scope) && !given.scope.length ? NO_BARANGAY : '';
+        this.put(id, { state: 'done', words: [nowhere, set.left].filter(Boolean).join(' ') });
         return '';
       } catch (e) {
         if (this.gone) return '';
@@ -168,14 +172,17 @@ export class RoleGiving {
           return 'The server gives no answer. Check your connection, then go on.';
         }
         const code = e instanceof ApiError ? e.code : '';
+        // Nobody is left to give it to, so nobody waits for them either.
+        if (code === 'NOT_FOUND') {
+          this.put(id, { state: 'other', words: 'This account was deleted meanwhile.' });
+          return '';
+        }
         this.put(id, {
           state: 'no',
           words:
             code === 'SELF_EDIT'
               ? 'This is your own account: somebody else has to give you another role.'
-              : code === 'NOT_FOUND'
-                ? 'This account was deleted meanwhile.'
-                : describeError(e, APPLY_ROLE_LABELS),
+              : describeError(e, APPLY_ROLE_LABELS),
         });
         // Signed out, or not allowed to give roles at all: the next one would be refused as well.
         return e instanceof ApiError && (e.status === 401 || code === 'MISSING_ACTION' || code === 'NO_ACCESS') ? describeError(e) : '';
