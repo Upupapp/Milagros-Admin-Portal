@@ -3,10 +3,13 @@ import {
   fillContactsFromRole,
   fillOfficesFromRole,
   fillWords,
+  givesContacts,
+  givesEveryContact,
   moveContacts,
   nothingFilled,
   officeFor,
   officeIdsFor,
+  officesAfter,
   sectionsWithQueues,
   setUpFromRole,
   setUpRole,
@@ -177,6 +180,16 @@ describe('Another role in place of the old one (U4, 26 Dec 2026): what came with
       r = await fillOfficesFromRole(w.api, { personId: 'p1', tabs: opens('alert') }, MENRO, true, null, { from: mdrrmo });
     expect(w.saved['alert'].ids).toEqual(['sw']);
     expect(fillWords(r, MENRO)).toBe('Kept, set for them only: Advisories & alerts.');
+  });
+  it('the question before it goes by the same rule: a chosen office stays, so the role’s is not promised there', () => {
+    const alert = domainSpec('alert')!;
+    expect(officesAfter(menro, mswdo, alert, offices, ['sw'])).toEqual({ ids: ['en'], asRole: true, chosen: [] });
+    expect(officesAfter(menro, mswdo, alert, offices, ['dr', 'sw'])).toEqual({ ids: ['dr'], asRole: false, chosen: ['dr'] });
+    // Offices set on the role replace whatever stood there; without a role before, all of it was chosen for them.
+    expect(officesAfter(mdrrmo, mswdo, alert, offices, ['en'])).toEqual({ ids: ['dr'], asRole: true, chosen: ['en'] });
+    expect(officesAfter(menro, null, alert, offices, ['sw'])).toEqual({ ids: ['sw'], asRole: false, chosen: ['sw'] });
+    // The role's office isn't in the list, so it gives none.
+    expect(officesAfter({ office: 'Municipal Health Office' }, mswdo, alert, offices, ['sw']).ids).toEqual([]);
   });
   it("names a choice of disasters that stays, as it hides the others' reports", async () => {
     const w = world({ command: { office_ids: ['sw'], extra: ['e1'] } }),
@@ -395,6 +408,38 @@ describe('Emergency contacts after a move (26 Dec 2026)', () => {
       await fillContactsFromRole(c.api, { personId: 'p1', tabs, scope: 'lgu' }, 'MDRRMO', null, true, true, { key: mdrrmo.key, from }),
     ).toBe('They see every emergency contact.');
     expect(c.assigned).toEqual([{ ...area({ lgu: true }), expected_version: 4 }]);
+  });
+  it('knows whether what they see came with their role, so the question before it says what the save does', () => {
+    const offices = [
+        { id: 'o1', name: 'MDRRMO' },
+        { id: 'o2', name: 'MSWDO' },
+      ],
+      sees = area({ office_ids: ['o2'], barangay_ids: ['b1'] });
+    expect(givesContacts({ office: 'MSWDO' }, ['Tawad'], offices, barangays, sees)).toBe(true);
+    expect(givesContacts({ office: 'MSWDO' }, ['Bacolod'], offices, barangays, sees)).toBe(false);
+    expect(givesContacts({ office: 'MDRRMO' }, ['Tawad'], offices, barangays, sees)).toBe(false);
+    expect(givesContacts({ office: 'MSWDO' }, ['Tawad'], offices, barangays, null)).toBe(false);
+    expect(givesContacts(mdrrmo, 'lgu', offices, barangays, area({ lgu: true }))).toBe(true);
+    // The MDRRMO's two built-in roles bring every contact, unless others are set on them.
+    expect(givesEveryContact(mdrrmo)).toBe(true);
+    expect(givesEveryContact({ ...mdrrmo, contacts: { lgu: false, office_ids: ['o1'], barangay_ids: [] } })).toBe(false);
+    expect(givesEveryContact({ key: 'mswdo', office: 'MSWDO' })).toBe(false);
+  });
+  it('contacts of a role before the last one count again with a role that opens contacts: that is said, never silent', async () => {
+    // MDRRMO staff first, then a role without contacts, now one of the MSWDO: every contact was still set for them.
+    const c = coord(area({ lgu: true })),
+      who = { personId: 'p1', tabs, scope: ['Tawad'] },
+      from = { office: 'Municipal Treasurer', scope: ['Tawad'], tabs: {} };
+    expect(await fillContactsFromRole(c.api, who, 'MSWDO', null, true, true, { from })).toBe(
+      'They see the emergency contacts that were set for them earlier. Check those under Emergency contacts.',
+    );
+    expect(await fillContactsFromRole(c.api, who, 'MSWDO', null, true, false, { from })).toBe(
+      'Ask the Super Admin to choose which emergency contacts they see.',
+    );
+    expect(c.assigned).toEqual([]);
+    // They are what this role gives anyway: nothing to say.
+    const right = coord(area({ office_ids: ['o2'], barangay_ids: ['b1'] }));
+    expect(await fillContactsFromRole(right.api, who, 'MSWDO', null, true, true, { from })).toBe('');
   });
   it('nothing is asked of the Super Admin when they see the right contacts already', async () => {
     const c = coord(area({ lgu: true })),

@@ -180,6 +180,34 @@ describe('Admin users: one person (API mode)', () => {
     expect(x.labelled('Put back what ' + NAME + ' had before')).toBeNull();
   });
 
+  it('Put back goes on without a program that is no longer there, and names it (26 Dec 2026: it stopped halfway)', async () => {
+    givesRoles();
+    // The role was given back, then the pages were refused: the offices of the other role stayed, and Put back was gone.
+    api.on((c) => {
+      if (c.method !== 'PUT' || c.path !== '/staff/users/u-m2/grants') return undefined;
+      const { tabs } = c.body as { tabs: typeof TULONG };
+      return tabs.tulong.items['Medical AICS']
+        ? envelope(400, 'INVALID_GRANT', 'Unknown item "Medical AICS" on Tulong', { details: { tab: 'tulong', item: 'Medical AICS' } })
+        : undefined;
+    }, true);
+    const x = await withRoles();
+    x.press(x.labelled('Change the role of ' + NAME));
+    await x.settle(() => (x.box()?.querySelectorAll('option').length ?? 0) > 1);
+    x.choose('desk-clerk');
+    x.confirm();
+    await x.settle(() => !!x.labelled('Put back what ' + NAME + ' had before'));
+    x.press(x.labelled('Put back what ' + NAME + ' had before'));
+    x.confirm();
+    await x.settle(() => x.words(x.panel()).includes(NAME + ' has the role MSWDO staff again'));
+    expect(x.words(x.panel())).toContain(`Couldn't be given back, as the portal doesn't take it now: "Medical AICS" on Tulong.`);
+    expect(calls('/staff/users/u-m2/grants', 'PUT').at(-1)!.body).toEqual({
+      scope: ['Tawad', 'Bacolod'],
+      tabs: { tulong: { subs: ['applications'], items: {} } },
+      expected_version: 3,
+    });
+    expect(x.box()).toBeNull();
+  });
+
   /**
    * Put back of a barangay role after a whole-LGU one, against this server (backend 1f26626: the barangays go with the
    * role), an older one that drops them, and one that refuses them as an unknown field. Returns what was sent.
@@ -237,6 +265,73 @@ describe('Admin users: one person (API mode)', () => {
       { role_key: 'mswdo-staff', expected_version: 1 },
     ]);
     expect(r.saved).toEqual([{ scope: ['Tawad', 'Bacolod'], tabs: TULONG, expected_version: 2 }]);
+  });
+
+  /**
+   * The question before a role change, for someone of the MSWDO who works on damage reports and sees emergency contacts, asked
+   * about a role of the engineering office that opens the same: what it says about offices and contacts.
+   */
+  async function askedAbout(has: { offices: string[]; contacts: string[] | null }, me?: ReturnType<typeof adminMe>) {
+    const sw = { id: 'o-sw', name: 'Municipal Social Welfare and Development Office' },
+      en = { id: 'o-en', name: 'Municipal Engineering Office' },
+      dr = { id: 'o-dr', name: 'Municipal Disaster Risk Reduction Management Office' },
+      ids = (names: string[]) => [sw, en, dr].filter((o) => names.includes(o.id)).map((o) => o.id);
+    const sakuna = {
+      sakuna: {
+        subs: ['damage-and-needs', 'coordination-directory'],
+        items: { 'Damage & needs': ['View'], 'Coordination directory': ['View'] },
+      },
+    };
+    change({ person: { tabs: sakuna } });
+    Object.assign(fa.db['roles'][0], { office: sw.name, grant: sakuna });
+    Object.assign(fa.db['roles'][1], { office: en.name, grant: sakuna });
+    api.on((c) => {
+      if (c.method !== 'GET') return undefined;
+      const places = [
+        { id: 'b1', name: 'Tawad' },
+        { id: 'b2', name: 'Bacolod' },
+      ];
+      if (c.path === '/barangays') return { status: 200, body: { items: places } };
+      if (c.path === '/staff/roles') return { status: 200, body: { items: fa.db['roles'], next_cursor: null } };
+      if (c.path === '/staff/coordination-access/mswdo2') {
+        const area = has.contacts && {
+          lgu: false,
+          office_ids: ids(has.contacts),
+          barangay_ids: ['b1', 'b2'],
+          event_ids: [],
+          centre_ids: [],
+        };
+        return { status: 200, body: { person_id: 'mswdo2', version: 1, scope: area } };
+      }
+      if (!/^\/staff\/((command|alert|damage|report|evacuation)-office-access|relief-access)$/.test(c.path)) return undefined;
+      const row = { person_id: 'mswdo2', office_ids: ids(has.offices), version: 1, updated_at: T0 };
+      return { status: 200, body: { items: c.path.includes('/damage-') ? [row] : [], offices: [sw, en, dr], next_cursor: null } };
+    }, true);
+    const x = await open('mswdo2', me);
+    await x.settle(() => x.row('Offices').includes('MSWDO') && x.row('Emergency contacts').includes(has.contacts ? 'MSWDO' : 'None yet'));
+    x.press(x.labelled('Change the role of ' + NAME));
+    await x.settle(() => (x.box()?.querySelectorAll('option').length ?? 0) > 1);
+    x.choose('desk-clerk');
+    const said = (k: string) => x.plan().find((l) => l.startsWith(k + ': ')) ?? '';
+    return { offices: said('Offices'), contacts: said('Contacts') };
+  }
+  it('says before a role change that the office and the contacts of the old role go with it', async () => {
+    const said = await askedAbout({ offices: ['o-sw'], contacts: ['o-sw'] });
+    expect(said.offices).toBe('Offices: MEO for Damage & needs.');
+    // It said that the contacts they see now stay, and then they went.
+    expect(said.contacts).toBe('Contacts: See contacts only (view only); the contacts of MEO.');
+  });
+  it('says before a role change which office and contacts stay, because they were chosen for this person', async () => {
+    const said = await askedAbout({ offices: ['o-dr', 'o-sw'], contacts: ['o-dr', 'o-sw'] });
+    // It promised the new role's office, and they never got it.
+    expect(said.offices).toBe('Offices: Kept, set for them only: MDRRMO for Damage & needs.');
+    expect(said.contacts).toContain('the contacts they see now stay: ');
+    expect(said.contacts).toContain('MDRRMO');
+  });
+  it('promises no contacts that only the Super Admin can give', async () => {
+    const admin = adminMe(['admin-users', 'permissions', 'roles'], { ...PERMISSIONS, Roles: ['View'] });
+    const said = await askedAbout({ offices: ['o-sw'], contacts: null }, admin);
+    expect(said.contacts).toBe('Contacts: See contacts only (view only); the Super Admin chooses which ones.');
   });
 
   it('changes the barangays with what they can do left as it is', async () => {
@@ -420,7 +515,7 @@ describe('Admin users: one person (API mode)', () => {
     expect(x.words(x.panel())).not.toContain('Different from the role');
     // Only the Super Admin can give back what somebody else started.
     x.press(x.button('Turn the account off'));
-    expect(x.words(x.box())).toContain('The Super Admin can give them back to the list.');
+    expect(x.words(x.box())).toContain('the Super Admin can give it back to the list.');
   });
 
   it('nobody changes their own account; their offices can be seen, not changed (live test, 19 Dec 2026)', async () => {

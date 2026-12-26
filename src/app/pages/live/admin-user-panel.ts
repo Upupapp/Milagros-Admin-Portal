@@ -13,14 +13,17 @@ import { tabByKey } from '../../core/nav';
 import { DOMAINS, OfficeAccessApi, hasFunction, type DomainSpec } from '../../core/office-access-api';
 import {
   fillContactsFromRole,
+  givesContacts,
+  givesEveryContact,
   moveContacts,
+  officesAfter,
   roleGives,
   setUpRole,
   type RoleBefore,
   type RoleSetup,
   type SetUp,
 } from '../../core/office-fill';
-import { listed } from '../../core/office-needs';
+import { listed, officeState } from '../../core/office-needs';
 import { ReliefIntakeAssignmentApi } from '../../core/relief-intake-assignment-api';
 import { ServicesApi, type RequestRow } from '../../core/services-api';
 import {
@@ -39,6 +42,7 @@ import {
   sameTabs,
   sectionText,
   tabsOf,
+  withoutRefused,
   type AccessChange,
   type AccountPart,
   type RoleEntry,
@@ -761,38 +765,67 @@ export class AdminUserPanel {
         v: after.length ? this.scopeWords(after) + ', as now' : 'None yet: ask the Super Admin to choose them.',
       });
     }
-    const offices = this.officesOf(to);
+    const offices = this.officesOf(to, u);
     if (offices) lines.push({ k: 'Offices', v: offices });
-    const names = new Map((this.book.offices() ?? []).flatMap((l) => l.offices.map((o) => [o.id, officeShortName(o.name)] as const)));
-    const keep = !to.contacts && this.area() ? this.area()! : '';
-    lines.push({ k: 'Contacts', v: roleContactsText({ ...to, office: officeShortName(to.office ?? '') }, names, keep) });
+    lines.push({ k: 'Contacts', v: this.contactsOf(to, u) });
     return lines;
   });
-  /** Whose records they work on in Sakuna with this role. */
-  private officesOf(to: StaffRole): string {
+  /**
+   * Whose records they work on in Sakuna with this role, by the rule of the save (core/office-fill.ts): an office that was
+   * chosen for them stays, so the role's isn't promised there (26 Dec 2026).
+   */
+  private officesOf(to: StaffRole, u: StaffAccount): string {
     const lists = this.book.offices(),
+      from = this.before(u),
       opens = (d: DomainSpec) => hasFunction({ superAdmin: false, tabs: to.grant ?? {} }, d);
     if (!lists) return '';
     const by = new Map<string, string[]>(),
-      none: string[] = [];
-    for (const { d, offices } of lists.filter((l) => opens(l.d))) {
-      const ids = roleGives(to, d, offices) ?? [];
-      if (!ids.length) none.push(d.label);
+      kept = new Map<string, string[]>(),
+      then = { ...u, disabled_at: null, person: { tabs: to.grant ?? {} } },
+      none: string[] = [],
+      byRole: string[] = [];
+    for (const { d, offices, holdings } of lists.filter((l) => opens(l.d))) {
+      const { ids, asRole } = officesAfter(to, from, d, offices, holdings.get(u.person_id)?.office_ids ?? []),
+        gives = roleGives(to, d, offices) ?? [];
+      if (!ids.length) (officeState(then, d, undefined, to) === 'by-role' ? byRole : none).push(d.label);
       else {
-        const all = offices.length > 1 && ids.length === offices.length;
-        const name = all ? 'every office' : listed(offices.filter((o) => ids.includes(o.id)).map((o) => officeShortName(o.name)));
-        by.set(name, [...(by.get(name) ?? []), d.label]);
+        const all = offices.length > 1 && ids.length === offices.length,
+          name = all ? 'every office' : listed(offices.filter((o) => ids.includes(o.id)).map((o) => officeShortName(o.name))),
+          where = asRole || ids.every((id) => gives.includes(id)) ? by : kept;
+        where.set(name, [...(where.get(name) ?? []), d.label]);
       }
     }
-    const hidden = DOMAINS.filter((d) => !this.book.sections().includes(d) && opens(d)).map((d) => d.label);
+    const hidden = DOMAINS.filter((d) => !this.book.sections().includes(d) && opens(d)).map((d) => d.label),
+      words = (m: Map<string, string[]>) =>
+        [...m].map(([name, where]) => (name || 'an office no longer listed') + ' for ' + listed(where)).join('; ');
     return [
-      capital([...by].map(([name, where]) => name + ' for ' + listed(where)).join('; ')),
+      capital(words(by)),
+      kept.size ? 'Kept, set for them only: ' + words(kept) : '',
       none.length ? 'None for ' + listed(none) + ': choose one afterwards, under Offices' : '',
+      byRole.length ? 'The role gives no office for ' + listed(byRole) + ', on purpose' : '',
       hidden.length ? 'The Super Admin sets ' + listed(hidden) : '',
     ]
       .filter(Boolean)
       .map((s) => s + '.')
       .join(' ');
+  }
+  /**
+   * Which contacts they see with this role, by the rule of the save: those that came with the role they have go with it, chosen
+   * ones stay, and only the Super Admin gives others (26 Dec 2026: the box said "stay" about contacts that went).
+   */
+  private contactsOf(to: StaffRole, u: StaffAccount): string {
+    const lists = this.book.offices() ?? [],
+      names = new Map(lists.flatMap((l) => l.offices.map((o) => [o.id, officeShortName(o.name)] as const))),
+      acts = contactActions(to.grant),
+      now = this.area() || '',
+      read = this.areaRead(),
+      from = this.before(u),
+      come = !!from && !!read && givesContacts(from, u.scope, lists[0]?.offices ?? [], read.barangays, read.scope),
+      keep = this.book.superAdmin() && (to.contacts || come) ? '' : now;
+    // The two MDRRMO roles bring every contact by themselves, whoever gives them.
+    if (acts.includes('View') && !keep && !this.book.superAdmin() && (to.contacts || !givesEveryContact(to)))
+      return contactActionWords(acts) + '; the Super Admin chooses which ones.';
+    return roleContactsText({ ...to, office: officeShortName(to.office ?? ''), contacts: keep ? null : to.contacts }, names, keep);
   }
   protected readonly resetChange = computed(() => {
     const u = this.box()?.was,
@@ -1035,10 +1068,23 @@ export class AdminUserPanel {
       s.left,
     );
   }
-  private saveAccess(u: StaffAccount, scope: Scope, tabs = tabsOf(u)) {
+  /** Barangays and pages in one save. With `refused` it goes on without what the server doesn't take any more, and names it there. */
+  private saveAccess(u: StaffAccount, scope: Scope, tabs = tabsOf(u), refused?: string[]) {
+    let want = tabs;
     return this.save(
-      (x) => this.api.put<StaffAccount>(pathOf(x) + '/grants', { scope, tabs, expected_version: x.version }),
-      (x) => sameScope(x.scope, scope) && sameTabs(tabsOf(x), tabs),
+      async (x) => {
+        for (;;)
+          try {
+            return await this.api.put<StaffAccount>(pathOf(x) + '/grants', { scope, tabs: want, expected_version: x.version });
+          } catch (e) {
+            const what = refused && e instanceof ApiError ? grantLeftover(e.code, e.details) : null,
+              rest = what ? withoutRefused(want, (e as ApiError).details) : null;
+            if (!what || !rest) throw e;
+            refused!.push(what);
+            want = rest;
+          }
+      },
+      (x) => sameScope(x.scope, scope) && sameTabs(tabsOf(x), want),
     );
   }
   private async saveScope({ was }: Box) {
@@ -1111,8 +1157,11 @@ export class AdminUserPanel {
       } else if (typeof r === 'string') return this.stopped(r);
       else now = r.now;
     }
+    // A program that was removed since is refused with everything else they had. The rest is given back, and the message names
+    // it: it stopped here with the role given back, but neither the pages nor the offices (26 Dec 2026).
+    const refused: string[] = [];
     if (!sameScope(now.scope, back.scope) || !sameTabs(tabsOf(now), back.tabs)) {
-      const r = await this.saveAccess(now, back.scope, back.tabs);
+      const r = await this.saveAccess(now, back.scope, back.tabs, refused);
       if (typeof r === 'string') return this.stopped(r);
       now = r.now;
     }
@@ -1131,14 +1180,16 @@ export class AdminUserPanel {
         remembered: this.memory.setupBefore(first.person_id, back, first.role_key),
       });
     this.memory.putBack(first.person_id, back, first.role_key);
+    const not = refused.length ? "Couldn't be given back, as the portal doesn't take it now: " + listed(refused) + '.' : '';
     this.finish(
       now.name +
         (noRole(now)
           ? ' has the pages and barangays from before again.'
           : ' has the role ' + roleName(now, role) + ' again, with the pages and barangays they had.') +
         this.sees(now) +
+        (not ? ' ' + not : '') +
         (s.words ? ' ' + s.words : ''),
-      s.left,
+      not || s.left,
     );
   }
 

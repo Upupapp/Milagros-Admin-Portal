@@ -127,7 +127,7 @@ export class RoleDetails {
         <div class="radios" role="radiogroup" aria-labelledby="rc-which">
           <label class="ro" [class.on]="!area()">
             <input type="radio" name="rc-all" [checked]="!area()" [disabled]="fixed()" (change)="area.set(null)" />
-            <span><b>The contacts of the role's office</b><small>{{ roleOffice().trim() ? roleOffice().trim() + '. Someone who has contacts already keeps those.' : 'The role has no office yet (Details), so they see no contacts.' }}</small></span>
+            <span><b>The contacts of the role's office</b><small>{{ everyContact() ? 'The MDRRMO serves the whole town, so with this role that is every contact.' : roleOffice().trim() ? roleOffice().trim() + '. Someone whose contacts were chosen for them keeps those.' : 'The role has no office yet (Details), so they see no contacts.' }}</small></span>
           </label>
           <label class="ro" [class.on]="area()?.lgu === true">
             <input type="radio" name="rc-all" [checked]="area()?.lgu === true" [disabled]="fixed()" (change)="setAll(true)" />
@@ -204,6 +204,8 @@ export class RoleContactsEditor {
   readonly barangayRole = input(false);
   /** The role's office (Details), for "The contacts of the role's office". */
   readonly roleOffice = input('');
+  /** One of the MDRRMO's two built-in roles: the server gives them every contact (core/office-fill.ts). */
+  readonly everyContact = input(false);
   /** Whoever gives the role can't set these for a person: only the Super Admin can (R32). */
   readonly superAdminOnly = input(false);
   protected readonly fixed = computed(() => this.locked() || this.areaLocked());

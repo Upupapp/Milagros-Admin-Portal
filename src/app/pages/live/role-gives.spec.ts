@@ -25,6 +25,8 @@ describe('What a role gives, shown the same everywhere (owner, 19 Dec 2026)', ()
     expect(roleContactsText(r, names, 'All contacts (whole LGU)')).toBe(
       'See contacts only (view only); the contacts they see now stay: All contacts (whole LGU).',
     );
+    // The MDRRMO's two built-in roles bring every contact on the server: "the contacts of MDRRMO" was less than they get.
+    expect(roleContactsText({ ...r, key: 'mdrrmo-staff' }, names)).toBe('See contacts only (view only); all contacts.');
     expect(roleContactsText({ grant: {} }, names)).toBe("Can't open emergency contacts.");
     expect(roleSectionsText(grant)).toBe('Dashboard, Sakuna');
     expect(roleSectionsText({})).toBe('Nothing yet (set it in Roles)');

@@ -282,6 +282,24 @@ function canon(v: unknown): unknown {
   );
 }
 export const sameTabs = (a: Tabs, b: Tabs): boolean => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+/**
+ * An access without the one thing the server doesn't take any more (`INVALID_GRANT` names it: a tab, and in it a page, an
+ * item or one action of an item). Null when that isn't in it, so nobody asks a second time for nothing.
+ */
+export function withoutRefused(tabs: Tabs, details: unknown): Tabs | null {
+  const d = (details && typeof details === 'object' ? details : {}) as { tab?: string; sub?: string; item?: string; action?: string },
+    g = d.tab ? tabs[d.tab] : undefined;
+  if (!d.tab || !g) return null;
+  const but = <T>(o: Record<string, T>, key: string) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== key));
+  if (d.item) {
+    const acts = g.items[d.item];
+    if (!acts || (d.action && !acts.includes(d.action))) return null;
+    const left = d.action ? acts.filter((a) => a !== d.action) : [];
+    return { ...tabs, [d.tab]: { ...g, items: { ...but(g.items, d.item), ...(left.length ? { [d.item]: left } : {}) } } };
+  }
+  if (d.sub) return g.subs.includes(d.sub) ? { ...tabs, [d.tab]: { ...g, subs: g.subs.filter((s) => s !== d.sub) } } : null;
+  return but(tabs, d.tab);
+}
 /** What is different between two reads of one account. It compares the pages themselves, not how many there are. */
 export function accountChanges(a: StaffAccount, b: StaffAccount): AccountPart[] {
   const out: AccountPart[] = [];
