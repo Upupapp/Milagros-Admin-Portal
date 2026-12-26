@@ -124,8 +124,66 @@ describe('The lines under an entry of a record’s history (L6, W56)', () => {
     expect(household({})).toEqual(['Private: What changed is not shown here']);
     expect(household({}, { changed: ['complete_address'] })).toEqual(['Private, not shown here: Address']);
     expect(household({ family_name: '[withheld]' })).toEqual(['Private, not shown here: Family name']);
-    // What isn't private is told as before.
-    expect(household({ info: { ...was.info, water_source: 'Faucet' } })).toEqual(['Water source: Deep well → Faucet']);
+    // The facts of the house are the family's own as well: their names, not what they were.
+    expect(household({ info: { ...was.info, water_source: 'Faucet' } })).toEqual(['Private, not shown here: Water source']);
+  });
+  it('keeps to itself what the server still sends about a family: its health needs, its income, its members', () => {
+    // vulnerability-routes.ts of 26 Dec 2026 saves the whole record before and after.
+    const needs = (help: string, extra: object) => ({
+      version: 3,
+      family_id: 'f-1',
+      members: [
+        { individual_id: 'i-1', medical: { status: help ? 'required' : 'none', help }, mobility: { status: 'none', help: '' } },
+        { individual_id: 'i-2', medical: { status: 'none', help: '' }, mobility: { status: 'none', help: '' } },
+      ],
+      preferences: { pickup: '', support: help },
+      validation: { state: 'needs_validation', source: '', actor_user_id: null, at: null },
+      ...extra,
+    });
+    const told = under(
+      entry(
+        'vulnerability.update',
+        needs('', {}),
+        needs('Dialysis three times a week', {
+          preferences: { pickup: 'Beside the chapel', support: 'Dialysis three times a week' },
+          validation: { state: 'confirmed', source: 'Called the daughter', actor_user_id: 'u-1', at: '2026-12-26T02:00:00.000Z' },
+        }),
+        { entity: 'family_vulnerability' },
+      ),
+    );
+    expect(told).toEqual([
+      'Members changed: 1',
+      'Status: Needs validation → Confirmed',
+      'Private, not shown here: Pickup point, Support, Source',
+    ]);
+    const others = (members: number) => [{ family_id: 'f-9', family_name: 'Sample family', head_name: '[withheld]', members }];
+    expect(
+      under(
+        entry(
+          'household.update',
+          { info: { monthly_income: 5000 }, other_families: others(4) },
+          { info: { monthly_income: 8000 }, other_families: others(5), family_name: 'Another sample family' },
+        ),
+      ),
+    ).toEqual(['Other families in the house changed: 1', 'Private, not shown here: Monthly income, Family name']);
+  });
+  it('says how a request went and what staff wrote, but not who came for it', () => {
+    const release = { released_by: 'MSWDO Staff 2', released_to: 'The neighbor of the applicant', method: 'id_checked', id_checked: true };
+    const told = under(
+      entry('request.transition', { status: 'Ready' }, { status: 'Released', remarks: 'Came without the claim code', release }),
+    );
+    expect(told).toContain('Remarks: Came without the claim code');
+    expect(told).toContain('Released by: MSWDO Staff 2');
+    expect(told.at(-1)).toBe('Private, not shown here: Released to');
+    // A record that is not about a resident is told as before.
+    expect(under(entry('centre.update', { pickup: 'Gym' }, { pickup: 'Town hall' }))).toEqual(['Pickup point: Gym → Town hall']);
+  });
+  it('does not name what a family changed when the app only sent the whole household form', () => {
+    const fields = ['household.complete_address', 'household.number_of_rooms'];
+    const byResident = { actor_person_id: null, actor_name: 'Resident' };
+    const e = entry('household.update', undefined, { route: 'PUT /citizen/household', fields }, byResident);
+    expect(under(e)).toEqual(['What changed: Not known: the app sends the whole form each time']);
+    expect(under({ ...e, changed: ['number_of_rooms'] })).toEqual(['Private, not shown here: Number of rooms']);
   });
   it('says what a new record was made with, and what a deleted one was, without repeating the sentence', () => {
     expect(under(entry('relief_item.create', null, { name: 'Rice', unit: 'kg', status: 'active', version: 1, note: '' }))).toEqual([
