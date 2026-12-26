@@ -49,6 +49,8 @@ import { people, someNames } from '../../core/role-rules';
     li a { flex: 0 1 12rem; color: var(--brand-700); font-weight: 500; }
     li span { flex: 1 1 16rem; color: var(--slate); overflow-wrap: anywhere; }
     .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+    /* Everybody has it: Close stands at the end of that line, not under it in an empty box (26 Dec 2026). */
+    .prog:has(> .now + .acts) { flex-flow: row wrap; align-items: center; } .now:has(+ .acts) { flex: 1 1 12rem; }
   `,
 })
 export class GiveProgress {

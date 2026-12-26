@@ -92,13 +92,13 @@ export function validDuplicatePending(v: unknown): v is Pending {
     .lhead .search{flex-basis:100%}
     .sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:var(--s-3)}
     .side{display:flex;flex-direction:column;gap:var(--s-1);border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s-3);min-width:0;background:var(--brand-50)}.side.second{background:var(--gold-50)}
-    .side h3{margin:0;color:var(--muted);font-size:var(--fs-xs);font-weight:400}.side strong{font-size:var(--fs-md);font-weight:600}.side p{margin:0;font-size:var(--fs-xs)}.side .btn{align-self:flex-start}
+    .side h3{margin:0;color:var(--muted);font-size:var(--fs-xs);font-weight:400}.side strong{font-size:var(--fs-md);font-weight:600}.side p{margin:0;font-size:var(--fs-xs)}.side .btn{align-self:flex-start;margin-top:auto}
     .side dl{display:flex;flex-direction:column;gap:var(--s-1);margin:0}.side dl div{display:flex;justify-content:space-between;gap:var(--s-2);font-size:var(--fs-xs)}.side dt{color:var(--muted)}.side dd{margin:0;text-align:right}
     .score{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2);font-size:var(--fs-xs)}
     .changed{margin:0;padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--gold-50);color:var(--gold-800);font-size:var(--fs-sm)}
     .part{display:flex;flex-direction:column;gap:var(--s-1);padding-top:var(--s-3);border-top:1px solid var(--line)}.part h3{margin:0;font-size:var(--fs-sm);font-weight:600}.part p{margin:0}
     .field{display:flex;flex-direction:column;gap:var(--s-1)}textarea{box-sizing:border-box;max-width:100%;width:100%;min-height:90px}.match{color:var(--green)}
-    p,dd,dt,li,span,h2,h3,button{overflow-wrap:anywhere}.history{margin:0;padding-left:var(--s-4);font-size:var(--fs-sm)}`,
+    p,dd,dt,li,span,h2,h3,button{overflow-wrap:anywhere}p{text-wrap:pretty}.history{margin:0;padding-left:var(--s-4);font-size:var(--fs-sm)}`,
   ],
 })
 export class LiveDuplicates {

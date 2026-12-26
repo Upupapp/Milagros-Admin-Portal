@@ -86,14 +86,20 @@ const PAGE_SIZE = 10;
     .one { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
     .ck { display: inline-grid; place-items: center; flex: none; width: var(--ctl-sm); height: var(--ctl-sm); cursor: pointer; }
     .ck input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--brand); }
+    /* A row without a box to tick has its name in line with the others. */
+    .folk:has(.ck) .one:not(:has(.ck)) { padding-left: calc(var(--ctl-sm) + var(--s-2)); }
     app-table-foot { padding: 0; }
     @media (min-width: 961px) { .folk td { padding-block: var(--s-2); } }
     @media (max-width: 960px) {
       .folk tbody tr.go { position: relative; padding-right: var(--s-8); }
       .folk td:first-child { padding-left: var(--s-1); }
-      .folk td::before { flex: none; }
+      /* The facts stand beside their labels and under the name, not under the box to tick (26 Dec 2026). */
+      .folk td:not(:first-child) { justify-content: flex-start; }
+      .folk td::before { flex: none; margin-right: 0; }
+      .folk:has(.ck) td:nth-child(2) { padding-left: calc(var(--s-1) + var(--ctl-sm) + var(--s-2)); }
       .folk td.tgo { display: block; position: absolute; top: 50%; right: var(--s-2); width: auto; padding: 0; transform: translateY(-50%); }
     }
+    @media (max-width: 639px) { .folk:has(.ck) td:nth-child(3) { padding-left: calc(var(--s-1) + var(--ctl-sm) + var(--s-2)); } }
   `,
 })
 export class RolePeople {
