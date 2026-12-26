@@ -845,7 +845,8 @@ export class LiveCoordinationPage {
   /** Checked on is a day (Manila); the same day keeps the saved time. Good for keeps its length. */
   readonly checkedDay = computed(() => manilaDay(this.draft().source_checked_at));
   private readonly clock = inject(Clock);
-  readonly today = this.clock.today;
+  /** The latest day the box takes: the server's, as `checkedLater` below. */
+  readonly today = computed(() => this.serverClock.today(this.clock.now()));
   setCheckedOn(day: string) {
     if (!day || day === this.checkedDay()) return;
     const at = fromManilaInput(day + 'T00:00');

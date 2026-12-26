@@ -17,7 +17,8 @@ import { BackLink } from '../back-link';
 import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
 import { revealRefusals } from '../reveal-alert';
-import { fmtDate, manilaDay, realDate } from '../../core/dates';
+import { fmtDate, realDate } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 
 type UnitPreview = { unit_code: string; precision: number; item_version: number; warehouse_version: number };
@@ -88,6 +89,7 @@ export class StockBatchCreatePage {
   readonly stock = inject(ReliefStockApi);
   readonly refs = inject(ReliefApi);
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private config = inject(API_CONFIG);
   private route = inject(ActivatedRoute, { optional: true });
   readonly context = signal<InventoryContext | null>(null);
@@ -181,7 +183,7 @@ export class StockBatchCreatePage {
   /** A known expiry date that is already past (Manila day): allowed, but the batch can't move or be handed out. */
   readonly pastExpiry = computed(() => {
     const f = this.form();
-    return f.expiry === 'known' && realDate(f.date) && f.date < manilaDay();
+    return f.expiry === 'known' && realDate(f.date) && f.date < this.serverClock.today();
   });
   /** Test matrix G4.2 (24 Dec 2026): the expiry reads "30 Jun 2027", as on every other page. */
   expiryText(kind: string, on: string | null) {

@@ -3,6 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { batchName } from '../../core/relief-batch-name';
 import { qtyUnit } from '../../core/relief-qty';
 import { STOCK_STATUS, useFirst } from '../../core/relief-stock-status';
+import { ServerClock } from '../../core/server-clock';
 import { expiryText, heldNote, type StockRow } from '../../core/relief-stock-table';
 import type { StockLot } from '../../core/relief-stock-api';
 import { Pager, pageOf } from '../pager';
@@ -197,7 +198,8 @@ export class StockList {
   protected readonly base = STOCK_BASE;
   protected readonly batchName = batchName;
   protected readonly expires = expiryText;
-  protected readonly useFirst = (l: StockLot) => useFirst(l);
+  private readonly serverClock = inject(ServerClock);
+  protected readonly useFirst = (l: StockLot) => useFirst(l, this.serverClock.near());
   protected readonly held = heldNote;
   protected readonly shown = computed(() => pageOf([...this.rows()], this.page()).rows);
   private readonly router = inject(Router);

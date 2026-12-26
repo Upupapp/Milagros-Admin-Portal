@@ -664,7 +664,7 @@ export class LiveCentreConfiguration {
   effectiveText() {
     const e = this.fields.effective;
     if (!e) return 'not set';
-    return manilaDay(e) === manilaDay() ? 'today, ' + fmtDate(e) : dateTime(e);
+    return manilaDay(e) === this.serverClock.today() ? 'today, ' + fmtDate(e) : dateTime(e);
   }
   setResult(status: OEFields['status']) {
     this.fields.status = status;

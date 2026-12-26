@@ -18,6 +18,7 @@ import { KpiCard } from '../kpi-card';
 import { ReliefTabs } from '../live/relief-kit';
 import { ListState } from '../live/live-bits';
 import { dateShort, manilaDay } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { STOCK_STATUS, StockStatus, stockStatus } from '../../core/relief-stock-status';
 import { tallyRows, type ItemRow } from '../../core/relief-stock-tally';
 import { CurrentRound } from '../../core/relief-current-round';
@@ -274,6 +275,8 @@ export class ReliefBoard {
   /** A batch's name as staff say it: `core/relief-batch-name.ts`. */
   protected readonly batchName = batchName;
   protected readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
+  private readonly today = computed(() => this.serverClock.today());
   private readonly intakeApi = inject(ReliefIntakeApi);
   protected readonly q = plainQty;
   /**
@@ -371,7 +374,7 @@ export class ReliefBoard {
   /** Plan B5: Low stock opens Inventory's table with its Low filter on, across every warehouse (master table, 22 Dec 2026). */
   /** Inventory's rows (each item in each warehouse), as its Status filter sees them. */
   protected readonly tally = computed(() =>
-    tallyRows(this.inv()?.warehouses ?? [], this.lots()).filter((r): r is ItemRow => r.kind === 'item'),
+    tallyRows(this.inv()?.warehouses ?? [], this.lots(), this.serverClock.near()).filter((r): r is ItemRow => r.kind === 'item'),
   );
   /** The low figure opens Inventory on Low only when one of its rows is Low, so the link never lands on an empty table. */
   protected readonly lowQuery = computed(() => (this.tally().some((r) => r.status === 'low') ? { status: 'low' } : null));
@@ -437,7 +440,7 @@ export class ReliefBoard {
   }
   /** Reports on the board's period: the same days, the disaster when one is chosen, and the barangay chosen at the top. */
   protected readonly reportsQuery = computed<Record<string, string>>(() => {
-    const today = day(new Date()),
+    const today = this.today(),
       e = this.eventOf(),
       p = this.periods.find((x) => x.key === this.period()),
       b = this.barangay();
@@ -462,10 +465,11 @@ export class ReliefBoard {
   }
   /** Stock on hand, the batches below their low-stock line first. */
   /** The batches most in need first: expired, out, uncounted, low, then the rest (21 Dec 2026). */
-  protected readonly lowFirst = computed(() =>
-    [...this.lots()].sort((a, b) => URGENCY.indexOf(stockStatus(a)) - URGENCY.indexOf(stockStatus(b))),
-  );
-  protected readonly status = (l: StockLot) => STOCK_STATUS[stockStatus(l)];
+  protected readonly lowFirst = computed(() => {
+    const now = this.serverClock.near();
+    return [...this.lots()].sort((a, b) => URGENCY.indexOf(stockStatus(a, now)) - URGENCY.indexOf(stockStatus(b, now)));
+  });
+  protected readonly status = (l: StockLot) => STOCK_STATUS[stockStatus(l, this.serverClock.near())];
   protected readonly uncounted = (l: StockLot) => stockStatus(l) === 'uncounted';
   private readonly round = inject(CurrentRound);
   /**
@@ -654,7 +658,7 @@ export class ReliefBoard {
   }
   private async countWaiting(epoch: number) {
     try {
-      const week = day(new Date(Date.now() + 7 * 86400_000));
+      const week = day(new Date(this.serverClock.near() + 7 * 86400_000));
       let count = 0,
         soon = 0,
         cursor: string | undefined;
@@ -768,7 +772,7 @@ export class ReliefBoard {
     // D3 (25 Dec 2026): read for the person in view now, and again once the answer is old.
     void this.round.load();
     this.busy.set(true);
-    const now = new Date();
+    const now = new Date(this.serverClock.near());
     const q: Record<string, string> = { from: day(new Date(now.getTime() - 6 * 86400_000)), to: day(now) };
     const errors: string[] = [];
     await Promise.all([
@@ -887,7 +891,7 @@ export class ReliefBoard {
       b = this.barangay();
     if ((!e && !b && (!p || p.key === 'week')) || !this.canView()) return;
     this.pBusy.set(true);
-    const now = new Date();
+    const now = new Date(this.serverClock.near());
     try {
       const barangay_id = b ? (await this.ids.byName()).get(bareBarangay(b)) : undefined;
       if (b && !barangay_id) throw new ApiError(0, 'BARANGAY_UNKNOWN', 'Barangay not found');

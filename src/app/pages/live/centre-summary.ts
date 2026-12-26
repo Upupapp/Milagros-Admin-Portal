@@ -9,6 +9,7 @@ import { BarList, Donut, TrendColumns } from './sakuna-charts';
 import { ExportButtons } from './export-buttons';
 import { can } from '../../core/access';
 import { fmtDate } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 
 /** Why a centre is left out of the readiness counts, from the server's reason codes. */
 function excludedReason(code: string): string {
@@ -217,7 +218,7 @@ export class CentreSummary {
   private readonly api = inject(SakunaAnalyticsApi);
   private readonly ids = inject(BarangayIds);
   private readonly access = inject(AccessService);
-  readonly defaults = last90();
+  readonly defaults = last90(inject(ServerClock).near());
   readonly from = signal(this.defaults.from);
   readonly to = signal(this.defaults.to);
   readonly data = signal<CentreAnalytics | null>(null);

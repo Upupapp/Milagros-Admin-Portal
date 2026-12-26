@@ -4,6 +4,7 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { barangayShort } from '../../core/barangays';
 import { dateTime } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { ReliefApi } from '../../core/relief-api';
 import { batchName } from '../../core/relief-batch-name';
 import { unitFor } from '../../core/relief-qty';
@@ -224,6 +225,7 @@ import { STOCK_BASE, StockList } from './stock-list';
 })
 export class StockTallyPage {
   private readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private readonly stock = inject(ReliefStockApi);
   private readonly relief = inject(ReliefApi);
   private readonly route = inject(ActivatedRoute);
@@ -255,14 +257,14 @@ export class StockTallyPage {
   /** The item in this warehouse, its batches summed as Inventory's row sums them (the item's current unit first). */
   readonly row = computed((): ItemRow | null => {
     const w = this.context()?.warehouses.find((x) => x.id === this.warehouseId);
-    const rows = tallyRows(w ? [w] : [], this.lots()).filter((r): r is ItemRow => r.kind === 'item');
+    const rows = tallyRows(w ? [w] : [], this.lots(), this.serverClock.near()).filter((r): r is ItemRow => r.kind === 'item');
     const unit = this.context()?.items.find((i) => i.id === this.itemId)?.unit_code;
     return rows.find((r) => r.unit === unit) ?? rows[0] ?? null;
   });
   /** The item's batches here, as the item's and the warehouse's pages list them. */
   readonly batches = computed(() => {
     const r = this.row();
-    return r ? stockRows([r.warehouse], r.lots) : [];
+    return r ? stockRows([r.warehouse], r.lots, this.serverClock.near()) : [];
   });
   readonly status = computed(() => (this.row() ? STOCK_STATUS[this.row()!.status] : null));
   readonly barangay = computed(() => (this.barangayRaw() ? barangayShort(this.barangayRaw()) : ''));

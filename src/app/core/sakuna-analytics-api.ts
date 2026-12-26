@@ -248,9 +248,9 @@ export function blockState(b: RegisterSource<unknown> | null | undefined): 'ok' 
   return b?.status === 'unavailable' ? 'unavailable' : 'closed';
 }
 
-/** Today and 89 days before it, as Manila calendar dates: the register's default range, so figures and list match. */
-export function last90(now = new Date()): { from: string; to: string } {
-  return { from: manilaDay(now.getTime() - 89 * 86400_000), to: manilaDay(now) };
+/** Today and 89 days before it, as Manila calendar dates: the register's default range, so figures and list match. `now`: `ServerClock.near()`. */
+export function last90(now: Date | number = Date.now()): { from: string; to: string } {
+  return { from: manilaDay(new Date(now).getTime() - 89 * 86400_000), to: manilaDay(now) };
 }
 
 /** Minutes as "42 min", "3 h 5 min", "2 d 4 h". */

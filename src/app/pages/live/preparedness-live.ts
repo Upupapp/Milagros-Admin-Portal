@@ -32,7 +32,8 @@ import {
 import { supportTime } from '../../core/vulnerability-api';
 import { Toasts } from '../../core/toast';
 import { barangayName, barangayShort } from '../../core/barangays';
-import { dateTime, fmtDate, manilaDay } from '../../core/dates';
+import { dateTime, fmtDate } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { HISTORY_FIELD_LABELS, HistoryReason, readHistoryReason } from '../../core/preparedness-history';
 import { PREPAREDNESS_CHECK_TONE, PREPAREDNESS_STATE_TONE } from '../../core/status';
 import { Icon, ROW_FILTER_CSS } from '../../core/ui';
@@ -93,6 +94,7 @@ export class LivePreparednessPage {
   private readonly host = inject(ElementRef);
   private readonly injector = inject(Injector);
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))));
@@ -333,7 +335,7 @@ export class LivePreparednessPage {
     const a = this.bundle()?.assessment;
     // Sakuna review (23 Dec 2026): Evidence was ticked as soon as it was passed, even at "0 of 13 recorded". It is done
     // once the evidence a validation needs is all recorded, like Planning checks once every check is complete.
-    if (i === 0) return !!a && validationGaps(a, manilaDay()).length === 0;
+    if (i === 0) return !!a && validationGaps(a, this.serverClock.today()).length === 0;
     if (i === 1) return !!a && a.actions.length > 0 && this.checksDone() === a.actions.length;
     if (i === 2) return !!a?.publication;
     return i < this.step();
@@ -766,7 +768,7 @@ export class LivePreparednessPage {
     }
     // Bug 6: an empty or invalid evidence form is not sent, and an unchanged one is not reported as saved.
     if (kind === 'evidence') {
-      const problems = evidenceProblems(assessmentFields(d), manilaDay(), b.assessment);
+      const problems = evidenceProblems(assessmentFields(d), this.serverClock.today(), b.assessment);
       if (problems.length || !this.dirtyFields()) {
         this.refuse(kind, problems.length ? problems.join(' ') : 'Nothing to save: the evidence is the same as the saved version.');
         return;
@@ -809,7 +811,7 @@ export class LivePreparednessPage {
       this.toasts.success('Preparedness record saved.');
       // F3.8: an evidence change that cleared the validation or reopened checks says so, by name, beside the step.
       const reopened = kind === 'evidence' ? reopenedWords(b.assessment, r.assessment) : '';
-      const gaps = kind === 'evidence' ? validationGaps(r.assessment, manilaDay()) : [];
+      const gaps = kind === 'evidence' ? validationGaps(r.assessment, this.serverClock.today()) : [];
       const after = [reopened, gaps.length ? `Before it can be validated, also record: ${gaps.join(', ')}.` : ''].filter(Boolean).join(' ');
       if (after) this.stepNote.set({ kind, text: after, bad: false });
       this.busy.set(false);

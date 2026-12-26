@@ -34,6 +34,7 @@ import { keepInAddress, recallPages, rememberPages } from '../../core/address-fi
 import { ListSearches, keepSearch } from '../../core/list-search';
 import { readOverviewQuery } from '../../core/list-filters';
 import { fmtDate, realDate, shownFrom } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { importedIncidentRange } from './import-kinds';
 import { LEGACY_STATUSES, PHASE_LABELS } from '../../core/status';
 
@@ -190,6 +191,7 @@ export interface DisasterName {
 export class LiveIncidentRegister {
   private readonly api = inject(IncidentRegisterApi);
   private readonly ids = inject(BarangayIds);
+  private readonly serverClock = inject(ServerClock);
   private readonly access = inject(AccessService);
   private readonly router = inject(Router);
   private readonly analyticsApi = inject(SakunaAnalyticsApi);
@@ -322,7 +324,7 @@ export class LiveIncidentRegister {
       to = day('to');
     if (from && to && from > to) from = to = '';
     // Imported reports are past ones: with no dates asked for, the list looks back 10 years.
-    if (source === 'imported' && !from && !to) ({ from, to } = importedIncidentRange());
+    if (source === 'imported' && !from && !to) ({ from, to } = importedIncidentRange(this.serverClock.near()));
     return {
       source: ['resident', 'staff', 'imported'].includes(source) ? source : '',
       ...(phase in PHASE_LABELS && phase !== 'legacy_closed'
@@ -737,7 +739,7 @@ export class LiveIncidentRegister {
    */
   pickSource(source: RegisterFilters['source']) {
     const f = this.filters();
-    this.set(source === 'imported' && !f.from && !f.to ? { source, ...importedIncidentRange() } : { source });
+    this.set(source === 'imported' && !f.from && !f.to ? { source, ...importedIncidentRange(this.serverClock.near()) } : { source });
   }
   setStatus(v: string) {
     const [kind, value] = v.split(':');
@@ -801,7 +803,7 @@ export class LiveIncidentRegister {
     this.aLoading.set(true);
     try {
       const f = this.filters();
-      const range = f.from || f.to ? { from: f.from, to: f.to } : last90();
+      const range = f.from || f.to ? { from: f.from, to: f.to } : last90(this.serverClock.near());
       const query = {
         ...range,
         source: f.source || undefined,

@@ -112,10 +112,10 @@ export function tallyRows(warehouses: readonly WarehouseSummary[], lots: readonl
  * Whether a row stays under Inventory's filters. Search looks in the item, the warehouse and its barangay; a Status
  * keeps the rows with that status and hides "Nothing here yet".
  */
-export function matchesTally(row: TallyRow, f: StockQuery, barangay: (id: string) => string = () => ''): boolean {
+export function matchesTally(row: TallyRow, f: StockQuery, barangay: (id: string) => string = () => '', now = Date.now()): boolean {
   if (f.warehouse && row.warehouse.id !== f.warehouse) return false;
   if (f.status === 'use_first') {
-    if (row.kind !== 'item' || !row.lots.some((l) => useFirst(l))) return false;
+    if (row.kind !== 'item' || !row.lots.some((l) => useFirst(l, now))) return false;
   } else if (f.status !== 'all' && (row.kind !== 'item' || row.status !== f.status)) return false;
   if (!f.q.trim()) return true;
   const words = [row.warehouse.name, barangay(row.warehouse.barangay_id)];

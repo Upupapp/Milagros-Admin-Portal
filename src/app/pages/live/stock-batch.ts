@@ -3,6 +3,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError, noSuchRecord } from '../../core/api-client';
 import { fmtDate } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { barangayName, barangayShort } from '../../core/barangays';
 import { ReliefApi, type ReliefItem, type ReliefWarehouse } from '../../core/relief-api';
 import { batchName } from '../../core/relief-batch-name';
@@ -233,6 +234,7 @@ import { STOCK_BASE } from './stock-list';
 })
 export class StockBatchPage {
   private readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private readonly stock = inject(ReliefStockApi);
   private readonly relief = inject(ReliefApi);
   private readonly route = inject(ActivatedRoute);
@@ -267,9 +269,9 @@ export class StockBatchPage {
       canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') &&
       can(this.access.current(), 'sakuna', 'Relief & logistics', 'View'),
   );
-  readonly status = computed(() => (this.lot() ? STOCK_STATUS[stockStatus(this.lot()!)] : null));
+  readonly status = computed(() => (this.lot() ? STOCK_STATUS[stockStatus(this.lot()!, this.serverClock.near())] : null));
   /** DR-54: "Use first" when it expires within 3 months and can still be given. */
-  readonly soon = computed(() => !!this.lot() && useFirst(this.lot()!));
+  readonly soon = computed(() => !!this.lot() && useFirst(this.lot()!, this.serverClock.near()));
   readonly barangay = computed(() => (this.barangayRaw() ? barangayShort(this.barangayRaw()) : ''));
   readonly barangayLong = computed(() => (this.barangayRaw() ? barangayName(this.barangayRaw()) : ''));
   readonly category = computed(() => categoryText(this.item()?.category));
