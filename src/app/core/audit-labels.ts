@@ -191,7 +191,7 @@ export const AUDIT_RECORD_GROUPS: readonly (readonly [string, Readonly<Record<st
       privacy_settings: 'Privacy request settings',
       id_template: 'ID card template',
       system_setting: 'Setting',
-      retention_sweep: 'Nightly clean-up',
+      retention_sweep: 'Daily clean-up',
       overview_export: 'Overview download',
       staff_export: 'Export',
     },
@@ -572,7 +572,7 @@ const EXACT: Readonly<Record<string, string>> = {
   'settings.branding.update': 'Changed the branding',
   'settings.retention.update': 'Changed how long records are kept',
   'settings.retention.stop': 'Stopped a new rule for how long records are kept',
-  'retention.sweep': 'Nightly clean-up',
+  'retention.sweep': 'Daily clean-up',
   'settings.resident_case_notices.update': 'Changed which updates residents get about their cases',
 };
 
@@ -742,6 +742,21 @@ export function changedKeys(e: Pick<AuditEntry, 'after' | 'changed'>): string[] 
 }
 /** A resident did it themselves, in the app: the server saves no staff member. */
 const byResident = (e: AuditEntry) => !e.actor_person_id && !!e.actor_user_id;
+/**
+ * The app's household form sends all its answers with every save, and the server notes the names of what was sent, also when
+ * one answer changed or none (a save sent again after a lost answer). Which of them changed is not in the entry, so it is
+ * not said: "Who changed this family's address?" must not get a wrong name. A shorter list of what changed is believed.
+ */
+export function sentWhole(e: AuditEntry): boolean {
+  const sent = obj(e.after)['fields'];
+  return (
+    e.action === 'household.update' &&
+    byResident(e) &&
+    Array.isArray(sent) &&
+    sent.some((k) => typeof k === 'string' && k.startsWith('household.')) &&
+    changedKeys(e).length >= sent.length
+  );
+}
 /** The server did it by itself: there is no account behind it. */
 const bySystem = (e: AuditEntry) => !e.actor_person_id && !e.actor_user_id;
 
@@ -805,7 +820,7 @@ export function retentionRule(e: AuditEntry): { record: string; label: string; b
   const label = KEPT_RECORDS[record] ?? str(rule['label']).toLowerCase();
   return label ? { record, label, before: e.before, after: rule } : null;
 }
-/** "1 payment", "12 old files": how many the nightly clean-up removed of each. */
+/** "1 payment", "12 old files": how many the daily clean-up removed of each. */
 function removedCounts(e: AuditEntry): string[] {
   const a = obj(e.after);
   const said = (n: unknown, one: string, many: string) => (typeof n === 'number' && n > 0 ? [`${n} ${n === 1 ? one : many}`] : []);
@@ -964,7 +979,7 @@ export function auditSentence(e: AuditEntry, n?: AuditNames): string {
     }
     case 'retention.sweep': {
       const removed = removedCounts(e);
-      return removed.length ? `Nightly clean-up: removed ${listed(removed, 4)}` : 'Nightly clean-up: nothing was removed';
+      return removed.length ? `Daily clean-up: removed ${listed(removed, 4)}` : 'Daily clean-up: nothing was removed';
     }
     case 'file.url_issue':
       return OPENED_FILES[str(a['purpose'])] ?? actionLabel(e.action, e.entity);
@@ -978,6 +993,7 @@ export function auditSentence(e: AuditEntry, n?: AuditNames): string {
     case 'resident.profile_update':
       return `Resident changed their ${fieldsSaid(changedKeys(e)) || 'profile'} in the app`;
     case 'household.update': {
+      if (sentWhole(e)) return 'Resident saved their household’s details in the app';
       const what = fieldsSaid(changedKeys(e)) || 'details';
       return byResident(e) ? `Resident changed their household’s ${what} in the app` : `Changed a household’s ${what}`;
     }

@@ -308,6 +308,17 @@ describe('Audit log: every action of the server in words (L1, L2, L7)', () => {
     expect(says('household.update', 'household', null, { fields: ['electricity_source'] })).toBe('Changed a household’s electricity');
     expect(says('household.update', 'household', null, null, resident)).toBe('Resident changed their household’s details in the app');
   });
+  it('does not say that a family changed its address when the app only sent the whole household form', () => {
+    const fields = ['household.sitio_purok', 'household.complete_address', 'household.number_of_rooms'];
+    const save = (extra: Partial<AuditEntry> = {}) => says('household.update', 'household', null, { fields }, { ...resident, ...extra });
+    expect(save()).toBe('Resident saved their household’s details in the app');
+    // The next server copies the names that were sent. A shorter list is what changed.
+    expect(save({ changed: fields })).toBe('Resident saved their household’s details in the app');
+    expect(save({ changed: ['number_of_rooms'] })).toBe('Resident changed their household’s number of rooms in the app');
+    expect(says('household.update', 'household', null, { fields: ['other_families'] }, resident)).toBe(
+      'Resident changed their household’s other families in the house in the app',
+    );
+  });
   it('says that a request went back to the list by itself, and why; by hand somebody stopped working on it', () => {
     const back = (because?: string, claimed_by: string | null = 'MSWDO Staff 2') =>
       says('request.unclaim', 'request', { claimed_by }, { claimed_by: null, ...(because ? { because } : {}) });
@@ -362,9 +373,9 @@ describe('Audit log: every action of the server in words (L1, L2, L7)', () => {
     expect(actorSmall(entry('x', 'role', { actor_name: 'MSWDO Staff', actor_role: 'MSWDO staff' }))).toBe('');
     const night = (after: unknown) => says('retention.sweep', 'retention_sweep', null, after);
     expect(night({ files_expired: 12, staff_notices_removed: 1, deleted: { payments: 1, incident_reports: 0 } })).toBe(
-      'Nightly clean-up: removed 12 old files, 1 old notice and 1 payment',
+      'Daily clean-up: removed 12 old files, 1 old notice and 1 payment',
     );
-    expect(night({ files_expired: 0, deleted: {} })).toBe('Nightly clean-up: nothing was removed');
+    expect(night({ files_expired: 0, deleted: {} })).toBe('Daily clean-up: nothing was removed');
     expect(says('service.window_close', 'service', null, { to: '2026-12-20' })).toBe('Closed a program: its last day has passed');
   });
   it('names the retention rule that changed, in an old entry and in a new one', () => {

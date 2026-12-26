@@ -1,5 +1,5 @@
 import { fieldLabel, fieldNames } from '../../core/audit-fields';
-import { AuditEntry, AuditNames, changedKeys, isView, retentionRule } from '../../core/audit-labels';
+import { AuditEntry, AuditNames, changedKeys, isView, retentionRule, sentWhole } from '../../core/audit-labels';
 import { dateTime, fmtDate } from '../../core/dates';
 import { displayLabel } from '../../core/display-text';
 import { peso } from '../../core/money';
@@ -56,6 +56,8 @@ const QUIET = new Set([
   'customized_at',
   'created_at',
   'updated_at',
+  // When a step inside the record was taken: the entry has its own time.
+  'at',
   'set_at',
   'set_by',
   'seeded',
@@ -97,6 +99,51 @@ const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 /** A long text is cut: the history says that it changed, the record's page has all of it. */
 const LONG = 180;
 
+/**
+ * Records about residents: everybody with the Audit log reads their history, also staff without the Residents pages. The
+ * server of 26 Dec 2026 withholds only the private details it knows by name, so a family's income, its health needs and who
+ * collected a document still arrive with their values. The page tells what the server after it sends (audit/policy.ts
+ * KEPT_ON_RESIDENT_RECORDS, change both): which record, how far it is, LGU names, its own numbers, days and amounts, and
+ * what staff wrote when they decided. Of everything else it says the name only.
+ */
+const ABOUT_RESIDENTS = new Set(
+  (
+    'resident resident_account resident_user individual_photo household family family_vulnerability verification_submission ' +
+    'duplicate_candidate resident_id id_scan verified_resident_qr wallet_id signature master_file privacy_request problem_report ' +
+    'request request_chat payment incident incident_chat command_incident evacuation_family evacuation_assistance ' +
+    'evacuation_planning_source relief_intake relief_request relief_operation relief_distribution_reference barangay_update ' +
+    'alert_membership file import reconciliation'
+  ).split(' '),
+);
+const about = (entity?: string) => !!entity && ABOUT_RESIDENTS.has(entity);
+const TOLD = new Set(
+  (
+    'ref reference reference_no record_ref refund_ref or_number number request resident resident_no namespace ' +
+    'status account_status legacy_status receiving_status queue stage state phase kind type purpose form method id_checked ' +
+    'decision disposition resolution outcome result reason_code code blocked active from has_photo mobile_source removed_source ' +
+    'received_via registration_channel barangay service_key program_key program_label item_label lot_label unit_code received ' +
+    'claimed_by released_by decided_by by attempt generation fee on_hand reserved quarantined available stock_effect date ' +
+    'valid_until eligible_from expires_on matched discrepancies selected_count rows row_no created linked duplicate failed ' +
+    'skipped removed merged ' +
+    // What staff wrote in their own words.
+    'reason remarks note reply decision_reason correction_reason citizen_reason close_reason finish_note'
+  ).split(' '),
+);
+const TOLD_ENDING = /(?:^|_)(?:ids?|version|revision|centavos|quantity)$/;
+/** Private as a whole: what a resident reported, and whether a family member needs this help. */
+const GROUPS = new Set(['intake', 'assessment', 'medical', 'mobility', 'assisted']);
+/** A private value: its name may be said, never what it is. A group or a list of details is looked into, detail by detail. */
+function isPrivate(k: string, v: unknown, entity?: string): boolean {
+  if (v === WITHHELD) return true;
+  const key = plain(k);
+  if (!about(entity) || empty(v)) return false;
+  if (GROUPS.has(key)) return true;
+  if (typeof v === 'object' && !(Array.isArray(v) && v.some((x) => typeof x !== 'object'))) return false;
+  // Whether somebody was born, died or moved is private as well.
+  if (key === 'kind' && entity === 'barangay_update') return true;
+  return !TOLD.has(key) && !TOLD_ENDING.test(key) && !(key.endsWith('_at') && typeof v === 'string' && STAMP.test(v));
+}
+
 function textWords(key: string, v: string, names?: AuditNames): string {
   if (DAY.test(v)) return fmtDate(v);
   if (STAMP.test(v)) return dateTime(v);
@@ -109,7 +156,7 @@ function textWords(key: string, v: string, names?: AuditNames): string {
   return v.length > LONG ? v.slice(0, LONG).trimEnd() + '…' : v;
 }
 /** A saved value in words: a list joined, yes or no, dates as dates, an amount in pesos. */
-export function valueWords(key: string, v: unknown, names?: AuditNames): string {
+export function valueWords(key: string, v: unknown, names?: AuditNames, entity?: string): string {
   if (empty(v)) return key === 'tabs' || key === 'grant' ? 'Nothing' : NONE;
   if (typeof v === 'boolean') return v ? 'Yes' : 'No';
   if (typeof v === 'number') return key.endsWith('_centavos') ? peso(v) : String(v);
@@ -118,7 +165,7 @@ export function valueWords(key: string, v: unknown, names?: AuditNames): string 
   if (Array.isArray(v)) {
     if (key === 'office_access' || key === 'officeAccess')
       return v.length === 1 ? 'Set in 1 Sakuna section' : `Set in ${v.length} Sakuna sections`;
-    const said = v.map((x) => nameIn(key, x, names));
+    const said = v.map((x) => nameIn(key, x, names, entity));
     return said.every(Boolean) ? said.join(', ') : v.length === 1 ? '1 item' : v.length + ' items';
   }
   if (key === 'tabs' || key === 'grant') return sections(v).join(', ');
@@ -127,7 +174,7 @@ export function valueWords(key: string, v: unknown, names?: AuditNames): string 
 }
 
 /** What an entry of a list is called: its words, or the name it carries; '' for an id and for one without a name. */
-function nameIn(key: string, x: unknown, names?: AuditNames): string {
+function nameIn(key: string, x: unknown, names?: AuditNames, entity?: string): string {
   if (typeof x === 'string') {
     const said = x === WITHHELD ? '' : textWords(key, x, names);
     return said === x && isId(x) ? '' : said;
@@ -136,7 +183,7 @@ function nameIn(key: string, x: unknown, names?: AuditNames): string {
   const o = obj(x);
   for (const k of ['name', 'label', 'title', 'question', 'reference', 'ref', 'item_name']) {
     const own = o[k];
-    if (typeof own === 'string' && own && own !== WITHHELD && !isId(own)) return own;
+    if (typeof own === 'string' && own && !isPrivate(k, own, entity) && !isId(own)) return own;
   }
   return (typeof o['person_id'] === 'string' && names?.people.get(o['person_id'])) || '';
 }
@@ -203,6 +250,8 @@ interface Telling {
   says?: string;
   /** When the entry was made: a time saved with it ("Closed: today, 3:42 PM") says nothing new. */
   at?: string;
+  /** Something new or deleted: its private details are left out, not named one by one. */
+  whole?: boolean;
   /** Fields that changed and are private. */
   hidden: string[];
   /** Fields that were told, or left out on purpose. */
@@ -218,16 +267,18 @@ const sameTime = (v: unknown, at?: string) =>
   !!at && typeof v === 'string' && STAMP.test(v) && Math.abs(Date.parse(v) - Date.parse(at)) < 120_000;
 
 /** The entries of a list: which came, which went, which changed. */
-function listChanges(key: string, label: string, was: unknown[], now: unknown[], names?: AuditNames): Change[] {
+function listChanges(key: string, label: string, was: unknown[], now: unknown[], t: Telling): Change[] {
   const same = (x: unknown): string => {
     const o = obj(x),
-      own = ['id', 'key', 'code', 'item_id', 'name', 'label', 'title'].find((k) => typeof o[k] === 'string' || typeof o[k] === 'number');
+      own = ['id', 'key', 'code', 'item_id', 'individual_id', 'family_id', 'name', 'label', 'title'].find(
+        (k) => typeof o[k] === 'string' || typeof o[k] === 'number',
+      );
     return own ? own + ':' + String(o[own]) : canonical(x);
   };
   const before = new Map(was.map((x) => [same(x), x] as const)),
     after = new Map(now.map((x) => [same(x), x] as const));
   const line = (what: string, xs: unknown[], sign?: '+' | '-') => {
-    const said = xs.map((x) => nameIn(key, x, names));
+    const said = xs.map((x) => nameIn(key, x, t.names, t.entity));
     return !xs.length
       ? []
       : [said.every(Boolean) ? list(`${label} ${what}`, said, sign) : say(`${label} ${what}`, String(xs.length), sign)];
@@ -269,7 +320,7 @@ function copyChanges(k: 'live' | 'draft', was: unknown, now: unknown, t: Telling
 function oneChange(k: string, was: unknown, now: unknown, depth: number, t: Telling, place = 0): Change[] {
   const key = plain(k),
     label = fieldLabel(k, t.entity);
-  if (was === WITHHELD || now === WITHHELD) {
+  if (isPrivate(k, was, t.entity) || isPrivate(k, now, t.entity)) {
     t.hidden.push(k);
     return [];
   }
@@ -281,7 +332,7 @@ function oneChange(k: string, was: unknown, now: unknown, depth: number, t: Tell
     const lines = [...(more.length ? [list('Added', more, '+')] : []), ...(less.length ? [list('Taken away', less, '-')] : [])];
     return lines.length ? lines : [say(label, 'Changed')];
   }
-  if (Array.isArray(was) && Array.isArray(now) && key !== 'office_access') return listChanges(key, label, was, now, t.names);
+  if (Array.isArray(was) && Array.isArray(now) && key !== 'office_access') return listChanges(key, label, was, now, t);
   if (any(obj(was)) || any(obj(now))) {
     // One group of details inside the record: its own fields, not "2 details → 2 details".
     if (depth > 1) return [say(label, 'Changed')];
@@ -289,7 +340,7 @@ function oneChange(k: string, was: unknown, now: unknown, depth: number, t: Tell
       ? differences(obj(was), obj(now), depth + 1, t)
       : saved(any(obj(now)) ? obj(now) : obj(was), depth + 1, t);
   }
-  const words = (v: unknown) => valueWords(key, place && typeof v === 'number' ? v + place : v, t.names);
+  const words = (v: unknown) => valueWords(key, place && typeof v === 'number' ? v + place : v, t.names, t.entity);
   if (isId(was) || isId(now)) {
     const known = (v: unknown) => empty(v) || !isId(v) || words(v) !== v;
     if (!known(was) || !known(now))
@@ -317,8 +368,7 @@ function differences(b: Saved, a: Saved, depth: number, t: Telling): Change[] {
       continue;
     // Only saved with this entry, not before it: what it is now, or its name when it is private.
     if (!(k in b)) {
-      if (a[k] === WITHHELD) t.hidden.push(k);
-      else out.push(...saved({ [k]: a[k] }, depth, t));
+      out.push(...saved({ [k]: a[k] }, depth, t));
       continue;
     }
     // The server counts a banner's place from 0; the portal's Order starts at 1.
@@ -333,14 +383,18 @@ function saved(o: Saved, depth: number, t: Telling): Change[] {
   for (const k of inOrder(Object.keys(o))) {
     const v = o[k],
       key = plain(k);
-    if (quiet(k) || v === WITHHELD) continue;
+    if (quiet(k)) continue;
+    if (isPrivate(k, v, t.entity) && !sameTime(v, t.at)) {
+      if (!t.whole && v !== false && v !== 0) t.hidden.push(k);
+      continue;
+    }
     t.told.add(key);
     if (empty(v) || v === false || v === 0 || sameTime(v, t.at) || PLACE.test(key)) continue;
     const label = fieldLabel(k, t.entity);
     if (PICTURE.test(key)) out.push(say('Picture', 'Added'));
     else if (key === 'tabs' || key === 'grant') out.push(list(label, sections(v)));
     else if (Array.isArray(v) && key !== 'office_access') {
-      const said = v.map((x) => nameIn(key, x, t.names));
+      const said = v.map((x) => nameIn(key, x, t.names, t.entity));
       out.push(said.every(Boolean) ? list(label, said) : say(label, String(v.length)));
     } else if (key === 'access' && whoCould(obj(v)).length) {
       out.push(list('Could open it', whoCould(obj(v), t.names)));
@@ -363,10 +417,10 @@ function once(lines: Change[]): Change[] {
 }
 
 /** What a change did, field by field: only the fields whose value differs before and after. */
-export function changedFields(e: Pick<AuditEntry, 'before' | 'after'>, names?: AuditNames): Change[] {
+export function changedFields(e: Pick<AuditEntry, 'before' | 'after'> & { entity?: string }, names?: AuditNames): Change[] {
   const b = obj(e.before),
     a = obj(e.after);
-  return any(b) && any(a) ? differences(b, a, 0, telling({ names })) : [];
+  return any(b) && any(a) ? differences(b, a, 0, telling({ names, entity: e.entity })) : [];
 }
 
 /**
@@ -375,11 +429,12 @@ export function changedFields(e: Pick<AuditEntry, 'before' | 'after'>, names?: A
  */
 export function entryLines(e: AuditEntry, names?: AuditNames, says = ''): Change[] {
   if (isView(e.action)) return [];
+  if (sentWhole(e)) return [say('What changed', 'Not known: the app sends the whole form each time')];
   const rule = retentionRule(e),
     b = obj(rule ? rule.before : e.before),
     a = obj(rule ? rule.after : e.after);
-  const t = telling({ names, entity: e.entity, says, at: e.at }),
-    both = any(b) && any(a);
+  const both = any(b) && any(a),
+    t = telling({ names, entity: e.entity, says, at: e.at, whole: !both });
   // "Changed a request from Submitted to Under Review" needs no second line with the same two words.
   const said = (v: string) => v === NONE || says.includes(v);
   const lines = (both ? differences(b, a, 0, t) : saved(any(a) ? a : b, 0, t)).filter((c) => !(c.after && said(c.before) && said(c.after)));
@@ -388,15 +443,12 @@ export function entryLines(e: AuditEntry, names?: AuditNames, says = ''): Change
     .map((k) => k.split('.').at(-1) ?? k)
     .filter((k) => !quiet(k) && !t.told.has(plain(k)));
   const unsaid = fieldNames([...t.hidden, ...others]);
-  const secret =
-    !!t.hidden.length || PERSONAL.has(e.entity) || !!e.resident || [...Object.values(a), ...Object.values(b)].includes(WITHHELD);
+  const secret = !!t.hidden.length || about(e.entity) || !!e.resident || [...Object.values(a), ...Object.values(b)].includes(WITHHELD);
   if (unsaid.length) lines.push(list(secret ? 'Private, not shown here' : 'Also changed', unsaid));
   // An older server hides a private detail before and after alike: nothing differs, though a family's address was changed.
-  else if (both && !t.told.size && (PERSONAL.has(e.entity) ? hides(a) : Object.values(a).includes(WITHHELD)))
+  else if (both && !t.told.size && (about(e.entity) ? hides(a) : Object.values(a).includes(WITHHELD)))
     lines.push(say('Private', 'What changed is not shown here'));
   return lines;
 }
-/** Records about residents: what isn't told about them is private. */
-const PERSONAL = new Set(['resident', 'resident_user', 'household', 'family', 'family_vulnerability']);
 /** A private value anywhere in what was saved: a household keeps its details in a group of their own. */
 const hides = (v: unknown): boolean => v === WITHHELD || (!!v && typeof v === 'object' && Object.values(v).some((x) => hides(x)));

@@ -346,11 +346,13 @@ describe('Settings › Data retention (API mode)', () => {
     press('Save');
     await settle(() => !box());
     expect(row('Payments').text).toContain('Kept for good');
-    // An old Delete rule can only be turned into Keep.
+    // An old Delete rule counts today, so it never reads as something still to come. It can only be turned into Keep.
     row('Incident reports from the older app').press('Change');
+    expect(boxText()).toContain('This rule counts already. To stop it, choose Keep for good.');
+    expect(boxText()).not.toContain('comes with the next update');
     type('textarea', LAW + ', section 2');
     press('Save');
-    expect(boxText()).toContain('Choose Keep for good.');
+    expect(boxText()).toContain('Choose Keep for good to stop it. Cancel leaves it as it is.');
     choose('keep');
     press('Save');
     await settle(() => !box());
