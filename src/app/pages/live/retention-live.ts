@@ -41,7 +41,7 @@ type Choice = '' | 'keep' | 'delete';
 type Wanted = Pick<RetentionRule, 'action' | 'keep_days' | 'basis'>;
 
 /**
- * System settings › Data retention (API mode): the seven kinds of records, what happens to each, and one box to change it.
+ * System settings › Data retention (API mode): the seven kinds of records, how long each is kept, and one panel to change it.
  * It has a page of its own since 26 Dec 2026; on the shared board a typed period could be thrown away while the page said
  * "Changes saved.", and Delete was saved without a number, a warning or a way back.
  *
@@ -60,7 +60,7 @@ type Wanted = Pick<RetentionRule, 'action' | 'keep_days' | 'basis'>;
       <h2 id="dr-h" class="sr-only">How long each kind of record is kept</h2>
       @if (rules().length) {
         <div class="head">
-          <p><b>{{ decided() }} of {{ rules().length }} decided.</b> {{ headText() }}</p>
+          <p>{{ headText() }}</p>
           <app-as-of [at]="readAt()" [busy]="reading()" label="Refresh the rules" (again)="load()" />
         </div>
       }
@@ -68,23 +68,25 @@ type Wanted = Pick<RetentionRule, 'action' | 'keep_days' | 'basis'>;
       @if (rules().length) {
         <div class="scroll-x fit">
           <table class="as-cards">
-            <caption class="sr-only">Each kind of record, what happens to it and who decided it</caption>
-            <thead><tr><th>Records</th><th>What happens</th><th>Decided by</th>@if (canEdit()) { <th><span class="sr-only">Change</span></th> }</tr></thead>
+            <caption class="sr-only">Each kind of record, how many there are, and how long they are kept</caption>
+            <thead><tr><th>Records</th>@if (counted()) { <th>How many</th><th>Oldest from</th> }<th>Rule</th>@if (canEdit()) { <th><span class="sr-only">Change</span></th> }</tr></thead>
             <tbody>
               @for (r of rows(); track r.record) {
-                <tr [id]="'rule-' + r.record" [class.at]="linked() === r.record">
+                <tr [id]="'rule-' + r.record" [class.at]="linked() === r.record" [class.press]="canEdit()" (click)="openRow(r, $any($event.currentTarget))">
                   <td class="what"><div><b>{{ r.kind.name }}</b><span>{{ r.kind.what }}</span></div></td>
-                  <td data-label="What happens"><div>
-                    @if (r.status !== 'Set') { <span class="pill tone-gold">{{ r.text }}</span> } @else { <b>{{ r.text }}</b> }
+                  @if (counted()) {
+                    <td class="count" data-label="How many">{{ r.many }}</td>
+                    <td class="count" data-label="Oldest from">{{ r.oldest }}</td>
+                  }
+                  <td class="rule" data-label="Rule"><div>
+                    @if (r.status === 'Set') { <b>{{ r.text }}</b> } @else { {{ r.text }} }
                     @if (r.note) { <span>{{ r.note }}</span> }
-                  </div></td>
-                  <td data-label="Decided by"><div>
-                    @if (r.status === 'Set') { <b>{{ r.basis || 'No legal basis given' }}</b><span>{{ r.by }}</span> } @else { <span>Nobody yet</span> }
+                    @if (r.status === 'Set') { <span>{{ r.basis || 'No legal basis given' }}{{ r.by ? ' · ' + r.by : '' }}</span> }
                   </div></td>
                   @if (canEdit()) {
                     <td class="go">
-                      @if (r.starts_at) { <button type="button" class="btn small danger" [disabled]="!!stopping()" (click)="stop(r)" [attr.aria-label]="'Stop the new rule for ' + r.kind.many">{{ stopping() === r.record ? 'Stopping…' : 'Stop it' }}</button> }
-                      <button type="button" class="btn small" [disabled]="!!stopping()" (click)="open(r)" [attr.aria-label]="(r.status === 'Set' ? 'Change' : 'Decide') + ' how long to keep ' + r.kind.many">{{ r.status === 'Set' ? 'Change' : 'Decide' }}</button>
+                      @if (r.starts_at) { <button type="button" class="btn small danger" [disabled]="!!stopping()" (click)="stop(r); $event.stopPropagation()" [attr.aria-label]="'Stop the new rule for ' + r.kind.many">{{ stopping() === r.record ? 'Stopping…' : 'Stop it' }}</button> }
+                      <button type="button" class="btn small" [disabled]="!!stopping()" aria-haspopup="dialog" (click)="open(r); $event.stopPropagation()" [attr.aria-label]="r.status === 'Set' ? 'Change how long to keep ' + r.kind.many : 'Set a rule for ' + r.kind.many">{{ r.status === 'Set' ? 'Change' : 'Set a rule' }}<app-icon name="chevron" [size]="14" /></button>
                     </td>
                   }
                 </tr>
@@ -107,7 +109,7 @@ type Wanted = Pick<RetentionRule, 'action' | 'keep_days' | 'basis'>;
           </dl>
         </section>
         <section class="card stack" aria-labelledby="dr-kept">
-          <h2 id="dr-kept">No rule yet, always kept</h2>
+          <h2 id="dr-kept">Not on this list, always kept</h2>
           <p>Relief requests, evacuation records, advisories sent, and the emergency reports in Command &amp; response.</p>
           <h3>When a resident asks to have the account deleted</h3>
           <p>The rules above also decide what may be deleted then. What has to stay is named on the request.</p>
@@ -118,7 +120,7 @@ type Wanted = Pick<RetentionRule, 'action' | 'keep_days' | 'basis'>;
 
     @if (editing(); as r) {
       <div class="scrim" (click)="close()"></div>
-      <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dr-t" appDialog (dismiss)="close()">
+      <aside class="panel" role="dialog" aria-modal="true" aria-labelledby="dr-t" appDialog (dismiss)="close()">
         <div class="top">
           <h2 id="dr-t">{{ step() === 'form' ? 'How long to keep ' + kind().many : askTitle() }}</h2>
           <button type="button" class="x" aria-label="Close" [disabled]="saving()" (click)="close()"><app-icon name="x" [size]="16" /></button>
@@ -172,26 +174,29 @@ type Wanted = Pick<RetentionRule, 'action' | 'keep_days' | 'basis'>;
             @else { <button type="button" class="btn danger solid" [disabled]="saving() || !due()" (click)="save()">{{ saving() ? 'Saving…' : saveLabel() }}</button> }
           </div>
         }
-      </div>
+      </aside>
     }
   `,
   styles: [
     FIELD_STYLES,
     `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
-    .card h2, .dlg h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
+    .card h2, .panel h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
     .card h3 { margin: var(--s-1) 0 0; font-size: var(--fs-md); font-weight: 500; color: var(--ink); }
-    .card p, .dlg p { margin: 0; }
+    .card p, .panel p { margin: 0; }
     .rules { display: flex; flex-direction: column; gap: var(--s-2); }
     .head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); font-size: var(--fs-sm); color: var(--slate); }
-    .head b { font-weight: 500; color: var(--ink); }
-    td { vertical-align: top; color: var(--slate); }
+    td { vertical-align: middle; color: var(--slate); }
     td > div { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-0); min-width: 0; }
     td b { font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
-    td > div > span:not(.pill) { font-size: var(--fs-xs); color: var(--muted); }
-    .what { width: 34%; }
-    .go { width: 1%; white-space: nowrap; }
+    td > div > span { font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
+    .what { width: 38%; }
+    .count { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .go { width: 1%; white-space: nowrap; text-align: right; }
+    .go .btn { gap: var(--s-1); }
     .go .btn + .btn { margin-left: var(--s-2); }
+    tr.press { cursor: pointer; }
+    @media (hover: hover) and (pointer: fine) { tr.press:hover { background: var(--paper); } }
     tr.at { background: var(--brand-50); }
     .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
     .pair .card { gap: var(--s-2); font-size: var(--fs-sm); color: var(--slate); }
@@ -202,7 +207,8 @@ type Wanted = Pick<RetentionRule, 'action' | 'keep_days' | 'basis'>;
     dd { margin: 0; color: var(--ink); white-space: nowrap; }
     .note.warn { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); }
     .scrim { position: fixed; inset: 0; z-index: 40; background: var(--brand-veil); }
-    .dlg { position: fixed; z-index: 41; left: 50%; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box; width: min(36rem, calc(100vw - var(--s-5))); max-height: calc(100vh - var(--s-5)); overflow: auto; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-5); border-radius: var(--r-xl); background: var(--white); color: var(--slate); font-size: var(--fs-sm); }
+    .panel { position: fixed; z-index: 41; top: 0; right: 0; bottom: 0; box-sizing: border-box; width: min(27.5rem, 100vw); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-5) var(--s-5) 0; background: var(--white); box-shadow: var(--shadow-lift); color: var(--slate); font-size: var(--fs-sm); }
+    .panel > * { flex-shrink: 0; }
     .top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); }
     .top h2 { color: var(--ink); }
     .x { flex: none; display: grid; place-items: center; width: var(--ctl); height: var(--ctl); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--white); color: var(--ink); cursor: pointer; }
@@ -220,12 +226,16 @@ type Wanted = Pick<RetentionRule, 'action' | 'keep_days' | 'basis'>;
     .line input, .line select { box-sizing: border-box; min-height: var(--ctl); padding: 0 var(--s-2); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); color: var(--ink); font: inherit; }
     .ask { display: flex; flex-direction: column; gap: var(--s-2); }
     .ask b { font-weight: 500; color: var(--ink); }
-    .end { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
+    /* The buttons stay in view at the bottom of the panel, however long the form is. */
+    .end { position: sticky; bottom: 0; margin-top: auto; padding: var(--s-3) 0 var(--s-5); border-top: 1px solid var(--line); background: var(--white); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
     @media (max-width: 760px) { .pair { grid-template-columns: minmax(0, 1fr); } }
-    /* As a card on a phone the words stand under their label, not squeezed beside it. */
+    /* As a card on a phone: what it is, then how many and from when on one line, then the rule with its button beside it. */
     @container fit (max-width: 520px) {
-      td[data-label] { flex-direction: column; gap: var(--s-0); }
-      .go { padding-top: var(--s-1); }
+      .as-cards tbody tr { flex-flow: row wrap; align-items: center; gap: var(--s-1) var(--s-4); }
+      .as-cards td.what { flex: 1 0 100%; }
+      .as-cards td.count { flex: none; gap: var(--s-1); }
+      .as-cards td.rule { flex: 1 1 10rem; justify-content: flex-start; } .as-cards td.rule::before, .as-cards td.go::before { content: none; }
+      .as-cards td.go { flex: none; margin-left: auto; }
     }
   `,
   ],
@@ -255,18 +265,32 @@ export class LiveRetention {
     this.rules().map((r) => {
       const kind = retentionKind(r);
       const by = [r.set_by, r.set_at ? fmtDate(r.set_at) : ''].filter(Boolean).join(', ');
-      return { ...r, kind, by, text: ruleText(r, r.record, kind, this.safe()), note: ruleNote(r, kind, this.safe()) };
+      const total = typeof r.total === 'number' ? r.total : null;
+      return {
+        ...r,
+        kind,
+        by,
+        text: ruleText(r, r.record, kind, this.safe()),
+        note: ruleNote(r, kind, this.safe()),
+        many: total === null ? 'Not counted' : total ? num(total) : 'None yet',
+        oldest: r.oldest_at ? fmtDate(r.oldest_at) : total ? 'Not known' : '–',
+      };
     }),
   );
-  protected readonly decided = computed(() => this.rules().filter((r) => r.status === 'Set').length);
+  /** How many there are and from when, on a server that counts them; without it the two columns are left out. */
+  protected readonly counted = computed(() => this.rules().some((r) => typeof r.total === 'number'));
   protected readonly linked = computed(() => (this.rules().some((r) => r.record === this.wanted) ? this.wanted : ''));
   protected readonly canEdit = computed(() => can(this.access.current(), 'settings', 'Data retention', 'Edit'));
   protected readonly seesPrivacy = computed(() => canOpenSub(this.access.current(), 'support', 'privacy-requests'));
-  protected readonly headText = computed(
-    () =>
-      (this.decided() < this.rules().length ? 'What isn’t decided is kept.' : '') +
-      (this.canEdit() ? '' : ' You can look only. Ask the Super Admin if you need to change this.'),
-  );
+  protected readonly headText = computed(() => {
+    const set = this.rules().filter((r) => r.status === 'Set').length;
+    const said = !set
+      ? 'None of these is deleted: each one is kept until a rule is set here.'
+      : set < this.rules().length
+        ? num(set) + ' of ' + num(this.rules().length) + (set === 1 ? ' has' : ' have') + ' a rule. The others are kept until one is set.'
+        : 'Each of these has a rule.';
+    return said + (this.canEdit() ? '' : ' You can look only. Ask the Super Admin if you need to change this.');
+  });
 
   // ---------------------------------------------------------------- the daily clean-up
   /** It should run once a day; two days without one is worth saying (S10). */
@@ -281,7 +305,11 @@ export class LiveRetention {
     if (!last) return daily + 'No clean-up has run yet.';
     const gone = deletedText(last);
     const said =
-      'Last time: ' + dateTime(last.at) + '. ' + (gone ? 'Deleted: ' + gone + '.' : 'Nothing on this list was old enough to delete.');
+      'Last time: ' +
+      dateTime(last.at) +
+      '. ' +
+      (gone ? 'Deleted: ' + gone + '.' : 'Nothing on this list was old enough to delete.') +
+      (last.finished === false ? ' It stopped before the end; the next one goes on from there.' : '');
     return this.late() ? said + ' It should run once a day: tell the system administrator.' : daily + said;
   });
 
@@ -347,7 +375,7 @@ export class LiveRetention {
     if (!r || this.choice() !== 'delete' || !days) return false;
     return !(r.status === 'Set' && r.action === 'delete' && r.keep_days !== null && days >= r.keep_days);
   });
-  /** Leaving the page or closing the box asks first when something was typed. */
+  /** Leaving the page or closing the panel asks first when something was typed. */
   readonly typed = typedWork({
     read: () => ({ choice: this.choice(), amount: this.amount(), unit: this.unit(), basis: this.basis() }),
     ask: 'You changed how long records are kept and haven’t saved it. Go on without saving?',
@@ -402,7 +430,13 @@ export class LiveRetention {
     return this.rules().find((r) => r.record === record) ?? null;
   }
 
-  // ---------------------------------------------------------------- the box
+  // ---------------------------------------------------------------- the panel
+  /** The whole row opens its rule; the keys come back to the button in it. */
+  protected openRow(r: RetentionRule, row: HTMLElement) {
+    if (!this.canEdit() || this.stopping()) return;
+    row.querySelector<HTMLElement>('.go .btn:last-child')?.focus({ preventScroll: true });
+    this.open(r);
+  }
   protected open(r: RetentionRule) {
     this.clear();
     const period = r.keep_days === null ? null : periodOf(r.keep_days);
@@ -442,9 +476,9 @@ export class LiveRetention {
     this.step.set('form');
     this.focusIn('[data-dialog-start]');
   }
-  /** The box changes under the person's hands: the focus goes where the next step starts, never out of the box. */
+  /** The panel changes under the person's hands: the focus goes where the next step starts, never out of the panel. */
   private focusIn(what: string) {
-    setTimeout(() => this.host.querySelector<HTMLElement>('.dlg ' + what)?.focus());
+    setTimeout(() => this.host.querySelector<HTMLElement>('.panel ' + what)?.focus());
   }
 
   protected async next() {

@@ -28,8 +28,8 @@ const decisionOf = (r: RetentionDecision) => Object.fromEntries(DECISION.map((k)
 /**
  * Settings › Data retention on a {@link fakeBackend}, as Milagros-Backend answers it (`directory/service.ts`): a rule
  * nobody made comes as "keep" without a period and with version 0. `safe` is a server that deletes safely: it sends the
- * smallest periods, starts a new Delete rule seven days later and takes it back with `/stop`; without it, the server of
- * 5146d9e. `set` changes a rule as somebody else would. Specs only.
+ * smallest periods and how many records there are, starts a new Delete rule seven days later and takes it back with
+ * `/stop`; without it, the server of 5146d9e. `set` changes a rule as somebody else would. Specs only.
  */
 export function fakeRetention(api: ReturnType<typeof fakeBackend>, safe = true) {
   const rules: Record<string, RetentionRule> = {};
@@ -37,6 +37,8 @@ export function fakeRetention(api: ReturnType<typeof fakeBackend>, safe = true) 
     rules,
     last_sweep: null as CleanUp | null,
     due: { count: 41, oldest_at: '2022-03-04T02:00:00.000Z' as string | null, kept_back: 3 },
+    /** How many there are of a kind and from when; the others have none yet, and the log is too long to count. */
+    figures: { payments: [1204, '2025-11-03T02:00:00.000Z'], audit_log: [null, null] } as Record<string, [number | null, string | null]>,
     /** What the next save or stop does after it is done: its answer is lost. */
     lose: false,
     set(record: string, r: Partial<RetentionRule>, by = 'MSWDO Staff 2') {
@@ -52,6 +54,10 @@ export function fakeRetention(api: ReturnType<typeof fakeBackend>, safe = true) 
     ...(safe ? { min_days: KINDS[record][1], starts_at: null, previous: null } : {}),
     ...rules[record],
   });
+  const counted = (record: string) => {
+    const [total, oldest_at] = state.figures[record] ?? [0, null];
+    return { ...view(record), ...(safe ? { total, oldest_at } : {}) };
+  };
   /** The rule that counts today: the one before while a new one waits. */
   const counts = (r: RetentionRule) => (r.starts_at ? r.previous! : decisionOf(r));
   const waits = (record: string, days: number) => {
@@ -77,7 +83,7 @@ export function fakeRetention(api: ReturnType<typeof fakeBackend>, safe = true) 
         body: {
           note: '…',
           ...(safe ? { safe_delete: true } : {}),
-          items: Object.keys(KINDS).map(view),
+          items: Object.keys(KINDS).map(counted),
           last_sweep: state.last_sweep,
         },
       };

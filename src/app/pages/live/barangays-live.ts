@@ -85,16 +85,17 @@ interface Row extends BarangayFacts {
       </section>
     }
     <section class="bcard tcard" aria-labelledby="bg-h" [attr.aria-busy]="reading()">
+      <h2 id="bg-h" class="sr-only">Barangays</h2>
       @if (rows().length) {
-        <div class="bhead"><h2 id="bg-h">Barangays</h2><span class="tcount">{{ rows().length }}</span><app-as-of [at]="readAt()" [busy]="reading()" label="Refresh the barangays" (again)="load()" /></div>
         <div class="ttools">
           <app-table-search label="Search barangays" placeholder="Search a barangay or a captain" [value]="find()" (valueChange)="find.set($event); page.set(0)" />
           <label class="vfield tsort"><span>Show</span><select aria-label="Show" (change)="show.set($any($event.target).value); page.set(0)">@for (o of showOptions(); track o.key) { <option [value]="o.key" [selected]="o.key === show()">{{ o.text }}</option> }</select></label>
           <label class="vfield tsort"><span>Sort</span><select aria-label="Sort" (change)="sort.set($any($event.target).value); page.set(0)">@for (o of sortOptions; track o.key) { <option [value]="o.key" [selected]="o.key === sort()">{{ o.text }}</option> }</select></label>
+          <app-as-of [at]="readAt()" [busy]="reading()" label="Refresh the barangays" (again)="load()" />
         </div>
         @if (halls().state === 'failed') { <p class="lone" role="alert">{{ hallsFailed() }} <button type="button" class="btn small" (click)="readHalls()">Try again</button></p> }
         @else if (noContacts()) { <p class="lone">No captain or hall number is on record yet for any barangay. @if (may().keepsHalls) {<a routerLink="/directory/barangay-halls">Add them in Directory</a>} @else { {{ askForHalls }} }</p> }
-      } @else { <h2 id="bg-h" class="sr-only">Barangays</h2> }
+      }
       <app-list-state [loading]="reading()" [error]="rows().length ? '' : error()" [count]="shown().length" what="the barangays" [empty]="rows().length ? 'No barangay matches this.' : 'No barangays.'" [icon]="rows().length ? 'search' : 'inbox'" (retry)="load()" />
       @if (rows().length && !shown().length) { <button type="button" class="btn small all" (click)="showAll()">Show all {{ rows().length }}</button> }
       @if (shown().length) {
@@ -103,8 +104,8 @@ interface Row extends BarangayFacts {
           <thead><tr><th>Barangay</th><th>Who to call</th><th>Registered residents</th><th>Staff of its own</th>@if (countsCenters()) { <th>Evacuation centers</th> }<th class="tgo"><span class="sr-only">Open</span></th></tr></thead>
           <tbody>
             @for (b of pageRows(); track b.id) {
-              <tr class="go" [class.on]="b.id === picked()?.id" (click)="open(b)">
-                <td data-label="Barangay"><button type="button" class="rowpick tname" aria-haspopup="dialog" (click)="open(b); $event.stopPropagation()"><span class="tav" aria-hidden="true">{{ b.name.charAt(0) }}</span><span><span class="t">{{ b.name }}</span>@if (b.alt_name) { <span class="s">Also called {{ b.alt_name }}</span> }</span></button></td>
+              <tr class="go" [class.on]="b.id === picked()?.id" (click)="openRow(b, $any($event.currentTarget))">
+                <td data-label="Barangay"><button type="button" class="rowpick" aria-haspopup="dialog" (click)="open(b); $event.stopPropagation()"><span class="t">{{ b.name }}</span>@if (b.alt_name) { <span class="s">Also called {{ b.alt_name }}</span> }</button></td>
                 <td data-label="Who to call">
                   @if (b.hall; as h) {
                     @if (h.captain || h.contact) {
@@ -112,9 +113,9 @@ interface Row extends BarangayFacts {
                     } @else { <span class="bnote">Not on record yet</span> }
                   } @else { <span class="bnote">{{ noHall() }}</span> }
                 </td>
-                <td data-label="Registered residents">@if (b.has !== null) { <span class="tfrac">{{ n(b.has) }}@if (b.population_2020) {<small> of {{ n(b.population_2020) }} people</small>}</span> } @else { <span class="bnote">Not known</span> }</td>
-                <td data-label="Staff of its own">@if (b.staff) { <span class="tfrac">{{ n(b.staff) }}</span> } @else { <span class="bnote">{{ b.staff === null ? 'Not known' : 'None' }}</span> }</td>
-                @if (countsCenters()) { <td data-label="Evacuation centers">@if (b.centers) { <span class="tfrac">{{ n(b.centers) }}</span> } @else { <span class="bnote">{{ b.centers === null ? 'Not known' : 'None' }}</span> }</td> }
+                <td data-label="Registered">@if (b.has !== null) { <span class="tfrac">{{ n(b.has) }}@if (b.population_2020) {<small> of {{ n(b.population_2020) }}<span class="ppl"> people</span></small>}</span> } @else { <span class="bnote">Not known</span> }</td>
+                <td data-label="Own staff">@if (b.staff) { <span class="tfrac">{{ n(b.staff) }}</span> } @else { <span class="bnote">{{ b.staff === null ? 'Not known' : 'None' }}</span> }</td>
+                @if (countsCenters()) { <td data-label="Centers">@if (b.centers) { <span class="tfrac">{{ n(b.centers) }}</span> } @else { <span class="bnote">{{ b.centers === null ? 'Not known' : 'None' }}</span> }</td> }
                 <td class="tgo"><span aria-hidden="true"><app-icon name="chevron" [size]="14" /></span></td>
               </tr>
             }
@@ -190,6 +191,7 @@ interface Row extends BarangayFacts {
     BOARD_STYLES +
     TABLE_STYLES +
     `
+    :host { gap: var(--s-3); }
     app-as-of { margin-left: auto; }
     .kb { display: flex; flex-direction: column; gap: var(--s-0); font-size: var(--fs-2xs); color: var(--muted); }
     .kh { color: var(--slate); }
@@ -201,9 +203,25 @@ interface Row extends BarangayFacts {
     .lone { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0; padding: var(--s-3) var(--s-5); border-bottom: 1px solid var(--line); font-size: var(--fs-sm); color: var(--slate); }
     .lone a, .call a, .panel dd a, .panel li a { color: var(--brand-700); }
     .all { align-self: center; margin: 0 0 var(--s-4); }
-    .call { display: inline-flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+    /* One line a barangay, so the most of them are in sight: the name, then its captain with the number beside it. */
+    .blist .rowpick, .call { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); min-width: 0; overflow-wrap: anywhere; }
+    .call { justify-content: center; }
     .call .t { font-size: var(--fs-sm); }
-    @media (max-width: 960px) { .call { text-align: right; } }
+    .tlist td { padding-block: var(--s-2); }
+    .tlist td.tgo span { width: var(--s-6); height: var(--s-6); visibility: visible; color: var(--muted); }
+    @media (max-width: 960px) {
+      .tlist tbody tr { position: relative; }
+      .tlist td.tgo { position: absolute; top: var(--s-2); right: var(--s-4); display: block; }
+      .call { justify-content: flex-end; }
+    }
+    /* On a phone three lines: the name, who to call, and the figures side by side. */
+    @media (max-width: 639px) {
+      .blist.tlist tbody tr { flex-flow: row wrap; gap: var(--s-1) var(--s-4); }
+      .blist.tlist td { flex: none; gap: var(--s-1); }
+      .blist.tlist td:nth-child(-n + 2) { flex: 1 0 100%; justify-content: flex-start; }
+      .blist.tlist td:nth-child(2)::before { content: none; }
+      .ppl { display: none; }
+    }
     .scrim { position: fixed; inset: 0; z-index: 40; background: var(--brand-veil); }
     .panel { position: fixed; z-index: 41; top: 0; right: 0; bottom: 0; box-sizing: border-box; width: min(27.5rem, 100vw); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-5); background: var(--white); box-shadow: var(--shadow-lift); font-size: var(--fs-sm); color: var(--slate); }
     .panel > * { flex-shrink: 0; }
@@ -340,12 +358,12 @@ export class LiveBarangays {
         .slice(0, 3)
         .map((b) => ({ name: b.name, n: num(of(b)) }));
     const sum = (of: (b: Row) => number | null) => all.reduce((t, b) => t + (of(b) ?? 0), 0);
-    const ofAll = 'Of ' + all.length + ' barangays';
     const nobody = all.filter((b) => this.belongs(b, 'nobody'));
     const bare = all.filter((b) => this.belongs(b, 'no-staff'));
     const halls = all.filter((b) => b.hall);
     const mute = halls.length ? all.filter((b) => this.belongs(b, 'no-contact')) : [];
     const whole = this.wholeLgu();
+    const have = all.filter((b) => b.centers);
     const filter = (show: Show, n: number) => ({ link: n ? HERE : null, query: { show }, goes: 'Show them' });
     return [
       {
@@ -360,17 +378,6 @@ export class LiveBarangays {
         link: this.may().registry ? '/residents/resident-registry' : null,
         query: null,
         goes: 'Open the registry',
-      },
-      {
-        label: SHOW.nobody,
-        icon: 'user',
-        tone: nobody.length ? 'tone-gold' : 'tone-green',
-        value: num(nobody.length),
-        say: '',
-        note: ofAll,
-        head: 'Most people live in',
-        side: top(nobody, (b) => b.population_2020 ?? 0),
-        ...filter('nobody', nobody.length),
       },
       {
         label: SHOW['no-staff'],
@@ -400,6 +407,32 @@ export class LiveBarangays {
           : [],
         ...filter('no-contact', mute.length),
       },
+      // A server that doesn't count the centers yet: the barangays nobody has registered in, in their place.
+      this.countsCenters()
+        ? {
+            label: 'Evacuation centers',
+            icon: 'building',
+            tone: 'tone-brand-soft',
+            value: num(sum((b) => b.centers)),
+            say: '',
+            note: 'In ' + have.length + ' of ' + all.length + ' barangays',
+            head: 'Most of them in',
+            side: top(have, (b) => b.centers ?? 0),
+            link: this.may().centers ? '/sakuna/evacuation-centres' : null,
+            query: null,
+            goes: 'Open the evacuation centers',
+          }
+        : {
+            label: SHOW.nobody,
+            icon: 'user',
+            tone: nobody.length ? 'tone-gold' : 'tone-green',
+            value: num(nobody.length),
+            say: '',
+            note: 'Of ' + all.length + ' barangays',
+            head: 'Most people live in',
+            side: top(nobody, (b) => b.population_2020 ?? 0),
+            ...filter('nobody', nobody.length),
+          },
     ];
   });
   /** How many staff aren't limited to barangays: from the server, or counted when the staff accounts were read here. */
@@ -478,6 +511,11 @@ export class LiveBarangays {
   });
   protected readonly ownStaff = computed(() => this.itsStaff()?.count ?? 0);
   protected readonly ownCenters = computed(() => this.itsCenters()?.length ?? 0);
+  /** The whole row opens the barangay; the keys come back to the button in it. */
+  protected openRow(b: BarangayFacts, row: HTMLElement) {
+    row.querySelector<HTMLElement>('.rowpick')?.focus({ preventScroll: true });
+    this.open(b);
+  }
   protected open(b: BarangayFacts) {
     this.note.set('');
     this.openId.set(b.code || b.id);

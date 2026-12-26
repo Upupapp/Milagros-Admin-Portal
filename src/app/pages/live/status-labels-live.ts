@@ -31,7 +31,7 @@ import { FoundStatus, STATUS_KINDS, StatusKind, StatusRow, findStatuses } from '
     @if (!searching()) {
       <div class="duo">
         <section class="card" aria-labelledby="sl-way">
-          <h2 id="sl-way">{{ kind().label }}</h2>
+          <h2 id="sl-way">How it goes</h2>
           <p>{{ kind().lead }}</p>
           <dl>
             <div><dt>The usual way</dt><dd><ol class="way">@for (s of way(); track $index) { <li>@if ($index) { <span class="then" aria-hidden="true"><app-icon name="chevron" [size]="14" /></span> }<span [class]="'pill ' + s.tone">{{ s.word }}</span></li> }</ol></dd></div>
@@ -60,8 +60,8 @@ import { FoundStatus, STATUS_KINDS, StatusKind, StatusRow, findStatuses } from '
                 <td data-label="Status"><span class="st"><span [class]="'pill ' + x.row.tone">{{ x.row.word }}</span>@if (x.row.when) { <span class="s">{{ x.row.when }}</span> }@if (x.row.app) { <span class="s">In the app: {{ x.row.app }}</span> }</span></td>
                 @if (searching()) { <td data-label="Where"><button type="button" class="rowpick" (click)="choose(x.kind.key)">{{ x.kind.label }}</button></td> }
                 <td data-label="What it means">{{ x.row.means }}</td>
-                <td data-label="Who acts next"><span><b>{{ x.row.who }}</b> {{ x.row.does }}</span></td>
-                @if (cancels()) { <td data-label="Can still cancel">{{ x.row.cancel ? 'Yes' : 'No' }}</td> }
+                <td class="next" data-label="Who acts next"><span><b>{{ x.row.who }}</b> {{ x.row.does }}</span></td>
+                @if (cancels()) { <td class="can" data-label="Can still cancel">{{ x.row.cancel ? 'Yes' : 'No' }}</td> }
               </tr>
             }
           </tbody>
@@ -73,7 +73,8 @@ import { FoundStatus, STATUS_KINDS, StatusKind, StatusRow, findStatuses } from '
     BOARD_STYLES +
     TABLE_STYLES +
     `
-    .duo { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); gap: var(--s-4); }
+    :host { gap: var(--s-3); }
+    .duo { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); gap: var(--s-3); }
     .duo .card { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; font-size: var(--fs-sm); color: var(--slate); }
     .duo h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
     .duo p { margin: 0; }
@@ -90,11 +91,20 @@ import { FoundStatus, STATUS_KINDS, StatusKind, StatusRow, findStatuses } from '
     .says th, .says td { text-align: left; vertical-align: top; }
     .says th:first-child { width: 24%; }
     .says b { font-weight: 500; color: var(--ink); }
-    .st { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); }
+    .st { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); } .st .s { font-weight: 400; }
     .says button.rowpick { color: var(--brand-700); text-decoration: underline; }
     .all { align-self: center; margin: 0 0 var(--s-4); }
     @media (max-width: 1100px) { .duo { grid-template-columns: minmax(0, 1fr); } }
-    @media (max-width: 960px) { .says td { flex-direction: column; align-items: flex-start; gap: var(--s-0); } }
+    /* As a card three short parts: the status, with "Can still cancel" at its right end; what it means; who acts next. */
+    @media (max-width: 960px) {
+      .says tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1) var(--s-3); }
+      .says tbody td { grid-column: 1 / -1; justify-content: flex-start; align-items: baseline; }
+      .says tbody td::before { content: none; }
+      .says tbody td:first-child { grid-column: 1; }
+      .says tbody td.next::before { content: 'Next:'; margin: 0; }
+      .says tbody td.can { grid-area: 1 / 2; }
+      .says tbody td.can::before { content: attr(data-label) ':'; margin: 0; }
+    }
     @media (max-width: 560px) { dl > div { grid-template-columns: minmax(0, 1fr); } }
   `,
 })

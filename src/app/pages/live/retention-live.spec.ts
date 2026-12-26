@@ -76,7 +76,8 @@ describe('Settings › Data retention (API mode)', () => {
       harness.detectChanges();
       return b;
     };
-    const box = () => body.querySelector<HTMLElement>('.dlg');
+    const box = () => body.querySelector<HTMLElement>('main .panel');
+    const heads = () => [...body.querySelectorAll('main thead th')].map(words);
     const choose = (value: 'keep' | 'delete') => {
       const el = box()!.querySelector<HTMLInputElement>(`input[value="${value}"]`)!;
       el.dispatchEvent(new Event('pointerdown', { bubbles: true }));
@@ -97,7 +98,7 @@ describe('Settings › Data retention (API mode)', () => {
       type('textarea', basis);
     };
     await settle(() => !!body.querySelector('main tbody tr') || !!body.querySelector('main [role="alert"]'));
-    return { harness, body, settle, words, page, row, press, box, choose, type, fill, boxText: () => words(box()) };
+    return { harness, body, settle, words, page, row, press, box, heads, choose, type, fill, boxText: () => words(box()) };
   }
   const puts = () => api.calls.filter((c) => c.method === 'PUT' && c.path.startsWith('/staff/settings/retention/'));
   const dues = () => api.calls.filter((c) => c.path.endsWith('/due'));
@@ -114,23 +115,39 @@ describe('Settings › Data retention (API mode)', () => {
     sessionStorage.clear();
   });
 
-  it('says plainly that nobody decided anything yet, and what each kind holds (S5, S19, S20)', async () => {
+  it('says plainly that nothing is deleted without a rule, and what each kind holds (S5, S19, S20, W66)', async () => {
     fakeRetention(api);
-    const { page, row } = await open();
-    expect(page()).toContain('0 of 7 decided. What isn’t decided is kept.');
-    expect(page()).not.toMatch(/Default|Always|7 rules/);
-    expect(row('Payments').text).toContain('Not decided yet Until then nothing is deleted. Nobody yet');
+    const { page, row, body, words, heads } = await open();
+    expect(page()).toContain('None of these is deleted: each one is kept until a rule is set here.');
+    expect(words(body.querySelector('main table'))).not.toMatch(/Default|Always,|To be set|Basis|Nobody yet/);
+    expect(body.querySelector('main table .pill')).toBeNull();
+    expect(heads()).toEqual(['Records', 'How many', 'Oldest from', 'Rule', 'Change']);
+    expect(row('Payments').text).toContain('1,204 3 Nov 2025 Kept, no rule yet Set a rule');
+    expect(row('Document requests').text).toContain('None yet – Kept, no rule yet');
+    expect(row('Audit log').text).toContain('Not counted');
     expect(row('Verification documents').text).toContain('The ID photo and the selfie a resident sends to be verified.');
     expect(row('Incident reports from the older app').text).toContain('Today’s reports have no rule yet and are always kept.');
-    expect(row('Resident profiles').text).toContain('a profile is kept, also when the resident asks to have the account deleted.');
+    expect(row('Resident profiles').text).toContain('Kept, no rule yet Also when the resident asks to have the account deleted.');
     expect(page()).toContain('Staff notices 90 days');
     expect(page()).toContain('Relief requests, evacuation records, advisories sent');
+  });
+
+  it('opens a rule beside the list with one press anywhere on its row, and gives the keys back to its button (W67)', async () => {
+    fakeRetention(api);
+    const { harness, row, box, boxText, press } = await open();
+    row('Payments').tr.querySelector<HTMLElement>('.what')!.click();
+    harness.detectChanges();
+    expect(boxText()).toContain('How long to keep payments What residents paid, with receipt numbers and refunds.');
+    expect(box()!.contains(document.activeElement)).toBe(true);
+    press('Cancel');
+    expect(box()).toBeNull();
+    expect(row('Payments').tr.contains(document.activeElement)).toBe(true);
   });
 
   it('keeps the period that was typed: it is saved, sent and shown (S2)', async () => {
     const server = fakeRetention(api);
     const { row, box, boxText, fill, press, settle, page } = await open();
-    row('Payments').press('Decide');
+    row('Payments').press('Set a rule');
     expect(boxText()).toContain('How long to keep payments');
     // Nothing is chosen for them, and the period is only asked with Delete.
     expect(box()!.querySelectorAll('input:checked')).toHaveLength(0);
@@ -145,15 +162,16 @@ describe('Settings › Data retention (API mode)', () => {
     expect(puts()[0].body).toEqual({ action: 'delete', keep_days: 3653, basis: LAW, expected_version: 0 });
     const starts = fmtDate(server.rules['payments'].starts_at!);
     expect(row('Payments').text).toContain(`Deleted 10 years after they are finished Starts on ${starts}. Until then nothing is deleted.`);
-    expect(row('Payments').text).toContain(LAW + ' Super Admin');
+    expect(row('Payments').text).toContain(LAW + ' · Super Admin');
+    expect(row('Payments').text).toContain('1,204 3 Nov 2025');
     expect(page()).toContain('Saved. Payments: deleted 10 years after they are finished. Starts on ' + starts);
-    expect(page()).toContain('1 of 7 decided.');
+    expect(page()).toContain('1 of 7 has a rule. The others are kept until one is set.');
   });
 
   it('asks before anything can be deleted: how many, the oldest, from when, and that it is for good (S1, S9)', async () => {
     fakeRetention(api);
     const { row, boxText, fill, press, settle, box } = await open();
-    row('Assistance applications').press('Decide');
+    row('Assistance applications').press('Set a rule');
     fill('3', 'years');
     press('Next');
     await settle(() => boxText().includes('41 assistance applications'));
@@ -177,7 +195,7 @@ describe('Settings › Data retention (API mode)', () => {
     let down = true;
     api.on((c) => (down && c.path.endsWith('/due') ? envelope(503, 'UNAVAILABLE') : undefined), true);
     const { row, boxText, fill, press, settle, box } = await open();
-    row('Document requests').press('Decide');
+    row('Document requests').press('Set a rule');
     fill('5', 'years');
     press('Next');
     await settle(() => boxText().includes('We couldn’t count how many records this would delete.'));
@@ -191,7 +209,7 @@ describe('Settings › Data retention (API mode)', () => {
   it('keeps for good without a question or a period', async () => {
     fakeRetention(api);
     const { row, choose, type, press, settle, box } = await open();
-    row('Document requests').press('Decide');
+    row('Document requests').press('Set a rule');
     choose('keep');
     type('textarea', LAW);
     press('Save');
@@ -205,7 +223,7 @@ describe('Settings › Data retention (API mode)', () => {
   it('names what is missing before anything is sent, and the smallest period (S18, S21)', async () => {
     fakeRetention(api);
     const { row, box, boxText, choose, type, fill, press, settle } = await open();
-    row('Verification documents').press('Decide');
+    row('Verification documents').press('Set a rule');
     expect(box()!.querySelectorAll('.req-mark')).toHaveLength(2);
     press('Save');
     expect(boxText()).toContain('Choose what happens to them.');
@@ -233,7 +251,7 @@ describe('Settings › Data retention (API mode)', () => {
   it('a year is enough where a year is the least, eleven months are not', async () => {
     fakeRetention(api);
     const { row, boxText, fill, press, settle } = await open();
-    row('Payments').press('Decide');
+    row('Payments').press('Set a rule');
     fill('11', 'months');
     press('Next');
     expect(boxText()).toContain('Keep payments for at least 1 year.');
@@ -246,7 +264,7 @@ describe('Settings › Data retention (API mode)', () => {
   it('never offers Delete for the audit log, and says why (S18)', async () => {
     fakeRetention(api);
     const { row, box, boxText, type, press, settle } = await open();
-    row('Audit log').press('Decide');
+    row('Audit log').press('Set a rule');
     expect(box()!.querySelector('input[value="delete"]')).toBeNull();
     expect(boxText()).toContain('Audit entries are never deleted. They show who did what.');
     type('textarea', LAW);
@@ -315,10 +333,12 @@ describe('Settings › Data retention (API mode)', () => {
   it('on a server that doesn’t delete safely yet Delete is shown with the reason, and Keep still works', async () => {
     const server = fakeRetention(api, false);
     server.set('incident_reports', { action: 'delete', keep_days: 1825, basis: LAW });
-    const { row, box, boxText, choose, type, press, settle, page } = await open();
+    const { row, box, boxText, choose, type, press, settle, page, heads } = await open();
+    // It doesn't say how many there are, so the page doesn't either.
+    expect(heads()).toEqual(['Records', 'Rule', 'Change']);
     // What such a server really does: it counts from the day the report was sent.
     expect(row('Incident reports from the older app').text).toContain('Deleted 5 years after they were sent');
-    row('Payments').press('Decide');
+    row('Payments').press('Set a rule');
     expect(box()!.querySelector<HTMLInputElement>('input[value="delete"]')!.disabled).toBe(true);
     expect(boxText()).toContain('Deleting by itself comes with the next update of the server.');
     choose('keep');
@@ -359,7 +379,7 @@ describe('Settings › Data retention (API mode)', () => {
     expect(row('Payments').text).not.toContain('Stop it');
     row('Document requests').press('Stop it');
     await settle(() => page().includes('Stopped. Document requests, as before: nothing is deleted.'));
-    expect(row('Document requests').text).toContain('Not decided yet');
+    expect(row('Document requests').text).toContain('Kept, no rule yet');
     const stops = api.calls.filter((c) => c.path.endsWith('/stop'));
     expect(stops.map((c) => c.body)).toEqual([{ expected_version: 2 }, { expected_version: 1 }]);
   });
@@ -380,7 +400,7 @@ describe('Settings › Data retention (API mode)', () => {
     const { row, box, boxText, choose, type, press, settle, page } = await open();
     // Saved, only the answer got lost.
     server.lose = true;
-    row('Payments').press('Decide');
+    row('Payments').press('Set a rule');
     choose('keep');
     type('textarea', LAW);
     press('Save');
@@ -390,7 +410,7 @@ describe('Settings › Data retention (API mode)', () => {
     // Never arrived: nothing was changed, and what was typed is still there.
     let down = true;
     api.on((c) => (down && c.method === 'PUT' ? envelope(503, 'UNAVAILABLE') : undefined), true);
-    row('Document requests').press('Decide');
+    row('Document requests').press('Set a rule');
     choose('keep');
     type('textarea', LAW);
     press('Save');
@@ -408,7 +428,7 @@ describe('Settings › Data retention (API mode)', () => {
     let down = true;
     api.on((c) => (down && c.method === 'GET' && c.path === '/staff/settings/retention' ? envelope(503, 'UNAVAILABLE') : undefined), true);
     server.lose = true;
-    row('Payments').press('Decide');
+    row('Payments').press('Set a rule');
     choose('keep');
     type('textarea', LAW);
     press('Save');
@@ -424,7 +444,7 @@ describe('Settings › Data retention (API mode)', () => {
   it('somebody else’s rule is named, and what was typed stays (S32)', async () => {
     const server = fakeRetention(api);
     const { row, box, boxText, choose, type, press, settle } = await open();
-    row('Payments').press('Decide');
+    row('Payments').press('Set a rule');
     server.set('payments', { action: 'delete', keep_days: 1827, basis: 'COA Circular 2012-001' });
     choose('keep');
     type('textarea', LAW);
@@ -441,10 +461,10 @@ describe('Settings › Data retention (API mode)', () => {
     fakeRetention(api);
     const { row, box, type, press, harness } = await open();
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    row('Payments').press('Decide');
+    row('Payments').press('Set a rule');
     press('Cancel');
     expect(ask).not.toHaveBeenCalled(); // nothing typed, nothing asked
-    row('Payments').press('Decide');
+    row('Payments').press('Set a rule');
     type('textarea', LAW);
     press('Cancel');
     expect(ask).toHaveBeenCalledTimes(1);
@@ -460,10 +480,14 @@ describe('Settings › Data retention (API mode)', () => {
   it('somebody who may only look reads everything and gets no buttons', async () => {
     const server = fakeRetention(api);
     server.set('payments', { action: 'keep', basis: LAW });
-    const { body, page, row } = await open('viewer');
+    const { harness, body, page, row, box, heads } = await open('viewer');
     expect(page()).toContain('You can look only. Ask the Super Admin if you need to change this.');
+    expect(heads()).toEqual(['Records', 'How many', 'Oldest from', 'Rule']);
     expect([...body.querySelectorAll('main tbody button')]).toHaveLength(0);
-    expect(row('Payments').text).toContain('Kept for good');
+    expect(row('Payments').text).toContain('Kept for good ' + LAW + ' · MSWDO Staff 2');
+    row('Payments').tr.click();
+    harness.detectChanges();
+    expect(box()).toBeNull();
   });
 
   it('a failed first read offers Try again and claims nothing; a failed refresh keeps the rows (S26, S27)', async () => {
@@ -479,7 +503,7 @@ describe('Settings › Data retention (API mode)', () => {
     down = true;
     body.querySelector<HTMLButtonElement>('main [aria-label="Refresh the rules"]')!.click();
     await settle(() => page().includes('What you see is from'));
-    expect(row('Payments').text).toContain('Not decided yet');
+    expect(row('Payments').text).toContain('Kept, no rule yet');
   });
 
   it('says when the clean-up last ran, what it deleted, and when it is late (S10)', async () => {
@@ -498,6 +522,10 @@ describe('Settings › Data retention (API mode)', () => {
       'Deleted: 12 document requests and 3 payments.',
     );
     expect(page()).not.toContain('It should run once a day');
+    await again(
+      { at, finished: false, files_expired: 0, deleted: { payments: 3 }, skipped: [] },
+      'Deleted: 3 payments. It stopped before the end; the next one goes on from there.',
+    );
     await again(
       { at: new Date(Date.now() - 3 * DAY).toISOString(), files_expired: 0, deleted: {}, skipped: [] },
       'It should run once a day: tell the system administrator.',

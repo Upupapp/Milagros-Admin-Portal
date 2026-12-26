@@ -156,13 +156,14 @@ describe('Settings › Barangays (API mode)', () => {
     expect(card('Registered residents').value).toBe('1,212');
     expect(card('Registered residents').text).toContain('Of ' + people + ' people in the 2020 census');
     expect(card('Registered residents').text).toContain('Most of them in Bara 1,204 Tawad 8');
-    expect(card('Nobody registered yet').value).toBe('25');
-    expect(card('Nobody registered yet').text).toContain('Of 27 barangays Most people live in Bangad 5,033 Jamorawon 4,114');
     expect(card('No staff of its own').value).toBe('26');
     expect(card('No staff of its own').text).toContain('13 staff members of the whole LGU serve them Have their own Tawad 2');
     expect(card('Nobody to call yet').value).toBe('26');
     expect(card('Nobody to call yet').text).toContain('On record Captain 1 Number 1 Address 0');
+    expect(card('Evacuation centers').value).toBe('2');
+    expect(card('Evacuation centers').text).toContain('In 1 of 27 barangays Most of them in Tawad 2');
     expect(card('Registered residents').el.querySelector('a')?.getAttribute('href')).toBe('/residents/resident-registry');
+    expect(card('Evacuation centers').el.querySelector('a')?.getAttribute('href')).toBe('/sakuna/evacuation-centres');
   });
 
   it('shows the barangays behind a figure, and keeps the choice in the address', async () => {
@@ -247,6 +248,12 @@ describe('Settings › Barangays (API mode)', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     await settle(() => !panel() && !url().includes('id='));
     expect(document.activeElement).toBe(row('Bacolod').button);
+    // A press anywhere on the row does the same.
+    row('Bangad').tr.querySelector<HTMLElement>('td:nth-child(3)')!.click();
+    await settle(() => !!panel());
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await settle(() => !panel());
+    expect(document.activeElement).toBe(row('Bangad').button);
   });
 
   it('says plainly what nobody has added yet, and gives the next step to who can take it', async () => {
@@ -357,6 +364,9 @@ describe('Settings › Barangays (API mode)', () => {
     town(true);
     const { page, panel, words, settle, body, card, find, row } = await open();
     expect(card('No staff of its own').text).toContain('Staff of the whole LGU serve them');
+    // It doesn't count the centers either: the fourth figure is another one.
+    expect(card('Nobody registered yet').value).toBe('26');
+    expect(card('Nobody registered yet').text).toContain('Of 27 barangays Most people live in Bangad 5,033 Jamorawon 4,114');
     expect([...body.querySelectorAll('main thead th')].map(words)).toEqual([
       'Barangay',
       'Who to call',
@@ -376,9 +386,9 @@ describe('Settings › Barangays (API mode)', () => {
 
   it('says "Not known" for a number that is missing, and leaves it out of the figures', async () => {
     town().set('Bacolod', { residents: undefined, scoped_staff: undefined, evacuation_centers: undefined });
-    const { row, card } = await open();
+    const { row, card, select } = await open();
     expect(row('Bacolod').text).toContain('Not on record yet Not known Not known Not known');
-    expect(card('Nobody registered yet').value).toBe('25');
+    expect([...select('Show').options].map((o) => o.textContent!.trim())).toContain('Nobody registered yet (25)');
     expect(card('No staff of its own').value).toBe('25');
   });
 

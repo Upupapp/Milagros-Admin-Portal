@@ -28,9 +28,14 @@ export interface RetentionRule extends RetentionDecision {
   starts_at?: string | null;
   /** While it waits: the rule that still counts. */
   previous?: RetentionDecision | null;
+  /** How many of these records there are today, and when the oldest was filed; left out by a server that doesn't count them. */
+  total?: number | null;
+  oldest_at?: string | null;
 }
 export interface CleanUp {
   at: string;
+  /** false: it broke off before the end, and the next one goes on from there. */
+  finished?: boolean;
   files_expired: number;
   staff_notices_removed?: number;
   deleted: Record<string, number>;
@@ -200,16 +205,16 @@ export function periodText(days: number): string {
 // ---------------------------------------------------------------- a rule in words
 
 const deletes = (r: RetentionDecision) => r.status === 'Set' && r.action === 'delete' && r.keep_days !== null;
-/** "Kept for good", "Deleted 3 years after they are finished", "Not decided yet". `safe`: see RetentionList. */
+/** "Kept for good", "Deleted 3 years after they are finished", "Kept, no rule yet". `safe`: see RetentionList. */
 export function ruleText(r: RetentionDecision, record: string, kind: RetentionKind, safe: boolean): string {
-  if (r.status !== 'Set') return 'Not decided yet';
+  if (r.status !== 'Set') return 'Kept, no rule yet';
   if (r.action === 'archive') return 'Kept, nothing is deleted';
   if (!deletes(r)) return 'Kept for good';
   const period = periodText(r.keep_days!);
   if (onlyOnRequest(record)) return 'Deleted when the resident asks for it, from ' + period + ' ' + kind.after;
   return 'Deleted ' + period + ' ' + (safe ? kind.after : kind.made);
 }
-/** Under it: what happens until somebody decides, or until a new rule starts. Empty when the rule says it all. */
+/** Under it: what counts until a new rule starts, and what nobody would expect of a kind without a rule. Mostly empty. */
 export function ruleNote(r: RetentionRule, kind: RetentionKind, safe: boolean): string {
   if (r.starts_at) {
     const old = r.previous;
@@ -217,10 +222,7 @@ export function ruleNote(r: RetentionRule, kind: RetentionKind, safe: boolean): 
       old && deletes(old) ? 'Until then: ' + lower(ruleText(old, r.record, kind, safe)) + '.' : 'Until then nothing is deleted.';
     return 'Starts on ' + fmtDate(r.starts_at) + '. ' + until;
   }
-  if (r.status === 'Set') return '';
-  return onlyOnRequest(r.record)
-    ? 'Until then a profile is kept, also when the resident asks to have the account deleted.'
-    : 'Until then nothing is deleted.';
+  return r.status !== 'Set' && onlyOnRequest(r.record) ? 'Also when the resident asks to have the account deleted.' : '';
 }
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
