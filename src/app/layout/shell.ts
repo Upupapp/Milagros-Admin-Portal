@@ -27,30 +27,31 @@ import { AccessService, canOpenChats, canOpenSub } from '../core/access';
 import type { ChatSample } from '../core/chat-sample';
 import { BARANGAYS } from '../core/barangays';
 import { Clock } from '../core/clock';
-import { displayLabel } from '../core/display-text';
 import { ListPlaces } from '../core/list-places';
 import { CLUSTERS, tabByKey } from '../core/nav';
-import { canOpenOverview, isOverviewTab } from '../core/overview';
 import { PinnedDisasters } from '../core/disasters-api';
-import { Mode, SAKUNA_FAQ_ENTRY, groupOfUrl, sakunaEntries, tabOfUrl, visibleTabs, visibleTools } from '../core/sakuna-groups';
-import { RecordTab, residentEntries, residentGroupOfUrl } from '../core/resident-groups';
+import { Mode, groupOfUrl, tabOfUrl, visibleTabs, visibleTools } from '../core/sakuna-groups';
+import { RecordTab, residentGroupOfUrl } from '../core/resident-groups';
 import { GroupBar } from '../core/group-bar';
+import { menuSections } from '../core/menu';
 import { MENU_LINK, fromMenu, openAfresh } from '../core/menu-link';
-import { feesInServices, hiddenInNav } from '../core/guards';
+import { hiddenInNav } from '../core/guards';
 import { NavHistory } from '../core/nav-history';
+import { load, save } from '../core/persist';
 import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
 import { ASKING_PORTAL } from '../core/stale-build';
 import { ChipRow, Icon } from '../core/ui';
-import { describeError } from '../core/api-client';
 import { AccountMenu } from './account-menu';
-import { bringInto, cutOff } from './menu-scroll';
+import { bringSection, cutOff } from './menu-scroll';
 import { NotificationBell } from './notification-bell';
 import { returnTo } from './return-place';
 import { ToastHost } from './toasts';
 import { BoxLimits } from '../core/box-limit';
 import { Toasts } from '../core/toast';
 
+/** Where the folded groups of the menu are kept. */
+const FOLDED = 'menu-folded';
 /** A page that takes longer than this to arrive is said to be on its way; a change of filter ends within it. */
 const OPENING_AFTER_MS = 500;
 
@@ -79,7 +80,7 @@ const OPENING_AFTER_MS = 500;
             </button>
             @if (c.open) {
               @for (t of c.tabs; track t.key) {
-                <a class="tab" [class.active]="t.key === activeTab()" [routerLink]="t.firstPath" [info]="menuLink" [attr.aria-current]="t.key === activeTab() ? 'page' : null">
+                <a class="tab" [class.active]="t.key === activeTab()" [routerLink]="t.firstPath" [info]="menuLink" [attr.aria-current]="t.key === activeTab() ? sectionMark() : null">
                   <app-icon [name]="t.icon" /><span>{{ t.label }}</span>
                 </a>
                 @if (t.key === activeTab()) {
@@ -109,7 +110,7 @@ const OPENING_AFTER_MS = 500;
           <!-- A tab with no barangay data has nothing to filter, so the selector steps aside. -->
           @if (lguWide()) {
             <span class="field" style="padding-right: var(--s-3)" title="This tab applies to the whole LGU"><app-icon name="pin" [size]="16" /><span style="font-size: var(--fs-sm); font-weight: 500">Whole LGU</span></span>
-          } @else {
+          } @else if (byBarangay()) {
           <label class="field">
             <span class="sr-only">Barangay filter</span>
             <app-icon name="pin" [size]="16" />
@@ -152,9 +153,10 @@ const OPENING_AFTER_MS = 500;
           <button type="button" class="btn small" (click)="signOut()">Sign out</button>
         </header>
         @if (access.viewingAs()) {
-          <p class="viewing" role="status">You are viewing the portal as {{ access.current().name }}. <button type="button" (click)="viewAs(access.signedIn()!.id)">Back to my own view</button></p>
+          <p class="viewing" role="status">You are viewing the portal as {{ access.current().name }}. @if (access.mode === 'api') {What you save here is real and is logged under your own name. }<button type="button" (click)="ownView()">Back to my own view</button></p>
+        } @else if (access.viewEnded()) {
+          <p class="viewing" role="status">{{ access.viewEnded() }} <button type="button" (click)="access.viewEnded.set('')">OK</button></p>
         }
-        @if (viewError()) { <p class="viewing" role="alert">{{ viewError() }}</p> }
         <!-- 25 Dec 2026: the page pressed for is still on its way. The line lies over the page, so nothing moves under it. -->
         <p class="opening" role="status">@if (opening()) { <span>Opening…</span> }</p>
         <main id="main" tabindex="-1">
@@ -299,7 +301,8 @@ export class Shell {
   private readonly recordTab = inject(RecordTab);
   protected readonly bar = inject(GroupBar);
   private readonly toasts = inject(Toasts);
-  private readonly shut = signal<Record<string, boolean>>({});
+  /** The groups of the menu the person folded, kept over a reload (B20, 26 Dec 2026). */
+  private readonly shut = signal(load<Record<string, boolean>>(FOLDED, {}));
   /** The next page has been on its way for longer than a moment. */
   protected readonly opening = signal(false);
   private readonly asking = inject(ASKING_PORTAL);
@@ -357,56 +360,10 @@ export class Shell {
   protected readonly activeSub = computed(() => this.place()[1]);
 
   protected readonly clusters = computed(() => {
-    const me = this.access.current();
-    return CLUSTERS.map((label) => ({
-      label,
-      open: !this.shut()[label],
-      tabs: this.access
-        .tabs()
-        .filter((t) => t.cluster === label)
-        .map((t) => {
-          const subs = t.subs.filter(
-            (s) =>
-              canOpenSub(me, t.key, s.slug) &&
-              !feesInServices(me, t.key, s.slug) &&
-              !(this.mode === 'api' && hiddenInNav(me, t.key, s.slug)),
-          );
-          // Sakuna shows its groups (AUDIT-NAV §2), not its sub functions one by one; every other tab lists its subs as before.
-          const sakuna = t.key === 'sakuna' ? sakunaEntries(me, this.mode, t.subs) : [];
-          // FE-17: the staff Sakuna FAQ comes last, for anyone with a Sakuna page (canOpenSakunaFaq, its guard's rule).
-          // Designer (9 Dec 2026): at most three open disasters are pinned, one line each; Disasters shows how many are open,
-          // and "All N open disasters" opens the rest. However many disasters there are, the sidebar keeps its length.
-          const open = this.pinnedDisasters.ordered().length;
-          const pins: { key: string; label: string; path: string; pin?: string; more?: boolean }[] = this.pinnedDisasters
-            .shown()
-            .map((d) => ({ key: 'disaster:' + d.id, label: d.name, path: '/sakuna/disasters/' + d.id, pin: d.state }));
-          if (open > pins.length)
-            pins.push({ key: 'disasters-more', label: 'All ' + open + ' open disasters', path: '/sakuna/disasters', more: true });
-          const withPins = sakuna.flatMap((e) => (e.key === 'disasters' ? [{ ...e, count: open || undefined }, ...pins] : [e]));
-          const own: { key: string; label: string; path: string; pin?: string; count?: number; more?: boolean }[] =
-            t.key === 'sakuna'
-              ? withPins.length
-                ? [...withPins, SAKUNA_FAQ_ENTRY]
-                : []
-              : // Owner, 23 Nov 2026: Residents shows four entries (core/resident-groups.ts), not its seven sub functions.
-                t.key === 'residents'
-                ? residentEntries(me, this.mode, t.subs)
-                : subs.map((s) => ({ key: s.slug, label: s.label, path: '/' + t.key + '/' + s.slug }));
-          // Q-55 (display only): API builds list "Overview" first in the five sections, and the header opens it.
-          const links =
-            this.mode === 'api' && isOverviewTab(t.key) && own.length && canOpenOverview(me, t.key)
-              ? [{ key: 'overview', label: 'Overview', path: '/' + t.key + '/overview' }, ...own]
-              : own;
-          return {
-            key: t.key,
-            label: t.label,
-            icon: t.icon,
-            links: links.map((l) => ({ ...l, label: displayLabel(l.label) })),
-            firstPath: links[0]?.path ?? '/' + t.key + '/' + t.subs[0].slug,
-          };
-        })
-        .filter((t) => t.links.length),
-    })).filter((c) => c.tabs.length);
+    const sections = menuSections(this.access, this.pinnedDisasters);
+    return CLUSTERS.map((label) => ({ label, open: !this.shut()[label], tabs: sections.filter((t) => t.cluster === label) })).filter(
+      (c) => c.tabs.length,
+    );
   });
 
   private readonly mode: Mode = this.access.mode === 'local' ? 'local' : 'api';
@@ -426,6 +383,15 @@ export class Shell {
     const pinned = /^\/sakuna\/disasters\/([^/?#]+)/.exec(this.url())?.[1];
     if (pinned && this.pinnedDisasters.shown().some((d) => d.id === pinned)) return 'disaster:' + pinned;
     return groupOfUrl(this.url())?.key ?? this.activeSub();
+  });
+  /**
+   * For a screen reader the page in the list is the "current page" and its section only "current": both said "page", one after
+   * the other (B22, 26 Dec 2026). A section without the open page in its list is the page's one mark.
+   */
+  protected readonly sectionMark = computed(() => {
+    const entry = this.activeEntry();
+    const listed = this.clusters().some((c) => c.tabs.some((t) => t.key === this.activeTab() && t.links.some((l) => l.key === entry)));
+    return listed ? 'true' : 'page';
   });
   /** FE-01: the open route is a board (`data.board`), which shows the group's tabs as its own chips. */
   protected readonly boardPage = computed(() => {
@@ -451,6 +417,11 @@ export class Shell {
   });
 
   protected readonly lguWide = computed(() => !!tabByKey(this.activeTab())?.lguOnly);
+  /**
+   * Whether the open page can be narrowed to a barangay at all: a section's page or the chats. The box stood on Change
+   * password, Search, No access and Not found too, where it changed nothing (B21, 26 Dec 2026).
+   */
+  protected readonly byBarangay = computed(() => this.activeTab() === 'chats' || !!tabByKey(this.activeTab()));
 
   /** The barangays this person may filter to: their own scope, or all 27. */
   protected readonly barangays = computed(() => {
@@ -465,6 +436,7 @@ export class Shell {
 
   protected toggle(label: string) {
     this.shut.update((s) => ({ ...s, [label]: !s[label] }));
+    save(FOLDED, this.shut());
   }
 
   /** FE-12: the chat inbox is for people who can open a request queue, and in API builds those who read Command & response (incident report chats). */
@@ -509,8 +481,12 @@ export class Shell {
       this.access.current();
       untracked(() => void this.askUnread(false));
     });
+    // Asked at once when the person comes back to this tab: hidden, it asks nothing (askUnread).
+    const back = () => void this.askUnread(false);
+    document.addEventListener('visibilitychange', back);
     inject(DestroyRef).onDestroy(() => {
       this.gone = true;
+      document.removeEventListener('visibilitychange', back);
       if (this.chatTimer) clearInterval(this.chatTimer);
     });
     // QA (10 Dec 2026): a new page opens at its top, not at the last page's scroll position (a short page opened
@@ -578,6 +554,14 @@ export class Shell {
         .map((d) => d.id)
         .join(),
     );
+    // The group of the page that opens is never folded over it: a page opened from the search had no mark in the menu.
+    effect(() => {
+      page();
+      untracked(() => {
+        const group = tabByKey(this.activeTab())?.cluster;
+        if (group && this.shut()[group]) this.toggle(group);
+      });
+    });
     effect(() => {
       page();
       pins();
@@ -614,14 +598,16 @@ export class Shell {
     if (list.firstElementChild) seen.observe(list.firstElementChild);
     this.injector.get(DestroyRef).onDestroy(() => seen.disconnect());
   }
-  /** Brings the open page's own link into view in the menu; a link already in view moves nothing. */
+  /** Brings the open page's section into view in the menu, its own link always; what is in view already moves nothing. */
   private showOwnLink() {
     const list = this.sideList()?.nativeElement;
     // Folded away, the menu has no height: it is asked again when it opens.
     if (!list?.clientHeight) return;
-    const own =
-      list.querySelector<HTMLElement>('ul a[aria-current="page"]') ?? list.querySelector<HTMLElement>('a.tab[aria-current="page"]');
-    if (own) bringInto(list, own);
+    const name = list.querySelector<HTMLElement>('a.tab[aria-current]');
+    if (name) {
+      const pages = [...(name.nextElementSibling?.querySelectorAll<HTMLElement>('a') ?? [])];
+      bringSection(list, name, pages.at(-1) ?? name, pages.find((a) => a.getAttribute('aria-current') === 'page') ?? name);
+    }
     this.cut.set(cutOff(list));
   }
   /** "More below" under the menu's list: most of a list further down. */
@@ -700,15 +686,15 @@ export class Shell {
   }
 
   private async askUnread(force: boolean) {
-    if (this.access.mode !== 'api' || !this.access.signedIn() || !this.canSeeChats()) return;
+    // Each question was a line in the audit log ("Viewed the request chat list"), also from a tab nobody looked at (26 Dec 2026).
+    if (this.access.mode !== 'api' || document.hidden || !this.access.signedIn() || !this.canSeeChats()) return;
     if (!force && Date.now() - this.chatsAsked < 15_000) return;
     this.chatsAsked = Date.now();
     try {
       const { RequestChats } = await import('../core/chat-api');
       if (this.gone) return;
-      const r = await this.injector.get(RequestChats).list('unread');
-      if (this.gone) return;
-      this.serverUnread.set(r.unread_total ?? 0);
+      const unread = await this.injector.get(RequestChats).unread();
+      if (!this.gone) this.serverUnread.set(unread);
     } catch {
       // No count is shown rather than a wrong one.
     }
@@ -792,22 +778,10 @@ export class Shell {
     void this.router.navigateByUrl('/sign-in', { info: { signOut: true } });
   }
 
-  /** A problem from the server while switching view (API mode), shown in the bar under the top bar. */
-  protected readonly viewError = signal('');
-
-  protected async viewAs(id: string, picker?: HTMLSelectElement) {
-    this.viewError.set('');
-    try {
-      await this.access.viewAs(id);
-    } catch (e) {
-      this.viewError.set("Couldn't switch the view. " + describeError(e));
-      // The switch did not happen: the picker goes back to the person still in view.
-      if (picker) picker.value = this.access.current().id;
-      return;
-    }
-    // Flow 4 (17 Dec 2026): back to your own view, you are back where you started viewing (Admin users, say).
-    const back = id === this.access.signedIn()?.id ? this.access.takeViewAsReturn() : '';
-    void this.router.navigateByUrl(back || '/');
+  /** Back to one's own view, where one started viewing (Flow 4, 17 Dec 2026: Admin users with that person open, say). */
+  protected async ownView() {
+    await this.access.viewAs(this.access.signedIn()!.id);
+    void this.router.navigateByUrl(this.access.takeViewAsReturn() || '/');
   }
 }
 

@@ -44,13 +44,16 @@ describe('the account menu', () => {
     await until(() => !!$('.me button'), tick);
     const button = $<HTMLButtonElement>('.me button')!;
     expect(button.textContent).toContain('Your account');
-    expect(button.getAttribute('aria-haspopup')).toBe('menu');
+    // One link, so no "menu" for a screen reader, which would promise the arrow keys (B23, 26 Dec 2026).
+    expect(button.hasAttribute('aria-haspopup')).toBe(false);
     expect(button.getAttribute('aria-expanded')).toBe('false');
     button.click();
     tick();
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect($('.pop')!.textContent).toContain(access.current().name);
-    const item = $('[role=menu] [role=menuitem]')!;
+    expect($('[role=menu], [role=menuitem]')).toBeNull();
+    expect($('.pop')!.id).toBe(button.getAttribute('aria-controls'));
+    const item = $('.pop a')!;
     expect(item.textContent!.trim()).toBe('Change password');
     expect(document.activeElement).toBe(item);
     item.click();

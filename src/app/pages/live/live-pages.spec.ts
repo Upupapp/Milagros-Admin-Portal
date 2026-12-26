@@ -55,10 +55,10 @@ describe('residents from the server (API mode, A2)', () => {
     sessionStorage.clear();
   });
 
-  it('lists the registry from the server with a Live data label, and sends search, status and the barangay filter', async () => {
+  it('lists the registry from the server, without a word about the data, and sends search, status and the barangay filter', async () => {
     const { access, settle, text, body, click } = await open('sa', '/residents/resident-registry');
     await settle(() => text().includes('Sample Resident 20'));
-    expect(text()).toContain('Live data');
+    expect(text()).not.toMatch(/(Live|Sample) data/);
     expect(text()).not.toContain('Sample data');
     expect(text()).toContain('3 people');
     expect(query('/staff/registry/people').get('limit')).toBe('25');

@@ -237,8 +237,10 @@ export class LiveDashboard {
       canOpenSub(me, 'sakuna', 'advisories-and-alerts') && can(me, 'sakuna', 'Advisories & alerts', 'Edit advisory')
         ? { label: 'Send advisory', path: '/sakuna/advisories-and-alerts', icon: 'alert' }
         : null,
-      canOpenSub(me, 'access', 'admin-users') && can(me, 'access', 'Admin users', 'Grant')
-        ? { label: 'Add admin user', path: '/access/admin-users/create', icon: 'users' }
+      // By the rule of that page and of the server (B7, 26 Dec 2026): Grant on Permissions, in one's own view. It went by
+      // Grant on Admin users, so some pressed it to read "You can't create accounts", and others never saw it.
+      canOpenSub(me, 'access', 'admin-users') && can(me, 'access', 'Permissions', 'Grant') && !this.access.viewingAs()
+        ? { label: 'Create staff account', path: '/access/admin-users/create', icon: 'users' }
         : null,
     ].filter((q): q is { label: string; path: string; icon: string } => !!q);
   });

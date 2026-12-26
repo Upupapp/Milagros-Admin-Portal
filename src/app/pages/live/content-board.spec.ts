@@ -321,7 +321,7 @@ describe('A4 content pages from the server (API mode)', () => {
   it('writes a Balita post as a draft, then publishes it (Super Admin)', async () => {
     const { settle, text, click, type, find } = await open('sa', '/balita/balita-posts/manage');
     await settle(() => text().includes('Coastal cleanup this Saturday'));
-    expect(text()).toContain('Live data');
+    expect(text()).not.toMatch(/(Live|Sample) data/);
     click('New post');
     expect((find('Save as draft') as HTMLButtonElement).disabled).toBe(true);
     expect(text()).toContain('Still needed: Title, Text.');

@@ -17,7 +17,7 @@ import { Icon, initials } from '../core/ui';
     @let me = access.current();
     <div class="me" [title]="me.name + ' · ' + me.role">
       @if (canChange()) {
-        <button #opener type="button" class="mebtn" aria-haspopup="menu" [attr.aria-expanded]="open()" aria-controls="account-menu" (click)="toggle()">
+        <button #opener type="button" class="mebtn" [attr.aria-expanded]="open()" aria-controls="account-menu" (click)="toggle()">
           <!-- On a small screen only the avatar shows, so the button carries its own name. -->
           <span class="sr-only">Your account</span>
           <span class="avatar tone-brand" aria-hidden="true">{{ initials() }}</span>
@@ -25,11 +25,10 @@ import { Icon, initials } from '../core/ui';
           <app-icon name="down" [size]="14" />
         </button>
         @if (open()) {
-          <div class="pop">
+          <!-- One link, so a plain list and no "menu": that promises a screen reader the arrow keys (B23, 26 Dec 2026). -->
+          <div class="pop" id="account-menu">
             <p class="whom"><b>{{ me.name }}</b>@if (me.role !== me.name) { <small>{{ me.role }}</small> }</p>
-            <div id="account-menu" role="menu" aria-label="Your account">
-              <a #item role="menuitem" routerLink="/account/password" (click)="open.set(false)"><app-icon name="lock" [size]="16" />Change password</a>
-            </div>
+            <a #item class="go" routerLink="/account/password" (click)="open.set(false)"><app-icon name="lock" [size]="16" />Change password</a>
           </div>
         }
       } @else {
@@ -44,9 +43,9 @@ import { Icon, initials } from '../core/ui';
     .mebtn app-icon { display: flex; color: var(--muted); }
     .pop { position: absolute; top: calc(100% + var(--s-1)); right: 0; z-index: 40; width: max-content; min-width: 220px; max-width: calc(100vw - var(--s-6)); padding: var(--s-1); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--white); box-shadow: var(--shadow); }
     .whom { margin: 0; padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-    [role='menuitem'] { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); margin-top: var(--s-1); padding: 0 var(--s-3); border-radius: var(--r-md); color: var(--ink); font-size: var(--fs-sm); text-decoration: none; }
-    [role='menuitem']:hover, [role='menuitem']:focus-visible { background: var(--brand-50); }
-    [role='menuitem'] app-icon { display: flex; color: var(--brand); }
+    .go { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); margin-top: var(--s-1); padding: 0 var(--s-3); border-radius: var(--r-md); color: var(--ink); font-size: var(--fs-sm); text-decoration: none; }
+    .go:hover, .go:focus-visible { background: var(--brand-50); }
+    .go app-icon { display: flex; color: var(--brand); }
     @media (max-width: 1099px) { .who, .mebtn app-icon { display: none; } .mebtn { padding: 0; } }
   `,
 })
@@ -70,7 +69,7 @@ export class AccountMenu {
     effect(() => {
       if (!this.canChange()) this.open.set(false);
     });
-    // Opening the menu moves into it, as a menu is used from the keyboard.
+    // Opened with the keyboard, the next key is already for its link.
     effect(() => this.item()?.nativeElement.focus());
   }
 

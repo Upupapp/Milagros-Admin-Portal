@@ -22,7 +22,18 @@ function setup(get: ReturnType<typeof vi.fn>) {
   vi.useFakeTimers();
   TestBed.configureTestingModule({
     providers: [
-      { provide: AccessService, useValue: { mode: 'api', current: signal(sa), signedIn: signal(sa), tabs: () => [], all: () => [] } },
+      {
+        provide: AccessService,
+        useValue: {
+          mode: 'api',
+          current: signal(sa),
+          signedIn: signal(sa),
+          tabs: () => [],
+          all: () => [],
+          viewingAs: () => false,
+          freshStaff: () => undefined,
+        },
+      },
       { provide: ApiClient, useValue: { get } },
       { provide: PageData, useValue: { rows: () => [] } },
       { provide: PageStore, useValue: { extras: () => ({}), cards: () => [] } },

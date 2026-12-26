@@ -237,9 +237,9 @@ export function selectionMatchesOptions(options: Options, selection: ExistingTra
   });
 }
 
-/** Where receiving centers are given, as the portal names it (Access control › Office assignments, Evacuees section). */
+/** Where receiving centers are given: on the person's own page, tab Offices, part Evacuees (B17, 26 Dec 2026). */
 export const RECEIVING_CENTRES_WHERE =
-  'The Super Admin gives receiving centers in Access control › Office assignments (Sakuna section Evacuees, Receiving centers).';
+  'The Super Admin gives receiving centers on your page: Access control › Admin users › your name › Offices › Evacuees.';
 
 /**
  * A transfer reason in staff words. The server's `detail` is kept where it is already plain; office wording is replaced
