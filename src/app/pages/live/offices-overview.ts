@@ -1,5 +1,5 @@
 import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
-import { ActivatedRoute, ParamMap, RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { keepInAddress } from '../../core/address-filters';
 import { describeError } from '../../core/api-client';
@@ -33,14 +33,26 @@ import {
 import { isRefused } from '../../core/refused-read';
 import { textHas } from '../../core/text-match';
 import { Icon } from '../../core/ui';
+import { BOARD_STYLES } from '../board/board-kit';
+import { TABLE_STYLES, TableFoot, TableSearch } from '../board/table-tools';
+import { InfoTip } from '../info-tip';
 import { PageFrame } from '../page-frame';
-import { Pager, pageOf } from '../pager';
+import { pageOf } from '../pager';
+import { rowDoubleClickTarget } from '../row-open';
 import { AsOf, ListState } from './live-bits';
 import { officeShortName } from './relief-kit';
 
 type View = 'people' | 'offices';
-type Show = 'open' | 'needs' | 'has' | 'waiting' | 'role' | 'all';
-type ShowOffices = 'all' | 'nobody' | 'someone';
+/** Which people are listed: one of the quick choices, or `open`, everyone who opens a section or has an office there. */
+type Show = 'open' | 'needs' | 'has' | 'waiting' | 'role';
+/** How words stand in the list: as an amber tag, in amber, or quiet. */
+type Tone = '' | 'need' | 'late' | 'quiet';
+interface Quick {
+  key: Show | 'nobody';
+  words: string;
+  warn: boolean;
+  on: boolean;
+}
 interface Cell {
   d: DomainSpec;
   state: OfficeState;
@@ -52,6 +64,26 @@ interface PersonRow {
   /** The person signed in, or the one whose view is open: nobody changes their own offices. */
   self: boolean;
   cells: Cell[];
+}
+/** The same offices in one section or in several. */
+interface OfficeLine {
+  key: string;
+  words: string;
+  /** The offices by their full names, for pointing at the short ones. */
+  full: string | null;
+  where: string;
+  tone: Tone;
+}
+/** The people who see an office's records, the same ones in one section or in several. */
+interface PeopleLine {
+  key: string;
+  /** The first of them, and how many more there are. */
+  who: StaffRow[];
+  more: number;
+  /** The section, when it is only one. */
+  only: OfficeDomain | '';
+  where: string;
+  tone: Tone;
 }
 /** One section's list as it was last read. */
 interface SectionRead {
@@ -73,8 +105,25 @@ interface ReviewPerson {
   pick: string;
 }
 
-const PAGE = 20;
-const SHOWS: readonly Show[] = ['open', 'needs', 'has', 'waiting', 'role', 'all'];
+const PAGE = 10;
+const SHOWN: Record<Show, readonly OfficeState[]> = {
+  open: ['every', 'has', 'needs', 'by-role', 'waiting'],
+  needs: ['needs'],
+  has: ['has'],
+  waiting: ['waiting'],
+  role: ['by-role'],
+};
+/** What someone sees in one section. For `has` that is how many offices. */
+const SEES: Record<OfficeState, { words: string; tone: Tone }> = {
+  every: { words: 'Everything', tone: '' },
+  has: { words: '', tone: '' },
+  needs: { words: 'An empty list', tone: 'need' },
+  'by-role': { words: 'An empty list', tone: 'quiet' },
+  waiting: { words: "Can't open it", tone: 'late' },
+  closed: { words: "Can't open it", tone: 'quiet' },
+  off: { words: 'Nothing', tone: 'quiet' },
+};
+const BESIDE = { events: 'Disasters', centres: 'Receiving centers', warehouses: 'Warehouses' } as const;
 const STATE: Record<FillState, { words: string; tone: string }> = {
   waiting: { words: 'Not saved yet', tone: 'tone-slate' },
   saving: { words: 'Saving…', tone: 'tone-blue' },
@@ -84,6 +133,10 @@ const STATE: Record<FillState, { words: string; tone: string }> = {
   unknown: { words: "We don't know yet", tone: 'tone-gold' },
 };
 const peopleIn = (lines: readonly FillLine[]) => new Set(lines.map((l) => l.person_id)).size;
+const counted = (n: number, one: string, many: string) => num(n) + ' ' + (n === 1 ? one : many);
+/** Whether someone belongs to a choice; with an office asked for, when they have that one there. */
+const isShown = (p: PersonRow, show: Show, office = '') =>
+  p.cells.some((c) => SHOWN[show].includes(c.state) && (!office || c.ids.includes(office)));
 
 /**
  * Admin users › Who has which offices (26 Dec 2026): everybody's Sakuna offices on one page. Staff see only the records of
@@ -96,15 +149,84 @@ const peopleIn = (lines: readonly FillLine[]) => new Set(lines.map((l) => l.pers
  */
 @Component({
   selector: 'app-offices-overview',
-  imports: [AsOf, DidNote, Icon, ListState, PageFrame, Pager, RouterLink],
+  imports: [AsOf, DidNote, Icon, InfoTip, ListState, PageFrame, RouterLink, TableFoot, TableSearch],
   templateUrl: './offices-overview.html',
+  // The preview's look is in the file. The list's stands here, after the shared looks it builds on.
   styleUrl: './offices-overview.css',
+  styles:
+    BOARD_STYLES +
+    TABLE_STYLES +
+    `
+    :host { gap: var(--s-3); min-width: 0; }
+    .quick { display: flex; flex: 1 1 24rem; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-width: 0; }
+    .quick .warn:not([aria-pressed='true']) { border-color: var(--gold-300); background: var(--gold-50); color: var(--gold-800); }
+    .fine { display: inline-flex; align-items: center; gap: var(--s-1); color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; }
+    .ttools { padding-inline: var(--s-4); }
+    .vfield { max-width: 100%; }
+    .vfield select { min-width: 0; max-width: 13rem; text-overflow: ellipsis; }
+    .tnote { padding: var(--s-2) var(--s-4); border-bottom: 1px solid var(--line); color: var(--slate); }
+    /* Words are read from the left and never broken in the middle. The rows stand close: eight of them fit the window. */
+    .ov :is(th, td) { text-align: left; }
+    .ov th:first-child { width: 28%; }
+    .ov.one th:nth-child(2) { width: 38%; }
+    .ov.offs th:first-child { width: 42%; }
+    .ov td { line-height: 1.35; overflow-wrap: break-word; }
+    .ov .t { display: inline; }
+    .ov .pill { margin-left: var(--s-1); }
+    .ov .act { width: 1%; white-space: nowrap; }
+    .offs tbody tr { cursor: default; }
+    /* A row that opens shows it at any time, not only under a pointer. */
+    .ov .tgo span { visibility: visible; color: var(--muted); }
+    .ol { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: baseline; column-gap: var(--s-3); }
+    .offs .ol { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .ol + .ol { margin-top: var(--s-1); }
+    .ol .words { justify-self: start; color: var(--ink); font-weight: 500; }
+    .ol .where { color: var(--slate); }
+    .ol :is(a, .link) { padding: 0; border: 0; background: transparent; color: var(--brand-700); font: inherit; text-decoration: none; cursor: pointer; }
+    .ol :is(a, .link):hover { text-decoration: underline; }
+    .quiet, .ol.quiet .words { color: var(--muted); font-weight: 400; }
+    .ol.late .where, .sees .late { color: var(--gold-800); }
+    .ol.need .words, .sees .need { display: inline-block; padding: var(--s-0) var(--s-2); border-radius: var(--r-sm); background: var(--gold-50); color: var(--gold-800); font-weight: 500; }
+    .tend { display: flex; flex-wrap: wrap; align-items: center; }
+    .tend app-table-foot { flex: 1 1 auto; padding-inline: var(--s-4); }
+    .tend p { padding: 0 var(--s-4); color: var(--muted); }
+    @media (min-width: 961px) {
+      .ov :is(th, td):first-child { padding-left: var(--s-4); }
+      .ov td { padding-block: var(--s-2); }
+    }
+    /* Below that a row is a card: the name with the arrow, then the offices, and the button at the right of them. */
+    @media (max-width: 960px) {
+      .ov:not(.offs) tbody tr { position: relative; padding-right: var(--s-8); }
+      .ov td.tgo { display: block; position: absolute; top: var(--s-2); right: var(--s-2); width: auto; padding: 0; }
+      .ov td.has { display: block; grid-column: 1 / -1; }
+      .ov td.every { justify-content: flex-start; }
+      .ov td.nil, .ov tr:not(.acts) td.act { display: none; }
+      .ov tr.acts { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+      .ov tr.acts > td:first-child { grid-column: 1 / -1; }
+      .ov tr.acts > :is(.has, .sees) { grid-column: 1; }
+      .ov tr.acts > .act { grid-column: 2; }
+    }
+    @media (max-width: 700px) { .quick { order: 1; } }
+    @media (max-width: 639px) {
+      .ttools > .vfield { flex: 1 1 9.5rem; }
+      .vfield select { flex: 1; max-width: none; }
+      /* The offices are named right above, so how many they are needs no line. */
+      .ov td.same { display: none; }
+      .ol, .offs .ol { grid-template-columns: minmax(0, 1fr); }
+      .tend p { padding-bottom: var(--s-3); }
+    }
+    @media (pointer: coarse) {
+      .quick .filter, .ttools .btn, .ov .btn { min-height: var(--ctl); }
+      .ol :is(a, .link) { display: inline-flex; align-items: center; min-height: var(--ctl); }
+    }
+  `,
 })
 export class OfficesOverviewPage {
   protected readonly access = inject(AccessService);
   protected readonly api = inject(OfficeNeedsApi);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly router = inject(Router);
   protected readonly tab = tabByKey('access')!;
   protected readonly size = PAGE;
   protected readonly states = STATE;
@@ -117,7 +239,10 @@ export class OfficesOverviewPage {
   protected readonly section = signal<OfficeDomain | ''>('');
   protected readonly office = signal('');
   protected readonly show = signal<Show>('open');
-  protected readonly showOffices = signal<ShowOffices>('all');
+  /** Offices: only those whose records nobody but the Super Admin sees. */
+  protected readonly onlyNobody = signal(false);
+  /** From A to Z, instead of what needs something first. */
+  protected readonly byName = signal(false);
   protected readonly q = signal('');
   protected readonly officeQ = signal('');
   protected readonly page = signal(0);
@@ -134,17 +259,34 @@ export class OfficesOverviewPage {
 
   protected readonly here = computed(() => domainSpec(this.section()) ?? null);
   protected readonly ready = computed(() => this.staff() !== null);
-  /** The sections only the Super Admin sees, named for someone else who opens this page. */
-  protected readonly notMine = computed(() =>
-    listed(DOMAINS.filter((d) => !this.api.sections().some((s) => s.key === d.key)).map((d) => d.label)),
+  /** The list with its choices is on the page: not the preview, and not somebody who may not see it. */
+  protected readonly lists = computed(() => this.gate() === 'ok' && this.ready() && !this.review());
+  protected readonly heading = computed(
+    () => (this.view() === 'people' ? 'Staff' : 'Offices') + (this.here() ? ' in ' + this.here()!.label : ''),
   );
   protected readonly offices = computed<Ref[]>(() => {
     const all = new Map<string, Ref>();
     for (const read of Object.values(this.reads())) for (const o of read.offices) all.set(o.id, o);
     return [...all.values()].sort((a, b) => a.name.localeCompare(b.name));
   });
+  /** Each office as staff call it ("MDRRMO"). Two offices with the same first letters keep their full names. */
+  private readonly shorts = computed(() => {
+    const names = this.offices().map((o) => ({ ...o, short: officeShortName(o.name) }));
+    return new Map(names.map((o) => [o.id, names.filter((n) => n.short === o.short).length > 1 ? o.name : o.short]));
+  });
   /** The office chosen as a filter, once the list says it is one. */
   protected readonly officeOn = computed(() => this.offices().find((o) => o.id === this.office()) ?? null);
+  /** The sections to choose from; one that isn't in this person's access, or couldn't be read, says so. */
+  protected readonly choices = computed(() =>
+    this.api.sections().map((d) => {
+      const read = this.reads()[d.key];
+      return {
+        key: d.key,
+        off: !!read?.denied,
+        words: d.label + (read?.denied ? ' (not in your access)' : read && !read.holdings ? " (couldn't be read)" : ''),
+      };
+    }),
+  );
 
   /** Everybody from A to Z, with what they have in each section that could be read. */
   private readonly people = computed<PersonRow[]>(() => {
@@ -170,36 +312,29 @@ export class OfficesOverviewPage {
     const key = this.section();
     return key ? this.people().map((p) => ({ ...p, cells: p.cells.filter((c) => c.d.key === key) })) : this.people();
   });
-  /** The sections that make the columns: those in view whose list could be read. */
+  /** The sections in view whose list could be read: one cell each in a person's row. */
   protected readonly cols = computed(() =>
     this.api.sections().filter((d) => (!this.section() || d.key === this.section()) && !!this.reads()[d.key]?.holdings),
   );
-
-  /** One card per section: how many need an office there, or how many offices have nobody. */
-  protected readonly cards = computed(() =>
-    this.api.sections().map((d) => {
-      const read = this.reads()[d.key];
-      if (!this.ready() || !read) return { d, state: 'reading' as const, n: 0, all: 0 };
-      if (!read.holdings) return { d, state: read.denied ? ('denied' as const) : ('failed' as const), n: 0, all: 0 };
-      const cells = this.people().flatMap((p) => p.cells.filter((c) => c.d.key === d.key));
-      if (this.view() === 'offices') {
-        const seen = new Set(cells.filter((c) => c.state === 'has').flatMap((c) => c.ids));
-        return { d, state: 'ok' as const, n: this.offices().filter((o) => !seen.has(o.id)).length, all: this.offices().length };
-      }
-      const opens = cells.filter((c) => ['has', 'needs', 'by-role'].includes(c.state));
-      return { d, state: 'ok' as const, n: opens.filter((c) => c.state === 'needs').length, all: opens.length };
-    }),
-  );
   /** Sections in view that couldn't be read, so no number here includes them. */
   protected readonly unread = computed(() =>
-    this.cards().filter((c) => c.state === 'failed' && (!this.section() || this.section() === c.d.key)),
+    this.api.sections().filter((d) => {
+      const read = this.reads()[d.key];
+      return !!read && !read.holdings && !read.denied && (!this.section() || d.key === this.section());
+    }),
   );
-  /** Nothing in view could be read: which part, and why. */
+  /** Some of them: named above the list, with Try again. */
+  protected readonly unreadWords = computed(() => {
+    const all = this.unread();
+    return this.cols().length && all.length
+      ? `${listed(all.map((d) => d.label))} couldn't be read, so ${all.length === 1 ? "it isn't" : "they aren't"} counted here. ` +
+          (this.reads()[all[0].key]?.why ?? '')
+      : '';
+  });
+  /** All of them: said in place of the list, and why. */
   protected readonly cantRead = computed(() => {
     const all = this.unread();
-    return all.length
-      ? (this.here() ? this.here()!.label : 'The offices') + " couldn't be read. " + (this.reads()[all[0].d.key]?.why ?? '')
-      : '';
+    return all.length ? (this.here()?.label ?? 'The offices') + " couldn't be read. " + (this.reads()[all[0].key]?.why ?? '') : '';
   });
   /** What is on the page is older for these, because reading them again failed. */
   protected readonly old = computed(() => {
@@ -215,66 +350,190 @@ export class OfficesOverviewPage {
   /** Who needs an office in what is in view. */
   protected readonly need = computed(() => {
     const rows = this.scoped().filter((p) => this.needs(p));
-    return {
-      n: rows.length,
-      fix: rows.filter((p) => !p.self),
-      self: rows.some((p) => p.self),
-      none: this.scoped().filter((p) => p.cells.some((c) => c.state === 'by-role')).length,
-    };
+    return { n: rows.length, fix: rows.filter((p) => !p.self), self: rows.some((p) => p.self) };
   });
-  /** Someone other than the Super Admin can open what is in view. */
-  protected readonly anyone = computed(() => this.scoped().some((p) => p.cells.some((c) => ['has', 'needs', 'by-role'].includes(c.state))));
+  /** The one thing to do on this page, in the green top. */
+  protected readonly giveWords = computed(() => {
+    const n = this.need().fix.length;
+    return this.lists() && this.api.mayChange() && n ? `Give ${counted(n, 'person', 'people')} an office` : '';
+  });
+  /** The quick choices with their numbers, the same ones in both views. Each lists exactly as many as it says. */
+  protected readonly quick = computed<Quick[]>(() => {
+    const here = this.here(),
+      people = this.view() === 'people',
+      office = this.officeOn(),
+      count = (show: Show, of = '') => this.scoped().filter((p) => isShown(p, show, of)).length,
+      choice = (key: Quick['key'], words: string, warn = false): Quick => ({
+        key,
+        words,
+        warn,
+        on: key === 'nobody' ? !people && this.onlyNobody() : people && this.show() === key,
+      });
+    const needs = this.need().n,
+      nobody = this.nobodies(),
+      waiting = count('waiting'),
+      role = count('role');
+    return [
+      ...(needs
+        ? [
+            choice(
+              'needs',
+              counted(needs, 'person sees', 'people see') + ' an empty ' + (here ? 'list in ' + here.label : 'Sakuna list'),
+              true,
+            ),
+          ]
+        : []),
+      ...(nobody ? [choice('nobody', counted(nobody, 'office has', 'offices have') + ' nobody' + (here ? ' there' : ''))] : []),
+      ...(waiting ? [choice('waiting', counted(waiting, 'person', 'people') + ` can't open ${here ? 'it' : 'their section'} yet`)] : []),
+      ...(role ? [choice('role', counted(role, 'person has', 'people have') + ' no office, as their role sets')] : []),
+      // Only from an office: the people who see its records.
+      ...(people && this.show() === 'has'
+        ? [choice('has', counted(count('has', office?.id), 'person sees', 'people see') + (office ? ' its records' : ' records'))]
+        : []),
+    ];
+  });
+  /** In place of the first choice when nobody works in front of an empty list. Never said while a part couldn't be read. */
+  protected readonly fine = computed(() => {
+    if (!this.cols().length || this.unread().length || this.need().n) return '';
+    const here = this.here()?.label;
+    return this.scoped().some((p) => p.cells.some((c) => c.state === 'has' || c.state === 'by-role'))
+      ? 'Nobody needs an office' + (here ? ' in ' + here : '')
+      : `Only the Super Admin can open ${here ?? 'these sections'} now`;
+  });
+  /** What someone who can't do everything here has to know, in a line above the list. */
+  protected readonly asides = computed(() => {
+    const need = this.need(),
+      hidden = DOMAINS.filter((d) => !this.api.sections().some((s) => s.key === d.key)).map((d) => d.label);
+    return [
+      need.self ? 'You need an office yourself: ask another administrator to set it.' : '',
+      !need.fix.length || this.api.mayChange()
+        ? ''
+        : this.access.viewingAs()
+          ? 'You are looking at the portal as someone else. Go back to your own view to change this.'
+          : 'You can look only. Ask the Super Admin if you need to change this.',
+      hidden.length ? `Only the Super Admin sees and sets the offices for ${listed(hidden)}.` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  });
 
-  private readonly found = computed(() => {
-    const office = this.officeOn()?.id,
-      q = this.q();
-    return this.scoped().filter(
-      (p) => (!office || p.cells.some((c) => c.ids.includes(office))) && textHas(p.who.name + ' ' + p.who.role, q),
-    );
-  });
-  /** The choices of Show with how many each one lists now. */
-  protected readonly shows = computed(() =>
-    SHOWS.map((key) => ({ key, words: this.showWords(key), n: this.found().filter((p) => isShown(p, key)).length })).filter(
-      (s) => s.key !== 'role' || s.n > 0 || this.show() === 'role',
-    ),
-  );
-  /** Those who need an office first, then A to Z. */
+  /** The people that match, first those who need an office. A typed name is looked for among all staff. */
   protected readonly list = computed(() => {
-    return this.found()
-      .filter((p) => isShown(p, this.show()))
-      .sort((a, b) => Number(this.needs(b)) - Number(this.needs(a)));
+    const q = this.q().trim(),
+      office = this.officeOn()?.id ?? '',
+      show = this.show();
+    const all = this.scoped().filter(
+      (p) =>
+        (q && show === 'open' ? !office || p.cells.some((c) => c.ids.includes(office)) : isShown(p, show, office)) &&
+        textHas(p.who.name + ' ' + p.who.role, q),
+    );
+    return this.byName() ? all : all.sort((a, b) => Number(this.needs(b)) - Number(this.needs(a)));
   });
-  protected readonly visible = computed(() => pageOf(this.list(), this.page(), PAGE).rows);
-  /** The last column is there only while someone on this page can be given an office. */
-  protected readonly acts = computed(() => this.visible().some((p) => this.mayGive(p) || (p.self && this.needs(p))));
+  /** Staff who aren't in the list, because there is nothing to set for them here. Only said when every section was read. */
+  protected readonly rest = computed(() => {
+    const n = this.scoped().length - this.list().length;
+    return n > 0 && !this.unread().length && this.show() === 'open' && !this.officeOn() && !this.q().trim()
+      ? `${n === 1 ? 'One other person' : `The other ${num(n)}`} can't open ${this.here()?.label ?? 'any of these sections'}. Search finds them too.`
+      : '';
+  });
+  /** The rows of this page, in the words they are shown with. */
+  protected readonly rows = computed(() => {
+    const here = this.here();
+    return pageOf(this.list(), this.page(), PAGE).rows.map((p) => {
+      const every = p.who.super_admin && !p.who.disabled_at;
+      return {
+        id: p.who.person_id,
+        name: p.who.name,
+        role: p.who.role,
+        off: !!p.who.disabled_at,
+        every,
+        give: this.mayGive(p),
+        me: p.self && this.needs(p),
+        one: here && !every && p.cells[0] ? this.inSection(p.cells[0]) : null,
+        lines: here || every ? [] : this.officeLines(p),
+        none: p.who.disabled_at ? 'None: the account is turned off' : "Can't open any of these sections",
+      };
+    });
+  });
+  /** The column with the button is there only while someone on this page can be given an office. */
+  protected readonly acts = computed(() => this.rows().some((r) => r.give || r.me));
+  /** What is set beside the offices in the chosen section: disasters, receiving centers or warehouses. */
+  protected readonly beside = computed(() => {
+    const extra = this.here()?.extra;
+    return extra ? BESIDE[extra] : '';
+  });
 
   /** Each office with the people who see its records. The Super Admin sees every office and is not counted. */
   private readonly officeRows = computed(() => {
     const cols = this.cols(),
-      people = this.scoped();
+      people = this.scoped(),
+      sure = !!cols.length && !this.unread().length;
     return this.offices().map((office) => {
-      const by = cols.map((d, i) => ({
-        d,
-        who: people.filter((p) => p.cells[i].state === 'has' && p.cells[i].ids.includes(office.id)).map((p) => p.who),
-      }));
-      return { office, by, nobody: by.every((b) => !b.who.length) };
+      const by = new Map<string, { who: StaffRow[]; in: DomainSpec[] }>();
+      cols.forEach((d, i) => {
+        const who = people.filter((p) => p.cells[i].state === 'has' && p.cells[i].ids.includes(office.id)).map((p) => p.who),
+          key = who.map((w) => w.person_id).join('|');
+        by.set(key, { who, in: [...(by.get(key)?.in ?? []), d] });
+      });
+      const all = [...by].sort(([, a], [, b]) => Number(!a.who.length) - Number(!b.who.length)),
+        nobody = sure && all.every(([, l]) => !l.who.length),
+        short = this.shorts().get(office.id) ?? '';
+      return {
+        id: office.id,
+        name: office.name,
+        short: short === office.name ? '' : short,
+        nobody,
+        lines: all.map(([key, l]): PeopleLine => {
+          const some = l.who.length > 4 ? l.who.slice(0, 3) : l.who;
+          return {
+            key,
+            who: some,
+            more: l.who.length - some.length,
+            only: l.in.length === 1 ? l.in[0].key : '',
+            where: this.here() ? '' : this.sectionWords(l.in),
+            tone: l.who.length ? '' : nobody ? 'need' : 'quiet',
+          };
+        }),
+      };
     });
   });
   protected readonly nobodies = computed(() => this.officeRows().filter((o) => o.nobody).length);
   protected readonly officeList = computed(() => {
-    const show = this.showOffices();
-    return this.officeRows()
-      .filter((o) => textHas(o.office.name + ' ' + officeShortName(o.office.name), this.officeQ()))
-      .filter((o) => show === 'all' || o.nobody === (show === 'nobody'))
-      .sort((a, b) => Number(b.nobody) - Number(a.nobody));
+    const only = this.onlyNobody() && !this.unread().length;
+    const all = this.officeRows().filter((o) => textHas(o.name + ' ' + o.short, this.officeQ()) && (!only || o.nobody));
+    return this.byName() ? all : all.sort((a, b) => Number(b.nobody) - Number(a.nobody));
   });
   protected readonly visibleOffices = computed(() => pageOf(this.officeList(), this.page(), PAGE).rows);
 
-  protected readonly filtered = computed(() =>
-    this.view() === 'people'
-      ? !!this.q().trim() || !!this.officeOn() || this.show() !== 'open'
-      : !!this.officeQ().trim() || this.showOffices() !== 'all',
+  protected readonly total = computed(() => (this.view() === 'people' ? this.list() : this.officeList()).length);
+  protected readonly totalWords = computed(() =>
+    this.view() === 'people' ? counted(this.total(), 'person', 'people') : counted(this.total(), 'office', 'offices'),
   );
+  /** Anything that keeps rows out of the list: then there is a way to see all of it again. */
+  protected readonly filtered = computed(
+    () =>
+      !!this.section() ||
+      (this.view() === 'people'
+        ? !!this.q().trim() || !!this.officeOn() || this.show() !== 'open'
+        : !!this.officeQ().trim() || this.onlyNobody()),
+  );
+  /** What an empty list says, and what to do next. */
+  protected readonly nothing = computed(() => {
+    const here = this.here() ? ' in ' + this.here()!.label : '',
+      office = this.officeOn();
+    if (this.view() === 'offices')
+      return !this.offices().length
+        ? { empty: 'There are no offices in the list yet.', hint: '' }
+        : this.officeQ().trim()
+          ? { empty: 'No office matches.', hint: 'Try another word, or press Clear.' }
+          : { empty: `Every office has someone${here}.`, hint: 'Press Clear to see all of them.' };
+    if (this.q().trim()) return { empty: 'No staff member matches.', hint: 'Try another word, or press Clear.' };
+    if (office) return { empty: `Nobody${here} has the ${office.name}.`, hint: 'The Super Admin sees the records of every office.' };
+    return {
+      empty: this.show() === 'needs' ? `Nobody needs an office${here}.` : 'Nobody is in this list.',
+      hint: this.filtered() ? 'Press Clear to see everyone.' : '',
+    };
+  });
 
   // ---- giving offices: the preview, the saves and their answers
   protected readonly review = signal<ReviewPerson[] | null>(null);
@@ -362,7 +621,8 @@ export class OfficesOverviewPage {
           view: offices ? 'offices' : null,
           domain: this.section() || null,
           office: offices || !this.office() || (this.ready() && !this.officeOn() && !this.unread().length) ? null : this.office(),
-          show: offices ? (this.showOffices() === 'all' ? null : this.showOffices()) : this.show() === 'open' ? null : this.show(),
+          show: offices ? (this.onlyNobody() ? 'nobody' : null) : this.show() === 'open' ? null : this.show(),
+          order: this.byName() ? 'name' : null,
           page: this.page() ? String(this.page() + 1) : null,
         };
       },
@@ -409,8 +669,9 @@ export class OfficesOverviewPage {
     this.view.set(q.get('view') === 'offices' ? 'offices' : 'people');
     this.section.set(d && untracked(this.api.sections).includes(d) ? d.key : '');
     this.office.set(q.get('office') ?? '');
-    this.show.set(SHOWS.find((s) => s === show) ?? 'open');
-    this.showOffices.set(show === 'nobody' || show === 'someone' ? show : 'all');
+    this.show.set(Object.hasOwn(SHOWN, show) ? (show as Show) : 'open');
+    this.onlyNobody.set(show === 'nobody');
+    this.byName.set(q.get('order') === 'name');
     this.page.set(Math.max(0, Math.trunc(Number(q.get('page')) || 1) - 1));
   }
 
@@ -464,68 +725,103 @@ export class OfficesOverviewPage {
   private needs(p: PersonRow) {
     return p.cells.some((c) => c.state === 'needs');
   }
-  protected mayGive(p: PersonRow) {
+  private mayGive(p: PersonRow) {
     return this.api.mayChange() && !p.self && this.needs(p);
   }
+  private everyOffice(ids: readonly string[]) {
+    const all = this.offices();
+    return all.length > 1 && all.every((o) => ids.includes(o.id));
+  }
+  /** Offices by their full names. */
   protected officeWords(ids: readonly string[]): string {
     const all = this.offices();
-    if (all.length > 1 && all.every((o) => ids.includes(o.id))) return 'Every office';
+    if (this.everyOffice(ids)) return `All ${num(all.length)} offices`;
     return ids.map((id) => all.find((o) => o.id === id)?.name ?? 'an office that is no longer listed').join(', ');
   }
-  /** Room for one or two offices in a narrow column; the full names are on pointing at it, and on their own page. */
-  protected shortWords(ids: readonly string[]): string {
-    const words = this.officeWords(ids);
-    if (words === 'Every office') return words;
-    if (ids.length > 2) return num(ids.length) + ' offices';
-    return ids.map((id) => officeShortName(this.offices().find((o) => o.id === id)?.name ?? 'An office no longer listed')).join(', ');
+  /** Offices as staff call them, at most three; of more the first two, with the one that is asked for in front. */
+  private shortWords(ids: readonly string[]): string {
+    if (this.everyOffice(ids)) return this.officeWords(ids);
+    const on = this.officeOn()?.id,
+      words = [...ids]
+        .sort((a, b) => Number(b === on) - Number(a === on))
+        .map((id) => this.shorts().get(id) ?? 'an office no longer listed');
+    return words.length > 3 ? `${words.slice(0, 2).join(', ')} and ${num(words.length - 2)} more` : words.join(', ');
   }
-  /** What stands beside the offices in a section, in one line: how many disasters, centers or warehouses. */
-  protected beside(c: Cell): string {
-    const extra = c.held?.extra;
-    if (c.d.extra === 'events')
-      return extra == null ? 'Every disaster' : extra.length ? num(extra.length) + (extra.length === 1 ? ' disaster' : ' disasters') : '';
-    if (!c.d.extra) return '';
-    const [one, many] = c.d.extra === 'centres' ? ['receiving center', 'receiving centers'] : ['warehouse', 'warehouses'];
-    return extra?.length ? num(extra.length) + ' ' + (extra.length === 1 ? one : many) : 'No ' + one;
+  protected sectionWords(sections: readonly DomainSpec[]) {
+    return sections.length > 1 && sections.length === this.api.sections().length
+      ? `All ${num(sections.length)} sections`
+      : listed(sections.map((d) => d.label));
   }
-  private showWords(key: Show): string {
-    const one = !!this.section();
+  /** One person over all sections: where the offices are the same they share a line, and what is missing comes first. */
+  private officeLines(p: PersonRow): OfficeLine[] {
+    const by = new Map<string, Cell[]>();
+    for (const c of p.cells) {
+      if (c.state === 'closed' || (c.state === 'off' && !c.ids.length)) continue;
+      const key = [c.state, ...[...c.ids].sort()].join('|');
+      by.set(key, [...(by.get(key) ?? []), c]);
+    }
+    return [...by]
+      .map(([key, cells]): OfficeLine => {
+        const { state, ids } = cells[0];
+        return {
+          key,
+          words: state === 'needs' ? 'Needs an office' : state === 'by-role' ? 'None, as their role sets' : this.shortWords(ids),
+          full: ids.length ? this.officeWords(ids) : null,
+          where:
+            this.sectionWords(cells.map((c) => c.d)) +
+            (state === 'waiting' ? `: can't open ${cells.length === 1 ? 'it' : 'them'} yet` : ''),
+          tone: SEES[state].tone,
+        };
+      })
+      .sort((a, b) => Number(b.tone === 'need') - Number(a.tone === 'need'));
+  }
+  /** One person in the chosen section: their offices, what is set beside them, and what they see there. */
+  private inSection(c: Cell) {
+    const { words, tone } = SEES[c.state],
+      n = c.ids.length,
+      extra = c.held?.extra;
     return {
-      open: one ? 'Can open it or has an office' : 'Can open a section or has an office',
-      needs: 'Needs an office',
-      has: 'Has an office',
-      waiting: one ? "Has an office, can't open it" : "Has an office, can't open the section",
-      role: 'No office, as their role sets',
-      all: 'All staff',
-    }[key];
-  }
-  protected namesOf(who: StaffRow[]): string {
-    return who.length > 4
-      ? who
-          .slice(0, 3)
-          .map((w) => w.name)
-          .join(', ') + ` and ${num(who.length - 3)} more`
-      : listed(who.map((w) => w.name));
+      offices: n ? this.shortWords(c.ids) : c.state === 'by-role' ? 'None, as their role sets' : 'None',
+      full: n ? this.officeWords(c.ids) : null,
+      none: !n && c.state !== 'by-role',
+      // No list of disasters means all of them, but only beside an office.
+      beside: extra?.length ? num(extra.length) : !n ? '–' : c.d.extra === 'events' && extra === null ? 'All' : 'None',
+      sees: words || (this.everyOffice(c.ids) ? 'Everything' : counted(n, 'office', 'offices')),
+      tone,
+      same: c.state === 'has',
+    };
   }
 
   protected setView(v: View) {
     this.view.set(v);
     this.page.set(0);
   }
-  /** A card chooses its section, and pressed again shows every section. One that couldn't be read is read again. */
-  protected choose(card: { d: DomainSpec; state: string }) {
-    if (card.state === 'failed') return void this.load();
-    if (card.state !== 'ok') return;
-    this.section.update((s) => (s === card.d.key ? '' : card.d.key));
+  /** A quick choice lists exactly those it counts, so what else was chosen goes. Pressed again it is off. */
+  protected pick(q: Quick) {
+    this.q.set('');
+    this.officeQ.set('');
+    this.office.set('');
+    this.page.set(0);
+    if (q.key === 'nobody') {
+      this.view.set('offices');
+      this.onlyNobody.set(!q.on);
+    } else {
+      this.view.set('people');
+      this.show.set(q.on ? 'open' : q.key);
+    }
+  }
+  protected setSection(key: string) {
+    this.section.set(domainSpec(key)?.key ?? '');
     this.page.set(0);
   }
+  /** Who has no office can't be found by one, so that choice ends here. */
   protected setOffice(id: string) {
     this.office.set(id);
+    if (id && (this.show() === 'needs' || this.show() === 'role')) this.show.set('open');
     this.page.set(0);
   }
-  protected setShow(key: string) {
-    if (this.view() === 'people') this.show.set(key as Show);
-    else this.showOffices.set(key as ShowOffices);
+  protected setOrder(key: string) {
+    this.byName.set(key === 'name');
     this.page.set(0);
   }
   protected search(words: string) {
@@ -535,20 +831,27 @@ export class OfficesOverviewPage {
   protected clear() {
     this.q.set('');
     this.officeQ.set('');
+    this.section.set('');
     this.office.set('');
     this.show.set('open');
-    this.showOffices.set('all');
+    this.onlyNobody.set(false);
     this.page.set(0);
+    this.focus('#ov-h');
   }
-  /** From an office to the people who see its records. */
-  protected peopleOf(office: Ref, d: DomainSpec) {
+  /** From an office with many people to all of them. */
+  protected peopleOf(office: string, only: OfficeDomain | '') {
     this.view.set('people');
-    this.section.set(d.key);
-    this.office.set(office.id);
+    if (only) this.section.set(only);
+    this.office.set(office);
     this.show.set('has');
     this.q.set('');
     this.page.set(0);
     this.focus('#ov-h');
+  }
+  /** A press anywhere on a person's row opens their own page, as their name does. */
+  protected openRow(e: Event) {
+    const to = rowDoubleClickTarget(e.target);
+    if (to && !window.getSelection?.()?.toString()) void this.router.navigateByUrl(to).catch(() => {});
   }
 
   /** The preview, for one person or for everybody in view who needs an office. */
@@ -615,33 +918,17 @@ export class OfficesOverviewPage {
     this.focus('#rv-foot');
     await this.load();
   }
+  /** Back to the list: to everyone when the choice that led here has nobody left. */
   protected closeReview() {
     if (this.fill()?.running()) return;
     this.review.set(null);
     this.fill.set(null);
+    if (this.show() === 'needs' && !this.need().n) this.show.set('open');
     this.focus('#ov-h');
   }
 
   private focus(selector: string) {
     afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
-  }
-}
-
-function isShown(p: PersonRow, show: Show): boolean {
-  const any = (...states: OfficeState[]) => p.cells.some((c) => states.includes(c.state));
-  switch (show) {
-    case 'all':
-      return true;
-    case 'open':
-      return any('every', 'has', 'needs', 'by-role', 'waiting');
-    case 'needs':
-      return any('needs');
-    case 'has':
-      return any('every', 'has');
-    case 'waiting':
-      return any('waiting');
-    case 'role':
-      return any('by-role');
   }
 }
 
