@@ -88,6 +88,19 @@ describe('New role (API mode)', () => {
     await p.settle(() => TestBed.inject(Router).url.includes('/access/roles?id=tulong-desk-bacolod&tab=people&give=new'));
   });
 
+  it('"Make a copy" is a copy also when the title was typed before the roles could be read (R16)', async () => {
+    let down = true;
+    api.on((c) => (down && c.path === '/staff/roles' && c.method === 'GET' ? envelope(503, 'UNAVAILABLE') : undefined), true);
+    const p = await open('/access/roles/new?from=mswdo-staff');
+    await p.settle(() => p.text().includes("The roles couldn't be read, so none can be started from."));
+    p.put(TITLE, 'Tulong desk, Bacolod');
+    down = false;
+    p.press('Try again');
+    await p.settle(() => p.text().includes('Everything but the title is filled in from MSWDO staff.'));
+    expect(p.body.querySelector<HTMLInputElement>(TITLE)!.value).toBe('Tulong desk, Bacolod');
+    expect(p.body.querySelector<HTMLSelectElement>('select[name=role-scope]')!.value).toBe('barangay');
+  });
+
   it('lists that could not be read never take somebody away from the step they are in', async () => {
     api.on((c) => (c.path === '/staff/access/catalog' ? envelope(500, 'INTERNAL') : undefined), true);
     const p = await open('/access/roles/new');
