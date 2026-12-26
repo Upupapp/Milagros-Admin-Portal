@@ -232,12 +232,12 @@ export class ReliefDecisionEditor {
     });
     return [...new Set(notes)];
   }
-  /** FI-30: who asked for the make-up pack waiting for its second approval is the person signed in. */
   /** A make-up pack is approved by the second person only: until then nothing on the page calls it approved. */
   protected readonly waitsForSecond = computed(() => {
     const d = this.context().manual_decision;
     return d?.kind === 'approve' && !!d.make_up && !d.make_up.approval;
   });
+  /** FI-30: who asked for the make-up pack waiting for its second approval is the person signed in. */
   protected readonly askedByMe = computed(() => {
     const c = this.context(),
       who = c.manual_decision?.actor?.person_id;
