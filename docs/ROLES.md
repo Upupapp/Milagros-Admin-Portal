@@ -271,12 +271,16 @@ Which office gets what is for the owner and the LGU to decide (PENDING.md item 1
 - In the portal's `roles.ts` (the sample-data build and the role pages), the Mayor, the Municipal Administrator and
   the unlisted View-only auditor get View on every Sakuna sub function, Command & response included. No role gets
   an action there.
-- In API builds, Access control › Roles lists the backend's roles (`GET /staff/roles`). A role's own page
-  (`/access/roles/<key>`, `pages/role-page.ts`) still shows the portal's list there and says it is sample data.
+- In API builds, Access control › Roles works on the backend's roles (`GET /staff/roles`): the list, one role with its tabs
+  (`/access/roles?id=<key>&tab=…`, `pages/live/roles-live.ts`) and New role (`/access/roles/new`). Only the sample-data build
+  still shows the portal's own list and `pages/role-page.ts`.
+- A role is a preset (owner, 18 Dec 2026): changing it changes nobody who already holds it. After a save its page offers to give
+  it to them again, never by itself.
 
 ## Not covered
 
 - The lupong tagapamayapa has no role: nothing in the app belongs to it.
-- Roles are not yet editable in the portal; they are changed in `roles.ts`.
+- Editing roles in the sample-data build: there they come from `roles.ts`. The live portal edits the backend's roles, so a new
+  built-in position goes into `roles.ts` and into the backend's copy of it.
 - The Municipal Legal Officer and Municipal Architect (Sec. 443(b)) have no role: neither is on the LGU's list
   and nothing in the app belongs to them.

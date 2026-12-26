@@ -1,6 +1,8 @@
 import { Injectable, inject } from '@angular/core';
-import { ApiClient } from './api-client';
+import { ApiClient, ApiError } from './api-client';
 import type { TabGrant } from './access';
+import type { PermissionUser, PermissionUserPage } from './admin-permissions-api';
+import { plainNote } from './role-rules';
 
 /**
  * Which emergency contacts people given a role see (owner, 18 Dec 2026: everything a role gives is set on the role).
@@ -13,7 +15,6 @@ export interface RoleContacts {
   barangay_ids: string[];
 }
 
-/** A role as `GET /staff/roles` gives it. */
 /**
  * Owner, 19 Dec 2026 (option A): whose records a role's people see in each Sakuna section. own: the role's office;
  * all: every office; list: the offices listed; none: no office. Absent for a section: not set on the role.
@@ -21,6 +22,7 @@ export interface RoleContacts {
 export type RoleOfficeMode = 'own' | 'all' | 'list' | 'none';
 export type RoleOfficeKey = 'command' | 'alert' | 'damage' | 'report' | 'evacuation' | 'relief';
 export type RoleOffices = Partial<Record<RoleOfficeKey, { mode: RoleOfficeMode; office_ids: string[] }>>;
+/** A role as `GET /staff/roles` gives it. */
 export interface RoleRecord {
   /** Owner, 19 Dec 2026: when a built-in role was deleted (only in the removed list). */
   deleted_at?: string | null;
@@ -37,10 +39,28 @@ export interface RoleRecord {
   holders: string[];
   version?: number;
   built_in?: boolean;
+  /** When it was last changed here; null for a built-in role nobody changed. */
   customized_at?: string | null;
   contacts?: RoleContacts | null;
   offices?: RoleOffices | null;
+  /**
+   * What a built-in role that was changed here came as (R18, 26 Dec 2026). Only a server that can put it back sends it;
+   * absent from an older one, and then the page only says what differs.
+   */
+  shipped?: ShippedRole | null;
 }
+export type ShippedRole = Pick<RoleRecord, 'title' | 'office' | 'group' | 'level' | 'basis' | 'listed' | 'scope' | 'note' | 'grant'>;
+/** One change of a role as the Audit log has it. */
+export interface RoleChange {
+  at: string;
+  actor_name: string | null;
+  action: string;
+  before?: Partial<RoleRecord> | null;
+  after?: Partial<RoleRecord> | null;
+}
+/** Staff read at once, and how often: ten thousand accounts, far more than one town has. */
+const PAGE = 500,
+  MAX_PAGES = 20;
 
 /** The fields a role's Details step and tab edit. */
 export interface RoleDetailsValue {
@@ -69,7 +89,7 @@ export const detailsOf = (r: RoleRecord): RoleDetailsValue => ({
   level: r.level ?? 'Staff',
   scope: r.scope ?? 'lgu',
   basis: r.basis ?? '',
-  note: r.note ?? '',
+  note: plainNote(r.note),
 });
 
 /** Roles: `/staff/roles`. Talks to the backend only through the API client (CLAUDE.md). */
@@ -86,11 +106,39 @@ export class RolesApi {
   restore(key: string) {
     return this.client.post<RoleRecord>('/staff/roles/' + encodeURIComponent(key) + '/restore', {});
   }
+  /**
+   * Everyone with a staff account and what they can do, for who holds a role, who is behind it and who could get it. Only
+   * for someone who can open Admin users. The whole list or an error, never a part of it.
+   */
+  async everyone(signal?: AbortSignal): Promise<PermissionUser[]> {
+    const out: PermissionUser[] = [];
+    let cursor: string | undefined;
+    for (let i = 0; i < MAX_PAGES; i++) {
+      const page = await this.client.get<PermissionUserPage>('/staff/users', { query: { include: 'access', limit: PAGE, cursor }, signal });
+      out.push(...page.items);
+      if (!page.next_cursor) return out;
+      cursor = page.next_cursor;
+    }
+    throw new ApiError(409, 'STAFF_LIST_LIMIT', 'Too many staff accounts to look through');
+  }
+  /** What was changed on a role, newest first, for someone who can open the Audit log. */
+  changes(key: string, signal?: AbortSignal) {
+    return this.client.get<{ items: RoleChange[]; next_cursor: string | null }>('/staff/audit-log', {
+      query: { entity: 'role', entity_id: key, limit: 200 },
+      signal,
+    });
+  }
   get(key: string, signal?: AbortSignal) {
     return this.client.get<RoleRecord>('/staff/roles/' + encodeURIComponent(key), { signal });
   }
+  /** Back to how a built-in role came, for a server that sends `shipped`. The people who hold it keep what they have. */
+  reset(key: string, version?: number) {
+    return this.client.post<RoleRecord>('/staff/roles/' + encodeURIComponent(key) + '/reset', version ? { expected_version: version } : {});
+  }
   create(
     body: Omit<RoleDetailsValue, 'note'> & {
+      /** The role's address, sent so a role whose answer got lost can be looked up (R3), and free of older ones (R30). */
+      key?: string;
       note: string | null;
       grant: Record<string, TabGrant>;
       contacts: RoleContacts | null;
