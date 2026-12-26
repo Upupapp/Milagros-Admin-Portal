@@ -121,6 +121,11 @@ describe('What is somebody’s own, beside their role', () => {
     expect(behind.holders(now, offices, [before]).every((h) => h.can)).toBe(true);
     expect(own([before])).toEqual(['Ben Reyes', 'Carla Diaz', 'Dan Lim', 'Eva Santos']);
   });
+  it('who covers the whole LGU would have no barangay with a role that goes by barangay', () => {
+    const byBarangay = { ...now, version: 3, scope: 'barangay' } as unknown as RoleRecord;
+    expect(behind.holders(byBarangay, offices, [now]).every((h) => h.own && h.noBarangay)).toBe(true);
+    expect(behind.holders(now, offices, [before]).some((h) => h.noBarangay)).toBe(false);
+  });
   it('a section the role no longer opens was the role’s, as long as this visit saw it change', () => {
     const less = { ...now, version: 3, grant: {}, offices: null, contacts: null } as unknown as RoleRecord,
       names = (known: readonly RoleRecord[]) =>

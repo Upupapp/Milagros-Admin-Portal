@@ -33,6 +33,8 @@ export interface Holder {
   own: boolean;
   /** Of those: nothing of theirs goes, they only have less than the role gave before. */
   less: boolean;
+  /** Of those: they cover the whole LGU and the role goes by barangay, so giving it leaves them without one, seeing nothing. */
+  noBarangay: boolean;
 }
 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
@@ -229,6 +231,7 @@ export class RoleBehind {
           can: !!behind && id !== me,
           own: loses || short,
           less: short && !loses,
+          noBarangay: !!u && barangayChange(u.scope, role.scope) === 'none',
         };
       })
       .sort((a, b) => Number(!!b.behind) - Number(!!a.behind) || a.name.localeCompare(b.name));

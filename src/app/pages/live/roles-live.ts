@@ -853,7 +853,8 @@ export class RolesLive {
   /**
    * After a save: the people who hold the role still have what it gave before. It is offered with their names, never done by
    * itself (the ruling of 18 Dec stays: without that press only new people get it). Whoever would lose something of their
-   * own, or get back what was taken off for them, is chosen under People, and so is an account that is turned off.
+   * own, or get back what was taken off for them, is chosen under People, and so is an account that is turned off. Whoever
+   * covers the whole LGU needs barangays first when the role goes by barangay; those are set on their own page only.
    */
   protected readonly offer = computed(() => {
     const r = this.role(),
@@ -872,13 +873,17 @@ export class RolesLive {
     const all = b.holders(r, this.draft.officeList(), this.before()).filter((h) => h.can && !h.off);
     if (!all.length) return say(keep);
     const now = all.filter((h) => !h.own),
-      own = all.filter((h) => h.own && !h.less),
+      bare = all.filter((h) => h.noBarangay),
+      own = all.filter((h) => h.own && !h.less && !h.noBarangay),
       less = all.filter((h) => h.less),
       names = (list: readonly Holder[]) => someNames(list.map((h) => h.name)),
       still = (list: readonly Holder[]) => `${names(list)} still ${list.length === 1 ? 'has' : 'have'} what this role gave before`;
     return say(
       [
         now.length ? still(now) + '.' : '',
+        bare.length
+          ? `${still(bare)}, and would have no barangay if you give it to them. Choose their barangays first: press ${bare.length === 1 ? 'their' : 'each'} name under People.`
+          : '',
         own.length ? still(own) + ', but would lose something of their own if you give it to them: choose under People.' : '',
         less.length
           ? `${names(less)} ${less.length === 1 ? 'has' : 'have'} less than this role gave before, and would get all of it: choose under People.`
