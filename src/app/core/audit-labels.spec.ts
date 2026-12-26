@@ -7,6 +7,7 @@ import {
   AuditEntry,
   actorLabel,
   actorName,
+  actorSmall,
   auditLinkOpens,
   auditRecord,
   auditSentence,
@@ -307,6 +308,32 @@ describe('Audit log: every action of the server in words (L1, L2, L7)', () => {
     expect(says('household.update', 'household', null, { fields: ['electricity_source'] })).toBe('Changed a household’s electricity');
     expect(says('household.update', 'household', null, null, resident)).toBe('Resident changed their household’s details in the app');
   });
+  it('says that a request went back to the list by itself, and why; by hand somebody stopped working on it', () => {
+    const back = (because?: string, claimed_by: string | null = 'MSWDO Staff 2') =>
+      says('request.unclaim', 'request', { claimed_by }, { claimed_by: null, ...(because ? { because } : {}) });
+    expect(back()).toBe('Stopped working on a request');
+    expect(back('account_off')).toBe('A request MSWDO Staff 2 was working on went back to the list, because their account is off');
+    expect(back('access_changed')).toBe('A request MSWDO Staff 2 was working on went back to the list, because their access changed');
+    // A reason that came later, or an entry without the name: only what is sure.
+    expect(back('something_new')).toBe('A request MSWDO Staff 2 was working on went back to the list');
+    expect(back('account_off', null)).toBe('A request went back to the list');
+  });
+  it('says what a role is called now when the server renamed it, and who changed a title by hand', () => {
+    const named = (extra: Partial<AuditEntry> = {}) =>
+      says('staff_user.update', 'staff_user', { name: 'Ana', role: 'Relief stocks' }, { name: 'Ana', role: 'Relief Stock Officer' }, extra);
+    expect(named(system)).toBe("Ana's role is now called Relief Stock Officer");
+    expect(named()).toBe("Set Ana's role title to Relief Stock Officer");
+    expect(says('staff_user.update', 'staff_user', { role: 'A' }, { role: 'B' }, system)).toBe("A staff member's role is now called B");
+  });
+  it('says how many people were checked in or out and where, once the server saves it (W50)', () => {
+    const desk = (action: string, after: object = {}) => says('evacuation.' + action, 'evacuation_family', null, after);
+    const here = { people: 5, centre_name: 'Tawad Elementary School' };
+    expect(desk('checkout', here)).toBe('Checked out 5 people of a family from Tawad Elementary School');
+    expect(desk('arrive', { ...here, people: 1 })).toBe('Checked in 1 person of a family at Tawad Elementary School');
+    expect(desk('depart', here)).toBe('Recorded that 5 people of a family left Tawad Elementary School for another center');
+    expect(desk('receive', here)).toBe('Received 5 people of a family at Tawad Elementary School from another center');
+    expect(desk('checkout', { version: 3 })).toBe('Checked out an evacuee family');
+  });
   it('says which file was opened (L13)', () => {
     const opened = (purpose: string) => says('file.url_issue', 'file', null, { purpose });
     expect(opened('id_scan')).toBe('Opened a resident’s ID photo');
@@ -325,6 +352,14 @@ describe('Audit log: every action of the server in words (L1, L2, L7)', () => {
     expect(actorLabel(entry('x', 'role', { actor_name: 'Super Admin', viewing_as_name: 'MSWDO Staff' }))).toBe(
       'Super Admin, viewing as MSWDO Staff',
     );
+    // "Looked at the portal as MSWDO Staff" names them already.
+    expect(actorLabel(entry('view_as.start', 'staff_user', { actor_name: 'Super Admin', viewing_as_name: 'MSWDO Staff' }))).toBe(
+      'Super Admin',
+    );
+    expect(actorSmall(entry('x', 'role', { viewing_as_name: 'MSWDO Staff', actor_role: 'Super Admin' }))).toBe('viewing as MSWDO Staff');
+    expect(actorSmall(entry('x', 'role', { actor_name: 'Ana Cruz', actor_role: 'MSWDO staff' }))).toBe('MSWDO staff');
+    // Many accounts are named after their role: it isn't said twice.
+    expect(actorSmall(entry('x', 'role', { actor_name: 'MSWDO Staff', actor_role: 'MSWDO staff' }))).toBe('');
     const night = (after: unknown) => says('retention.sweep', 'retention_sweep', null, after);
     expect(night({ files_expired: 12, staff_notices_removed: 1, deleted: { payments: 1, incident_reports: 0 } })).toBe(
       'Nightly clean-up: removed 12 old files, 1 old notice and 1 payment',
@@ -474,6 +509,28 @@ describe('Audit log: the same look again and again is one line (L12, L28, L29)',
     expect(foldRepeats([look('b', '2026-12-26T02:10:00Z'), look('a', '2026-12-26T02:00:00Z')])).toHaveLength(2);
     // 12:00 and 11:59 at night in the town: two days.
     expect(foldRepeats([look('b', '2026-12-25T16:00:00Z'), look('a', '2026-12-25T15:59:00Z')])).toHaveLength(2);
+  });
+  it('puts the steps of one check-in or check-out under the line that ended it (W50)', () => {
+    const desk = (id: string, action: string, at: string, extra: Partial<AuditEntry> = {}) =>
+      entry('evacuation.' + action, 'evacuation_family', { id, at: `2026-12-26T${at}Z`, entity_id: 'f-1', ...extra });
+    const lines = foldRepeats([
+      desk('o3', 'checkout', '02:23:20'),
+      desk('o2', 'physical_checkout_attested_manual', '02:23:10'),
+      desk('o1', 'draft_create', '02:22:00'),
+      desk('i3', 'arrive', '02:10:00'),
+      desk('x1', 'draft_create', '02:09:30', { entity_id: 'f-2' }),
+      desk('i2', 'physical_arrival_attested_resident_qr', '02:09:00'),
+      desk('i1', 'draft_create', '02:08:00', { actor_user_id: 'u-2' }),
+      desk('i0', 'draft_edit', '01:30:00'),
+    ]);
+    // Another family's, a colleague's, and one that was started long before stay lines of their own.
+    expect(lines.map((l) => [l.e.id, l.steps.map((s) => s.id)])).toEqual([
+      ['o3', ['o2', 'o1']],
+      ['i3', ['i2']],
+      ['x1', []],
+      ['i1', []],
+      ['i0', []],
+    ]);
   });
   it('never folds a change: off, on and off again are three', () => {
     const off = (id: string, at: string) => entry('staff_user.update', 'staff_user', { id, at, after: { disabled_at: 'x' } });

@@ -645,6 +645,9 @@ function thingOf(action: string, entity: string): string {
   );
 }
 
+/** The record type inside a sentence, for a page about one record: "this Resident ID", "this evacuee family". */
+export const recordInside = (entity: string): string => thingOf('', entity);
+
 /** True when the entry only records that someone looked at something (a list, a record, a file). The server sorts them by the same rule. */
 export function isView(action: string): boolean {
   if (LOOKS.has(action)) return true;
@@ -672,9 +675,18 @@ export function actorName(e: AuditEntry): string {
   const who = e.actor_name || e.actor_label || 'System';
   return /^system(?:\s*\(.*\))?$/i.test(who) ? 'System' : who;
 }
+/** Whose access they used while viewing as someone else; "Looked at the portal as …" says it itself. */
+const viewingAs = (e: AuditEntry) => (e.action === 'view_as.start' ? '' : (e.viewing_as_name ?? ''));
 /** Who did it, naming the person whose access they used while viewing as someone else. */
 export function actorLabel(e: AuditEntry): string {
-  return e.viewing_as_name ? actorName(e) + ', viewing as ' + e.viewing_as_name : actorName(e);
+  return actorName(e) + (viewingAs(e) ? ', viewing as ' + viewingAs(e) : '');
+}
+
+/** What stands small beside the name: whose access they used, or their role when the name isn't the role itself. */
+export function actorSmall(e: AuditEntry): string {
+  if (viewingAs(e)) return 'viewing as ' + viewingAs(e);
+  const role = e.actor_role ?? '';
+  return role.toLowerCase() === actorName(e).toLowerCase() ? '' : role;
 }
 
 /** Flow 4 (17 Dec 2026): names the audit log can use, when the reader may see them (staff by person id, contacts by id). */
@@ -683,6 +695,8 @@ export interface AuditNames {
   contacts: ReadonlyMap<string, string>;
   /** True when `people` holds every staff account, so a person missing from it no longer has one (their page would be empty). */
   staffComplete?: boolean;
+  /** Barangays by id, for entries that hold only the id. */
+  barangays?: ReadonlyMap<string, string>;
   /** The keys of every role there is now, once read (`GET /staff/roles`): a role missing from it was deleted and has no page. */
   roles?: ReadonlySet<string>;
 }
@@ -728,6 +742,8 @@ export function changedKeys(e: Pick<AuditEntry, 'after' | 'changed'>): string[] 
 }
 /** A resident did it themselves, in the app: the server saves no staff member. */
 const byResident = (e: AuditEntry) => !e.actor_person_id && !!e.actor_user_id;
+/** The server did it by itself: there is no account behind it. */
+const bySystem = (e: AuditEntry) => !e.actor_person_id && !e.actor_user_id;
 
 /** What was opened, by the kind of file the server saved with the entry (files/routes.ts). */
 const OPENED_FILES: Readonly<Record<string, string>> = {
@@ -848,6 +864,8 @@ export function auditSentence(e: AuditEntry, n?: AuditNames): string {
     case 'staff_user.update': {
       const who = subjectName(e, n) || 'a staff member';
       if (!!a['disabled_at'] !== !!b['disabled_at']) return a['disabled_at'] ? `Turned off ${who}'s account` : `Turned on ${who}'s account`;
+      // The server itself, when it starts: their role has got another name (26 Dec 2026).
+      if (bySystem(e) && str(a['role'])) return sentence(`${who}'s role is now called ${str(a['role'])}`);
       if (str(a['role']) && str(a['role']) !== str(b['role'])) return `Set ${who}'s role title to ${str(a['role'])}`;
       if (str(a['name']) && str(a['name']) !== str(b['name'])) return `Renamed ${str(b['name']) || 'a staff member'} to ${str(a['name'])}`;
       return `Changed ${who}'s account`;
@@ -887,6 +905,34 @@ export function auditSentence(e: AuditEntry, n?: AuditNames): string {
       if (/closed$/.test(str(b['phase']))) return 'Reopened an incident';
       if (str(a['phase']) === 'closed') return 'Approved closing an incident';
       return str(a['phase']) ? 'Sent back the request to close an incident' : actionLabel(e.action, e.entity);
+    // The server gives it back when the account of whoever had it is turned off or deleted, or their access changes: the
+    // person of the entry only made that change (26 Dec 2026).
+    case 'request.unclaim': {
+      if (!str(a['because'])) return actionLabel(e.action, e.entity);
+      const who = str(b['claimed_by']);
+      const why = ({ account_off: 'their account is off', access_changed: 'their access changed' } as Record<string, string>)[
+        str(a['because'])
+      ];
+      return `A request${who ? ` ${who} was working on` : ''} went back to the list` + (why && who ? `, because ${why}` : '');
+    }
+    // W50: how many people, and which center, where the server saves them with the entry.
+    case 'evacuation.arrive':
+    case 'evacuation.checkout':
+    case 'evacuation.depart':
+    case 'evacuation.receive': {
+      const n = Number(a['people']),
+        at = str(a['centre_name']);
+      if (!(n > 0) || !at) return actionLabel(e.action, e.entity);
+      const them = `${n} ${n === 1 ? 'person' : 'people'} of a family`;
+      return (
+        {
+          arrive: `Checked in ${them} at ${at}`,
+          checkout: `Checked out ${them} from ${at}`,
+          depart: `Recorded that ${them} left ${at} for another center`,
+          receive: `Received ${them} at ${at} from another center`,
+        } as Record<string, string>
+      )[e.action.split('.')[1]];
+    }
     case 'request.transition':
       return str(a['status']) && str(b['status']) && str(a['status']) !== str(b['status'])
         ? `Changed a request from ${str(b['status'])} to ${str(a['status'])}`
@@ -1137,6 +1183,10 @@ export function recordKind(e: AuditEntry, text: string): string {
   return said === text ? '' : said;
 }
 
+/** Whether this is the record's own name or number, not only what kind it is. */
+export const isNamed = (e: AuditEntry, text: string): boolean =>
+  text !== recordLabel(e.entity) && text !== recordLabel(entryRecord(e).kind);
+
 /** The record an entry is about, by its number or name where known, and where it opens. */
 export function auditRecord(e: AuditEntry, n?: AuditNames): { text: string } & Where {
   if (e.entity === 'staff_user' && e.entity_id) {
@@ -1239,35 +1289,50 @@ export function auditLinkOpens(p: Person, link: string): boolean {
   return PAGE_NEEDS.some(([address, tab, sub]) => link.startsWith(address) && canOpenSub(p, tab, sub));
 }
 
-/** One line of the log: the newest entry of a run, how often it came, and since when. */
+/** One line of the log: the newest entry of a run, how often it came and since when, and the steps that led to it. */
 export interface AuditLine {
   e: AuditEntry;
   times: number;
   since: string;
+  /** Saved on the way to it: the form that was started, the family counted at the desk. Newest first. */
+  steps: AuditEntry[];
 }
+/** What ends a check-in, a check-out or a transfer, and what is saved on the way there. */
+const ENDS = /^evacuation\.(?:arrive|checkout|depart|receive)$/;
+const STEP = /^evacuation\.(?:draft_create|draft_edit|physical_\w+)$/;
+/** A form that was started longer than this before its end is a line of its own. */
+const STEP_MS = 30 * 60_000;
 /** The longest pause between two of the same look that still count as one line. */
 const REPEAT_MS = 120_000;
 /**
  * The same person looking at the same thing again and again on one day (a reload, a page that asks again every minute) is
  * one line that says how often, also when others did something in between. A change is never folded: turning an account
- * off, on and off again is three changes (owner, 19 Dec 2026). The rows come newest first.
+ * off, on and off again is three changes (owner, 19 Dec 2026). Only the steps of one check-in, check-out or transfer stand
+ * under the line that ended it (W50): one press at the desk filled three. The rows come newest first.
  */
 export function foldRepeats(rows: readonly AuditEntry[]): AuditLine[] {
   const out: AuditLine[] = [],
-    looks = new Map<string, AuditLine>();
+    looks = new Map<string, AuditLine>(),
+    ended = new Map<string, AuditLine>();
   for (const x of rows) {
-    const key = isView(x.action)
-      ? JSON.stringify([x.action, x.entity, x.entity_id, x.actor_user_id, x.viewing_as_person_id, manilaDay(x.at), x.after ?? null])
-      : '';
+    const same = [x.entity, x.entity_id, x.actor_user_id, manilaDay(x.at)],
+      record = JSON.stringify(same),
+      key = isView(x.action) ? JSON.stringify([x.action, ...same, x.viewing_as_person_id, x.after ?? null]) : '';
     const line = key ? looks.get(key) : undefined;
     if (line && Date.parse(line.since) - Date.parse(x.at) < REPEAT_MS) {
       line.times++;
       line.since = x.at;
       continue;
     }
-    const first: AuditLine = { e: x, times: 1, since: x.at };
+    const end = STEP.test(x.action) ? ended.get(record) : undefined;
+    if (end && Date.parse(end.e.at) - Date.parse(x.at) < STEP_MS) {
+      end.steps.push(x);
+      continue;
+    }
+    const first: AuditLine = { e: x, times: 1, since: x.at, steps: [] };
     out.push(first);
     if (key) looks.set(key, first);
+    if (ENDS.test(x.action)) ended.set(record, first);
   }
   return out;
 }

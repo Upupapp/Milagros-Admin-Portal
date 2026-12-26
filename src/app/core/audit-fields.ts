@@ -15,6 +15,7 @@ const FIELDS: Readonly<Record<string, string>> = {
   warehouse_ids: 'Warehouses',
   event_ids: 'Disasters',
   disabled_at: 'Turned off',
+  access_given: 'Can now open and approve it',
   // People and households
   complete_address: 'Address',
   sitio_purok: 'Purok',
@@ -69,6 +70,7 @@ const FIELDS: Readonly<Record<string, string>> = {
   state: 'Status',
   centre_id: 'Center',
   centre: 'Center',
+  centre_name: 'Center',
   cap: 'Capacity',
   lat: 'Place on the map',
   lng: 'Place on the map',
@@ -103,8 +105,9 @@ const plain = (key: string) => key.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCa
 export function fieldLabel(key: string, record = ''): string {
   const k = plain(key);
   if (k === 'ref') return record === 'payment' ? 'Payment no.' : 'Number';
-  const own = Object.hasOwn(FIELDS, k) ? FIELDS[k] : plainKey(k.replace(/_(?:ids?|at)$/, ''));
-  return own.charAt(0).toUpperCase() + own.slice(1);
+  const own = Object.hasOwn(FIELDS, k) ? FIELDS[k] : plainKey(k.replace(/^is_|_(?:ids?|at|centavos)$/g, ''));
+  // The portal writes "center"; the server's own names say "centre".
+  return (own.charAt(0).toUpperCase() + own.slice(1)).replace(/([Cc])entre/g, '$1enter');
 }
 
 /** The names of these fields once each: "personal.civil_status" counts by its last part. */
