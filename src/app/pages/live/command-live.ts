@@ -1575,7 +1575,7 @@ export class LiveCommandPage {
       status: { label: state.label, tone: state.tone },
       tags: [...(sev ? [sev] : []), ...(this.arrivalIds().has(c.id) ? [{ label: 'New since you looked', tone: 'gold' }] : [])],
       title: a.title || 'Untitled',
-      line: ['Brgy. ' + c.barangay, fmtDate(c.created_at), waited(c.created_at) + ' ago'].join(' · '),
+      line: ['Brgy. ' + c.barangay, fmtDate(c.created_at), waited(c.created_at, this.serverClock.near()) + ' ago'].join(' · '),
       phase: c.phase,
       decision: c.triage?.decision ?? null,
       app: this.residentSees(c)?.status ?? null,
@@ -6663,7 +6663,7 @@ export class LiveCommandPage {
     return ({ team: 'Team', vehicle: 'Vehicle', equipment: 'Equipment' } as Record<string, string>)[kind] ?? kind;
   }
   waitedAgo(iso: string | null | undefined) {
-    return iso ? waited(iso) + ' ago' : '';
+    return iso ? waited(iso, this.serverClock.near()) + ' ago' : '';
   }
   /** Res-A: the three ticks of a readiness check, as chips with their icons. */
   readonly readinessChecks = [

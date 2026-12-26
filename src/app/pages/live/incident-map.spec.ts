@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AccessService } from '../../core/access';
+import { ServerClock } from '../../core/server-clock';
 import { fitPoints, projectPoint, unprojectPoint } from '../../core/centre-map';
 import { IncidentMap, MapPin } from './incident-map';
 
@@ -47,6 +48,16 @@ function render() {
 
 describe('Incident map', () => {
   beforeEach(() => localStorage.clear());
+
+  it('says how old a report is by the server’s clock, on a computer two days fast too (26 Dec 2026)', () => {
+    const { f, el } = render(),
+      server = Date.now() - 2 * 86_400_000;
+    TestBed.inject(ServerClock).learn({ server_time: new Date(server).toISOString() }, Date.now());
+    f.componentInstance.pins.set([pin('a', 'received', 0.01, 0.02, { updated_at: new Date(server - 3 * 3_600_000).toISOString() })]);
+    f.componentInstance.picked.set('a');
+    f.detectChanges();
+    expect(el.querySelector('.card')!.textContent).toMatch(/Received · (3 h|2 h) ago/);
+  });
 
   it('pins only the incidents with a place, each a labeled button in reading order, with a legend of the colors shown', () => {
     const { el, pins } = render();

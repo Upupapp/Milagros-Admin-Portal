@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { fitPoints, mapPoint, nearMilagros, relativePoint, viewportTiles } from '../../core/centre-map';
 import { load, save } from '../../core/persist';
+import { ServerClock } from '../../core/server-clock';
 import { waited } from '../board/board-kit';
 import { TONE_FILL, Tone, phaseLabel, phaseTone } from '../../core/status';
 
@@ -157,6 +158,7 @@ const PAD = 28;
 })
 export class IncidentMap {
   private readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   readonly pins = input<MapPin[]>([]);
   /** The group's accessible name ("Map of active incidents"). */
   readonly name = input('Map of incidents');
@@ -260,7 +262,7 @@ export class IncidentMap {
     return 'tone-' + phaseTone(p);
   }
   protected ago(iso: string) {
-    return waited(iso);
+    return waited(iso, this.serverClock.near());
   }
   protected pinLabel(p: MapPin) {
     return (

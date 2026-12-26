@@ -1259,9 +1259,14 @@ describe('ReliefIntakesPage', () => {
       'The family appealed the decline. Look at the request again, then approve or decline it.',
     );
     // Practice run MU.8a (26 Dec 2026): before the family's next pack date only these answers are open.
-    const early = (makeUpOpen: boolean) =>
+    const early = (makeUpOpen: boolean, closes_at = '2027-02-01T00:00:00Z') =>
       requestSteps(detail('appeal_under_review'), {
         ...(decision({ kind: 'decline' }) as object),
+        mapping: {
+          cycle: { closes_at },
+          program: { label: 'Sample program' },
+          line: { item: { label: 'Food pack', unit: { unit_code: 'pack' } }, quantity: '1.000' },
+        },
         evaluation: { status: 'ineligible' },
         allowance: { reason_code: 'RELIEF_NOT_YET_ELIGIBLE', next_pack_date: '2027-01-02' },
         make_up_evaluation: makeUpOpen ? { status: 'eligible' } : null,
@@ -1272,6 +1277,11 @@ describe('ReliefIntakesPage', () => {
     expect(early(false)).toBe(
       'The family appealed the decline. Its next pack date (2 Jan 2027) hasn’t come: keep the decline with a reason, or approve it from that day.',
     );
+    // Its operation closes on the last day before that: no day is promised that never opens.
+    expect(early(false, '2027-01-01T16:00:00Z')).toBe(
+      'The family appealed the decline. Its next pack date (2 Jan 2027) hasn’t come: keep the decline with a reason. Its relief operation closes before that day, so approving needs a new request in an open operation.',
+    );
+    expect(early(false, '2027-01-01T16:00:01Z')).toContain('or approve it from that day.');
     expect(requestSteps(detail('declined', ended), decision({ kind: 'decline', citizen_reason: 'Sample reason.' }))[3].line).toBe(
       'Declined: Sample reason. Its relief operation has ended: an appeal can keep the decline; approving needs a new request in an open operation.',
     );

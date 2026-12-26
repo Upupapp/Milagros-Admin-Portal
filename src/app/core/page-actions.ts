@@ -251,7 +251,7 @@ const PAGES: Readonly<Record<string, Readonly<Record<string, PageLine>>>> = {
       words: 'packs warehouse goods inventory',
       does: [
         ['Approve relief', 'Decide a request, and set the goods aside'],
-        ['Approve make-up packs', 'Give the second yes for a make-up pack'],
+        ['Approve make-up packs', 'Give the second yes for a make-up pack', ['Approve relief']],
         ['Release relief', 'Hand goods out of a warehouse'],
         ['Distribute relief', 'Write down a delivery'],
         ['Receive relief', 'Write down that the family got it'],

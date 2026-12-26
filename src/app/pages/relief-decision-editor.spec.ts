@@ -236,6 +236,20 @@ describe('Final-QA F-3: entries survive a renewed evaluation', () => {
     page.update('decision', 'decline');
     expect(page.form().decision).toBe('decline');
   });
+  it('names Approve under Save only while it can be chosen, and else why not (26 Dec 2026)', async () => {
+    const { fixture, page } = await setup();
+    await show(fixture, eligible());
+    expect(page.decideBlocker()).toBe('Choose Approve or Decline.');
+    const grey = eligible();
+    grey.evaluation = { ...grey.evaluation!, status: 'needs_review' as never, binding: null as never };
+    grey.capabilities.approve = { allowed: false, reasons: [{ code: 'COVERAGE_REVIEW_REQUIRED', detail: 'SYNTHETIC' }] } as never;
+    await show(fixture, grey);
+    expect(page.decideBlocker()).toMatch(/^To approve: .+ Decline can be chosen now\.$/);
+    // After Approve was chosen the same reason stands there, without the other choice.
+    const said = page.decideBlocker().replace(' Decline can be chosen now.', '');
+    page.update('decision', 'approve');
+    expect(page.decideBlocker()).toBe(said);
+  });
   it('FI-12: an appeal is decided again from nothing chosen', async () => {
     const { fixture, page } = await setup();
     const appeal = eligible();
@@ -270,7 +284,8 @@ describe('New-user walk (16 Dec 2026): a grey Save says what is missing', () => 
   it('names the next missing thing, ending with the review box', async () => {
     const { fixture, page } = await setup();
     const why = () => (fixture.nativeElement as HTMLElement).querySelector('p.notice[role=status]')?.textContent ?? '';
-    expect(page.decideBlocker()).toBe('Choose Approve or Decline.');
+    // Approve is grey here: the line says so and names what is open, never "Choose Approve" (26 Dec 2026).
+    expect(page.decideBlocker()).toBe('You can approve once the checks above are done. Decline can be chosen now.');
     page.update('decision', 'decline');
     expect(page.decideBlocker()).toBe('Write the reason the resident will see.');
     page.update('citizenReason', 'SYNTHETIC reason');
@@ -490,6 +505,7 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
         ...c,
         intake: { ...c.intake, stage: 'appeal_under_review' as never },
         coverage: { ...c.coverage, status: 'current' },
+        mapping: { ...c.mapping!, cycle: { ...c.mapping!.cycle, closes_at: '2027-02-01T00:00:00Z' } },
         manual_decision: declined,
         appeal: { reason: 'SYNTHETIC: the pack got wet', sent_at: time, declined_at: time },
         evaluation: { ...evaluation('normal'), status: 'ineligible', binding: null, valid_until: null },
@@ -527,6 +543,19 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
     expect(el.textContent).toContain(
       'Approve on appeal opens on 2 Jan 2027, this family’s next pack date. It already had its make-up pack for this period, so another one isn’t open.',
     );
+    expect(el.querySelector('.appeal')!.textContent).toContain(
+      'Its next pack date (2 Jan 2027) hasn’t come: keep the decline below, with a reason, or approve on appeal from that day.',
+    );
+    // The operation closes before that day (1 Jan): waiting for the day would lead nowhere, so no day is promised.
+    fixture.componentRef.setInput('context', { ...appeal(false), mapping: c.mapping });
+    fixture.detectChanges();
+    expect(el.textContent).toContain(
+      'This family’s next pack date, 2 Jan 2027, comes after its relief operation closes: approving then needs a new request in an open operation.',
+    );
+    expect(el.textContent).not.toContain('Approve on appeal opens on');
+    expect(el.querySelector('.appeal')!.textContent).toContain(
+      'Its next pack date (2 Jan 2027) comes after its relief operation closes, so keep the decline below, with a reason.',
+    );
     // Its program is paused as well: the date alone wouldn’t open it.
     const paused = appeal(false);
     fixture.componentRef.setInput('context', {
@@ -535,6 +564,10 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
     });
     fixture.detectChanges();
     expect(el.textContent).not.toContain('Approve on appeal opens on');
+    expect(el.textContent).toContain('To approve: This program is paused, so nothing can be approved from it until it is resumed.');
+    expect(el.querySelector('.appeal')!.textContent).toContain(
+      'Its program is paused: wait until it is resumed to approve on appeal, or keep the decline below, with a reason.',
+    );
     fixture.componentRef.setInput('context', appeal(true));
     fixture.detectChanges();
     expect(el.textContent).toContain('Can’t wait? Choose Make-up pack below.');

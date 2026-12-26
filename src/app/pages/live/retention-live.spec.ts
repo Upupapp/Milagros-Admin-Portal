@@ -508,6 +508,28 @@ describe('Settings › Data retention (API mode)', () => {
     expect(puts()).toHaveLength(0);
   });
 
+  it('it also comes back when the first read after the sign-in fails and Try again works (26 Dec 2026)', async () => {
+    fakeRetention(api);
+    let down = false;
+    api.on((c) => (down && c.path === '/staff/settings/retention' ? envelope(503, 'UNAVAILABLE') : undefined), true);
+    const { row, box, boxText, fill, press, page, settle } = await open();
+    row('Document requests').press('Set a rule');
+    fill('3', 'years');
+    const access = TestBed.inject(AccessService);
+    access.signOut();
+    await settle(() => !box());
+    down = true;
+    await access.signInWithPassword('sa@milagros-admin.test', 'demo');
+    await settle(() => page().includes('Try again'));
+    expect(box()).toBeNull();
+    down = false;
+    press('Try again');
+    await settle(() => !!box());
+    expect(box()!.querySelector<HTMLInputElement>('.line input')!.value).toBe('3');
+    expect(boxText()).toContain('What you typed before is back. It isn’t saved yet.');
+    expect(puts()).toHaveLength(0);
+  });
+
   it('somebody who may only look reads everything and gets no buttons', async () => {
     const server = fakeRetention(api);
     server.set('payments', { action: 'keep', basis: LAW });

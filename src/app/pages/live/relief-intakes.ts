@@ -34,6 +34,7 @@ import { qtyUnit } from '../../core/relief-qty';
 import { familyTitle } from '../../core/relief-family';
 import {
   ENDED_OPERATION_LINE,
+  closesBeforeNextPack,
   giveLapsed,
   openingTime,
   programStopped,
@@ -234,7 +235,9 @@ export function requestSteps(
                             ? `The family appealed the decline. Its next pack date${nextPack ? ' (' + nextPack + ')' : ''} hasn’t come: ` +
                               (makeUpOpen
                                 ? 'send a make-up pack for a second approval, or keep the decline with a reason.'
-                                : 'keep the decline with a reason, or approve it from that day.')
+                                : closesBeforeNextPack(decision)
+                                  ? 'keep the decline with a reason. Its relief operation closes before that day, so approving needs a new request in an open operation.'
+                                  : 'keep the decline with a reason, or approve it from that day.')
                             : 'The family appealed the decline. Look at the request again, then approve or decline it.'
               : // Matrix G G1.5n: one instruction. The next pack date alone stops the pack: the waiting list, not "not eligible".
                 ended

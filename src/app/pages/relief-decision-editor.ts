@@ -10,6 +10,7 @@ import { MAKE_UP_REASONS, type Decide, type MakeUpReason } from '../core/relief-
 import { decisionBasis, decisionBasisChanges, decisionOpen, RELIEF_NOTE_MAX } from '../core/relief-decision-model';
 import {
   ENDED_OPERATION_LINE,
+  closesBeforeNextPack,
   giveLapsed,
   openingTime,
   programStopped,
@@ -214,12 +215,18 @@ export class ReliefDecisionEditor {
       return [
         `Its relief operation opens on ${this.opensOn()}. Decide the request from then, or choose another operation on the What to give step.`,
       ];
+    // A pause is named also before the next pack date: on that day Approve would still be grey (26 Dec 2026).
+    if (this.notYet() && this.programStop()) return [`To approve: ${this.text('RELIEF_PROGRAM_PAUSED')}`];
     // An appeal has no waiting list beside it to say the date that stops the pack (26 Dec 2026: Approve was grey without a word).
-    if (this.appealing() && this.notYet() && !this.programStop()) {
+    if (this.appealing() && this.notYet()) {
       const al = this.context().allowance,
         next = this.day(al?.next_pack_date);
       return [
-        (next ? `Approve on appeal opens on ${next}, this family’s next pack date.` : 'It isn’t time yet for this family’s next pack.') +
+        (this.closesFirst()
+          ? `This family’s next pack date, ${next}, comes after its relief operation closes: approving then needs a new request in an open operation.`
+          : next
+            ? `Approve on appeal opens on ${next}, this family’s next pack date.`
+            : 'It isn’t time yet for this family’s next pack.') +
           (this.mayMakeUp()
             ? ' Can’t wait? Choose Make-up pack below.'
             : (al?.make_up_this_period ?? 0) > 0
@@ -233,16 +240,25 @@ export class ReliefDecisionEditor {
       .map((t) => (t === GENERIC_APPROVE ? t : `To approve: ${t}`));
     return [...new Set(notes)];
   }
+  /** Waiting for the next pack date doesn't help this appeal: its relief operation closes before it. */
+  private readonly closesFirst = computed(() => closesBeforeNextPack(this.context()));
   /** What the appeal can be answered with as things stand; nothing more once it was answered (26 Dec 2026). */
-  protected readonly appealNext = computed(() =>
-    !this.appealing() || !this.isOpen()
-      ? ''
-      : this.operationEnded() && this.mayDecline()
-        ? 'Its relief operation has ended, so keep the decline below, with a reason.'
-        : this.mayMakeUp()
-          ? 'Decide again below: send a make-up pack for a second approval, or keep the decline with a reason.'
-          : 'Decide again below: approve on appeal, or keep the decline with a reason.',
-  );
+  protected readonly appealNext = computed(() => {
+    if (!this.appealing() || !this.isOpen()) return '';
+    if (this.operationEnded() && this.mayDecline()) return 'Its relief operation has ended, so keep the decline below, with a reason.';
+    if (this.programArchived())
+      return 'Its program was archived: choose another program to approve on appeal, or keep the decline below, with a reason.';
+    if (this.programStop())
+      return 'Its program is paused: wait until it is resumed to approve on appeal, or keep the decline below, with a reason.';
+    if (this.mayMakeUp()) return 'Decide again below: send a make-up pack for a second approval, or keep the decline with a reason.';
+    if (this.notYet()) {
+      const next = this.day(this.context().allowance?.next_pack_date);
+      return this.closesFirst()
+        ? `Its next pack date (${next}) comes after its relief operation closes, so keep the decline below, with a reason.`
+        : `Its next pack date${next ? ` (${next})` : ''} hasn’t come: keep the decline below, with a reason, or approve on appeal from that day.`;
+    }
+    return 'Decide again below: approve on appeal, or keep the decline with a reason.';
+  });
   /** Why Decline is not open, in the same way (never the approve line: matrix G G2.8). */
   protected declineNotes(): string[] {
     if (this.operationEnded() || this.giveChanged() || this.opensOn()) return [];
@@ -348,30 +364,35 @@ export class ReliefDecisionEditor {
       ? 'Nothing can be given from this choice yet (see above).'
       : 'Choose what to give again first (the button above).';
   }
+  /** Why Approve can't be chosen now, in the same words before and after somebody chose it (26 Dec 2026). */
+  private approveWhy(): string {
+    return this.operationEnded()
+      ? this.appealing() && this.mayDecline()
+        ? 'Its relief operation has ended: approving needs a new request in an open operation.'
+        : 'Its relief operation has ended.'
+      : this.programArchived()
+        ? 'Its program was archived. Choose another program first (the button above).'
+        : this.giveChanged()
+          ? this.againFirst()
+          : this.recheckCoverage()
+            ? 'Check past relief again first (the button above).'
+            : (this.approveNotes()[0] ?? 'You can approve once the checks above are done.');
+  }
   /** New-user walk (16 Dec 2026): what is still missing before Save, in plain words; empty when ready. */
   readonly decideBlocker = computed(() => {
     const f = this.form();
     if (this.locked()) return '';
     if (!f.decision) {
       // Only what can be chosen now: it said "Choose Approve or Decline" under a grey Approve (26 Dec 2026).
-      const no = this.appealing() ? '“Keep the decline”' : 'Decline',
+      const yes = this.appealing() ? '“Approve on appeal”' : 'Approve',
+        no = this.appealing() ? '“Keep the decline”' : 'Decline',
         rest = [this.mayMakeUp() ? '“Make-up pack”' : '', this.mayDecline() ? no : ''].filter(Boolean).join(' or ');
       if (this.waitingOffered()) return `Put it on the waiting list (the button above)${rest && ', or choose ' + rest}.`;
+      if (this.mayApprove()) return `Choose ${[yes, rest].filter(Boolean).join(' or ')}.`;
       if (this.notYet()) return rest ? `Choose ${rest}.` : 'Nothing can be chosen yet. The reason stands above.';
-      return `Choose ${this.appealing() ? '“Approve on appeal”' : 'Approve'} or ${no}.`;
+      return this.approveWhy() + (rest && ` ${rest} can be chosen now.`);
     }
-    if (f.decision === 'approve' && !this.mayApprove())
-      return this.operationEnded()
-        ? this.appealing() && this.mayDecline()
-          ? 'Its relief operation has ended: approving needs a new request in an open operation.'
-          : 'Its relief operation has ended.'
-        : this.programArchived()
-          ? 'Its program was archived. Choose another program first (the button above).'
-          : this.giveChanged()
-            ? this.againFirst()
-            : this.recheckCoverage()
-              ? 'Check past relief again first (the button above).'
-              : (this.approveNotes()[0] ?? 'You can approve once the checks above are done.');
+    if (f.decision === 'approve' && !this.mayApprove()) return this.approveWhy();
     if (f.decision === 'approve' && !this.quantityValid()) {
       const m = this.context().mapping;
       return m

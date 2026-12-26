@@ -191,7 +191,7 @@ export interface DisasterName {
 export class LiveIncidentRegister {
   private readonly api = inject(IncidentRegisterApi);
   private readonly ids = inject(BarangayIds);
-  private readonly serverClock = inject(ServerClock);
+  protected readonly serverClock = inject(ServerClock);
   private readonly access = inject(AccessService);
   private readonly router = inject(Router);
   private readonly analyticsApi = inject(SakunaAnalyticsApi);

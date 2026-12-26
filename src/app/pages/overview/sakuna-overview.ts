@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { reasonText } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
+import { ServerClock } from '../../core/server-clock';
 import { seesAllRelief } from '../../core/relief-catalogue-access';
 import { advisoriesLeftOut, limitedArea, noAdvisoryLine } from '../../core/advisory-scope';
 import { INCIDENT_TYPE_LABELS } from '../../core/incident-register-api';
@@ -385,6 +386,7 @@ const SECTION_ICON: Record<string, string> = {
 })
 export class SakunaOverview {
   private readonly api = inject(SakunaOverviewApi);
+  private readonly serverClock = inject(ServerClock);
   private readonly access = inject(AccessService);
   protected readonly plural = plural;
   readonly ctl = new OverviewController('sakuna', { apiSectionKey: 'type', sectionValues: () => Object.keys(INCIDENT_TYPE_LABELS) });
@@ -724,7 +726,7 @@ export class SakunaOverview {
       barangay: x.barangay || 'Not recorded',
       phase: phaseLabel(x.phase),
       tone: 'tone-' + phaseTone(x.phase),
-      when: waited(x.updated_at) + ' ago',
+      when: waited(x.updated_at, this.serverClock.near()) + ' ago',
       link: this.recordLink(x),
     })),
   );

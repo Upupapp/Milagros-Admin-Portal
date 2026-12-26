@@ -340,7 +340,8 @@ class ReportLeft {
 export class SakunaIncidentsBoard extends LiveIncidentRegister {
   private readonly who = inject(AccessService);
   private readonly board = inject<ElementRef<HTMLElement>>(ElementRef);
-  protected readonly waited = waited;
+  /** By the server's clock, as the Command queue's rows (26 Dec 2026): two pages never give one report two ages. */
+  protected readonly waited = (iso: string | null | undefined) => waited(iso, this.serverClock.near());
   protected readonly exportOpen = signal(false);
   /**
    * Improvements (14 Dec 2026): for a report sent from the app, the status and line the resident's app shows, so staff

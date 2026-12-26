@@ -106,6 +106,16 @@ describe('the tick list', () => {
     expect(e.tabs()['sakuna']!.items['Evacuee monitoring']).toEqual(['View']);
     expect(e.text()).toContain('Unticked too, because it only works with View evacuee needs: Register evacuees.');
   });
+  it('the second yes for a make-up pack ticks Approve relief too: without it the server refuses it (26 Dec 2026)', () => {
+    const e = editor({});
+    e.open('Sakuna');
+    e.tick('Relief & logistics');
+    e.tick('Relief & logistics: Approve make-up packs');
+    expect([...e.tabs()['sakuna']!.items['Relief & logistics']].sort()).toEqual(['Approve make-up packs', 'Approve relief', 'View']);
+    expect(e.text()).toContain('Approve make-up packs only works with this, so it is ticked too: Approve relief.');
+    e.tick('Relief & logistics: Approve relief');
+    expect(e.tabs()['sakuna']!.items['Relief & logistics']).toEqual(['View']);
+  });
   it('one page of a long section is open at a time, so the list stays short', () => {
     const e = editor({});
     e.open('Sakuna');

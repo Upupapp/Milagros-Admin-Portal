@@ -60,10 +60,10 @@ type Wanted = Pick<RetentionRule, 'action' | 'keep_days' | 'basis'>;
       @if (rules().length) {
         <div class="head">
           <p>{{ headText() }}</p>
-          <app-as-of [at]="readAt()" [busy]="reading()" label="Refresh the rules" (again)="load()" />
+          <app-as-of [at]="readAt()" [busy]="reading()" label="Refresh the rules" (again)="again()" />
         </div>
       }
-      <app-list-state [loading]="reading()" [error]="rules().length ? '' : error()" [count]="rules().length" what="the rules" empty="No rules." (retry)="load()" />
+      <app-list-state [loading]="reading()" [error]="rules().length ? '' : error()" [count]="rules().length" what="the rules" empty="No rules." (retry)="again()" />
       @if (rules().length) {
         <div class="scroll-x fit">
           <table class="as-cards">
@@ -444,6 +444,13 @@ export class LiveRetention {
     } finally {
       if (mine === this.seq) this.reading.set(false);
     }
+  }
+  /** Refresh and Try again: when the first read had failed, the rule in the link and what was typed before come back now. */
+  protected async again() {
+    const first = !this.list();
+    if (!(await this.load()) || !first) return;
+    this.showLinked();
+    this.takeUp();
   }
   /** A link that names a rule opens on it; one that names a rule the list doesn't have says so. */
   private showLinked() {

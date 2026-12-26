@@ -229,6 +229,18 @@ export const REASON_FALLBACK = `This step is not available yet. Reload the page.
 export const ENDED_OPERATION_LINE =
   'This relief operation has ended: you can keep the decline; approving needs a new request in an open operation.';
 /**
+ * The family's next pack date comes only once the chosen relief operation has closed (26 Dec 2026): an appeal can't be approved
+ * "from that day" then, because its operation has ended and approving needs a new request.
+ */
+export function closesBeforeNextPack(
+  decision:
+    { mapping?: { cycle?: { closes_at?: string } } | null; allowance?: { next_pack_date?: string | null } | null } | null | undefined,
+): boolean {
+  const next = Date.parse((decision?.allowance?.next_pack_date ?? '') + 'T00:00:00+08:00'),
+    closes = Date.parse(decision?.mapping?.cycle?.closes_at ?? '');
+  return Number.isFinite(next) && Number.isFinite(closes) && next >= closes;
+}
+/**
  * Whether the request's relief operation has ended, from the server: the decision read's `operation.ended`, else the
  * request's `appeal.operation_ended`; null when the server says neither (an older server).
  */
