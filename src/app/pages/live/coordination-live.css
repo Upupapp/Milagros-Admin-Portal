@@ -314,44 +314,10 @@
   }
 }
 
-/* Pickers (designer, 15 Dec 2026): offices, barangays and disaster events are ticked by name, never typed as IDs. */
-.pick {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-}
-.pick legend {
-  padding: 0;
-  margin-bottom: var(--s-1);
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  color: var(--ink);
-}
-.group .pick legend {
-  font-size: var(--fs-xs);
-  font-weight: 400;
-  color: var(--muted);
-}
 .phint {
   margin: 0;
   font-size: var(--fs-xs);
   color: var(--muted);
-}
-.ticks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-1);
-}
-.ticks.long {
-  max-height: 12rem;
-  overflow-y: auto;
-  padding: var(--s-1);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
 }
 .tick {
   display: inline-flex;
@@ -384,28 +350,6 @@
   color: var(--muted);
 }
 
-/* Directory access: who, what they have now, then where they can work. */
-.access .sub {
-  margin: var(--s-2) 0 0;
-  font-size: var(--fs-md);
-  font-weight: 600;
-  color: var(--ink);
-}
-.now {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  margin: 0;
-  padding: var(--s-2) var(--s-3);
-  border-radius: var(--r-md);
-  background: var(--brand-wash);
-  color: var(--ink);
-  font-size: var(--fs-sm);
-}
-.now app-icon {
-  color: var(--brand-700);
-}
-.now b,
 .check.lgu b {
   font-weight: 500;
 }
@@ -471,143 +415,6 @@
 .cando .btn {
   justify-self: start;
 }
-/* The barangays and events already ticked, named above the list, so a long list never hides them. */
-.pick .chosen {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-1);
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-
-/* Emergency contacts access: the person, then what their role lets them do beside which contacts. */
-.sum {
-  display: grid;
-  gap: var(--s-3);
-  padding: var(--s-3);
-  border-radius: var(--r-md);
-  border: 1px solid var(--line);
-  background: var(--brand-wash);
-}
-.sumhead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2) var(--s-3);
-}
-.sumhead .av {
-  flex: none;
-  width: var(--ctl);
-  height: var(--ctl);
-  border-radius: var(--r-pill);
-  display: grid;
-  place-items: center;
-  background: var(--brand-100);
-  color: var(--brand-700);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-}
-.sumhead .sn {
-  display: grid;
-  gap: var(--s-0);
-  min-width: 0;
-}
-.sumhead .sn b {
-  font-weight: 500;
-  color: var(--ink);
-}
-.sumhead .sn .muted {
-  font-size: var(--fs-xs);
-}
-.sumhead .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-1);
-}
-.sumrows {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s-3);
-}
-.sumrows > div {
-  display: grid;
-  align-content: start;
-  gap: var(--s-1);
-  padding: var(--s-2) var(--s-3);
-  border-radius: var(--r-md);
-  background: var(--white);
-}
-.sumrows dt {
-  font-size: var(--fs-xs);
-  color: var(--muted);
-}
-.sumrows dd {
-  margin: 0;
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  color: var(--ink);
-}
-.sumrows .lnk {
-  font-size: var(--fs-sm);
-  justify-self: start;
-}
-.sumrows .btn {
-  justify-self: start;
-}
-.mode {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s-2);
-}
-.mode .opt {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s-2);
-  padding: var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--white);
-  cursor: pointer;
-}
-.mode .opt:has(input:checked) {
-  border-color: var(--brand);
-  background: var(--brand-wash);
-}
-.mode .opt input {
-  margin: 0;
-  accent-color: var(--brand);
-}
-.mode .opt > span {
-  display: grid;
-  gap: var(--s-0);
-}
-.mode .opt b {
-  font-weight: 500;
-  color: var(--ink);
-  font-size: var(--fs-sm);
-}
-.pickers {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s-3);
-  align-items: start;
-}
-.savebar {
-  align-items: center;
-  padding-top: var(--s-2);
-  border-top: 1px solid var(--line);
-}
-@media (max-width: 900px) {
-  .sumrows,
-  .mode,
-  .pickers {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* Messages: neutral, saved (green), a problem (rose), a warning (gold). */
 .note {
   margin: 0;

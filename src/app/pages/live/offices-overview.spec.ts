@@ -190,7 +190,7 @@ describe('Who has which offices (API mode)', () => {
     expect(api.calls.find((c) => c.path === '/staff/users')!.search).toContain('limit=500');
 
     await harness.navigateByUrl(URL + '?person=rosa&domain=relief');
-    await settle(() => !!body.querySelector('app-office-access'));
+    await settle(() => !!body.querySelector('app-live-permissions'));
     expect(body.querySelector('app-offices-overview')).toBeNull();
   });
 
