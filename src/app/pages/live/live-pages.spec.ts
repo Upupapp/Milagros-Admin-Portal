@@ -596,10 +596,12 @@ describe('residents from the server (API mode, A2)', () => {
   });
 
   it('shows no household edit buttons without Edit on Households', async () => {
-    const { settle, text } = await open('viewer', '/residents/household/' + HOUSEHOLD);
+    const { settle, text, body } = await open('viewer', '/residents/household/' + HOUSEHOLD);
     await settle(() => text().includes('Sample Member 19-1'));
     expect(text()).not.toContain('Edit the household');
     expect(text()).not.toContain('Add a member');
+    // The history is a page of the Audit log, which this person can't open.
+    expect(body.querySelector('a[href*="/access/audit-log"]')).toBeNull();
     // Owner (7 Dec 2026): no helper paragraph under the header.
     expect(text()).not.toContain('correcting them needs Edit on Households');
     expect(text()).not.toContain('The head keeps these details in the app');
@@ -621,6 +623,7 @@ describe('residents from the server (API mode, A2)', () => {
     );
     expect(Array.from(body.querySelectorAll('.hhead .acts .btn')).map((b) => b.textContent!.trim())).toEqual([
       'Open the head of household',
+      'History',
       'Edit the household',
       'Add a member',
     ]);
