@@ -50,7 +50,7 @@ const QUICK: readonly { key: Show; label: string }[] = [
 /** What a quick choice means for these people, and what to do for them. */
 const SAYS: Partial<Record<Show, { what: string; todo: string }>> = {
   'no-email': { what: "They can't sign in yet. An email can't be added here. The system administrator can do it.", todo: '' },
-  nothing: { what: 'They can sign in but open nothing.', todo: 'Open a person to give them a role.' },
+  nothing: { what: 'They open nothing yet.', todo: 'Open a person to give them a role.' },
   'no-barangay': { what: 'They open pages but see no records in them.', todo: 'Open a person to choose their barangays.' },
   'needs-office': { what: 'They open a Sakuna list that stays empty until they have an office.', todo: '' },
   different: {
@@ -159,6 +159,8 @@ interface Row {
     app-page-frame ::ng-deep app-access-tabs:empty { display: none; }
     .quick { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--s-2); } .quick b { font-weight: 500; font-variant-numeric: tabular-nums; }
     app-as-of { align-self: flex-start; }
+    /* On a phone the choices and the time share their lines, so no choice stands alone beside a gap. */
+    @media (max-width: 700px) { .quick { display: contents; } app-as-of { margin-left: auto; } }
     .tcard { padding: 0; overflow: visible; }
     .ttools { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-3) var(--s-5); border-bottom: 1px solid var(--line); }
     .chosen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-5); border-bottom: 1px solid var(--line); font-size: var(--fs-sm); color: var(--slate); }

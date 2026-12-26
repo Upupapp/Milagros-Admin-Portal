@@ -207,7 +207,7 @@ type Wanted = Pick<RetentionRule, 'action' | 'keep_days' | 'basis'>;
     dd { margin: 0; color: var(--ink); white-space: nowrap; }
     .note.warn { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); }
     .scrim { position: fixed; inset: 0; z-index: 40; background: var(--brand-veil); }
-    .panel { position: fixed; z-index: 41; top: 0; right: 0; bottom: 0; box-sizing: border-box; width: min(27.5rem, 100vw); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-5) var(--s-5) 0; background: var(--white); box-shadow: var(--shadow-lift); color: var(--slate); font-size: var(--fs-sm); }
+    .panel { position: fixed; z-index: 41; top: 0; right: 0; bottom: 0; box-sizing: border-box; width: min(27.5rem, 100%); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-5) var(--s-5) 0; background: var(--white); box-shadow: var(--shadow-lift); color: var(--slate); font-size: var(--fs-sm); }
     .panel > * { flex-shrink: 0; }
     .top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); }
     .top h2 { color: var(--ink); }
