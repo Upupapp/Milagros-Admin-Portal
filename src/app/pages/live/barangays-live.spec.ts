@@ -154,10 +154,10 @@ describe('Settings › Barangays (API mode)', () => {
     const { card } = await open();
     const people = num(BARANGAYS.reduce((n, b) => n + b.population, 0));
     expect(card('Registered residents').value).toBe('1,212');
-    expect(card('Registered residents').text).toContain('Of ' + people + ' people in the 2020 census');
+    expect(card('Registered residents').text).toContain('Of ' + people + ' in the 2020 census');
     expect(card('Registered residents').text).toContain('Most of them in Bara 1,204 Tawad 8');
     expect(card('No staff of its own').value).toBe('26');
-    expect(card('No staff of its own').text).toContain('13 staff members of the whole LGU serve them Have their own Tawad 2');
+    expect(card('No staff of its own').text).toContain('13 of the whole LGU serve them Have their own Tawad 2');
     expect(card('Nobody to call yet').value).toBe('26');
     expect(card('Nobody to call yet').text).toContain('On record Captain 1 Number 1 Address 0');
     expect(card('Evacuation centers').value).toBe('2');

@@ -329,7 +329,8 @@ const BRAND_COLORS = [
     .green { flex: 1; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-xl); background: var(--banner); color: var(--white); } .green b { display: block; font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.4px; } .green small { font-size: var(--fs-sm); color: var(--brand-100); }
     .pchip { flex: none; display: grid; place-items: center; width: var(--ctl-lg); height: var(--ctl-lg); border-radius: 50%; background: var(--on-brand-soft); }
     @media (max-width: 1000px) { .two { grid-template-columns: minmax(0, 1fr); } }
-    @media (max-width: 700px) { .looks { grid-template-columns: minmax(0, 1fr); } .app { width: min(100%, 320px); align-self: center; } .pfind { display: none; } }
+    @media (max-width: 900px) { .pfind { display: none; } }
+    @media (max-width: 700px) { .looks { grid-template-columns: minmax(0, 1fr); } .app { width: min(100%, 320px); align-self: center; } }
   `,
 })
 export class LiveBranding {
