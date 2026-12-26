@@ -189,7 +189,8 @@ const isShown = (p: PersonRow, show: Show, office = '') =>
     .ol.need .words, .sees .need { display: inline-block; padding: var(--s-0) var(--s-2); border-radius: var(--r-sm); background: var(--gold-50); color: var(--gold-800); font-weight: 500; }
     .tend { display: flex; flex-wrap: wrap; align-items: center; }
     .tend app-table-foot { flex: 1 1 auto; padding-inline: var(--s-4); }
-    .tend p { padding: 0 var(--s-4); color: var(--muted); }
+    /* Beside the pages, or on a line of its own below them: never against the edge of the card. */
+    .tend p { padding: var(--s-2) var(--s-4) var(--s-3); color: var(--muted); }
     @media (min-width: 961px) {
       .ov :is(th, td):first-child { padding-left: var(--s-4); }
       .ov td { padding-block: var(--s-2); }
@@ -200,24 +201,26 @@ const isShown = (p: PersonRow, show: Show, office = '') =>
       .ov td.tgo { display: block; position: absolute; top: var(--s-2); right: var(--s-2); width: auto; padding: 0; }
       .ov td.has { display: block; grid-column: 1 / -1; }
       .ov td.every { justify-content: flex-start; }
-      .ov td.nil, .ov tr:not(.acts) td.act { display: none; }
+      /* The offices are named right beside it, so how many they are needs no line. */
+      .ov td.nil, .ov td.same, .ov tr:not(.acts) td.act { display: none; }
       .ov tr.acts { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
       .ov tr.acts > td:first-child { grid-column: 1 / -1; }
       .ov tr.acts > :is(.has, .sees) { grid-column: 1; }
       .ov tr.acts > .act { grid-column: 2; }
     }
+    /* The search gives way, so that Clear stays beside the choices. */
+    @media (min-width: 640px) { .ttools app-table-search { flex-basis: 12rem; } }
     @media (max-width: 700px) { .quick { order: 1; } }
     @media (max-width: 639px) {
       .ttools > .vfield { flex: 1 1 9.5rem; }
       .vfield select { flex: 1; max-width: none; }
-      /* The offices are named right above, so how many they are needs no line. */
-      .ov td.same { display: none; }
       .ol, .offs .ol { grid-template-columns: minmax(0, 1fr); }
-      .tend p { padding-bottom: var(--s-3); }
     }
     @media (pointer: coarse) {
       .quick .filter, .ttools .btn, .ov .btn { min-height: var(--ctl); }
-      .ol :is(a, .link) { display: inline-flex; align-items: center; min-height: var(--ctl); }
+      /* Names in a row of words: room for a finger, without a gap of a whole button between two lines. */
+      .ol :is(a, .link) { line-height: 2; }
+      .ol a { padding-block: var(--s-1); }
     }
   `,
 })
