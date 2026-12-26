@@ -6,7 +6,8 @@ import { contactActions } from './contacts-access';
 import { CoordinationApi, type CoordinationScope } from './coordination-api';
 import { OfficeAccessApi, type Ref } from './office-access-api';
 import { givesEveryContact, officeFor, roleGives, sectionsWithQueues } from './office-fill';
-import { accessGap, accessLost, barangayChange, listWords, someNames } from './role-rules';
+import { notTheirs } from './refused-read';
+import { accessGap, accessLost, accessShort, barangayChange, listWords, someNames } from './role-rules';
 import { type RoleOfficeKey, type RoleRecord, RolesApi } from './roles-api';
 
 /** How someone who holds a role differs from what it gives now. */
@@ -25,8 +26,13 @@ export interface Holder {
   behind: Behind | null;
   /** They can be given the role again: something differs, and it isn't one's own account. */
   can: boolean;
-  /** Something of their own would go with it, or all their barangays: only when somebody says so on purpose. */
+  /**
+   * Something of their own would go with it, or all their barangays, or something they don't have on purpose would come back:
+   * only when somebody says so on purpose.
+   */
   own: boolean;
+  /** Of those: nothing of theirs goes, they only have less than the role gave before. */
+  less: boolean;
 }
 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
@@ -58,6 +64,8 @@ export class RoleBehind {
   private readonly areas = signal<ReadonlyMap<string, CoordinationScope | null>>(new Map());
   /** The offices and contacts of the people who hold it are on their way: until then nobody knows what is somebody's own. */
   readonly comparing = signal(false);
+  /** Some of those offices or contacts couldn't be read just now: a difference there isn't shown, nor what is somebody's own. */
+  readonly unread = signal(false);
   private turn = 0;
   private reads = 0;
 
@@ -82,7 +90,8 @@ export class RoleBehind {
 
   /**
    * The offices and contacts of the people who hold it, from the lists this person may read. What can't be read is not
-   * compared: the page then says nothing about it, instead of something wrong.
+   * compared: the page then says nothing about it, instead of something wrong. A list that is refused is one they can't change
+   * either, so nothing there can go; any other failed read is said (`unread`), since giving the role replaces what stands there.
    */
   async readSetup(role: RoleRecord): Promise<void> {
     const turn = ++this.turn;
@@ -98,11 +107,16 @@ export class RoleBehind {
       superAdmin = !!me?.superAdmin && !this.access.viewingAs();
     this.offices.set(new Map());
     this.areas.set(new Map());
+    this.unread.set(false);
     if (!role.holders.length) return;
+    const failed = (e: unknown) => {
+      if (turn === this.turn && !this.abort.signal.aborted && !notTheirs(e)) this.unread.set(true);
+      return null;
+    };
     const reads = sectionsWithQueues(role.grant ?? {}).filter((d) => superAdmin || !d.superAdminOnly);
     await Promise.all(
       reads.map(async (d) => {
-        const r = await this.officeApi.holdings(d, this.abort.signal).catch(() => null);
+        const r = await this.officeApi.holdings(d, this.abort.signal).catch(failed);
         if (!r || turn !== this.turn) return;
         const byPerson = new Map([...r.holdings].map(([id, h]) => [id, h.office_ids] as const));
         this.offices.update((all) => new Map(all).set(d.key, byPerson));
@@ -114,7 +128,7 @@ export class RoleBehind {
       Array.from({ length: AT_ONCE }, async () => {
         for (let id = waiting.shift(); id && turn === this.turn; id = waiting.shift()) {
           const person = id,
-            a = await this.coord.assignment(person, this.abort.signal).catch(() => null);
+            a = await this.coord.assignment(person, this.abort.signal).catch(failed);
           if (a && turn === this.turn) this.areas.update((all) => new Map(all).set(person, a.scope));
         }
       }),
@@ -169,9 +183,28 @@ export class RoleBehind {
     if (role.contacts && area && !all.some((r) => cameWith(r, area, officeList))) return true;
     // Their offices go only where the role sets them; anywhere else the ones they have stay.
     return sectionsWithQueues(role.grant ?? {}).some((d) => {
-      if (!officeList.length || !role.offices?.[d.key as RoleOfficeKey]) return false;
-      const given = all.flatMap((r) => roleGives(r, d, officeList) ?? []);
+      if (!role.offices?.[d.key as RoleOfficeKey]) return false;
+      // Without the list of offices nobody can say which ones the role gave.
+      const given = officeList.length ? all.flatMap((r) => roleGives(r, d, officeList) ?? []) : [];
       return (this.offices().get(d.key)?.get(u.person_id) ?? []).some((id) => !given.includes(id));
+    });
+  }
+  /**
+   * They have less than the role gave all along: somebody took it off for them, or it never reached them. Giving the role again
+   * brings it all, so that isn't done unsaid either (26 Dec 2026: an approval taken off by hand would come back with a new page).
+   * Known only for changes this visit saw. A section where they have no office at all was never filled: that is nobody's choice.
+   */
+  private short(u: PermissionUser, role: RoleRecord, officeList: readonly Ref[], before: readonly RoleRecord[]): boolean {
+    if (!before.length || u.disabled_at) return false;
+    const all = [role, ...before];
+    if (all.every((r) => barangayChange(u.scope, r.scope) === 'whole')) return true;
+    const ticks = all.map((r) => r.grant);
+    if (accessShort(u.person?.tabs, ticks)) return true;
+    return sectionsWithQueues(role.grant ?? {}).some((d) => {
+      const have = this.offices().get(d.key)?.get(u.person_id) ?? [];
+      if (!have.length || !role.offices?.[d.key as RoleOfficeKey]) return false;
+      const given = all.map((r) => roleGives(r, d, officeList) ?? []);
+      return given[0].some((id) => !have.includes(id) && given.every((ids) => ids.includes(id)));
     });
   }
 
@@ -183,16 +216,19 @@ export class RoleBehind {
     return role.holders
       .map((id): Holder => {
         const u = this.byId().get(id),
-          behind = gaps.get(id) ?? null;
+          behind = gaps.get(id) ?? null,
+          loses = !!u && this.own(u, role, officeList, before),
+          short = !!u && !!behind && this.short(u, role, officeList, before);
         return {
           id,
           name: u?.name ?? 'A staff member',
           email: u?.email ?? '',
           places: !u ? '' : u.scope === 'lgu' ? 'Whole LGU' : u.scope.length ? someNames(u.scope, 3) : 'None yet',
           off: !!u?.disabled_at,
-          behind,
+          behind: behind && short ? { words: behind.words + '. Less than the role gave before' } : behind,
           can: !!behind && id !== me,
-          own: !!u && this.own(u, role, officeList, before),
+          own: loses || short,
+          less: short && !loses,
         };
       })
       .sort((a, b) => Number(!!b.behind) - Number(!!a.behind) || a.name.localeCompare(b.name));
