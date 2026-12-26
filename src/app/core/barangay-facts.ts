@@ -39,12 +39,12 @@ export interface HallCard {
   call: string | null;
   address: string;
   known: { label: string; value: string; call: string | null }[];
-  /** "captain, number and hours"; empty when all of it is there. */
+  /** "punong barangay, number and hours"; empty when all of it is there. */
   missing: string;
 }
 
 const text = (v: string | null | undefined) => (v ?? '').trim();
-/** "captain, number and hours". */
+/** "punong barangay, number and hours". */
 const listed = (xs: string[]) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1]);
 
 export function hallCard(h: HallFacts): HallCard {
@@ -52,7 +52,8 @@ export function hallCard(h: HallFacts): HallCard {
     contact = localPhone(text(h.contact)),
     address = text(h.address);
   const all = [
-    { label: 'Captain', value: captain, call: null },
+    // The app's word for it on the hall's own page (barangay_hall_detail_screen.dart).
+    { label: 'Punong barangay', value: captain, call: null },
     { label: 'Number', value: contact, call: callLink(text(h.contact)) },
     { label: 'Address', value: address, call: null },
     { label: 'Hours', value: text(h.hours), call: null },

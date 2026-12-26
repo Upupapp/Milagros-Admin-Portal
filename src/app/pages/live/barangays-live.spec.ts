@@ -26,10 +26,10 @@ describe('Who to call in a barangay', () => {
   it('names what is on record and what is missing', () => {
     const none = hallCard({ barangay: 'Tawad' });
     expect(none.known).toEqual([]);
-    expect(none.missing).toBe('captain, number, address and hours');
+    expect(none.missing).toBe('punong barangay, number, address and hours');
     const some = hallCard({ barangay: 'Tawad', captain: ' Captain of Tawad ', contact: '+639170000025', hours: 'Monday to Friday' });
     expect(some.known.map((f) => f.label + ': ' + f.value)).toEqual([
-      'Captain: Captain of Tawad',
+      'Punong barangay: Captain of Tawad',
       'Number: 0917 000 0025',
       'Hours: Monday to Friday',
     ]);
@@ -159,7 +159,7 @@ describe('Settings › Barangays (API mode)', () => {
     expect(card('No staff of its own').value).toBe('26');
     expect(card('No staff of its own').text).toContain('13 of the whole LGU serve them Have their own Tawad 2');
     expect(card('Nobody to call yet').value).toBe('26');
-    expect(card('Nobody to call yet').text).toContain('On record Captain 1 Number 1 Address 0');
+    expect(card('Nobody to call yet').text).toContain('On record Punong barangay 1 Number 1 Address 0');
     expect(card('Evacuation centers').value).toBe('2');
     expect(card('Evacuation centers').text).toContain('In 1 of 27 barangays Most of them in Tawad 2');
     expect(card('Registered residents').el.querySelector('a')?.getAttribute('href')).toBe('/residents/resident-registry');
@@ -216,7 +216,7 @@ describe('Settings › Barangays (API mode)', () => {
     await settle(() => words(panel()).includes('Brgy. Tawad Staff 1') && words(panel()).includes('Tawad Covered Court'));
     const said = words(panel());
     expect(said).toContain('Barangay Tawad 1,646 people in the 2020 census.');
-    expect(said).toContain('Captain Captain of Tawad Number 0917 000 0025');
+    expect(said).toContain('Punong barangay Captain of Tawad Number 0917 000 0025');
     expect(said).toContain('Not on record yet: address and hours.');
     expect(said).toContain('6 of them can sign in to the app.');
     expect(said).toContain('Brgy. Tawad Staff 2');
@@ -261,7 +261,7 @@ describe('Settings › Barangays (API mode)', () => {
     const { panel, words, settle, href } = await open('sa', '/settings/barangays?id=bangad');
     await settle(() => words(panel()).includes('None on record yet.') && !words(panel()).includes('Reading'));
     const said = words(panel());
-    expect(said).toContain('Not on record yet: captain, number, address and hours.');
+    expect(said).toContain('Not on record yet: punong barangay, number, address and hours.');
     expect(said).toContain('Nobody is registered here yet.');
     expect(said).toContain('None. 13 staff members of the whole LGU serve it.');
     expect(href('See them in the registry', panel())).toBeNull();
@@ -395,7 +395,7 @@ describe('Settings › Barangays (API mode)', () => {
   it('says in one line that nobody can be called yet, with the way to add them', async () => {
     fakeBarangays(api);
     const { page, href } = await open();
-    expect(page()).toContain('No captain or hall number is on record yet for any barangay.');
+    expect(page()).toContain('No punong barangay or hall number is on record yet for any barangay.');
     expect(href('Add them in Directory')).toBe('/directory/barangay-halls');
   });
 

@@ -78,7 +78,12 @@ function requestRows(t: { yes: string; prepares: string; ready: string; given: s
     ),
     row('Resubmitted', 'The resident sent what was asked for.', 'The office', 'checks it again.', open),
     row('Approved', t.yes, 'The office', t.prepares, past),
-    row('Mark to Release', t.ready, 'The resident', 'comes with the claim code or a valid ID.', { ...past, was: 'Mark to Release' }),
+    // The one status that the Filipino app translates (app_fil.arb readyForPickup).
+    row('Mark to Release', t.ready, 'The resident', 'comes with the claim code or a valid ID.', {
+      ...past,
+      was: 'Mark to Release',
+      app: 'Ready for pickup, in Filipino Handa nang kunin',
+    }),
     row('Released', t.given, NOBODY, FINISHED, past),
     row(
       'Rejected',
@@ -103,7 +108,7 @@ const REQUEST_TURNS = [
 const REQUEST_KNOW = [
   'The resident can cancel it in the app until it is approved.',
   'A rejection can be appealed once, within 30 days.',
-  'The app shows the same words as this portal.',
+  'The app shows the same words as this portal, also in Filipino. Only Ready for pickup is translated there.',
 ];
 
 /** A phase of an incident report, with the word the resident's app has for it. */
@@ -179,6 +184,7 @@ export const STATUS_KINDS: StatusKind[] = [
       { when: 'If the account is closed', words: ['Blocked'] },
     ],
     know: [
+      'The app’s Menu says Unverified until the ID is accepted, also while staff still have to check it. Look in the verification queue before you ask for an ID again.',
       'Asking for documents and assistance needs a verified account. Reporting an emergency does not.',
       'There is no appeal. The resident corrects what was wrong and sends the ID again.',
     ],
@@ -189,11 +195,17 @@ export const STATUS_KINDS: StatusKind[] = [
         'The resident',
         'sends a photo of an ID and of their face in the app.',
       ),
-      row('Pending Review', 'They sent their ID for the first time.', 'Staff', 'check it in the verification queue.'),
-      row('Info requested', 'Staff need something more before they decide.', 'The resident', 'answers in the app.', {
-        app: 'We need a bit more information',
+      // The app's Menu knows only Verified, Rejected, Revoked and Unverified (milagros_masbate_drawer.dart).
+      row('Pending Review', 'They sent their ID for the first time.', 'Staff', 'check it in the verification queue.', {
+        app: 'Pending Review, but Unverified in the Menu',
       }),
-      row('Resubmitted', 'They sent the ID again, or answered the question.', 'Staff', 'check it again.'),
+      // An account that waits for an answer is Rejected on the server (verification/service.ts); only the ID page says more.
+      row('Info requested', 'Staff need something more before they decide.', 'The resident', 'answers in the app.', {
+        app: 'More info needed, but Rejected in the Menu, Profile and Settings',
+      }),
+      row('Resubmitted', 'They sent the ID again, or answered the question.', 'Staff', 'check it again.', {
+        app: 'Resubmitted, but Unverified in the Menu',
+      }),
       row('Verified', 'The ID was accepted (Approved in the queue). They can ask for documents and assistance.', NOBODY, FINISHED),
       row('Rejected', 'The ID was not accepted. The app shows what to correct.', 'The resident', 'sends it again.'),
       row(
@@ -330,9 +342,10 @@ export const STATUS_KINDS: StatusKind[] = [
     know: [
       'A payment at the cashier waits until it is paid. An online one expires when it isn’t finished in time.',
       'Money that arrives late is still counted.',
+      'The app doesn’t list an online payment that failed or expired. While the request is open, it shows the fee as Not paid yet.',
     ],
     rows: [
-      row('Pending', 'The fee is not paid yet.', 'The resident', 'pays in the app or at the cashier.'),
+      row('Pending', 'The fee is not paid yet.', 'The resident', 'pays in the app or at the cashier.', { app: 'Not paid yet' }),
       row('Paid', 'The money arrived. The receipt is in the app.', 'The office', 'goes on with the request.'),
       row('Failed', 'The online payment did not go through.', 'The resident', 'tries again, or pays at the cashier.'),
       row(
@@ -347,7 +360,7 @@ export const STATUS_KINDS: StatusKind[] = [
         'The request was cancelled or rejected after the fee was paid.',
         'The cashier',
         'gives the money back and records it.',
-        { tone: 'tone-gold' },
+        { tone: 'tone-gold', app: 'To be refunded' },
       ),
       row('Refunded', 'The whole fee was given back.', NOBODY, 'If the request goes on, the fee has to be paid again.'),
     ],

@@ -319,6 +319,15 @@ describe('Audit log: every action of the server in words (L1, L2, L7)', () => {
       'Resident changed their household’s other families in the house in the app',
     );
   });
+  it('calls them family members when the resident changed them in the app, as the app does', () => {
+    const did = (verb: string, by: Partial<AuditEntry> = {}) =>
+      says('household.member_' + verb, 'household', null, { fields: ['first_name', 'birthdate'] }, by);
+    expect(did('add', resident)).toBe('Resident added a family member in the app');
+    expect(did('update', resident)).toBe('Resident changed a family member’s details in the app');
+    expect(did('remove', resident)).toBe('Resident removed a family member in the app');
+    expect(did('add')).toBe('Added a household member');
+    expect(did('update')).toBe('Changed a household member');
+  });
   it('says that a request went back to the list by itself, and why; by hand somebody stopped working on it', () => {
     const back = (because?: string, claimed_by: string | null = 'MSWDO Staff 2') =>
       says('request.unclaim', 'request', { claimed_by }, { claimed_by: null, ...(because ? { because } : {}) });

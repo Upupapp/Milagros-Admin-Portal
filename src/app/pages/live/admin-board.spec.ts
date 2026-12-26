@@ -331,12 +331,20 @@ describe('A5 admin lists from the server (API mode)', () => {
     expect(text()).toContain('Notifications: 3');
     expect(text()).toContain('Payments (2): Kept until 1 Jan 2030 under the retention rule');
     expect(text()).toContain('Relief records (1): Kept: the LGU has no deletion rule for it yet');
+    // What the server keeps without naming it, until it does (26 Dec 2026).
+    const unnamed = 'Family, household and problem reports, if any: Kept';
+    expect(text()).toContain(unnamed);
+    const kept = A5_AREAS['privacy'].facts.find((f) => f.label === 'Kept, and why')!;
+    const lines = (record: string) => kept.value({ id: 'e', erasure: { kept: [{ record, reason: 'What the family asked for' }] } });
+    expect(lines('relief_accountability')).toContain(unnamed);
+    expect(lines('family_records')).not.toContain(unnamed);
     // Where that is decided, for who may open it (S22).
     expect(body.querySelector('.side a[href="/settings/data-retention"]')!.textContent).toContain('How long records are kept');
     const complete = A5_AREAS['privacy'].actions.find((a) => a.verb === 'complete')!;
     const say = complete.confirm as (x: ContentItem) => string;
     expect(say({ id: 'a', type: 'access' })).toContain('prepares a copy');
     expect(say({ id: 'a', type: 'access' })).not.toContain('closed');
+    expect(say({ id: 'a', type: 'delete' })).toContain('The family, the household and the problem reports stay too.');
   });
 });
 
