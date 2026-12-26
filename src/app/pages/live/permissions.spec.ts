@@ -550,6 +550,20 @@ describe("one staff member's page", () => {
     expect(bar()).toBe('');
   });
 
+  it('Revoke alone takes away but gives nothing; what was just taken away can be put back', async () => {
+    may = { grant: false, revoke: true };
+    me = administrator(['View', 'Revoke']);
+    const { ready, section, page, tick, bar } = await open(PERSON, 'editor1');
+    await ready();
+    section('Sakuna');
+    expect(page('hotlines').disabled).toBe(true);
+    tick(page('relief-and-logistics'));
+    expect(bar()).toContain('1 to take away');
+    expect(page('relief-and-logistics').disabled).toBe(false);
+    tick(page('relief-and-logistics'));
+    expect(bar()).toBe('');
+  });
+
   it('what a tick still needs stands above the list: an office to give with one press, a program, a warehouse, a relief review', async () => {
     gives({
       sakuna: {
