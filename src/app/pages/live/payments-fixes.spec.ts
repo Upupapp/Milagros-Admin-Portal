@@ -42,12 +42,21 @@ const treasurer: Person = {
 const orUsed = () => new ApiError(409, 'OR_NUMBER_USED', 'Used', { field: 'or_number', payment_ref: 'PAY-2026-0016' });
 const OR_USED = 'This Official Receipt no. is already on payment PAY-2026-0016. Check the number on the paper receipt.';
 
-function mount<T>(page: Type<T>, person: Person, services: Record<string, unknown>, params: Record<string, string> = {}) {
+function mount<T>(
+  page: Type<T>,
+  person: Person,
+  services: Record<string, unknown>,
+  params: Record<string, string> = {},
+  query: Record<string, string> = {},
+) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
       { provide: AccessService, useValue: { current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL') } },
-      { provide: ActivatedRoute, useValue: { paramMap: new BehaviorSubject(convertToParamMap(params)) } },
+      {
+        provide: ActivatedRoute,
+        useValue: { paramMap: new BehaviorSubject(convertToParamMap(params)), snapshot: { queryParamMap: convertToParamMap(query) } },
+      },
       {
         provide: ServicesApi,
         useValue: {
@@ -338,6 +347,34 @@ describe('Payments › Transactions', () => {
     await until(() => t.text().includes('No payment matches these filters.'), t.tick);
     t.press('Show more payments');
     await until(() => t.text().includes('PAY-2026-0002'), t.tick);
+  });
+  it('lists failed and expired payments together, newest first and page by page, from the overview card (P9)', async () => {
+    const row = (n: number, status: Payment['status']) => pay(n, { status, created_at: '2026-12-0' + n + 'T01:00:00Z' });
+    const payments = vi.fn((q: { status: string; cursor?: string }) =>
+      Promise.resolve(
+        q.status === 'failed'
+          ? { items: [row(2, 'failed')], total: 1, paid_centavos: 0, next_cursor: null }
+          : q.cursor
+            ? { items: [row(1, 'expired')], total: 2, paid_centavos: 0, next_cursor: null }
+            : { items: [row(3, 'expired')], total: 2, paid_centavos: 0, next_cursor: 'c2' },
+      ),
+    );
+    const t = mount(LivePayments, treasurer, { payments }, {}, { status: 'failed-or-expired' });
+    const refs = () => t.page.items().map((p: Payment) => p.ref);
+    await until(() => refs().length === 2 && !t.page.loading(), t.tick);
+    expect(refs()).toEqual(['PAY-2026-0003', 'PAY-2026-0002']);
+    expect(t.text()).toContain('3 payments');
+    expect(t.button('Failed or expired').getAttribute('aria-pressed')).toBe('true');
+    t.press('Show more payments');
+    await until(() => refs().length === 3 && !t.page.loading(), t.tick);
+    expect(t.text()).toContain('3 payments');
+    expect(t.button('Show more payments')).toBeUndefined();
+    // The failed ones had ended, so only the expired ones are read again.
+    expect(payments.mock.calls.map(([q]) => [q.status, q.cursor])).toEqual([
+      ['failed', undefined],
+      ['expired', undefined],
+      ['expired', 'c2'],
+    ]);
   });
   it('the cashier takes cash for a GCash payment still waiting, by its request (PAY-01)', async () => {
     const waiting = pay(1, { status: 'pending', provider: 'mock', method: 'GCash', request_status: 'Under Verification' });

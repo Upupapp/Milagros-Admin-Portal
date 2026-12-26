@@ -234,7 +234,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
       </app-confirm-dialog>
     }
     @if (cancelling(); as b) {
-      <app-confirm-dialog [title]="(phase(b) === 'Sending' ? 'Stop sending ' : 'Cancel ') + b.title + '?'" [confirmLabel]="phase(b) === 'Sending' ? 'Stop sending' : 'Cancel broadcast'" [danger]="true" [busy]="busy()" (confirm)="cancel(b)" (cancel)="cancelling.set(null)">
+      <app-confirm-dialog [title]="(phase(b) === 'Sending' ? 'Stop sending ' : 'Cancel ') + b.title + '?'" [confirmLabel]="phase(b) === 'Sending' ? 'Stop sending' : 'Cancel broadcast'" [cancelLabel]="phase(b) === 'Sending' ? 'Cancel' : 'Keep it'" [danger]="true" [busy]="busy()" (confirm)="cancel(b)" (cancel)="cancelling.set(null)">
         <p>{{ phase(b) === 'Sending' ? 'Residents already notified keep the notice; the rest do not get it.' : 'Nobody gets this notice. This cannot be undone.' }}</p>
       </app-confirm-dialog>
     }

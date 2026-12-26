@@ -149,8 +149,8 @@ export class CursorPager {
       <h2 [id]="id + '-t'">{{ title() }}</h2>
       <div [id]="id + '-d'" class="stack" style="gap: var(--s-2)"><ng-content /></div>
       <div class="wrap" style="gap: var(--s-2); justify-content: flex-end">
-        <button type="button" class="btn" [disabled]="busy()" (click)="close()" data-dialog-start>{{ cancelLabel() }}</button>
-        <button type="button" class="btn" [class.primary]="!danger()" [class.danger]="danger()" [class.solid]="danger()" [disabled]="busy() || disabled()" (click)="confirm.emit()">{{ busy() ? 'Saving…' : confirmLabel() }}</button>
+        <button type="button" class="btn" [class.primary]="!confirmLabel()" [disabled]="busy()" (click)="close()" data-dialog-start>{{ cancelLabel() }}</button>
+        @if (confirmLabel()) { <button type="button" class="btn" [class.primary]="!danger()" [class.danger]="danger()" [class.solid]="danger()" [disabled]="busy() || disabled()" (click)="confirm.emit()">{{ busy() ? 'Saving…' : confirmLabel() }}</button> }
       </div>
     </div>
   `,
@@ -165,6 +165,7 @@ export class ConfirmDialog {
   private static n = 0;
   protected readonly id = 'confirm-' + ++ConfirmDialog.n;
   readonly title = input.required<string>();
+  /** Empty when there is nothing to confirm: the box only tells, and Cancel (named by `cancelLabel`) is its one button. */
   readonly confirmLabel = input('Confirm');
   readonly cancelLabel = input('Cancel');
   readonly busy = input(false);

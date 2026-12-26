@@ -1,4 +1,4 @@
-import { Injectable, Injector, computed, effect, inject, linkedSignal, signal } from '@angular/core';
+import { Injectable, Injector, computed, effect, WritableSignal, inject, linkedSignal, signal } from '@angular/core';
 import { ApiClient } from './api-client';
 import { AccessService, apiHiddenPage, can, canOpenSub } from './access';
 import { feesInServices, hiddenInNav } from './guards';
@@ -45,6 +45,16 @@ interface ServerHit {
   open: string | null;
   score?: number;
 }
+/** One place that asks for records: what the server found, for which words and which person; null until it answers. */
+interface Asker {
+  found: WritableSignal<{ q: string; person: string; hits: Hit[] } | null>;
+  /** The records are being asked for, and whether the last ask failed (the pages found stay either way). */
+  asking: WritableSignal<boolean>;
+  failed: WritableSignal<boolean>;
+  pause?: ReturnType<typeof setTimeout>;
+  n: number;
+}
+const asker = (): Asker => ({ found: signal(null), asking: signal(false), failed: signal(false), n: 0 });
 /** How long typing pauses before the server is asked. */
 export const RECORDS_PAUSE = 300;
 /** The server's own limits: 1 to 100 characters. One letter alone would only list everything. */
@@ -265,13 +275,11 @@ export class SearchService {
   private readonly indexed = computed(() => index(this.entries()));
 
   private readonly injector = inject(Injector);
-  /** What the server found, for which words and which person; null until it answers. */
-  private readonly found = signal<{ q: string; person: string; hits: Hit[] } | null>(null);
-  /** The records are being asked for, and whether the last ask failed (the pages found stay either way). */
-  readonly asking = signal(false);
-  readonly recordsFailed = signal(false);
-  private pause: ReturnType<typeof setTimeout> | undefined;
-  private ask = 0;
+  /** The Search page and the box at the top ask apart, so typing a new word in the box leaves the page's results alone. */
+  private readonly askers = { page: asker(), box: asker() };
+  /** The Search page's own ask. */
+  readonly asking = this.askers.page.asking.asReadonly();
+  readonly recordsFailed = this.askers.page.failed.asReadonly();
 
   search(query: string): Hit[] {
     return [...search(this.indexed(), query), ...this.records(query)];
@@ -283,39 +291,50 @@ export class SearchService {
     return [...pages.slice(0, Math.max(n - records.length, Math.ceil(n / 2))), ...records].slice(0, n);
   }
   private records(query: string): Hit[] {
-    const f = this.found();
-    return f && f.q === query.trim() && f.person === this.access.current().id ? f.hits : [];
+    return this.answer(query)?.hits ?? [];
+  }
+  private answer(query: string) {
+    const q = query.trim(),
+      person = this.access.current().id;
+    return [this.askers.page.found(), this.askers.box.found()].find((f) => f && f.q === q && f.person === person) ?? null;
   }
 
   /**
    * API builds: asks the server for the residents, requests, payments and posts that match, once typing pauses. It returns
    * only what this person may open. When it fails, the pages found are still shown.
    */
-  askRecords(query: string) {
+  askRecords(query: string, by: 'page' | 'box' = 'page') {
     if (this.access.mode !== 'api') return;
-    clearTimeout(this.pause);
-    const n = ++this.ask,
+    // Enter in the box opens the page, which asks now; the box's own ask is not needed any more.
+    if (by === 'page') {
+      clearTimeout(this.askers.box.pause);
+      this.askers.box.n++;
+    }
+    const a = this.askers[by];
+    clearTimeout(a.pause);
+    const n = ++a.n,
       q = query.trim(),
       person = this.access.current().id;
-    this.recordsFailed.set(false);
-    const had = this.found();
-    if (q.length < RECORDS_MIN || q.length > RECORDS_MAX || (had?.q === q && had.person === person)) {
-      this.asking.set(false);
+    a.failed.set(false);
+    const had = this.answer(q);
+    if (had) a.found.set(had);
+    if (had || q.length < RECORDS_MIN || q.length > RECORDS_MAX) {
+      a.asking.set(false);
       return;
     }
-    this.asking.set(true);
-    this.pause = setTimeout(async () => {
+    a.asking.set(true);
+    a.pause = setTimeout(async () => {
       try {
         const r = await this.injector.get(ApiClient).get<{ items: ServerHit[] }>('/staff/search', { query: { q, limit: 50 } });
-        if (n !== this.ask) return;
+        if (n !== a.n) return;
         const me = this.access.current();
         // Pages and services are already found here; a link this person can't open is never offered.
         const hits = r.items.filter((h) => h.type === 'record' && noticeLinkOpens(me, h.link, 'api')).map(recordHit);
-        this.found.set({ q, person, hits });
+        a.found.set({ q, person, hits });
       } catch {
-        if (n === this.ask) this.recordsFailed.set(true);
+        if (n === a.n) a.failed.set(true);
       } finally {
-        if (n === this.ask) this.asking.set(false);
+        if (n === a.n) a.asking.set(false);
       }
     }, RECORDS_PAUSE);
   }

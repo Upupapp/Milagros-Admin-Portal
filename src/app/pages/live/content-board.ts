@@ -13,6 +13,7 @@ import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { Pager, pageOf } from '../pager';
 import { A5_AREAS, setRoleHolderNames } from './admin-areas';
+import { DialogKeys } from '../dialog';
 import { AREAS, Action, Area, Column, Field, appStatus, plural } from './content-areas';
 import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
 import { LGU_SOURCE } from './balita-data';
@@ -43,6 +44,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
     PageFrame,
     ListState,
     ConfirmDialog,
+    DialogKeys,
     Icon,
     ContentThumb,
     PostComments,
@@ -180,7 +182,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
         }
       </section>
 
-      @if (editing(); as ed) {
+      @if (!boxed() && editing(); as ed) {
         <ng-container [ngTemplateOutlet]="editorTpl" [ngTemplateOutletContext]="{ $implicit: ed }" />
       } @else if (picked(); as x) {
         <section class="card stack side" aria-labelledby="pk-h">
@@ -237,6 +239,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
               @if (editImage() && !uploading()) { <button type="button" class="btn small" [disabled]="busy()" (click)="removePicture()">Remove picture</button> }
             </div>
           }
+          <div class="efields">
           @for (f of fieldsShown(); track f.key) {
             <label class="field" [class.check]="f.type === 'check'">
               @if (f.type === 'check') {
@@ -267,9 +270,20 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
             <button type="button" class="btn" [disabled]="busy()" (click)="editing.set(null)">Cancel</button>
           </div>
           @if (saveNote(ed); as n) { <p class="muted">{{ n }}</p> }
+          </div>
         </section>
     </ng-template>
 
+    @if (boxed()) {
+      <div class="veil">
+        <div class="ebox" role="dialog" aria-modal="true" aria-labelledby="ed-h" appDialog (dismiss)="closeBox()">
+          <ng-container [ngTemplateOutlet]="editorTpl" [ngTemplateOutletContext]="{ $implicit: editing() }" />
+        </div>
+      </div>
+    }
+    @if (allMade(); as full) {
+      <app-confirm-dialog [title]="full.title" confirmLabel="" cancelLabel="OK" (cancel)="allMade.set(null)"><p>{{ full.body }}</p></app-confirm-dialog>
+    }
     @if (acting(); as ac) {
       <app-confirm-dialog [title]="ac.a.label + ': ' + (area.name(ac.x) || area.noun)" [confirmLabel]="ac.a.label" [danger]="!!ac.a.danger" [busy]="busy()" [disabled]="askMissing().length > 0" (confirm)="run(ac.x, ac.a)" (cancel)="acting.set(null)">
         <p>{{ confirmText(ac.x, ac.a) }}</p>
@@ -297,6 +311,16 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
     figure { margin: 0; } .preview { width: 100%; } .preview.tall { width: 55%; align-self: center; }
     .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); } .pair figcaption { margin-top: var(--s-1); font-size: var(--fs-xs); color: var(--slate); text-align: center; }
     .upload { display: flex; flex-direction: column; gap: var(--s-1); }
+    .efields { display: contents; }
+    /* A pop-up is made and edited in a box over the page: its picture on the left, its words on the right. */
+    .veil { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: var(--s-3); background: rgb(15 23 42 / 0.45); }
+    .ebox { width: min(760px, 100%); max-height: 100%; overflow-y: auto; border-radius: var(--r-lg); background: var(--white); box-shadow: 0 20px 50px rgb(15 23 42 / 0.25); }
+    .ebox:focus { outline: none; }
+    .ebox .side { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--s-3) var(--s-4); align-items: start; padding: var(--s-4); border: 0; box-shadow: none; }
+    .ebox h2 { grid-column: 1 / -1; font-size: var(--fs-lg); font-weight: 600; }
+    .ebox .efields { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    .ebox .efields > .wrap { flex-direction: row-reverse; justify-content: flex-start; }
+    @media (max-width: 700px) { .ebox .side { grid-template-columns: minmax(0, 1fr); } }
     h3 { font-size: var(--fs-sm); font-weight: 600; }
     .hist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); } .hist li { display: flex; flex-direction: column; gap: var(--s-0); }
     .hist .said { overflow-wrap: anywhere; white-space: pre-line; } dl.kv dd { white-space: pre-line; }
@@ -471,7 +495,28 @@ export class LiveContentBoard {
   });
   protected readonly masterPage = computed(() => pageOf(this.levelRows(), this.mpage(), this.area.master?.pageSize ?? 10).rows);
   private readonly me = computed(() => this.access.current());
-  protected readonly canCreate = computed(() => !!this.area.createNeed && !!this.area.fields && this.may(this.area.createNeed));
+  private readonly mayCreate = computed(() => !!this.area.createNeed && !!this.area.fields && this.may(this.area.createNeed));
+  /** A field each record has for itself (a pop-up's app tab): its choices no record has yet. Null when the area has no such field. */
+  private readonly free = computed(() => {
+    const f = this.area.fields?.find((x) => x.oneEach);
+    if (!f) return null;
+    const taken = new Set(this.items().map((x) => f.oneEach!(x)));
+    return (f.options ?? []).filter((o) => !taken.has(o));
+  });
+  /** Every choice is taken, so a new record could never be saved. */
+  private readonly noneFree = computed(() => this.free()?.length === 0);
+  /** The form is open in the box over the page. */
+  protected readonly boxed = computed(() => !!this.area.formInBox && !!this.editing());
+  /** Escape, as Cancel: not while the picture or the record is being sent. */
+  protected closeBox() {
+    if (!this.busy() && !this.uploading()) this.editing.set(null);
+  }
+  /** The open message that says so; null when closed. */
+  protected readonly allMade = signal<Area['allMade'] | null>(null);
+  /** With such a field, New waits for the list: only then is it known which choices are free. */
+  protected readonly canCreate = computed(
+    () => this.mayCreate() && (!this.free() || this.items().length > 0 || (!this.loading() && !this.error())),
+  );
   protected readonly fieldsShown = computed(() => (this.area.fields ?? []).filter((f) => f.showWhen?.(this.vals()) ?? true));
   protected readonly missing = computed(() =>
     this.fieldsShown()
@@ -584,6 +629,7 @@ export class LiveContentBoard {
       this.next.set(r.next_cursor ?? null);
       if (cursor) return;
       const served = r.counts ? this.countsOf(r.counts) : null;
+      this.countsServed = !!served;
       // Tabs the server sends no count for (advisories, privacy requests, FAQ drafts): counted when the full list is here.
       if (this.area.statuses && (this.area.localSearch || (this.status() === 'All' && !this.q().trim())) && !r.next_cursor) {
         const c: Record<string, number> = {};
@@ -611,6 +657,24 @@ export class LiveContentBoard {
     } finally {
       if (current()) this.loading.set(false);
     }
+  }
+
+  private countsServed = false;
+  /**
+   * After a change, the list again and, when it is narrowed and the server sends no counts (events), the filter buttons'
+   * counts from the whole list: an event archived under Published leaves that count and joins Archived. With more than
+   * one page there is no count to show.
+   */
+  private async reload() {
+    await this.load();
+    const sts = this.area.statuses;
+    if (!sts || this.area.localSearch || this.countsServed || (this.status() === 'All' && !this.q().trim())) return;
+    const read = this.listRead;
+    const scope = this.area.scoped && this.access.scopeFilter() !== 'ALL' ? this.access.scopeFilter() : undefined;
+    const r = await this.api.list(this.area.path, { barangay: scope, limit: PAGE }).catch(() => null);
+    if (read !== this.listRead) return;
+    const known = r && !r.next_cursor ? sts.filter((st) => st !== 'All') : [];
+    this.counts.set(Object.fromEntries(known.map((st) => [st, r!.items.filter((x) => x.status === st).length])));
   }
 
   private goneText() {
@@ -649,6 +713,7 @@ export class LiveContentBoard {
 
   /** On a narrow window the panel sits below the list: go to it and put the focus on its title (content-15). */
   private reveal() {
+    if (this.boxed()) return;
     afterNextRender(
       () => {
         const root = this.host.nativeElement;
@@ -707,9 +772,11 @@ export class LiveContentBoard {
         ...(f.options ?? []).map((o) => ({ value: o, label: f.optionLabel?.(o) ?? o })),
       ];
     }
+    // A new record is offered only the choices no other record has.
+    const options = (f.oneEach && !this.editing()?.id && this.free()) || f.options || [];
     return [
       ...blank,
-      ...(f.options ?? []).filter((o) => o !== '' || !blank.length).map((o) => ({ value: o, label: f.optionLabel?.(o) ?? (o || 'None') })),
+      ...options.filter((o) => o !== '' || !blank.length).map((o) => ({ value: o, label: f.optionLabel?.(o) ?? (o || 'None') })),
     ];
   }
 
@@ -794,9 +861,18 @@ export class LiveContentBoard {
   }
 
   protected startNew() {
+    if (this.noneFree() && this.area.allMade) {
+      this.allMade.set(this.area.allMade);
+      return;
+    }
     const blank: Record<string, unknown> = {};
     for (const f of this.area.fields ?? [])
-      blank[f.key] = f.type === 'check' ? true : f.type === 'select' && f.blank === undefined ? (f.options?.[0] ?? '') : '';
+      blank[f.key] =
+        f.type === 'check'
+          ? true
+          : f.type === 'select' && f.blank === undefined
+            ? (((f.oneEach && this.free()) || f.options)?.[0] ?? '')
+            : '';
     this.vals.set(blank);
     this.resetUpload();
     this.editing.set({ id: '' });
@@ -1069,7 +1145,7 @@ export class LiveContentBoard {
       const { saved: raw, done } = await run();
       const k = this.area.idKey;
       const saved = raw && k && raw[k] !== undefined ? { ...raw, id: String(raw[k]) } : raw; // rows keyed by `key` / `record`
-      await this.load();
+      await this.reload();
       this.picked.set(saved ? (this.items().find((x) => x.id === saved.id) ?? (saved.id ? saved : null)) : null);
       this.notice.set(done);
       this.toasts.success(done);
@@ -1077,7 +1153,7 @@ export class LiveContentBoard {
       this.acting.set(null);
       if (e instanceof StaleError || isConflict(e)) {
         this.editing.set(null);
-        await this.load();
+        await this.reload();
         const fresh = e instanceof StaleError ? e.fresh : (this.items().find((x) => x.id === seen.id) ?? null);
         this.picked.set(fresh);
         if (fresh) {

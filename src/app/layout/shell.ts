@@ -123,7 +123,7 @@ const OPENING_AFTER_MS = 500;
             <label class="sr-only" for="gsearch">Search the portal</label>
             <app-icon name="search" [size]="16" />
             <input #box id="gsearch" type="search" placeholder="Search (Ctrl K)" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="gsuggest" [attr.aria-expanded]="open()" [attr.aria-activedescendant]="active() >= 0 ? 'gs-' + active() : null"
-              [value]="typed()" (input)="typed.set(box.value); active.set(-1); open.set(true); searchSvc.askRecords(box.value)" (focus)="open.set(true)" (blur)="closeSoon()" (keydown)="key($event, box)" />
+              [value]="typed()" (input)="typed.set(box.value); active.set(-1); open.set(true); searchSvc.askRecords(box.value, 'box')" (focus)="open.set(true)" (blur)="closeSoon()" (keydown)="key($event, box)" />
             @if (open() && (suggestions().length || (!typed() && searchSvc.recent().length))) {
               <ul id="gsuggest" class="suggest" role="listbox" aria-label="Suggestions">
                 @if (!typed()) {

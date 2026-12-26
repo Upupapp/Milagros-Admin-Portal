@@ -111,6 +111,50 @@ describe('server dashboard totals', () => {
     expect(await labels([one('open_incidents', 2)])).toContain('Active incidents');
     expect(await labels([one('command_active', 0), one('open_incidents', 0)])).toContain('Active incidents');
   });
+  it.each([
+    ['only Dokyu has some', 2, 0, ['/dokyu/release-and-pickup']],
+    ['only Tulong has some', 0, 1, ['/tulong/applications?status=Mark%20to%20Release']],
+    ['both have some', 2, 1, ['/dokyu/release-and-pickup', '/tulong/applications?status=Mark%20to%20Release']],
+    ['none has any', 0, 0, ['/dokyu/release-and-pickup']],
+  ])('Ready for pickup opens a list that shows what it counts: %s (O2)', async (_when, dokyu, tulong, hrefs) => {
+    const s = setup(
+      vi.fn().mockResolvedValue({
+        ...data,
+        cards: [
+          { tab: 'dokyu', key: 'mark_to_release', label: 'Ready for pickup', value: dokyu },
+          { tab: 'tulong', key: 'mark_to_release', label: 'Ready for pickup', value: tulong },
+        ],
+      }),
+    );
+    s.current.set({ ...person, superAdmin: true, scope: 'lgu' });
+    s.fixture.detectChanges();
+    await settled(s);
+    const card = Array.from<HTMLElement>(s.fixture.nativeElement.querySelectorAll('app-kpi-card')).find((c) =>
+      c.textContent!.includes('Ready for pickup'),
+    )!;
+    expect(card.querySelector('.val')!.textContent!.trim()).toBe(String(dokyu + tulong));
+    expect(Array.from(card.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual(hrefs);
+    expect(card.textContent).toContain('Dokyu ' + dokyu);
+    expect(card.textContent).toContain('Tulong ' + tulong);
+  });
+  it('Ready for pickup shows a part as plain text when the person cannot open its list (O2)', async () => {
+    const s = setup(
+      vi.fn().mockResolvedValue({
+        ...data,
+        cards: [
+          { tab: 'dokyu', key: 'mark_to_release', label: 'Ready for pickup', value: 2 },
+          { tab: 'tulong', key: 'mark_to_release', label: 'Ready for pickup', value: 1 },
+        ],
+      }),
+    );
+    await settled(s);
+    const pickup = s.page.kpis().find((k) => k.label === 'Ready for pickup')!;
+    expect(pickup.link).toBeNull();
+    expect(pickup.parts.map((p) => [p.text, p.link])).toEqual([
+      ['Dokyu 2', null],
+      ['Tulong 1', null],
+    ]);
+  });
   it('treats zero-valued cards separately from an empty response and never invents missing cards', async () => {
     const s = setup(vi.fn().mockResolvedValue({ ...data, cards: [] }));
     await settled(s);
