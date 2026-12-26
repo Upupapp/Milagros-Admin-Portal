@@ -253,7 +253,7 @@ const emptyLists = (needs: readonly DomainSpec[]) =>
               @if (started(); as s) { @if (s.length) { <p>They have {{ s.length === 1 ? 'one request' : s.length + ' requests' }} started: {{ refs(s) }}. {{ s.length === 1 ? 'It goes' : 'They go' }} back to the list, so a colleague can take over.</p> } }
               @else if (started() === null) { <p class="muted">The requests they started couldn't be looked up now. They are looked up again when you turn the account off.</p> }
               @else { <p class="muted" role="status">Looking for requests they started…</p> }
-            } @else { <p class="muted">Requests they started stay in their name. The Super Admin can give them back to the list.</p> }
+            } @else { <p class="muted">If a request they started stays in their name, the Super Admin can give it back to the list.</p> }
             @if (runsCenters()) { <p class="muted">Do they manage or approve an evacuation center? Then choose somebody else there, under Center readiness.</p> }
           }
           @case ('on') {
@@ -1207,8 +1207,12 @@ export class AdminUserPanel {
     const all = rows.map((r) => r.reference_no);
     return all.length > 4 ? all.slice(0, 3).join(', ') + ' and ' + (all.length - 3) + ' more' : listed(all);
   }
-  /** What they had started goes back to the list. Only the Super Admin can do that for someone else. */
+  /**
+   * What they had started goes back to the list. From 26 Dec 2026 the server does that itself when the account is turned off;
+   * with an older one it is done here, and only the Super Admin can do it for someone else.
+   */
   private async giveWorkBack(u: StaffAccount): Promise<{ done: string; left: string }> {
+    const before = this.started() ?? [];
     let rows: RequestRow[];
     try {
       rows = await this.startedBy(u);
@@ -1222,7 +1226,7 @@ export class AdminUserPanel {
       } catch (e) {
         if (!(e instanceof ApiError && e.code === 'REQUEST_CLOSED')) still.push(r);
       }
-    const n = rows.length - still.length;
+    const n = before.filter((b) => !rows.some((r) => r.id === b.id)).length + rows.length - still.length;
     return {
       done: n ? ' ' + (n === 1 ? 'One request they had started is' : n + ' requests they had started are') + ' back in the list.' : '',
       left: still.length ? 'Still in their name: ' + this.refs(still) + '. Open each one and give it back.' : '',

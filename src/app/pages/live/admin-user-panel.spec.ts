@@ -333,6 +333,21 @@ describe('Admin users: one person (API mode)', () => {
     expect(x.words(x.body.querySelector('.people'))).not.toContain(NAME);
   });
 
+  it('says it too when the server gave their requests back by itself (server of 26 Dec 2026)', async () => {
+    const mine = { id: 'r1', reference_no: 'TLG-2026-0009', kind: 'tulong', claimed_by_user_id: 'u-m2' };
+    api.on((c) => {
+      if (c.method !== 'GET' || c.path !== '/staff/requests') return undefined;
+      const items = c.search.includes('kind=tulong') && !fa.users[1].disabled_at ? [mine] : [];
+      return { status: 200, body: { items, next_cursor: null } };
+    }, true);
+    const x = await open();
+    x.press(x.button('Turn the account off'));
+    await x.settle(() => x.words(x.box()).includes('They have one request started: TLG-2026-0009.'));
+    x.confirm();
+    await x.settle(() => x.words(x.panel()).includes('One request they had started is back in the list.'));
+    expect(calls('/staff/requests/r1/unclaim', 'POST')).toEqual([]);
+  });
+
   it('says what a colleague changed meanwhile, and saves on top of it only after another look', async () => {
     const x = await open();
     x.press(x.button('Turn the account off'));
