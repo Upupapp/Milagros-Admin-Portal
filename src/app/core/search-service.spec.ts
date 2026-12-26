@@ -174,11 +174,15 @@ describe('staff and tasks in the live search', () => {
     t.searches.askRecords('sample cle');
     await until(() => t.lists() > read);
     expect(t.people('Sample Clerk')).toHaveLength(3);
+    // The line is back: asked again some seconds later. The clock goes on, since the refused answer can still be on its way.
     down = false;
-    vi.setSystemTime(started + 75_000);
+    let now = started + 61_000;
     await until(
       () => t.people('Sample Clerk Four').some((h) => h.title === 'Sample Clerk Four'),
-      () => t.searches.askRecords('sample clerk'),
+      () => {
+        vi.setSystemTime((now += 1_000));
+        t.searches.askRecords('sample clerk');
+      },
     );
   });
 
@@ -219,7 +223,8 @@ describe('staff and tasks in the live search', () => {
     me = holds({ 'Admin users': ['View'], Roles: ['View'], Permissions: ['View', 'Grant'] });
     await t.access.refresh();
     expect(t.tasks('create account')).toHaveLength(1);
-    expect(t.tasks('new role')).toHaveLength(1);
+    // First of all: words that mean the same find other tasks too, further down.
+    expect(t.tasks('new role')[0]).toBe('New role /access/roles/new');
   });
 
   it('"status labels" finds Status labels, not Barangays', async () => {

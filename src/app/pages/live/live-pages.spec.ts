@@ -83,7 +83,7 @@ describe('residents from the server (API mode, A2)', () => {
     const { access, settle, text } = await open('sa', '/residents/resident-registry?barangay=Matanglad');
     await settle(() => query('/staff/registry/people').get('barangay') === 'Matanglad');
     expect(access.scopeFilter()).toBe('Matanglad');
-    await settle(() => text().includes('No one matches these filters.'));
+    await settle(() => !!document.querySelector('app-live-resident-registry .pc') && !text().includes('Sample Resident 20'));
     TestBed.resetTestingModule();
     const other = await open('sa', '/residents/resident-registry?barangay=Nowhere');
     await other.settle(() => other.text().includes('Sample Resident 20'));

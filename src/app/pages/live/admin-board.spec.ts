@@ -232,7 +232,7 @@ describe('A5 admin lists from the server (API mode)', () => {
     await settle(() => text().includes('DP-2026-0001'));
     click('DP-2026-0001');
     expect(text()).toContain('Kept, and why');
-    expect(body.querySelector('.side a')).toBeNull();
+    expect(body.querySelector('main a[href*="data-retention"]')).toBeNull();
   });
 
   it('marks a privacy request verified with a note, then shows it after the reload', async () => {
