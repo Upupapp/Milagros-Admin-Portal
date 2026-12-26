@@ -100,7 +100,7 @@ const PAGE = 50;
       }
       <!-- Also with no row shown: on an older server the search and To refund are filtered here, so the next page can hold a match. -->
       @if (next()) { <div class="wrap" style="justify-content: center"><button type="button" class="btn" [disabled]="loading()" (click)="more()">{{ loading() ? 'Loading…' : 'Show more payments' }}</button></div> }
-      <p class="muted">Online payment isn’t switched on yet, so nobody is charged online.</p>
+      <p class="muted">No real money is charged online yet.</p>
     </section>
     @if (confirming(); as p) {
       <app-confirm-dialog [title]="cashInstead(p) ? 'Record ' + p.request_reference + ' as paid at the counter?' : 'Mark ' + p.ref + ' paid?'" confirmLabel="Mark paid" [busy]="busy()" [disabled]="!orOk()" (confirm)="markPaid(p)" (cancel)="confirming.set(null)">

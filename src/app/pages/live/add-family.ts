@@ -355,7 +355,7 @@ export class AddFamily {
     if (!this.account() && e instanceof ApiError && e.code === 'ALREADY_IN_REGISTRY')
       return (
         at +
-        ' is in the records already. Close this and search for them by name to check them in. If the search doesn’t show them, add another adult of the family as the head.'
+        ' is in the records already. Close this and search for them by name to check them in. If the search doesn’t show them, add another person of the family as the head, also a child. If nobody else came, write their name on paper and ask the Super Admin to correct the record.'
       );
     if (stage === 'member' && noAnswer(e))
       return 'No answer came, so ' + at + ' may have been added. Press Add and check in again to go on; nobody is added twice.';

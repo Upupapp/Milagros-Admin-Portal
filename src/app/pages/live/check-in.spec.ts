@@ -560,6 +560,30 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     );
     expect(text()).toContain('Add them as a new family, so that nobody waits at the door.');
     expect(button('Add family')).toBeDefined();
+    // The next name is being looked up: what was said about the last one goes, as its rows do.
+    let answer!: (v: object) => void;
+    evacuation['identities'].mockReturnValueOnce(new Promise((r) => (answer = r)));
+    page.type('Rosa');
+    await shows('Searching…');
+    expect(text()).not.toContain('can’t be checked in');
+    answer({ items: [], next_cursor: null, unavailable: 0 });
+    await shows('No family found for “Rosa”');
+    expect(text()).not.toContain('can’t be checked in');
+  });
+
+  it('only a part of a long list was looked at (26 Dec 2026): nobody is told to add a family that may stand further on', async () => {
+    const p = person();
+    p.tabs['residents']!.items['Resident registry'] = ['View', 'Edit'];
+    current.set(p);
+    signedIn.set(p);
+    let n = 0;
+    evacuation['identities'].mockImplementation(async () => ({ items: [], next_cursor: 'page-' + ++n, unavailable: n === 1 ? 1 : 0 }));
+    await open();
+    await until(() => page.officesRead(), tick);
+    page.type('Sam');
+    await shows('Looked at part of the list. Type more of the name.');
+    expect(text()).toContain('1 family with this name can’t be checked in: the household record needs correcting first.');
+    expect(text()).not.toContain('Add them as a new family');
   });
 
   it('edge check J13 (25 Dec 2026): a name too long for the server is said to be too long, never "No family found"', async () => {

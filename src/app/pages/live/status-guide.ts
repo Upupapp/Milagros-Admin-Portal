@@ -184,7 +184,7 @@ export const STATUS_KINDS: StatusKind[] = [
       { when: 'If the account is closed', words: ['Blocked'] },
     ],
     know: [
-      'The app’s Menu says Unverified until the ID is accepted, also while staff still have to check it. Look in the verification queue before you ask for an ID again.',
+      'The app’s Menu says Unverified while staff still have to check an ID. Look in the verification queue before you ask for an ID again.',
       'Asking for documents and assistance needs a verified account. Reporting an emergency does not.',
       'There is no appeal. The resident corrects what was wrong and sends the ID again.',
     ],
@@ -345,7 +345,9 @@ export const STATUS_KINDS: StatusKind[] = [
       'The app doesn’t list an online payment that failed or expired. While the request is open, it shows the fee as Not paid yet.',
     ],
     rows: [
-      row('Pending', 'The fee is not paid yet.', 'The resident', 'pays in the app or at the cashier.', { app: 'Not paid yet' }),
+      row('Pending', 'The fee is not paid yet.', 'The resident', 'pays in the app or at the cashier.', {
+        app: 'Not paid yet, but Payment pending in My requests',
+      }),
       row('Paid', 'The money arrived. The receipt is in the app.', 'The office', 'goes on with the request.'),
       row('Failed', 'The online payment did not go through.', 'The resident', 'tries again, or pays at the cashier.'),
       row(

@@ -190,6 +190,11 @@ describe('Settings › Barangays (API mode)', () => {
     expect(row('Calumpang').text).toContain('Also called Taisan');
     find('captain of');
     expect(names()).toEqual(['Tawad']);
+    // The number a caller reads out, typed any way (26 Dec 2026).
+    for (const typed of ['0917 000 0025', '09170000025', '+639170000025']) {
+      find(typed);
+      expect(names(), typed).toEqual(['Tawad']);
+    }
     find('zzz');
     expect(page()).toContain('No barangay matches this.');
     press('Show all 27');
