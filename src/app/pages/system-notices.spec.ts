@@ -290,13 +290,22 @@ describe('Post a notice to all staff (API builds)', () => {
       i.value = v;
       i.dispatchEvent(new Event('input'));
     };
+    /** The notice is written in a pop-up that the "Notice to all staff" button opens. */
+    const openPop = () => {
+      Array.from(el.querySelectorAll<HTMLButtonElement>('button'))
+        .find((b) => b.textContent!.trim() === 'Notice to all staff')!
+        .click();
+      f.detectChanges();
+    };
+    openPop();
+    expect(el.querySelector('[role=dialog] h2')!.textContent).toBe('Post a notice to all staff');
     set('input[name=title]', 'Planned maintenance');
     set('textarea[name=detail]', 'Slow for an hour on Sunday night.');
     set('input[name=link]', '/sakuna/hotlines');
     f.detectChanges();
     el.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
     await until(
-      () => api.post.mock.calls.length === 1 && !el.querySelector<HTMLInputElement>('input[name=title]')!.value,
+      () => api.post.mock.calls.length === 1 && !el.querySelector('[role=dialog]'),
       () => f.detectChanges(),
     );
     const first = api.post.mock.calls[0][1] as { client_uuid: string };
@@ -308,6 +317,8 @@ describe('Post a notice to all staff (API builds)', () => {
     });
     // A refusal names the field; sending the same words again reuses the id, a new notice gets a new one.
     api.post.mockRejectedValueOnce(new ApiError(400, 'VALIDATION_FAILED', 'bad', [{ path: '/title', message: 'Required' }]));
+    openPop();
+    expect(el.querySelector<HTMLInputElement>('input[name=title]')!.value).toBe('');
     set('input[name=title]', ' x ');
     f.detectChanges();
     el.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
@@ -329,6 +340,7 @@ describe('Post a notice to all staff (API builds)', () => {
   it('is not shown to anyone but the Super Admin, nor while the Super Admin views the portal as someone else', () => {
     const { el } = mount(person, server([]));
     expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelector('button')).toBeNull();
     TestBed.resetTestingModule();
     const sa = { ...person, id: 'sa', superAdmin: true, role: 'Super Admin' };
     TestBed.configureTestingModule({

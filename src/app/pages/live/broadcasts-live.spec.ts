@@ -249,7 +249,8 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     click('Water interruption');
     expect(text()).toContain('No water in Tawad from 1 to 5 PM.');
     click('+ New broadcast');
-    expect(body.querySelector<HTMLInputElement>('form input[type=text], .card input[type=text]')!.value).toBe('');
+    // The Title box is a text area that grows with its text (owner, 27 Dec 2026).
+    expect(body.querySelector<HTMLTextAreaElement>('[role=dialog] textarea[maxlength="120"]')!.value).toBe('');
   });
 
   it('while one is sending, re-reads only that one with its own GET, not the list or the finished and later ones', async () => {
@@ -287,12 +288,12 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     let dialog = body.querySelector('[role=alertdialog]')!.textContent!.replace(/\s+/g, ' ');
     expect(dialog).toContain('goes now to the app inbox of every resident with an app account in the whole LGU.');
     click('Cancel', '[role=alertdialog] button');
-    const select = Array.from(body.querySelectorAll('label'))
-      .find((l) => l.textContent!.includes('Shown under'))!
-      .querySelector('select')!;
-    select.value = 'balita';
-    select.dispatchEvent(new Event('change'));
+    const tile = Array.from(body.querySelectorAll<HTMLButtonElement>('[aria-label="Shown under"] button')).find(
+      (t) => t.querySelector('b')!.textContent!.trim() === 'Balita',
+    )!;
+    tile.click();
     click('Send broadcast');
+    expect(tile.getAttribute('aria-pressed')).toBe('true');
     dialog = body.querySelector('[role=alertdialog]')!.textContent!.replace(/\s+/g, ' ');
     expect(dialog).toContain(
       'goes now only to residents in the whole LGU who turned on Balita notices in the app. Everyone else is skipped',
