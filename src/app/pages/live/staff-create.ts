@@ -593,6 +593,8 @@ export class StaffCreatePage {
     if (!this.roles().length) return this.told.set("The list of roles couldn't be read. " + this.rolesProblem());
     const said = await this.staff.again(n, this.roles()),
       now = this.staff.made().find((x) => x.person_id === n.person_id);
+    // The last one of the list was deleted meanwhile: the list is gone, so it is said above the form.
+    if (said && !this.staff.made().length) return this.notice.set(said);
     this.told.set(said || (now?.given && now.role ? `${n.name} has the role ${now.role.title} now.` : ''));
   }
 

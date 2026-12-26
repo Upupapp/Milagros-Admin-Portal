@@ -137,8 +137,13 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
     };
     const url = () => TestBed.inject(Router).url;
     const toasts = () => TestBed.inject(Toasts).list();
-    /** The lists the page opens with are in. */
-    const ready = () => settle(() => !!el().querySelector('form') && !text().includes('Reading the roles') && api.calls.some(readsAll));
+    /** The lists the page opens with are in, or it says that this person may not. */
+    const ready = () =>
+      settle(() =>
+        el().querySelector('form')
+          ? !text().includes('Reading the roles') && api.calls.some(readsAll)
+          : text().includes("You can't create staff accounts"),
+      );
     if (el().querySelector('form')) await ready();
     const look = { el, text, field, box, button, link, url, toasts },
       act = { access, signIn, go, type, choose, press, tick, fill };
@@ -392,7 +397,18 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
       await p.says("No answer came back, so we don't know yet if the account was made.");
       expect(p.button('Create account')).toBeUndefined();
       expect(p.el().querySelector('fieldset')!.disabled).toBe(true);
-      expect(notes()).toHaveLength(1);
+      // What this tab keeps until then: what was typed and chosen, nothing else.
+      expect(notes().map((k) => JSON.parse(sessionStorage.getItem(k)!))).toEqual([
+        [
+          {
+            name: 'MDRRMO Staff 3',
+            email: 'mdrrmo3@milagros-admin.test',
+            role: { key: 'treasury-clerk', title: 'Treasury clerk' },
+            scope: 'lgu',
+            account: null,
+          },
+        ],
+      ]);
       p.press('Check again');
       await p.settle(() => p.url().startsWith('/access/admin-users?person='));
       expect(staff.sent('POST', NEW)).toHaveLength(1);
@@ -828,6 +844,148 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
         'Other roles',
       ]);
     });
+
+    it('has a role that was renamed meanwhile: its new name is used', async () => {
+      const p = await open();
+      p.fill();
+      staff.roles = staff.roles.map((r) => (r.key === 'treasury-clerk' ? { ...r, title: 'Treasury staff' } : r));
+      p.press('Create account');
+      await p.settle(() => p.url().startsWith('/access/admin-users?person='));
+      expect(staff.sent('POST', NEW)).toEqual([expect.objectContaining({ role_title: 'Treasury staff' })]);
+      expect(p.toasts()[0].text).toContain("MDRRMO Staff 3's account is ready with the role Treasury staff.");
+    });
+
+    it('is empty: a link to Roles, and Create waits', async () => {
+      staff.roles = [];
+      const p = await open();
+      p.fill();
+      expect(p.text()).toContain('There are no roles yet');
+      expect(p.link('Make one in Roles')).toBe('/access/roles');
+      expect(p.text()).toContain('Still needed: role.');
+      expect(p.button('Create account')!.disabled).toBe(true);
+    });
+  });
+
+  describe('what else can happen while making one', () => {
+    it('Enter sends the form only once it is complete, and pressing twice makes one account', async () => {
+      const p = await open();
+      const enter = () =>
+        p
+          .el()
+          .querySelector('form')!
+          .dispatchEvent(new Event('submit', { cancelable: true }));
+      p.type('staff-name', 'MDRRMO Staff 3');
+      enter();
+      expect(p.text()).toContain('Still needed: email and role.');
+      p.fill();
+      enter();
+      enter();
+      await p.settle(() => p.url().startsWith('/access/admin-users?person='));
+      expect(staff.sent('POST', NEW)).toHaveLength(1);
+    });
+
+    it('no connection when it is pressed: nothing is sent, and the same press works when it is back', async () => {
+      const p = await open();
+      p.fill();
+      staff.next('GET', /^\/staff\/roles$/, lost);
+      p.press('Create account');
+      await p.says('Nothing was sent.');
+      expect(staff.sent('POST', NEW)).toEqual([]);
+      p.press('Create account');
+      await p.settle(() => p.url().startsWith('/access/admin-users?person='));
+    });
+
+    it('an old message goes as soon as something is changed', async () => {
+      const p = await open();
+      p.fill('barangay-secretary');
+      p.tick('Bacolod');
+      const changes = [
+        () => p.tick('Tawad'),
+        () => p.choose('staff-role', 'barangay-treasurer'),
+        () => p.type('staff-email', 'mdrrmo4@milagros-admin.test'),
+      ];
+      for (const change of changes) {
+        staff.next('POST', NEW, () => envelope(429, 'RATE_LIMITED'));
+        p.press('Create account');
+        await p.settle(() => !!p.el().querySelector('.note.bad'));
+        change();
+        expect(p.el().querySelector('.note.bad')).toBeNull();
+      }
+    });
+
+    it('a name and an email of two other people: both are said at once', async () => {
+      staff.add('MDRRMO Staff 3', null);
+      staff.add('Treasury Staff 1', 'mdrrmo3@milagros-admin.test');
+      const p = await open();
+      p.fill();
+      await p.says('MDRRMO Staff 3 already has an account.');
+      await p.says('This email already has an account: Treasury Staff 1.');
+      expect(p.el().querySelectorAll('[aria-invalid=true]')).toHaveLength(2);
+    });
+
+    it('the list of barangays could not be read: says so where they are ticked, with Try again', async () => {
+      staff.next('GET', /^\/staff\/access\/catalog$/, () => envelope(503, 'UNAVAILABLE'));
+      const p = await open();
+      p.fill('barangay-secretary');
+      expect(p.text()).toContain("The list of barangays couldn't be read.");
+      expect(p.button('Create account')!.disabled).toBe(true);
+      p.press('Try again');
+      await p.settle(() => p.el().querySelectorAll('.ticks input').length === 4);
+      expect(p.field('staff-name').value).toBe('MDRRMO Staff 3');
+      p.tick('Bara');
+      expect(p.button('Create account')!.disabled).toBe(false);
+    });
+
+    it('somebody changed the new account before its role arrived: it is read again, then the role is given', async () => {
+      const p = await open();
+      p.fill();
+      staff.next('POST', ROLE, (answer) => {
+        staff.people[0].version = 5;
+        return answer();
+      });
+      p.press('Create account');
+      await p.says("They have no role yet. It couldn't be given:");
+      p.press('Give the role now');
+      await p.says('Ready: MDRRMO Staff 3.');
+      expect(staff.people[0]).toMatchObject({ role_key: 'treasury-clerk', version: 6 });
+    });
+
+    it('the new account was deleted before its role arrived: says so, and the form is there again', async () => {
+      const p = await open();
+      p.fill();
+      staff.next('POST', ROLE, () => envelope(404, 'NOT_FOUND'));
+      p.press('Create account');
+      await p.says('They have no role yet.');
+      staff.people.splice(0, 1);
+      p.press('Give the role now');
+      await p.says("MDRRMO Staff 3's account was deleted.");
+      await p.holds('staff-name', '');
+      expect(p.text()).not.toContain('Made just now');
+    });
+
+    it('their page does not open on a weak line: they are ready all the same, with the link', async () => {
+      const p = await open();
+      p.fill();
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockRejectedValue(new Error('Failed to fetch'));
+      p.press('Create account');
+      await p.says('Ready: MDRRMO Staff 3.');
+      expect(p.link('Open MDRRMO Staff 3')).toBe('/access/admin-users?person=' + staff.people[0].person_id);
+      expect(p.button('Add another account')).toBeDefined();
+    });
+
+    it.each(['{', '[{"name":1}]', '{"name":"MDRRMO Staff 3"}'])('a broken note in the browser is ignored: %s', async (broken) => {
+      const p = await open();
+      p.fill();
+      staff.next('POST', NEW, lost);
+      staff.next('GET', NEW, lost);
+      p.press('Create account');
+      await p.says("we don't know yet if the account was made");
+      sessionStorage.setItem(notes()[0], broken);
+      const q = await reload();
+      expect(q.text()).not.toContain("we don't know yet");
+      expect(q.el().querySelector('fieldset')!.disabled).toBe(false);
+      expect(q.button('Create account')).toBeDefined();
+    });
   });
 
   it('someone who can not give roles: says who does, and the next time the form is empty (N17)', async () => {
@@ -883,6 +1041,13 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
       expect(staff.people).toEqual([]);
       expect(notes()).toEqual([]);
     });
+
+    it('the server lets nobody give access right now: the same card, not a form that would refuse', async () => {
+      staff.grant = false;
+      const p = await open();
+      expect(p.text()).toContain("You can't create staff accounts");
+      expect(p.el().querySelector('form')).toBeNull();
+    });
   });
 
   it('a browser that keeps nothing makes the account all the same (N28)', async () => {
@@ -906,5 +1071,19 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
     // One page heading, no words of the system.
     expect(p.el().querySelectorAll('h1')).toHaveLength(1);
     expect(p.text()).not.toMatch(/outcome|roster|lookup|submission|unresolved/i);
+    // The same place again without a role.
+    p.choose('staff-role', '');
+    expect(gives()).toContain('Choose a role to see what this person can open.');
+    // The star is not read aloud, and both boxes stop at what the server takes.
+    expect(Array.from(p.el().querySelectorAll('.req-mark')).every((x) => x.getAttribute('aria-hidden') === 'true')).toBe(true);
+    expect([p.field('staff-name').maxLength, p.field('staff-email').maxLength]).toEqual([120, 320]);
+  });
+
+  it('shows what the role gives also when the names of offices could not be read', async () => {
+    staff.next('GET', /coordination-context/, () => envelope(503, 'UNAVAILABLE'));
+    const p = await open();
+    p.choose('staff-role', 'mdrrmo-staff');
+    expect(p.el().querySelector('.gives')!.textContent).toContain('Sakuna');
+    expect(p.text()).not.toContain("couldn't be read");
   });
 });
