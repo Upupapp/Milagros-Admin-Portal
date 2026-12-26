@@ -390,7 +390,8 @@ export class ReliefPhysicalModel {
   async loadHistory() {
     const c = this.context(),
       old = this.history();
-    if (this.busy() || this.pending() || !c || old?.next_cursor === null) return;
+    // Looking back waits only for this request's own unconfirmed step, not for another request's (26 Dec 2026).
+    if (this.busy() || this.pending()?.intake_id === this.id || !c || old?.next_cursor === null) return;
     const epoch = this.epoch;
     this.busy.set(true);
     try {

@@ -165,6 +165,15 @@ describe('explicit program rule configuration', () => {
     page.reviewed.set(true);
     page.publish();
     expect(emit).not.toHaveBeenCalled();
+    // The same while another program's change waits to be checked (26 Dec 2026).
+    fixture.componentRef.setInput('uncertain', '');
+    fixture.componentRef.setInput('blocked', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page.reviewed.set(true);
+    page.publish();
+    expect(emit).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).not.toContain('Check if it was saved');
   });
   it('preserves unsaved local draft on revision change and requires deliberate replacement', async () => {
     const { fixture, page } = await setup('ready');

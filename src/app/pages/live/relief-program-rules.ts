@@ -73,7 +73,8 @@ import { NotHere } from '../not-here';
           [context]="context"
           [busy]="model.busy()"
           [error]="model.error()"
-          [uncertain]="model.pending()?.uuid ?? ''"
+          [blocked]="pendingElsewhere()"
+          [uncertain]="pendingElsewhere() ? '' : (model.pending()?.uuid ?? '')"
           [conflict]="model.conflict() || model.storageError()"
           [impact]="impact()"
           [impactFailed]="impactFailed()"
@@ -183,7 +184,9 @@ export class ReliefProgramRulesPage {
   protected readonly impactFailed = signal(false);
   private readonly operationsApi = inject(ReliefOperationsApi);
   async dispatch(intent: RuleEditorIntent) {
-    if (!this.canView() || !this.enabled || this.pendingElsewhere()) return;
+    if (!this.canView() || !this.enabled) return;
+    // Another program's change waits to be checked: only saving stops. Before 26 Dec 2026 Refresh did nothing then either.
+    if (this.pendingElsewhere() && !['impact', 'compare', 'refresh'].includes(intent.kind)) return;
     switch (intent.kind) {
       case 'save': {
         if (await this.model.save(ruleDraftToForm(intent.draft), intent.expected_version, intent.expected_material_version)) {

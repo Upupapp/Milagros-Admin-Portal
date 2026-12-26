@@ -203,7 +203,10 @@ export class ReliefDecisionPage {
     }
   }
   async dispatch(intent: DecisionEditorIntent) {
-    if (!this.canView() || !this.enabled || this.pendingElsewhere()) return;
+    if (!this.canView() || !this.enabled) return;
+    // While another request's decision waits to be checked nothing is saved here; opening another step and reading again still
+    // work (26 Dec 2026: those buttons did nothing then, and said nothing).
+    if (this.pendingElsewhere() && !['coverage', 'mapping', 'physical', 'compare', 'refresh'].includes(intent.kind)) return;
     let ok = false;
     switch (intent.kind) {
       case 'approve':

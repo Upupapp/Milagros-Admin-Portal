@@ -966,7 +966,10 @@ export class LiveCentreConfiguration {
     if (this.busy() || !this.actorMatches()) return;
     const p = this.pending(),
       uuid = p?.uuid || this.manual().trim();
-    if (!uuid) return;
+    if (!uuid) {
+      this.notice.set('Nothing of yours is waiting to be checked. To look up an earlier save, type its reference first.');
+      return;
+    }
     this.busy.set(true);
     this.errors.set([]);
     try {

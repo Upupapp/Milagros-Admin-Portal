@@ -117,7 +117,9 @@ export class ReliefCoveragePage {
     else void this.model.initialize(this.access.current().id, this.id());
   }
   async dispatch(intent: CoverageEditorIntent) {
-    if (!this.canView() || !this.enabled || this.pendingElsewhere()) return;
+    if (!this.canView() || !this.enabled) return;
+    // Another request's check waits to be confirmed: only saving stops; reading further and the decision stay open (26 Dec 2026).
+    if (this.pendingElsewhere() && !['sources', 'entries', 'compare', 'refresh', 'decision'].includes(intent.kind)) return;
     let ok = false;
     switch (intent.kind) {
       case 'add_entry':

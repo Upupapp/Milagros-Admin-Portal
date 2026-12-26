@@ -133,6 +133,28 @@ describe('Final-QA F-3: entries survive a renewed evaluation', () => {
     page.reviewed.set(true);
     expect(page.canDecide()).toBe(true);
   });
+  it('26 Dec 2026: also when Approve was chosen for the reviewer, who only ticked the box and pressed it', async () => {
+    const { fixture, page } = await setup();
+    await show(fixture, eligible());
+    expect(page.form().decision).toBe('approve');
+    page.reviewed.set(true);
+    const emit = vi.spyOn(page.action, 'emit');
+    page.decide();
+    expect(emit).toHaveBeenCalledOnce();
+    // The request was read again just before sending: a colleague had changed it, so nothing went out.
+    const r = eligible();
+    r.intake.version = 4;
+    r.evaluation!.intake_version = 4;
+    await show(fixture, r);
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('The details changed since you checked them');
+    expect(text).toContain('Changed: the request, the eligibility result.');
+    expect(text).toContain('Nothing was sent.');
+    expect(page.form()).toMatchObject({ decision: 'approve', quantity: '1.000' });
+    page.adopt();
+    page.reviewed.set(true);
+    expect(page.canDecide()).toBe(true);
+  });
   it('drops a stale changed notice once the decision is recorded', async () => {
     const { fixture, page } = await filled();
     const r = eligible();
@@ -494,6 +516,13 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
     await fixture.whenStable();
     button('Save refusal').click();
     expect(intents).toEqual([{ kind: 'make-up-refuse', reason: 'SYNTHETIC: given at the centre' }]);
+    // While an earlier step waits to be checked nothing can be saved here, so the buttons are grey (26 Dec 2026).
+    fixture.componentRef.setInput('blocked', true);
+    fixture.detectChanges();
+    expect(button('Save refusal').disabled).toBe(true);
+    button('Cancel').click();
+    fixture.detectChanges();
+    expect(['Approve the make-up pack', 'Refuse'].map((t) => button(t).disabled)).toEqual([true, true]);
   });
   it('FI-30: the person who asked, or someone without Approve make-up packs, sees who approves it, not the buttons', async () => {
     const { fixture } = await setup();
