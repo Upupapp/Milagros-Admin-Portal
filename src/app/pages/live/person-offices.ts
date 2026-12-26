@@ -399,10 +399,9 @@ export class PersonOffices {
   }
 
   // Saving.
-  /** Holds on to what is about to be saved: once the ticks are saved, an office would no longer count as coming along with them. */
-  hold() {
-    const now = this.changed();
-    this.touched.update((t) => now.reduce((all, r) => withOne(all, r.d.key, r.want), t));
+  /** Holds on to what is still to be saved: once the ticks are saved, an office would no longer count as coming along with them. */
+  hold(rows: readonly OfficeRow[] = this.changed()) {
+    this.touched.update((t) => rows.reduce((all, r) => withOne(all, r.d.key, r.want), t));
   }
   private forget(key: OfficeDomain) {
     this.touched.update((t) => withoutOne(t, key));
@@ -426,7 +425,8 @@ export class PersonOffices {
         void this.readOne(key, true);
       },
       look: async () => {
-        const now = await this.readOne(key);
+        // Quietly: when it can't be read either, the page says so once, beside Check now, and not here with a second button.
+        const now = await this.readOne(key, true);
         if (now.state !== 'ok' || !now.held) throw now.error;
         if (sameIds(now.held.office_ids, sent.office_ids) && sameIds(now.held.extra, sent.extra)) {
           this.forget(key);

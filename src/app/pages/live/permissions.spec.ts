@@ -339,6 +339,31 @@ describe("one staff member's page", () => {
     ]);
   });
 
+  it('a refused save holds on to nothing: with the tick back, neither its office nor the relief review waits any more', async () => {
+    gives({
+      sakuna: {
+        subs: ['relief-and-logistics', 'command-and-response'],
+        items: { 'Relief & logistics': ['View', 'Release relief'], 'Command & response': ['View'] },
+      },
+    });
+    held.command = { version: 1, office_ids: [MDRRMO.id], extra: null };
+    reviews = [{ id: 'r1', version: 2, active: true }];
+    const { ready, section, page, tick, bar, press, settle, text } = await open();
+    await ready();
+    await settle(() => reads('/staff/relief-intake-assignments/rosa') > 0);
+    section('Sakuna');
+    tick(page('relief-and-logistics'));
+    await settle(() => bar().includes('1 to take away, offices for Relief & logistics, 1 relief review to take off'));
+    first = (c) => (c.method === 'PUT' ? envelope(403, 'MISSING_ACTION', 'You need Revoke') : undefined);
+    press('Save');
+    await settle(() => bar().includes('Not saved: what they can do.'));
+    // What goes along is still a choice, and it goes back with the tick.
+    expect(text('.needs')).toContain('Also take off their offices for Relief & logistics and 1 relief review');
+    tick(page('relief-and-logistics'));
+    expect(bar()).toBe('');
+    expect(api.calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
+  });
+
   it('someone else saved first: my ticks stand on top of theirs, theirs is named and kept, and Save goes on', async () => {
     const { ready, section, page, tick, bar, press, settle, router } = await open();
     await ready();
@@ -358,6 +383,28 @@ describe("one staff member's page", () => {
     press('Save');
     await settle(() => router.url.startsWith('/access/admin-users'));
     expect(puts(GRANTS).at(-1)).toMatchObject({ expected_version: 9, tabs: { sakuna: { subs: [...theirs.subs, 'hotlines'] } } });
+  });
+
+  it('someone else saved the same and more: nothing is left to save, and the page says so', async () => {
+    const { ready, section, page, tick, bar, press, settle, text } = await open();
+    await ready();
+    section('Sakuna');
+    tick(page('hotlines'));
+    held.damage = { version: 1, office_ids: [MSWDO.id], extra: [] };
+    first = (c) => {
+      if (c.method !== 'PUT') return undefined;
+      first = null;
+      const { subs, items } = (c.body as { tabs: Record<string, TabGrant> }).tabs['sakuna'],
+        theirs = { subs: [...subs, 'damage-and-needs'], items: { ...items, 'Damage & needs': ['View'] } };
+      user = { ...user, version: 9, person: { ...user.person, tabs: { sakuna: theirs } } };
+      return undefined;
+    };
+    press('Save');
+    await settle(() => text().includes('Someone else saved the same meanwhile, so nothing is left to save.'));
+    expect(bar()).toBe('');
+    expect(page('hotlines').checked).toBe(true);
+    expect(page('damage-and-needs').checked).toBe(true);
+    expect(puts(GRANTS)).toHaveLength(1);
   });
 
   it('only their number moved on (their name was changed): saved without a word about it', async () => {
@@ -404,6 +451,27 @@ describe("one staff member's page", () => {
     expect(save.disabled).toBe(false);
     expect(page('hotlines').checked).toBe(true);
     expect(puts(GRANTS)).toHaveLength(1);
+  });
+
+  it('while nobody knows whether it was saved nothing else can be changed, so the bar with Check now stays', async () => {
+    const { ready, section, page, tick, press, settle, bar, body } = await open();
+    await ready();
+    section('Sakuna');
+    tick(page('hotlines'));
+    first = (c) => (c.path.startsWith('/staff/users/') ? envelope(503, 'UNAVAILABLE') : undefined);
+    press('Save');
+    await settle(() => bar().includes("we don't know if it was saved"));
+    expect(page('hotlines').disabled).toBe(true);
+    expect(page('damage-and-needs').disabled).toBe(true);
+    press('Offices', 'app-person-tabs a');
+    const offices = () => body.querySelector<HTMLSelectElement>('select[aria-label="Offices for Relief & logistics"]');
+    await settle(() => !!offices());
+    expect(offices()!.disabled).toBe(true);
+    expect(bar()).toContain('Check now');
+    first = null;
+    press('Check now');
+    await settle(() => bar().includes("it wasn't saved"));
+    expect(offices()!.disabled).toBe(false);
   });
 
   it('a save that is refused says why beside Save, and what was ticked stays', async () => {
@@ -668,6 +736,27 @@ describe("one staff member's page", () => {
     expect(puts(GRANTS)).toHaveLength(1);
   });
 
+  it('Offices: no answer for one section is one message with one button, and Check now finds that it was saved', async () => {
+    const { ready, section, page, tick, bar, press, settle, text, router } = await open();
+    await ready();
+    section('Sakuna');
+    tick(page('command-and-response'));
+    await settle(() => bar().includes('offices for Incident reports'));
+    first = (c) => {
+      if (!c.path.startsWith('/staff/command-office-access')) return undefined;
+      if (c.method === 'PUT') held.command = { version: 1, office_ids: [MDRRMO.id], extra: null };
+      return envelope(503, 'UNAVAILABLE');
+    };
+    press('Save');
+    await settle(() => bar().includes("we don't know if it was saved"));
+    expect(bar()).toContain('Saved: what they can do. Not known yet: the offices for Incident reports.');
+    expect(text()).not.toContain("couldn't be read");
+    first = null;
+    press('Check now');
+    await settle(() => router.url.startsWith('/access/admin-users'));
+    expect(puts('/staff/command-office-access/rosa')).toHaveLength(1);
+  });
+
   it('Emergency contacts: read when the tab opens, chosen by name, and saved with the page', async () => {
     gives({ sakuna: { subs: ['coordination-directory'], items: { 'Coordination directory': ['View'] } } });
     held = {};
@@ -719,6 +808,68 @@ describe("one staff member's page", () => {
       { lgu: false, office_ids: [MDRRMO.id], barangay_ids: ['tawad', 'bacolod'] },
     ]);
     expect(said.mock.calls[0][0]).toContain('They see the emergency contacts of MDRRMO.');
+  });
+
+  it('Emergency contacts given just now: they come along right after the ticks, also when the save stops there', async () => {
+    const { ready, section, page, tick, press, settle, bar } = await open();
+    await ready();
+    section('Sakuna');
+    tick(page('coordination-directory'));
+    tick(page('command-and-response'));
+    await settle(() => bar().includes('offices for Incident reports'));
+    first = (c) =>
+      c.method === 'PUT' && c.path.startsWith('/staff/command-office') ? envelope(409, 'ASSIGNMENT_TARGET_DISABLED') : undefined;
+    press('Save');
+    await settle(() => bar().includes('Not saved: the offices for Incident reports.'));
+    expect(bar()).toContain(
+      'Saved: what they can do. They see the emergency contacts of MDRRMO. Not saved: the offices for Incident reports.',
+    );
+    expect(puts('/staff/coordination-access/rosa')).toHaveLength(1);
+  });
+
+  it('Emergency contacts given just now: they come along too when only Check now finds that the ticks were saved', async () => {
+    const { ready, section, page, tick, press, settle, bar, router } = await open();
+    await ready();
+    section('Sakuna');
+    tick(page('coordination-directory'));
+    tick(page('command-and-response'));
+    await settle(() => bar().includes('offices for Incident reports'));
+    first = (c) => {
+      if (!c.path.startsWith('/staff/users/')) return undefined;
+      if (c.method === 'PUT')
+        user = { ...user, version: 5, person: { ...user.person, tabs: (c.body as { tabs: Record<string, TabGrant> }).tabs } };
+      return envelope(503, 'UNAVAILABLE');
+    };
+    press('Save');
+    await settle(() => bar().includes("we don't know if it was saved"));
+    // Not called "not saved" while nobody knows it.
+    expect(bar()).toContain('Not known yet: what they can do.');
+    expect(bar()).not.toContain('Not saved: what they can do.');
+    first = null;
+    press('Check now');
+    await settle(() => bar().includes('The rest still waits: press Save.'));
+    expect(bar()).toContain('That was saved after all. They see the emergency contacts of MDRRMO.');
+    press('Save');
+    await settle(() => router.url.startsWith('/access/admin-users'));
+    expect(puts('/staff/coordination-access/rosa')).toHaveLength(1);
+    expect(puts('/staff/command-office-access/rosa')).toHaveLength(1);
+    expect(puts(GRANTS)).toHaveLength(1);
+  });
+
+  it('Emergency contacts given after their tab was looked at: the page never says that no contacts are chosen', async () => {
+    const { ready, section, page, tick, press, settle, router, body, bar, text } = await open();
+    await ready();
+    press('Emergency contacts', 'app-person-tabs a');
+    await settle(() => !!body.querySelector('app-person-contacts input[type=radio]'));
+    press('What they can do', 'app-person-tabs a');
+    await ready();
+    section('Sakuna');
+    tick(page('coordination-directory'));
+    expect(bar()).toContain('1 to give');
+    expect(text()).not.toContain('No emergency contacts are chosen for them');
+    press('Save');
+    await settle(() => router.url.startsWith('/access/admin-users'));
+    expect(puts('/staff/coordination-access/rosa')).toHaveLength(1);
   });
 
   it('something that is no longer in the portal is named, and goes with the next save; a server that refuses it gets a way out', async () => {

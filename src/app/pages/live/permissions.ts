@@ -55,9 +55,11 @@ const RELIEF_WORK = ['Approve relief', 'Release relief', 'Distribute relief', 'R
 const worksOnRelief = (tabs: Tabs) =>
   !!tabs['sakuna']?.subs.includes('relief-and-logistics') &&
   !!tabs['sakuna'].items['Relief & logistics']?.some((a) => RELIEF_WORK.includes(a));
+const seesContacts = (tabs: Tabs) => contactActions(tabs).includes('View');
 const lists = (rows: readonly OfficeRow[]) => (rows.length === 1 ? 'its list stays empty' : 'their lists stay empty');
 const labels = (rows: readonly OfficeRow[]) => listed(rows.map((r) => r.d.label));
 const few = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const sentences = (...all: string[]) => all.filter(Boolean).join(' ');
 
 /** Something a tick needs before it works, and the button that does it. */
 interface Need {
@@ -352,7 +354,8 @@ export class LivePermissionsPage {
   private otherNeeds(): Need[] {
     const out: Need[] = [],
       gone = this.gone();
-    if (this.contacts.empty() && this.tab() !== 'contacts')
+    // Emergency contacts ticked just now: their role's contacts come along with the save, so nothing is missing yet.
+    if (this.contacts.empty() && seesContacts(this.saved().tabs) && this.tab() !== 'contacts')
       out.push({
         key: 'contacts',
         text: 'No emergency contacts are chosen for them, so that list stays empty.',
@@ -387,7 +390,8 @@ export class LivePermissionsPage {
     () =>
       this.reviews.active().length > 0 &&
       this.reviews.mayTake() &&
-      (this.reviews.leaving() || (worksOnRelief(this.saved().tabs) && !worksOnRelief(this.draft().tabs))),
+      !worksOnRelief(this.draft().tabs) &&
+      (this.reviews.leaving() || worksOnRelief(this.saved().tabs)),
   );
   protected readonly along = computed(() => {
     const rows = this.offices.along(),
@@ -412,6 +416,11 @@ export class LivePermissionsPage {
       .filter(Boolean)
       .join(', '),
   );
+  /**
+   * Nothing is changed while it is saved, nor while nobody knows whether it was: "Check now" may put what is saved in its
+   * place. Only while there is a bar, as Check now stands in it.
+   */
+  protected readonly busy = computed(() => this.saving() || (!!this.lost() && !!this.waits()));
   /** Why the last save stopped; gone as soon as nothing waits any more. */
   protected readonly problem = linkedSignal({ source: () => !!this.waits(), computation: () => '' });
   protected readonly parts = computed<WaitingPart[]>(() =>
@@ -596,18 +605,12 @@ export class LivePermissionsPage {
     this.question.set(ask);
     if (ask) return;
     const epoch = this.epoch,
-      sees = (tabs: Tabs) => contactActions(tabs).includes('View'),
-      opened = sees(this.draft().tabs) && !sees(this.saved().tabs) && !this.contacts.changed(),
-      gave = this.given().length > 0 || this.offices.changed().length > 0,
-      also = this.superOnly();
+      gave = this.given().length > 0 || this.offices.changed().length > 0;
     this.saving.set(true);
     this.problem.set('');
     this.note.set('');
     await this.offices.settled();
     if (epoch !== this.epoch) return;
-    // Once the ticks are saved, neither the offices nor the reviews would know any more that they belong to this change.
-    this.offices.hold();
-    if (this.reviewsGo()) this.reviews.leaving.set(true);
     const person = this.target()!.person_id,
       steps: { name: string; part: () => SavePart }[] = [
         ...(this.ticked() ? [{ name: 'what they can do', part: () => this.ticks() }] : []),
@@ -619,24 +622,31 @@ export class LivePermissionsPage {
               .map((a) => ({ name: 'the relief review of ' + this.reviewName(a), part: () => this.reviews.part(person, a) }))
           : []),
       ],
-      done: string[] = [];
+      done: string[] = [],
+      said: string[] = [];
     for (const step of steps) {
       const part = step.part(),
         r = await savePart(part);
       if (epoch !== this.epoch) return;
       if (r.end === 'saved') {
         done.push(step.name);
+        said.push((await part.after?.()) ?? '');
+        if (epoch !== this.epoch) return;
         continue;
       }
       this.saving.set(false);
-      this.stopped(r, part, `${done.length ? `Saved: ${listed(done)}. ` : ''}${steps.length > 1 ? `Not saved: ${step.name}. ` : ''}`);
+      this.stopped(r, part, sentences(done.length ? `Saved: ${listed(done)}.` : '', ...said), steps.length > 1 ? step.name : '');
       return;
     }
-    await this.finish(epoch, { opened, gave, also });
+    this.finish(gave, said);
   }
-  private stopped(r: Exclude<SaveEnd, { end: 'saved' }>, part: SavePart, before = '') {
-    this.lost.set(r.end === 'unknown' ? part : null);
-    this.problem.set(before + r.text);
+  /** `before`: what this save did until then. `name`: what it stopped at, when there was more than one thing to save. */
+  private stopped(r: Exclude<SaveEnd, { end: 'saved' }>, part: SavePart, before = '', name = '') {
+    const unknown = r.end === 'unknown';
+    this.lost.set(unknown ? part : null);
+    // The bar goes with the last thing that waits, and what it says goes with it.
+    if (!this.waits()) return this.note.set(sentences(before, 'Someone else saved the same meanwhile, so nothing is left to save.'));
+    this.problem.set(sentences(before, name && `${unknown ? 'Not known yet' : 'Not saved'}: ${name}.`, r.text));
   }
   /** "Check now", after no answer came. */
   protected async check(): Promise<void> {
@@ -646,17 +656,35 @@ export class LivePermissionsPage {
     this.saving.set(true);
     const r = await lookUp(part);
     if (epoch !== this.epoch) return;
+    if (r.end !== 'saved') {
+      this.saving.set(false);
+      return this.stopped(r, part);
+    }
+    const said = (await part.after?.()) ?? '';
+    if (epoch !== this.epoch) return;
     this.saving.set(false);
-    if (r.end !== 'saved') return this.stopped(r, part);
     this.lost.set(null);
     this.problem.set('');
-    if (this.waits()) this.problem.set('That was saved after all. The rest still waits: press Save.');
-    else await this.finish(epoch, { opened: false, gave: true, also: '' });
+    if (this.waits()) this.problem.set(sentences('That was saved after all.', said, 'The rest still waits: press Save.'));
+    else this.finish(true, [said]);
   }
   private ticks(): SavePart {
     const t = this.target()!,
       base = this.saved(),
       sent = structuredClone(this.draft()),
+      opened = seesContacts(sent.tabs) && !seesContacts(base.tabs) && !this.contacts.changed(),
+      also = this.superOnly(),
+      along = this.offices.changed(),
+      reviewsGo = this.reviewsGo(),
+      epoch = this.epoch,
+      // Once the ticks are saved, neither the offices nor the reviews would know any more that they belong to this change.
+      arrived = (now: PermissionUserDetail) => {
+        // Somebody else's page is open by now: an answer that comes this late changes nothing there.
+        if (epoch !== this.epoch) return;
+        this.offices.hold(along);
+        if (reviewsGo) this.reviews.leaving.set(true);
+        this.take(now);
+      },
       body = (expected_version: number) => ({ scope: base.scope, tabs: sent.tabs, expected_version }),
       differ = (a: GrantDraft, b: GrantDraft) => {
         const d = permissionDiff(a, b);
@@ -674,15 +702,15 @@ export class LivePermissionsPage {
           if (differ(base, access(now)) || now.role_key !== t.role_key) throw e;
           return this.api.save(t.id, body(now.version));
         });
-        this.take(saved);
+        arrived(saved);
       },
       look: async () => {
         const now = await this.api.user(t.id);
         if (!differ(access(now), { ...sent, scope: access(now).scope })) {
-          this.take(now);
+          arrived(now);
           return 'saved';
         }
-        if (now.version === t.version) return 'same';
+        if (now.version === t.version || epoch !== this.epoch) return 'same';
         this.take(now);
         this.draft.set(rebased(this.saved(), base, sent, this.sections()));
         return 'other';
@@ -698,30 +726,39 @@ export class LivePermissionsPage {
           ].filter((x): x is string => !!x);
         return `Someone else saved this staff member meanwhile${what.length ? ' and ' + listed(what) : ''}. What you changed is still here, on top of that. Look at it, then press Save again.`;
       },
+      after: async () => sentences(also, opened ? await this.contactsCome() : ''),
     };
   }
   /** Today's server refuses every save while something is stored that the portal no longer has. */
   private wayOut() {
     return `They still have something that is no longer in the portal (${this.gone().join('; ')}), and the server takes no change until it is off. Go to their page in Admin users and press Back to the role, then tick here again what is extra.`;
   }
-  /** `opened`: Emergency contacts was given just now, so their role's contacts come along (as when the role is given). */
-  private async finish(epoch: number, { opened, gave, also }: { opened: boolean; gave: boolean; also: string }) {
+  /** Emergency contacts was given just now, so their role's contacts come along (as when the role is given). It answers what to say. */
+  private async contactsCome(): Promise<string> {
     const t = this.target()!,
       role = this.role(),
-      who = { personId: t.person_id, tabs: this.saved().tabs, scope: t.scope },
-      superAdmin = !!this.access.signedIn()?.superAdmin && !this.access.viewingAs(),
-      said = [also];
-    if (opened && role) {
-      said.push(
-        await fillContactsFromRole(this.coord, who, role.office, role.contacts ?? null, false, superAdmin, { key: role.key }).catch(
-          () => "Which emergency contacts they see couldn't be set. Choose them under Emergency contacts.",
-        ),
+      epoch = this.epoch,
+      // Their tab was looked at before: read afresh afterwards, or the page would go on saying that no contacts are chosen.
+      again = this.contacts.state() !== 'none',
+      superAdmin = !!this.access.signedIn()?.superAdmin && !this.access.viewingAs();
+    if (!role) return 'Check which emergency contacts they see, under Emergency contacts.';
+    if (again) this.contacts.start();
+    const who = { personId: t.person_id, tabs: this.saved().tabs, scope: t.scope },
+      said = await fillContactsFromRole(this.coord, who, role.office, role.contacts ?? null, false, superAdmin, { key: role.key }).catch(
+        () => "Which emergency contacts they see couldn't be set. Choose them under Emergency contacts.",
       );
-      if (epoch !== this.epoch) return;
-    } else if (opened) said.push('Check which emergency contacts they see, under Emergency contacts.');
+    if (again && epoch === this.epoch) {
+      this.contacts.start();
+      await this.contacts.read();
+    }
+    return said;
+  }
+  /** Everything is saved. `gave`: something was given, not only taken away. `said`: what else there is to know. */
+  private finish(gave: boolean, said: string[]) {
+    const t = this.target()!,
+      text = sentences(`Saved. ${t.name} sees the change ${ACCESS_CHANGE_SHOWS}.`, ...said);
     this.saving.set(false);
     this.typed.settled();
-    const text = [`Saved. ${t.name} sees the change ${ACCESS_CHANGE_SHOWS}.`, ...said].filter(Boolean).join(' ');
     // Something given just now that doesn't work yet: the page stays, with what is missing right under the message.
     if (gave && this.needs().some((n) => !n.info)) return this.note.set(text);
     this.toasts.success(text);
