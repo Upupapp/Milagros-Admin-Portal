@@ -5,7 +5,7 @@ import { describeError } from './api-client';
 import { contactActions } from './contacts-access';
 import { CoordinationApi, type CoordinationScope } from './coordination-api';
 import { OfficeAccessApi, type Ref } from './office-access-api';
-import { BRINGS_OFFICE, officeFor, roleGives, sectionsWithQueues } from './office-fill';
+import { givesEveryContact, officeFor, roleGives, sectionsWithQueues } from './office-fill';
 import { accessGap, accessLost, barangayChange, listWords, someNames } from './role-rules';
 import { type RoleOfficeKey, type RoleRecord, RolesApi } from './roles-api';
 
@@ -207,7 +207,7 @@ const sameContacts = (c: NonNullable<RoleRecord['contacts']>, area: Coordination
 /** Whether these contacts can have come with the role: the ones it sets or, where it sets none, those of its own office. */
 function cameWith(r: RoleRecord, area: CoordinationScope, officeList: readonly Ref[]): boolean {
   if (r.contacts) return sameContacts(r.contacts, area);
-  if (area.lgu) return BRINGS_OFFICE.has(r.key);
+  if (area.lgu) return givesEveryContact(r);
   const own = officeFor(r.office, officeList);
   return !own || sameIds(area.office_ids, [own.id]);
 }
