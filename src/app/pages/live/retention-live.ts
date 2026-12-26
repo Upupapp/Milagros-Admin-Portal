@@ -134,7 +134,7 @@ type Wanted = Pick<RetentionRule, 'action' | 'keep_days' | 'basis'>;
             <label [class.on]="choice() === 'keep'"><input type="radio" name="dr-choice" value="keep" [attr.data-dialog-start]="choice() === 'delete' ? null : ''" [checked]="choice() === 'keep'" (change)="choice.set('keep')" [attr.aria-invalid]="bad('choice')" /><span><b>Keep for good</b><span>Nothing is deleted.</span></span></label>
             @if (never()) { <p class="why">Audit entries are never deleted. They show who did what.</p> }
             @else {
-              <label [class.on]="choice() === 'delete'" [class.off]="!safe()"><input type="radio" name="dr-choice" value="delete" [attr.data-dialog-start]="choice() === 'delete' ? '' : null" [checked]="choice() === 'delete'" [disabled]="!safe()" (change)="choice.set('delete')" [attr.aria-describedby]="safe() ? null : 'dr-off'" /><span><b>Delete after a time</b>@if (safe()) { <span>{{ profiles() ? 'Only when the resident asks for it.' : 'By the daily clean-up, for good.' }}</span> } @else { <span id="dr-off">Deleting by itself comes with the next update of the server.</span> }</span></label>
+              <label [class.on]="choice() === 'delete'" [class.off]="!safe()"><input type="radio" name="dr-choice" value="delete" [attr.data-dialog-start]="choice() === 'delete' ? '' : null" [checked]="choice() === 'delete'" [disabled]="!safe()" (change)="choice.set('delete')" [attr.aria-describedby]="safe() ? null : 'dr-off'" /><span><b>Delete after a time</b>@if (safe()) { <span>{{ profiles() ? 'Only when the resident asks for it.' : 'By the daily clean-up, for good.' }}</span> } @else { <span id="dr-off">{{ offText() }}</span> }</span></label>
             }
             @if (errors().choice) { <p class="ferr">{{ errors().choice }}</p> }
           </fieldset>
@@ -331,6 +331,17 @@ export class LiveRetention {
   protected readonly kind = computed(() => retentionKind(this.editing() ?? { record: '', label: '' }));
   protected readonly never = computed(() => neverDeleted(this.editing()?.record ?? ''));
   protected readonly profiles = computed(() => onlyOnRequest(this.editing()?.record ?? ''));
+  /** The saved rule deletes: on a server that doesn't delete safely yet it does so today, and can only be stopped. */
+  private readonly deletesNow = computed(() => {
+    const r = this.editing();
+    return r?.status === 'Set' && r.action === 'delete';
+  });
+  /** Why Delete can't be chosen there. */
+  protected readonly offText = computed(() =>
+    this.deletesNow()
+      ? 'This rule counts already. To stop it, choose Keep for good.'
+      : 'Deleting by itself comes with the next update of the server.',
+  );
   /** The days that would be saved. The saved rule's own number while its period wasn't touched ("10 years" typed as 3,650 days). */
   private readonly days = computed(() => {
     const typed = this.amount().trim();
@@ -347,7 +358,9 @@ export class LiveRetention {
     const out = { choice: '', period: '', basis: '' };
     if (!this.choice()) out.choice = 'Choose what happens to them.';
     else if (this.choice() === 'delete' && !this.safe())
-      out.choice = 'Deleting by itself comes with the next update of the server. Choose Keep for good.';
+      out.choice = this.deletesNow()
+        ? 'This rule can’t be changed before the next update of the server. Choose Keep for good to stop it. Cancel leaves it as it is.'
+        : 'Deleting by itself comes with the next update of the server. Choose Keep for good.';
     else if (this.choice() === 'delete') {
       const days = this.days();
       const min = this.editing()?.min_days ?? 1;
