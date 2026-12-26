@@ -641,6 +641,18 @@ describe('S05-O recovery and draft context boundaries', () => {
 });
 
 describe('S05-O manually supplied original references', () => {
+  it('26 Dec 2026: Check what was saved with nothing typed says what is missing, instead of doing nothing', async () => {
+    const { f, c, api } = await setup(true, 'review');
+    const check = [...(f.nativeElement as HTMLElement).querySelectorAll('button')].find(
+      (b) => b.textContent!.trim() === 'Check what was saved',
+    )!;
+    expect(check.disabled).toBe(false);
+    check.click();
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('To look up an earlier save, type its reference first.');
+    expect(api.receipt).not.toHaveBeenCalled();
+    expect(c.pending()).toBeNull();
+  });
   it('retains an unknown receipt kind after404 and later resolves the same evidence UUID without a replacement write', async () => {
     const { c, api } = await setup(true, 'review');
     const uuid = '50000000-0000-4000-8000-000000000001';

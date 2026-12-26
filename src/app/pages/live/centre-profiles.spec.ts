@@ -488,6 +488,27 @@ describe('S05-A1 connected center screens', () => {
     expect(page.shareEvidence()).toBe('');
     expect(page.conflict()).toBe(false);
   });
+  it('26 Dec 2026: with a newer version saved by someone else, the boxes for status and sharing are grey, not dead', async () => {
+    const { page, fixture } = await setup();
+    for (const [box, label] of [
+      ['open', 'Mark Open'],
+      ['close', 'Mark Closed'],
+      ['stop', 'Stop sharing'],
+    ] as const) {
+      page.dialog.set(box);
+      fixture.detectChanges();
+      const go = () =>
+        [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('[role=dialog] button')].find(
+          (b) => b.textContent!.trim() === label,
+        )!;
+      expect(go().disabled, label).toBe(false);
+      page.conflict.set(true);
+      fixture.detectChanges();
+      expect(go().disabled, label).toBe(true);
+      expect(fixture.nativeElement.querySelector('[role=dialog]').textContent).toContain('Someone saved a newer version');
+      page.conflict.set(false);
+    }
+  });
   it('a clash shows its card inside the open dialog, and Keep what I typed saves on the newer version (I2, 25 Dec 2026)', async () => {
     const { page, api, fixture } = await setup();
     const el = fixture.nativeElement as HTMLElement;
@@ -1439,6 +1460,22 @@ describe('center page: Readiness sends what Setup holds', () => {
     expect(p.reviewReason()).toBe('Two families left since.');
     await p.decide('approved');
     expect(decide).toHaveBeenCalledTimes(1);
+  });
+  it('26 Dec 2026: a colleague answered while the box was open: it says so, and neither button stays to do nothing', async () => {
+    const { page: p, fixture, box, button } = await reviewing(sentFor(basis.basis_hash, { capabilities: approver }));
+    p.sendError.set('This changed. The tick was taken off: tick it again once you have checked.');
+    p.readiness.set(approvedOne([], { capabilities: approver }) as never);
+    fixture.detectChanges();
+    expect(box.textContent).toContain('This was approved already, so there is nothing left to decide.');
+    // Never "tick it again" beside it.
+    expect(box.textContent).not.toContain('tick it again');
+    expect(button('Approve', box)!.disabled).toBe(true);
+    expect(button('Ask for changes', box)!.disabled).toBe(true);
+    expect(p.answeredMeanwhile()).not.toBe('');
+    p.readiness.set(sentFor(basis.basis_hash, { capabilities: approver }) as never);
+    fixture.detectChanges();
+    expect(p.answeredMeanwhile()).toBe('');
+    expect(button('Approve', box)!.disabled).toBe(false);
   });
   it('EC-4: a need of someone inside reads as check-in stopped for now, and a send the server would refuse isn’t sent', async () => {
     const rosa = { member_id: 'm1', room_id: 'r2', label: 'Rosa Sample', mobility: 'none', medical: 'required', assisted: 'none' };

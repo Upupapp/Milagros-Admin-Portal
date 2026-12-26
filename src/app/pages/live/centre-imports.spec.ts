@@ -242,6 +242,23 @@ describe('S05-A2 private upload and recovery', () => {
     expect(api.commitRows).toHaveBeenCalledTimes(1);
     expect(page.rows()[0].result?.status).toBe('Saved');
   });
+  it('26 Dec 2026: Load the saved results says so when there is no upload number, or not a whole one', async () => {
+    const { page, api, fixture } = await setup();
+    page.discard();
+    page.go(3);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement,
+      load = [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Load the saved results')!;
+    expect(load.disabled).toBe(false);
+    load.click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('There is no upload to look up yet.');
+    page.recoveryJob.set('4f2a');
+    load.click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('That upload number isn’t complete.');
+    expect(api.results).not.toHaveBeenCalled();
+  });
   it('stops on a repeated page of saved results', async () => {
     const { page, api } = await setup();
     api.commitRows.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));

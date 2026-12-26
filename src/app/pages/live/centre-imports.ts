@@ -534,7 +534,15 @@ export class LiveCentreImports {
   }
   readResults(more = false) {
     const id = this.job() || this.recoveryJob().trim();
-    if (!this.canImport() || !uuid.test(id)) return;
+    if (!this.canImport()) return;
+    if (!uuid.test(id)) {
+      this.notice.set(
+        id
+          ? 'That upload number isn’t complete. Check it, then load the results again.'
+          : 'There is no upload to look up yet. Its number shows here once you save centers from a file.',
+      );
+      return;
+    }
     void this.run(async (g) => {
       const cursor = more ? (this.nextCursor ?? undefined) : undefined;
       let p;

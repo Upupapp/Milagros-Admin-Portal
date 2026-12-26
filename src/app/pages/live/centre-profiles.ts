@@ -2294,6 +2294,16 @@ export class LiveCentreProfiles {
   ownSubmission() {
     return sentByThisPerson(this.readiness());
   }
+  /** Answered while this box was open: nothing is left to decide, so both buttons go grey (26 Dec 2026: they did nothing). */
+  answeredMeanwhile(): string {
+    const state = this.readiness()?.declaration?.state;
+    if (!state || state === 'submitted') return '';
+    return state === 'approved'
+      ? 'This was approved already, so there is nothing left to decide. Close this box to see it.'
+      : state === 'changes_requested'
+        ? 'Changes were asked for already, so there is nothing left to decide. Close this box to see them.'
+        : 'The center’s manager is working on it again, so there is nothing to decide now. Close this box to see it.';
+  }
   readonly onlyApprover = ONLY_APPROVER_NOTE;
   async decide(decision: 'approved' | 'changes_requested') {
     const r = this.readiness(),
