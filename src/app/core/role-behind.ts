@@ -208,6 +208,6 @@ const sameContacts = (c: NonNullable<RoleRecord['contacts']>, area: Coordination
 function cameWith(r: RoleRecord, area: CoordinationScope, officeList: readonly Ref[]): boolean {
   if (r.contacts) return sameContacts(r.contacts, area);
   if (area.lgu) return givesEveryContact(r);
-  const own = officeFor(r.office, officeList);
+  const own = officeFor(r.office ?? '', officeList);
   return !own || sameIds(area.office_ids, [own.id]);
 }
