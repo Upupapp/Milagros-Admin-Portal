@@ -1069,6 +1069,37 @@ describe('Test matrix E6.4 (24 Dec 2026): Line status only for a contact with a 
     expect(text()).toContain('After a test call. It lasts 3 days.');
     expect(text()).not.toContain('A phone number is needed');
   });
+
+  it('26 Dec 2026: Working pressed again after another test call counts from today, and Not checked twice sends nothing', async () => {
+    const day = 86_400_000;
+    const saved = live('contact');
+    saved.state.availability = {
+      value: 'reported_available',
+      source_evidence: 'Test call by staff: the line answered.',
+      checked_at: new Date(Date.now() - 2 * day).toISOString(),
+      expires_at: new Date(Date.now() + day).toISOString(),
+    };
+    const { page, el, api, fixture } = await setup('verify', { get: () => Promise.resolve(saved) });
+    api.availability.mockResolvedValue({ entity_id: 'contact', version: 2, command_uuid: 'r', recorded_at: 'now', content_revision: 1 });
+    const working = () => Array.from(lineRadios(el)).find((b) => b.textContent!.trim() === 'Working') as HTMLButtonElement | undefined;
+    await until(
+      () => !!working() && !working()!.disabled,
+      () => fixture.detectChanges(),
+    );
+    expect(working()!.getAttribute('aria-checked')).toBe('true');
+    working()!.click();
+    await until(() => api.availability.mock.calls.length === 1);
+    const sent = api.availability.mock.calls[0][1].availability;
+    expect(sent.value).toBe('reported_available');
+    expect(Date.parse(sent.expires_at)).toBeGreaterThan(Date.now() + 2 * day);
+    await until(
+      () => !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    saved.state.availability = { value: 'unknown', source_evidence: '', checked_at: null, expires_at: null };
+    page.setLine('unknown');
+    expect(api.availability).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('Test matrix E6.1 (24 Dec 2026, FI-55): the directory narrowed to a disaster', () => {

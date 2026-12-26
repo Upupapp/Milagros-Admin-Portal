@@ -595,11 +595,14 @@ export class SakunaHotlinesBoard {
 
   /** On publishes a verified contact; off asks why first (withdrawing needs a reason). */
   protected flip(c: CoordinationContact, box: HTMLInputElement) {
-    if (box.checked) {
+    const on = box.checked;
+    // The switch shows what is saved, so it turns only once that is done. After a refused "Show in app" it stayed on, and
+    // the next press asked why to hide a contact that was never shown (26 Dec 2026).
+    box.checked = !on;
+    if (on) {
       void this.show(c);
       return;
     }
-    box.checked = true; // stays on until the reason is given and the withdrawal is saved
     this.reason.set('');
     this.askingWhy.set(c.id);
   }
