@@ -474,7 +474,7 @@ describe("one staff member's page", () => {
     expect(puts(GRANTS)[0]).toMatchObject({ tabs: {} });
   });
 
-  it('says once why nothing can be changed: their own account, the Super Admin, and someone who may only look', async () => {
+  it('someone who may only look reads one line why, and a plain list without one box', async () => {
     may = { grant: false, revoke: false };
     me = administrator(['View']);
     const look = await open(PERSON, 'editor1');
