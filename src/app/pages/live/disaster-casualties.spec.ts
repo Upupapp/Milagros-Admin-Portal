@@ -1,0 +1,259 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { AccessService, Person } from '../../core/access';
+import { ApiError } from '../../core/api-client';
+import { API_CONFIG } from '../../core/api-config';
+import { Casualties, CasualtiesApi, Casualty } from '../../core/casualties-api';
+import { DisastersApi } from '../../core/disasters-api';
+import { until } from '../../../testing/until';
+import { DisasterCasualtiesPage } from './disaster-casualties';
+
+// S15 (decided 26 Dec 2026): one checked list of the dead, injured and missing of a disaster. Sample data only.
+const staff = (over: Partial<Person> = {}): Person => ({
+  id: 'p',
+  name: 'Sample staff',
+  role: 'Test',
+  superAdmin: false,
+  scope: 'lgu',
+  tabs: { sakuna: { subs: ['reports-and-executive'], items: { 'Reports & executive': ['View'] } } },
+  ...over,
+});
+const row = (over: Partial<Casualty> = {}): Casualty => ({
+  id: 'c1',
+  version: 1,
+  kind: 'injured',
+  barangay: 'Tawad',
+  barangay_id: 'b1',
+  status: 'waiting',
+  person: {
+    name: 'Rosenda Dumating',
+    last_name: 'Dumating',
+    first_name: 'Rosenda',
+    middle_name: null,
+    age: 42,
+    sex: 'Female',
+    happened_on: '2026-12-25',
+    place: 'Purok 3',
+    what_happened: 'A coconut tree fell on the house',
+    care: 'Rural Health Unit',
+    source: 'responders',
+    papers: [],
+  },
+  return_reason: '',
+  recorded_by: 'MDRRMO Staff 1',
+  recorded_at: '2026-12-25T04:00:00Z',
+  checked_by: null,
+  checked_at: null,
+  can_check: false,
+  ...over,
+});
+const list = (items: Casualty[], can: Partial<Casualties['can']> = {}, over: Partial<Casualties> = {}): Casualties => {
+  const of = (k: Casualty['kind']) => ({
+    checked: items.filter((r) => r.kind === k && r.status === 'checked').length,
+    waiting: items.filter((r) => r.kind === k && r.status !== 'checked').length,
+  });
+  return {
+    can: { record: false, check: [], approve: false, names: true, ...can },
+    counts: { dead: of('dead'), injured: of('injured'), missing: of('missing') },
+    items,
+    list: null,
+    ...over,
+  };
+};
+
+async function open(first: Casualties | ApiError, who = staff()) {
+  const answer = first instanceof ApiError ? vi.fn().mockRejectedValue(first) : vi.fn().mockResolvedValue(first);
+  const api = {
+    list: answer,
+    add: vi.fn(),
+    correct: vi.fn(),
+    check: vi.fn(),
+    takeOff: vi.fn(),
+    approve: vi.fn(),
+    history: vi.fn().mockResolvedValue({ items: [] }),
+    barangays: vi.fn().mockResolvedValue({
+      items: [
+        { id: 'b1', name: 'Tawad' },
+        { id: 'b2', name: 'Bangad' },
+      ],
+    }),
+  };
+  const disaster = { id: 'd1', name: 'Sample typhoon', started_on: '2026-12-01' };
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([{ path: 'sakuna/disasters/:id/casualties', component: DisasterCasualtiesPage }]),
+      {
+        provide: AccessService,
+        useValue: { current: signal(who), signedIn: signal({ id: 'p' }), viewingAs: signal(null), scopeFilter: signal(null), mode: 'api' },
+      },
+      { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
+      { provide: CasualtiesApi, useValue: api },
+      { provide: DisastersApi, useValue: { get: vi.fn().mockResolvedValue({ disaster }), list: vi.fn().mockResolvedValue({ items: [] }) } },
+    ],
+  });
+  const harness = await RouterTestingHarness.create();
+  await harness.navigateByUrl('/sakuna/disasters/d1/casualties', DisasterCasualtiesPage);
+  const el = () => {
+    harness.fixture.detectChanges();
+    return harness.routeNativeElement as HTMLElement;
+  };
+  const text = () => el().textContent?.replace(/\s+/g, ' ') ?? '';
+  const button = (label: string) => [...el().querySelectorAll('button')].find((b) => b.textContent!.trim().startsWith(label));
+  const press = (label: string) => {
+    const b = button(label);
+    if (!b) throw new Error('No button "' + label + '" in: ' + text());
+    b.click();
+    harness.fixture.detectChanges();
+  };
+  /** The box under a label, as a person finds it. */
+  const box = (label: string) =>
+    [...el().querySelectorAll('label')]
+      .find((l) => l.textContent!.trim().startsWith(label))
+      ?.querySelector<HTMLInputElement>('input, select, textarea') ?? null;
+  const type = (label: string, value: string) => {
+    const b = box(label);
+    if (!b) throw new Error('No box "' + label + '"');
+    b.value = value;
+    b.dispatchEvent(new Event(b.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+    harness.fixture.detectChanges();
+  };
+  await until(() => !text().includes('Loading'));
+  return { api, el, text, button, press, box, type, page: harness.routeDebugElement!.componentInstance as DisasterCasualtiesPage };
+}
+
+describe('the dead, injured and missing people of a disaster', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('adds a person: what is missing is named, then the entry waits for somebody else’s check', async () => {
+    const s = await open(list([], { record: true }));
+    expect(s.text()).toContain('Nobody is on this list.');
+    s.press('Add a person');
+    await until(() => s.el().querySelectorAll('select[name="cs-brgy"] option').length === 3);
+    s.press('Add to the list');
+    expect(s.el().querySelector('[role="alert"]')!.textContent).toContain('Choose dead, injured or missing.');
+    expect(s.box('Where they are treated')).toBeNull();
+    s.el().querySelector<HTMLInputElement>('input[type="radio"][value="injured"]')!.click();
+    s.type('Last name', 'Dumating');
+    s.type('First name', 'Rosenda');
+    s.type('Age', '42');
+    s.type('Barangay', 'b1');
+    s.type('Day it happened', '2026-12-25');
+    s.type('Place', 'Purok 3');
+    s.type('Who told you', 'responders');
+    s.type('What happened', 'A coconut tree fell on the house');
+    s.type('Where they are treated', 'Rural Health Unit');
+    s.page['clock'].tick = () => '2026-12-26';
+    s.api.add.mockResolvedValue(list([row()], { record: true }));
+    s.press('Add to the list');
+    await until(() => s.text().includes('Rosenda Dumating'));
+    const [disaster, body] = s.api.add.mock.calls[0];
+    expect(disaster).toBe('d1');
+    expect(body).toMatchObject({
+      kind: 'injured',
+      last_name: 'Dumating',
+      age: 42,
+      sex: null,
+      barangay_id: 'b1',
+      care: 'Rural Health Unit',
+    });
+    expect(body.client_uuid).toMatch(/^[0-9a-f-]{36}$/);
+    expect(s.text()).toContain('1 more still to be checked');
+    expect(s.text()).toContain('The Municipal Health Officer checks the dead and the injured.');
+  });
+
+  it('asks once about the same name, and sends a lost answer again under the same number', async () => {
+    const s = await open(list([row()], { record: true }));
+    s.press('Add a person');
+    const page = s.page as unknown as { set(v: object): void; clock: { tick(): string } };
+    page.clock.tick = () => '2026-12-26';
+    page.set({ kind: 'dead', last_name: 'Dumating', first_name: 'Rosenda', barangay_id: 'b1', happened_on: '2026-12-25' });
+    page.set({ place: 'Purok 3', source: 'police', what_happened: 'Drowned' });
+    s.api.add.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'No answer'));
+    s.press('Add to the list');
+    await until(() => s.text().includes('No answer came back'));
+    s.api.add.mockRejectedValueOnce(new ApiError(409, 'CASUALTY_ALREADY_LISTED', 'x'));
+    s.press('Send again');
+    await until(() => !!s.button('It is another person, save'));
+    expect(s.api.add.mock.calls[1][1].client_uuid).toBe(s.api.add.mock.calls[0][1].client_uuid);
+    s.api.add.mockResolvedValueOnce(list([row(), row({ id: 'c2', kind: 'dead' })], { record: true }));
+    s.press('It is another person, save');
+    await until(() => !s.el().querySelector('form'));
+    expect(s.api.add.mock.calls[2][1].same_name_ok).toBe(true);
+  });
+
+  it('the checker opens on who waits for them, confirms it, or returns it with what to correct', async () => {
+    const waits = row({ can_check: true });
+    const s = await open(list([row({ id: 'c0', kind: 'missing' }), waits], { check: ['dead', 'injured'] }));
+    expect(s.el().querySelector('#cs-one-h')!.textContent).toBe('Rosenda Dumating');
+    expect(s.button('Add a person')).toBeUndefined();
+    s.press('Return to correct');
+    expect(s.button('Return it')!.disabled).toBe(true);
+    s.type('What has to be corrected?', 'Which clinic?');
+    s.api.check.mockResolvedValueOnce(list([row({ status: 'returned', return_reason: 'Which clinic?' })], { check: ['dead', 'injured'] }));
+    s.press('Return it');
+    await until(() => s.text().includes('To correct: Which clinic?'));
+    expect(s.api.check).toHaveBeenCalledWith('c1', { expected_version: 1, decision: 'return', reason: 'Which clinic?' });
+  });
+
+  it('a press that was too late says so, and the list is read again', async () => {
+    const s = await open(list([row({ can_check: true })], { check: ['injured'] }));
+    s.api.check.mockRejectedValueOnce(new ApiError(409, 'CASUALTY_NOT_WAITING', 'x'));
+    s.press('It is correct');
+    await until(() => s.text().includes('A colleague was first'));
+    await until(() => s.api.list.mock.calls.length === 2);
+  });
+
+  it('found dead asks for a new day and place; found alive needs a word on where', async () => {
+    const s = await open(list([row({ kind: 'missing', status: 'checked' })], { record: true }));
+    expect(s.text()).toContain('Certified');
+    s.press('Found dead');
+    expect(s.box('Day it happened')!.value).toBe('');
+    expect(s.box('Last name')).not.toBeNull();
+    s.press('Cancel');
+    s.press('Found alive');
+    const confirm = () =>
+      [...s.el().querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent!.trim() === 'Found alive')!;
+    expect(confirm().disabled).toBe(true);
+    s.type('Where and how?', 'Came home');
+    s.api.takeOff.mockResolvedValueOnce(list([], { record: true }));
+    confirm().click();
+    await until(() => s.text().includes('Nobody is on this list.'));
+    expect(s.api.takeOff).toHaveBeenCalledWith('c1', { expected_version: 1, why: 'found_alive', note: 'Came home' });
+  });
+
+  it('the head approves the checked numbers, and is told who is left out', async () => {
+    const items = [row({ status: 'checked' }), row({ id: 'c2', kind: 'dead' })];
+    const s = await open(list(items, { approve: true }));
+    expect(s.text()).toContain('No approved list yet');
+    s.press('Approve list 1');
+    expect(s.text()).toContain('0 dead, 1 injured and 0 missing.');
+    expect(s.text()).toContain('1 person not checked yet is left out.');
+    const approved = { number: 1, approved_at: '2026-12-26T04:00:00Z', approved_by: 'MDRRMO Head', dead: 0, injured: 1, missing: 0 };
+    s.api.approve.mockResolvedValueOnce(list(items, { approve: true }, { list: { ...approved, changed_since: false } }));
+    [...s.el().querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent!.trim() === 'Approve')!.click();
+    await until(() => s.text().includes('Approved list 1'));
+    expect(s.api.approve.mock.calls[0][1]).toMatchObject({ dead: 0, injured: 1, missing: 0 });
+    expect(s.text()).toContain('Nothing changed since this list.');
+    expect(s.button('Approve list')).toBeUndefined();
+  });
+
+  it('numbers only for whoever has no part in it; a refresh that fails keeps the list', async () => {
+    const counts = list([row()]).counts;
+    const s = await open(list([], { names: false }, { counts }));
+    expect(s.text()).toContain('You see the numbers only.');
+    expect(s.text()).not.toContain('Dumating');
+    TestBed.resetTestingModule();
+    const t = await open(list([row()]));
+    t.api.list.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'No answer'));
+    await t.page.load();
+    expect(t.text()).toContain('Rosenda Dumating');
+    expect(t.text()).toContain('What you see is from');
+  });
+
+  it('a link to a disaster that isn’t there says so', async () => {
+    const s = await open(new ApiError(404, 'NOT_FOUND', 'x'));
+    await until(() => s.text().includes('There is no disaster record at this link.'));
+  });
+});

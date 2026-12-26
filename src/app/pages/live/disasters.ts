@@ -11,6 +11,7 @@ import { Clock } from '../../core/clock';
 import { ServerClock } from '../../core/server-clock';
 import { noAnswer } from '../../core/lost-answer';
 import {
+  CasualtyListKept,
   Disaster,
   DisasterItem,
   DisasterSitrep,
@@ -123,11 +124,13 @@ export function disasterViews(
   incidents: number | null = null,
   sitreps = opens('reports-and-executive'),
   municipal = true,
+  casualties = false,
 ): BoardTab[] {
   const page = BASE + '/' + id;
   const v: BoardTab[] = [{ label: 'Response', link: page, value: 'response' }];
   if (sitreps) v.push({ label: 'SitReps', link: page, query: { tab: 'sitreps' }, value: 'sitreps' });
   if (opens('damage-and-needs')) v.push({ label: 'Affected people', link: page + '/affected', value: 'affected' });
+  if (casualties) v.push({ label: 'Dead, injured, missing', link: page + '/casualties', value: 'casualties' });
   if (EVACUATION_SUBS.some(opens)) v.push({ label: 'Evacuation', link: page, query: { tab: 'evacuation' }, value: 'evacuation' });
   if (municipal && EVACUEE_LIST_SUBS.some(opens)) v.push({ label: 'Evacuee lists', link: page + '/evacuee-lists', value: 'evacuee-lists' });
   v.push({ label: 'Center teams', link: page + '/teams', value: 'teams' });
@@ -1147,6 +1150,7 @@ export class Disasters {
   protected cap(t: string) {
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
+  private readonly casualtyList = inject(CasualtyListKept);
   protected readonly views = computed<BoardTab[]>(() =>
     disasterViews(
       this.id() ?? '',
@@ -1154,6 +1158,7 @@ export class Disasters {
       this.item()?.figures.incidents?.total ?? null,
       !!this.item()?.sitrep,
       wholeMunicipality(this.access.current()),
+      this.casualtyList.here(),
     ),
   );
 

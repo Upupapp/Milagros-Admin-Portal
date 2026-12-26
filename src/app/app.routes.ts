@@ -1279,6 +1279,17 @@ export const routes: Routes = [
         title: 'Affected people · Milagros Admin',
         loadComponent: () => import('./pages/live/disaster-affected').then((m) => m.DisasterAffectedPage),
       },
+      // S15 (decided 26 Dec 2026): the dead, injured and missing people of a disaster, checked and approved.
+      {
+        path: 'sakuna/disasters/:id/casualties',
+        pathMatch: 'full',
+        canMatch: [apiMode],
+        canActivate: [anySubGuard],
+        data: { tab: 'sakuna', sub: 'reports-and-executive', subs: DISASTER_SUBS, board: true },
+        title: 'Dead, injured, missing · Milagros Admin',
+        canDeactivate: [leaveTyped],
+        loadComponent: () => import('./pages/live/disaster-casualties').then((m) => m.DisasterCasualtiesPage),
+      },
       // Sakuna history imports (Kim, 20 Nov 2026): the past evacuee lists imported for a disaster (read only).
       {
         path: 'sakuna/disasters/:id/evacuee-lists',

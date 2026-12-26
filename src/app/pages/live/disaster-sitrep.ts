@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { describeError, noSuchRecord } from '../../core/api-client';
 import {
+  CasualtyListKept,
   DisasterSitrepSnapshot,
   DisastersApi,
   HAZARD_LABEL,
@@ -86,6 +87,11 @@ const fmt = (v: number | string | null | undefined) =>
           <section class="bcard" aria-labelledby="sr-e"><h2 id="sr-e">Evacuees on record (imported lists)</h2><dl class="figs">
             <div><dt>Families</dt><dd>{{ fmt(ev.families) }}</dd></div><div><dt>People</dt><dd>{{ fmt(ev.people) }}</dd></div></dl></section>
         }
+        @if (r.content.casualties; as cs) {
+          <section class="bcard" aria-labelledby="sr-k"><h2 id="sr-k">Dead, injured and missing</h2>
+            @if (cs.list_number) { <dl class="figs"><div><dt>Dead</dt><dd>{{ fmt(cs.dead) }}</dd></div><div><dt>Injured</dt><dd>{{ fmt(cs.injured) }}</dd></div><div><dt>Missing</dt><dd>{{ fmt(cs.missing) }}</dd></div></dl> }
+            <p class="bnote">{{ cs.list_number ? 'From approved list ' + cs.list_number + '.' : 'No list was approved when this SitRep was made.' }}{{ cs.waiting ? ' ' + cs.waiting + (cs.waiting === 1 ? ' entry was' : ' entries were') + ' still to be checked or approved.' : '' }}</p></section>
+        }
         <section class="bcard" aria-labelledby="sr-r"><h2 id="sr-r">Relief</h2><dl class="figs"><div><dt>Relief cycles</dt><dd>{{ fmt(r.content.relief?.cycles) }}</dd></div></dl></section>
       </div>
     }
@@ -127,6 +133,7 @@ export class DisasterSitrepPage {
   protected readonly note = signal('');
   private epoch = 0;
 
+  private readonly casualtyList = inject(CasualtyListKept);
   protected readonly views = computed(() =>
     disasterViews(
       this.eventId(),
@@ -134,6 +141,7 @@ export class DisasterSitrepPage {
       null,
       undefined,
       wholeMunicipality(this.access.current()),
+      this.casualtyList.here(),
     ),
   );
   protected readonly desc = computed(() =>

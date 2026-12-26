@@ -13,7 +13,7 @@ import { CoordinationApi, CoordinationContact, waitsForApp } from '../../core/co
 import { DamageApi, DamageAssessment, allDamageAssessments } from '../../core/damage-api';
 import { ago, instant, manilaDay } from '../../core/dates';
 import { ServerClock } from '../../core/server-clock';
-import { Disaster, PinnedDisasters, canReadDisasters } from '../../core/disasters-api';
+import { Disaster, DisastersApi, PinnedDisasters, canReadDisasters } from '../../core/disasters-api';
 import { EvacuationApi } from '../../core/evacuation-api';
 import { BarangayIds, typeLabel } from '../../core/incident-register-api';
 import { NormalTransferApi } from '../../core/normal-transfer-api';
@@ -48,6 +48,7 @@ export type WaitingKind =
   | 'preparedness'
   | 'damage'
   | 'corrections'
+  | 'casualties'
   | 'makeup'
   | 'transfers'
   | 'help';
@@ -67,6 +68,7 @@ export const WAITING_KINDS: {
   { key: 'preparedness', label: 'Preparedness to validate', word: 'Preparedness', group: 'approvals' },
   { key: 'damage', label: 'Damage reports to validate', word: 'Damage report', group: 'approvals' },
   { key: 'corrections', label: 'Damage reports to correct', word: 'Damage report', group: 'corrections' },
+  { key: 'casualties', label: 'Dead, injured and missing to check', word: 'People list', group: 'approvals' },
   { key: 'makeup', label: 'Make-up packs to approve', word: 'Make-up pack', group: 'approvals' },
   { key: 'transfers', label: 'Families on their way to your center', word: 'Transfer', group: 'evacuees' },
   { key: 'help', label: 'Help asked in the app', word: 'Help asked', group: 'evacuees' },
@@ -158,6 +160,11 @@ export function waitingAccess(me: Person, mode: 'api' | 'local'): Record<Waiting
       (me.superAdmin || me.scope === 'lgu') &&
       canReadDisasters(me),
     corrections: sub('damage-and-needs') && may('Damage & needs', 'Edit assessment') && canReadDisasters(me),
+    casualties:
+      mode === 'api' &&
+      canReadDisasters(me) &&
+      (me.superAdmin || me.scope === 'lgu') &&
+      may('Reports & executive', 'Record casualties', 'Check dead and injured', 'Certify missing people', 'Approve casualty list'),
     makeup:
       sub('relief-and-logistics') &&
       may('Relief & logistics', 'Approve make-up packs') &&
@@ -182,6 +189,7 @@ export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
   private readonly preparedness = inject(PreparednessApi);
   private readonly damageApi = inject(DamageApi);
   private readonly pinned = inject(PinnedDisasters);
+  private readonly disasters = inject(DisastersApi);
   private readonly intakes = inject(ReliefIntakeApi);
   private readonly coverage = inject(ReliefCoverageApi);
   private readonly transfersApi = inject(NormalTransferApi);
@@ -227,6 +235,7 @@ export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
     run('preparedness', () => this.readPreparedness(s, user));
     const reports = on('damage') || on('corrections') ? this.readDamage(s) : null;
     for (const kind of ['damage', 'corrections'] as const) run(kind, async () => damageRows(kind, await reports!));
+    run('casualties', () => this.readCasualties(s));
     run('makeup', () => this.readMakeup(s));
     run('transfers', () => this.readTransfers(s));
     run('help', () => this.readHelp(s));
@@ -614,6 +623,30 @@ export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
       throw e;
     }
     return { rows, note: more ? 'Help asked in the app: only the oldest ' + rows.length + ' were read.' : '' };
+  }
+
+  /** S15: what the lists of dead, injured and missing ask of this person, one row for each disaster and step. */
+  private async readCasualties(s: AbortSignal) {
+    const rows: WaitingRow[] = [];
+    for (const i of (await this.disasters.list(s)).items) {
+      const c = i.figures.casualties;
+      if (!c) continue;
+      const row = (step: string, what: string) =>
+        rows.push({
+          key: 'casualties:' + step + ':' + i.disaster.id,
+          kind: 'casualties',
+          item: i.disaster.name,
+          what,
+          where: 'Whole LGU',
+          barangays: [],
+          since: '',
+          link: ['/sakuna/disasters', i.disaster.id, 'casualties'],
+        });
+      if (c.to_check) row('check', plural(c.to_check, 'person', 'people') + ' to check on the list of dead, injured and missing');
+      if (c.to_correct) row('correct', plural(c.to_correct, 'entry', 'entries') + ' returned to you: correct and save again');
+      if (c.to_approve) row('approve', 'Everybody on the list of dead, injured and missing is checked: approve it');
+    }
+    return { rows, note: '' };
   }
 
   /**

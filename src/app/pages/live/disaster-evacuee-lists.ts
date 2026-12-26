@@ -4,7 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { keepInAddress } from '../../core/address-filters';
 import { ApiError, noSuchRecord } from '../../core/api-client';
-import { DisastersApi, EvacueeRecord, EvacueeTotals } from '../../core/disasters-api';
+import { CasualtyListKept, DisastersApi, EvacueeRecord, EvacueeTotals } from '../../core/disasters-api';
 import { canImportSakuna } from '../../core/imports-api';
 import { keepSearch } from '../../core/list-search';
 import { tabByKey } from '../../core/nav';
@@ -145,6 +145,7 @@ export class DisasterEvacueeListsPage {
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly canImport = computed(() => canImportSakuna(this.access.current()));
+  private readonly casualtyList = inject(CasualtyListKept);
   protected readonly views = computed(() =>
     disasterViews(
       this.id(),
@@ -152,6 +153,7 @@ export class DisasterEvacueeListsPage {
       null,
       undefined,
       wholeMunicipality(this.access.current()),
+      this.casualtyList.here(),
     ),
   );
   protected readonly figures = computed<BannerFigure[]>(() => {

@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
-import { CentreTeams, DisastersApi, MAX_TEAM, TeamChange, TeamMember } from '../../core/disasters-api';
+import { CasualtyListKept, CentreTeams, DisastersApi, MAX_TEAM, TeamChange, TeamMember } from '../../core/disasters-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
@@ -147,6 +147,7 @@ export class CentreTeamsPage {
   protected readonly note = signal('');
   private epoch = 0;
 
+  private readonly casualtyList = inject(CasualtyListKept);
   protected readonly views = computed(() =>
     disasterViews(
       this.id(),
@@ -154,6 +155,7 @@ export class CentreTeamsPage {
       null,
       undefined,
       wholeMunicipality(this.access.current()),
+      this.casualtyList.here(),
     ),
   );
   protected readonly desc = computed(() => (this.data() ? this.data()!.disaster.name + ' · a team for each evacuation center' : ''));

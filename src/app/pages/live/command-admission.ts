@@ -73,6 +73,8 @@ export class CommandAdmissionPanel {
   readonly locked = input(false);
   /** On Review closure the saved confirmation is open to read; on Response and Closure it folds once confirmed. */
   readonly reviewing = input(false);
+  /** The closure names the places instead (S8): nothing is shown, and who may approve is still read. */
+  readonly quiet = input(false);
   readonly command = output<AdmissionCommand>();
   readonly denied = output<unknown>();
   readonly reviewState = output<AdmissionReviewState | null>();
@@ -355,6 +357,7 @@ export class CommandAdmissionPanel {
           link.members.length === link.selected_count &&
           c.case_version === this.bundle().incident.version,
         can_review: c.authority.can_mdrrmo_review,
+        by_places: c.by_places === true,
         review: c.authority.review ?? null,
       });
       if (!c.anchors.some((a) => a.history_id === this.anchorId()))

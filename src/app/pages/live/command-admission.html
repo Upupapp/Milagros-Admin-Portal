@@ -1,4 +1,4 @@
-<section class="card stack" aria-labelledby="admission-title">
+@if(!quiet()){<section class="card stack" aria-labelledby="admission-title">
   <header class="ahead"><div><h2 id="admission-title">Passengers and center admission</h2><p class="note">Only needed if the team took people to an evacuation center. Check that the center recorded them before closing.</p></div><button class="btn" type="button" [disabled]="busy()||locked()" (click)="check()">Check admission</button></header>
   @if(busy()){<p class="note" role="status" aria-busy="true">Checking…</p>}
   @if(error()){<p class="note bad" role="alert" data-reveal>{{error()}}</p>}
@@ -73,4 +73,4 @@
     @if(confirmWhy();as why){<p class="note">{{why}}</p>}
     @if(bundle().incident.evacuees_transported&&!(reviewing()&&!reviewRecorded())){<aside class="note"><strong>MDRRMO closure review</strong>@if(reviewRecorded()){<p>An MDRRMO reviewer has completed the closure review for this incident.</p>}@else{<p>The closure is approved by a different person, an MDRRMO officer who can close incidents, once every admission is confirmed.</p>@if(reviewWhy();as rw){<p>{{rw}}</p>}}</aside>}
   }
-</section>
+</section>}

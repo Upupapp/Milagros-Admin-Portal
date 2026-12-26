@@ -130,6 +130,8 @@ export interface AdmissionContext {
   reason: string | null;
   anchors: TransportAnchor[];
   link_revision: number;
+  /** True from the server version on that takes the places people were taken to; an older one leaves it out. */
+  by_places?: boolean;
   incident_event: { id: string; version: number; label: string } | null;
   link: AdmissionLink | null;
   preview: AdmissionPreview | null;
@@ -222,6 +224,8 @@ export interface AdmissionReviewState {
   revision: number;
   ready: boolean;
   can_review: boolean;
+  /** The closure may name the places in place of a check-in (S8). */
+  by_places?: boolean;
   /** Why this person can't approve, when the server says (S3.19). */
   review?: AdmissionReviewAuthority | null;
 }
