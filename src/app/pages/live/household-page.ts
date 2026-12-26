@@ -1,4 +1,16 @@
-import { Component, Injector, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -26,6 +38,8 @@ import { Icon, initials as avatar } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { SPLIT_STYLES } from './split-styles';
 import { Toasts } from '../../core/toast';
+import { noAnswer } from '../../core/lost-answer';
+import { revealAlert } from '../reveal-alert';
 import { fmtDate } from '../../core/dates';
 import { optionLabel } from '../../core/display-text';
 import { peso } from '../../core/money';
@@ -237,7 +251,7 @@ import { BackLink } from '../back-link';
         </div>
         @if (!canEdit()) { <p class="muted" style="margin: 0; font-size: var(--fs-xs)">Read-only. Correcting these details needs Edit on Households.</p> }
         @if (saved()) { <p class="did-note" role="status">{{ saved() }}</p> }
-        @if (failed()) { <p class="note" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
+        @if (failed()) { <p class="note" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert" data-reveal tabindex="-1">{{ failed() }}</p> }
       </div>
       <div class="detail panel-body">
         @if (editing() === 'home') { <ng-container [ngTemplateOutlet]="homeForm" /> }
@@ -275,7 +289,7 @@ import { BackLink } from '../back-link';
               @if (canEdit() && d.families.length) { <button type="button" class="btn small primary" [disabled]="busy()" (click)="addMember()">Add a member</button> }
             </div>
             @if (saved()) { <p class="did-note wide" role="status">{{ saved() }}</p> }
-            @if (failed()) { <p class="note wide" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
+            @if (failed()) { <p class="note wide" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert" data-reveal tabindex="-1">{{ failed() }}</p> }
           </app-family-head>
           <ul class="counts" aria-label="Counts">
             @for (t of counts(); track t.label) { <li [class.alert]="t.alert && t.n !== 0"><span class="kv"><b>{{ t.n + ' ' }}</b><span>{{ t.label }}</span></span>@if (t.side) {
@@ -529,6 +543,7 @@ export class LiveHouseholdPage {
   protected readonly error = signal('');
   protected readonly missing = signal('');
   private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** The Sectors card links to the family's vulnerability record for someone who may open it. */
   protected readonly canVulnerability = computed(() => canOpenSub(this.access.current(), 'residents', 'household-vulnerability'));
   /** The first family's vulnerability record (the page only), for the need marks on the member cards and the rail. */
@@ -560,6 +575,8 @@ export class LiveHouseholdPage {
         if (id) void this.load();
       });
     });
+    // Leaving the page is like choosing another household: what a save answers after that is said in a toast.
+    inject(DestroyRef).onDestroy(() => (this.shownId = ''));
   }
 
   protected readonly canEdit = computed(() => can(this.access.current(), 'residents', 'Households', 'Edit'));
@@ -735,17 +752,29 @@ export class LiveHouseholdPage {
     this.conflict.set(false);
     this.updated.set(new Set());
     this.editing.set(mode);
-    // On the page the form opens where the person may not be looking: bring it into view.
-    if (!this.panel())
-      afterNextRender(() => document.getElementById(mode === 'home' ? 'he-h' : 'mf-h')?.scrollIntoView?.({ block: 'nearest' }), {
-        injector: this.injector,
-      });
+    // The form opens where the person may not be looking (in the list's panel under the members): bring it into view.
+    afterNextRender(() => document.getElementById(mode === 'home' ? 'he-h' : 'mf-h')?.scrollIntoView?.({ block: 'nearest' }), {
+      injector: this.injector,
+    });
+  }
+
+  /** Another household was chosen, or the page was left, before the answer came: the form is gone, so a toast says it. */
+  private notSaved(whose: string, e: unknown) {
+    this.toasts.error(
+      whose +
+        (noAnswer(e)
+          ? ': we don’t know if your change was saved. Open it again and check.'
+          : e instanceof ApiError && e.code === 'VERSION_CONFLICT'
+            ? ': your change was not saved, because someone else changed it first. Open it again and make your change there.'
+            : ': your change was not saved. ' + householdError(e)),
+    );
   }
 
   /** Runs a household write. Its reply is the whole household page; a conflict reloads it and says whose change won. */
   private async write(run: () => Promise<HouseholdDetail>, done: string, what: 'household' | 'member', name = '') {
     if (this.busy()) return;
-    const at = this.shownId;
+    const at = this.shownId,
+      whose = (this.h()?.families[0]?.family_name || this.h()?.head?.name || 'This') + ' household';
     this.busy.set(true);
     this.failed.set('');
     this.conflict.set(false);
@@ -753,19 +782,23 @@ export class LiveHouseholdPage {
     this.saved.set('');
     try {
       const reply = await run();
-      if (at !== this.shownId) return; // another household was chosen in the list meanwhile
+      if (at !== this.shownId) {
+        this.toasts.success(whose + ': ' + done); // another household was chosen, or the page was left, meanwhile
+        return;
+      }
       this.h.set(reply);
       this.editing.set('');
       this.removing.set(null);
       this.saved.set(done);
       this.toasts.success(done);
     } catch (e) {
-      if (at !== this.shownId) return;
+      if (at !== this.shownId) return this.notSaved(whose, e);
       this.removing.set(null);
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
         this.editing.set('');
         const before = this.h();
         await this.load();
+        if (at !== this.shownId) return this.notSaved(whose, e);
         this.updated.set(changedKeys(before, this.h()));
         this.conflict.set(true);
         this.failed.set(
@@ -773,6 +806,8 @@ export class LiveHouseholdPage {
             ' while you had it open. It has been reloaded with their changes; check it and make your change again.',
         );
       } else this.failed.set(householdError(e));
+      // It is said at the top, and the form or the member's row is often far below it.
+      revealAlert(this.host, this.injector);
     } finally {
       this.busy.set(false);
     }

@@ -68,6 +68,11 @@ export class NeedsAction {
     inject(DestroyRef).onDestroy(() => this.refresher.stop());
   }
   async load(quiet: boolean): Promise<boolean> {
+    if (!quiet) {
+      // "Try again" shows that it is reading, also when it fails once more.
+      this.loaded.set(false);
+      this.error.set(null);
+    }
     try {
       const q = await this.api.get<unknown>('/staff/work-queue', { query: { limit: 100 } });
       if (!validQueue(q)) throw new Error('The work queue reply was not in the expected form.');
@@ -255,6 +260,7 @@ export class RequestCharts {
     inject(DestroyRef).onDestroy(() => this.refresher.stop());
   }
   async load(quiet: boolean): Promise<boolean> {
+    if (!quiet) this.errors.set({}); // "Try again" shows that it is reading, also when it fails once more
     const to = manilaToday(),
       from = shiftDay(to, -6);
     const out = await Promise.all(

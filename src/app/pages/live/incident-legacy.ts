@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
@@ -10,8 +10,10 @@ import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
 import { exactDateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { noAnswer } from '../../core/lost-answer';
 import { phaseTone } from '../../core/status';
 import { BackLink } from '../back-link';
+import { revealAlert } from '../reveal-alert';
 
 /**
  * One older-app (legacy) incident report, at `/sakuna/incident-reports/<id or ref>` (Sakuna v2 §2). Reads
@@ -42,7 +44,7 @@ import { BackLink } from '../back-link';
           </div>
         </div>
         @if (notice()) { <p class="did-note" role="status">{{ notice() }}</p> }
-        @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
+        @if (error() && !closing()) { <p class="note bad" role="alert" data-reveal tabindex="-1">{{ error() }}</p> }
         <dl class="facts">
           <div><dt>Type</dt><dd>{{ r.type || typeLabel(r.type_key) }}</dd></div>
           <div><dt>Reported by</dt><dd>{{ r.reporter_name || 'Not recorded' }}</dd></div>
@@ -83,7 +85,7 @@ import { BackLink } from '../back-link';
         @if (canRespond()) {
           <div class="wrap" style="gap: var(--s-2)">
             @if (r.status === 'New') { <button type="button" class="btn primary" [disabled]="busy()" (click)="acknowledge()">{{ busy() ? 'Saving…' : 'Acknowledge' }}</button> }
-            @if (r.status !== 'Closed') { <button type="button" class="btn" [disabled]="busy()" (click)="closing.set(true)">Close</button> }
+            @if (r.status !== 'Closed') { <button type="button" class="btn" [disabled]="busy()" (click)="ask(true)">Close</button> }
             @if (r.status === 'Closed') { <p class="muted">This report is closed.</p> }
           </div>
         } @else {
@@ -96,9 +98,10 @@ import { BackLink } from '../back-link';
       </section>
 
       @if (closing()) {
-        <app-confirm-dialog title="Close this report?" confirmLabel="Close" [busy]="busy()" [disabled]="remarks().trim().length < 5" (confirm)="close()" (cancel)="closing.set(false)">
+        <app-confirm-dialog title="Close this report?" confirmLabel="Close" [busy]="busy()" [disabled]="remarks().trim().length < 5" (confirm)="close()" (cancel)="ask(false)">
           <p>Say what was done, so the resident and the next shift can see it.</p>
           <label class="field">What was done<span class="req-mark" aria-hidden="true">*</span><textarea aria-required="true" rows="3" maxlength="1000" [value]="remarks()" (input)="remarks.set($any($event.target).value)"></textarea></label>
+          @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
         </app-confirm-dialog>
       }
     }
@@ -118,6 +121,8 @@ export class LiveIncidentLegacy {
   private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
   readonly typeLabel = typeLabel;
   readonly phaseTone = phaseTone;
@@ -136,6 +141,7 @@ export class LiveIncidentLegacy {
   readonly canRespond = computed(() => can(this.access.current(), 'sakuna', 'Incident reports', 'Respond'));
   readonly canCommand = computed(() => canOpenSub(this.access.current(), 'sakuna', 'command-and-response'));
   private epoch = 0;
+  private gone = false;
   private abort: AbortController | null = null;
 
   constructor() {
@@ -146,6 +152,7 @@ export class LiveIncidentLegacy {
       untracked(() => void this.load());
     });
     inject(DestroyRef).onDestroy(() => {
+      this.gone = true;
       this.epoch++;
       this.abort?.abort();
       this.dropPhoto();
@@ -250,6 +257,11 @@ export class LiveIncidentLegacy {
     }
   }
 
+  /** Opens the "Close this report?" window, or leaves it. A refusal belongs to the try before. */
+  ask(open: boolean) {
+    this.error.set('');
+    this.closing.set(open);
+  }
   async acknowledge() {
     await this.move({ to: 'Acknowledged' }, 'Acknowledged. The resident sees that the LGU is on it.');
   }
@@ -272,11 +284,24 @@ export class LiveIncidentLegacy {
       this.closing.set(false);
       this.remarks.set('');
     } catch (e) {
+      if (this.gone) {
+        // The page was left before the answer came: a toast says it.
+        this.toasts.error(
+          'Incident report ' +
+            r.ref +
+            (noAnswer(e)
+              ? ': we don’t know if the change was saved. Open it again and check.'
+              : ': the change was not saved. ' + describeError(e)),
+        );
+        return;
+      }
       if (e instanceof ApiError && e.status === 409) {
         this.closing.set(false);
         await this.load(true);
         this.error.set('Someone else changed this report while you were looking. It has been reloaded; check it and try again.');
       } else this.error.set(describeError(e));
+      // Said in the window while it is open; else at the top of the page, far above the buttons.
+      if (!this.closing()) revealAlert(this.host, this.injector);
     } finally {
       this.busy.set(false);
     }

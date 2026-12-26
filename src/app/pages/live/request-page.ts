@@ -107,6 +107,8 @@ const RELEASE_FIELD_CODES = new Set(['CLAIM_CODE_MISMATCH', 'CLAIM_CODE_EXPIRED'
 
 /** Refusals that mean the request has moved on (another step, someone else's claim, paid or closed): it is read again. */
 const MOVED_ON = new Set(['ILLEGAL_TRANSITION', 'ALREADY_CLAIMED', 'ALREADY_PAID', 'REQUEST_CLOSED']);
+/** The step pressed is not this person's to take any more: nothing is sent, and it is said. */
+const STEP_GONE = 'This step can’t be taken any more, so nothing was sent. What you can do now is shown on this page.';
 
 export function requestError(e: unknown): string {
   if (e instanceof ApiError && REQUEST_COPY[e.code]) return REQUEST_COPY[e.code];
@@ -377,6 +379,8 @@ export class LiveRequestPage {
   private generation = 0;
   private readSequence = 0;
   private destroyed = false;
+  /** The request and the person the page was last opened for. */
+  private shownKey = '';
 
   private currentContext() {
     const generation = this.generation,
@@ -491,11 +495,19 @@ export class LiveRequestPage {
       this.readSequence++;
     });
     effect(() => {
-      this.id();
-      this.tabKey();
+      const key = [this.tabKey(), this.id(), this.access.signedIn()?.id].join('/');
       this.access.current();
-      this.access.signedIn();
       untracked(() => {
+        // The person's access was changed while they had this same request open: what was open closes, so it is said why.
+        const same = key === this.shownKey,
+          closed = !same
+            ? ''
+            : this.busy()
+              ? 'Your access was changed while this was being saved. Check the status and the history here to see if it went through.'
+              : this.decision() || this.step()
+                ? 'Your access was changed just now, so the step you had open was closed and nothing was sent. What you can do now is shown on this page.'
+                : '';
+        this.shownKey = key;
         this.generation++;
         this.busy.set(false);
         this.uncertain.set(false);
@@ -518,7 +530,7 @@ export class LiveRequestPage {
         this.changedKeys.set(new Set());
         this.r.set(null);
         this.notice.set('');
-        this.problem.set('');
+        this.problem.set(closed);
         this.step.set(null);
         this.closeDecision();
         void this.load();
@@ -796,17 +808,8 @@ export class LiveRequestPage {
   protected async submit() {
     const s = this.step();
     const d = this.r();
-    if (
-      !s ||
-      !d ||
-      this.busy() ||
-      this.uncertain() ||
-      !s.allowed ||
-      s.blocked ||
-      !this.ready() ||
-      !can(this.access.current(), d.kind, d.item, s.action)
-    )
-      return;
+    if (!s || !d || this.busy() || this.uncertain() || !s.allowed || s.blocked || !this.ready()) return;
+    if (!can(this.access.current(), d.kind, d.item, s.action)) return this.problem.set(STEP_GONE);
     const current = this.currentContext();
     const t = this.text().trim();
     const body: Transition = { to: s.to, version: d.version };
@@ -1053,7 +1056,10 @@ export class LiveRequestPage {
     const d = this.r();
     if (!c || !d || this.busy() || this.uncertain()) return;
     const s = this.offered(c.step);
-    if (!s || !can(this.access.current(), d.kind, d.item, s.action)) return this.closeDecision();
+    if (!s || !can(this.access.current(), d.kind, d.item, s.action)) {
+      this.closeDecision();
+      return this.problem.set(STEP_GONE);
+    }
     const body: Transition = { to: s.to, version: d.version };
     switch (c.kind) {
       case 'approve':

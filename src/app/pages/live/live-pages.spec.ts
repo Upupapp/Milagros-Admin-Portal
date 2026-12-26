@@ -359,6 +359,27 @@ describe('residents from the server (API mode, A2)', () => {
     expect(body.querySelector('.panel form #he-h')!.textContent).toBe('Edit the household');
   });
 
+  it('the household page: a member who could not be added, the reason at the top is brought into view (26 Dec 2026)', async () => {
+    const { settle, text, body, click, harness } = await open('sa', '/residents/household/' + HOUSEHOLD);
+    await settle(() => text().includes('Sample Member 19-1'));
+    click('Add a member');
+    const form = body.querySelector('form.mform')!;
+    const field = (label: string) => Array.from(form.querySelectorAll('label')).find((l) => l.textContent!.startsWith(label))!;
+    const name = field('Full name').querySelector('input')!;
+    name.value = 'Sample Member 19-1';
+    name.dispatchEvent(new Event('input'));
+    const rel = field('Relationship').querySelector('select')!;
+    rel.value = 'Sibling';
+    rel.dispatchEvent(new Event('change'));
+    form.querySelector<HTMLInputElement>('input[value="walk_in"]')!.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    click('Add the member');
+    await settle(() => document.activeElement?.getAttribute('role') === 'alert');
+    expect(document.activeElement!.textContent).toContain('That person is already listed in this family');
+    // The form stays open with what was typed.
+    expect(field('Full name').querySelector('input')!.value).toBe('Sample Member 19-1');
+  });
+
   it('shows the households panel read-only without Edit on Households', async () => {
     const { settle, text, body } = await open('viewer', '/residents/households');
     await settle(() => body.querySelectorAll('.panel tbody tr').length === 3);
