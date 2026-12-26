@@ -50,8 +50,8 @@ a:not(.btn) {
   cursor: not-allowed;
 }
 
-/* Two cards of one height: the form with its buttons at the bottom, and what the role gives. In less room the second one
-   stands under the first. */
+/* Two cards of one height: the form with its buttons at the bottom, and what the role gives. In less room, and as long as
+   barangays are ticked, the second one stands under the first with its three facts beside each other. */
 .new {
   container-type: inline-size;
 }
@@ -144,6 +144,7 @@ select:disabled {
   color: var(--slate);
 }
 .fixed.bad {
+  padding-block: var(--s-2);
   background: var(--rose-50);
   color: var(--rose);
 }
@@ -256,10 +257,22 @@ select:disabled {
     grid-column: 1 / -1;
   }
 }
-/* The room of the page: 1366 down to 800 wide, where the side menu folds away. */
-@container (min-width: 42rem) {
+/* A phone: both buttons as wide as the card, one under the other. */
+@container (max-width: 24rem) {
+  .foot .btn {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+}
+/* The room of the page: 1366 and 1000 wide. At 1100 (with the side menu) and 800 the form is a column of four boxes beside
+   three lines about the role, so there it takes the whole width. The 27 barangays make it twice as high as those lines: they
+   get the whole width everywhere (26 Dec 2026: three nearly empty boxes of 160 to 310 high stood beside them). */
+@container (min-width: 56rem) {
   .parts {
     grid-template-columns: minmax(0, 2fr) minmax(17rem, 1fr);
+  }
+  .parts:has(.places) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
