@@ -65,6 +65,9 @@ const LOST = "We don't know if it was saved: the connection dropped. Check again
     @media (pointer: coarse) { :host { --ctl-sm: var(--ctl); } }
     /* Admin users has no tabs of its own: their empty place would push the person's tabs to the right. */
     app-page-frame ::ng-deep app-access-tabs:empty { display: none; }
+    /* On a phone their role and barangays stay in the green top, as on their other tabs, and the time shares the line of the way back. */
+    .who { display: none; color: var(--white); font-size: var(--fs-sm); }
+    @media (max-width: 600px) { .who { display: block; } app-person-tabs { order: 1; } app-as-of { margin-left: auto; } }
     .reviews { padding: 0; overflow: hidden; container: reviews / inline-size; }
     .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-5); padding: var(--s-3) var(--s-5); border-bottom: 1px solid var(--line); }
     h2, p, ul { margin: 0; }
