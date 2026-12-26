@@ -767,7 +767,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'The advisory views',
       target: 'app-sakuna-advisories-board app-board-tabs',
-      body: 'Live now is what residents see. Compose writes one, Audiences sets who receives them, Approvals holds drafts waiting for a decision, and History has the past ones.',
+      body: 'Live now is what residents see. Staff of a barangay also read there what the whole municipality is told. Compose writes one, Audiences sets who receives them, Approvals holds drafts waiting for a decision, and History has the past ones.',
     },
     {
       title: 'New or print',
@@ -1016,7 +1016,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     },
     {
       title: 'Send a broadcast',
-      target: 'app-live-broadcasts button.new',
+      target: 'app-live-broadcasts .acts > button.primary',
       body: 'New broadcast opens the form: title, message, where it shows in the app, its kind, the barangays, and when to send. You only see the button when your access allows.',
     },
     {
@@ -1027,7 +1027,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'Post a notice to all staff',
       target: 'app-live-broadcasts app-announce-notice',
-      body: 'A notice for every staff person, such as planned maintenance. They see it under System updates in their notifications. Only the Super Admin sees this form.',
+      body: 'A notice for every staff person, such as planned maintenance. They see it under System updates in their notifications. Only the Super Admin sees this button.',
     },
   ],
 
@@ -1336,3 +1336,5 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     },
   ],
 };
+// The same page, opened from the account menu by staff without Settings (26 Dec 2026).
+PAGE_GUIDES['account/status-labels'] = PAGE_GUIDES['settings/status-labels'];

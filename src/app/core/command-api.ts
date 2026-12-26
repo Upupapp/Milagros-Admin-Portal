@@ -51,6 +51,10 @@ export interface CommandRow {
   created_at: string;
   updated_at: string;
 }
+export interface ArrivalPlace {
+  place: string;
+  people: number;
+}
 export interface CommandClosure {
   outcome: 'resolved' | 'referred' | 'unable_to_complete';
   summary: string;
@@ -65,6 +69,8 @@ export interface CommandClosure {
   proposed_by_user_id: string;
   proposed_at: string;
   admission_revision?: number | null;
+  /** Where the people the team took are now, in place of one center's check-in (S8, 26 Dec 2026). */
+  arrival_places?: ArrivalPlace[];
 }
 export interface CommandCase extends CommandRow {
   incident_id: string;
@@ -402,6 +408,7 @@ export class CommandApi {
       public_message: string;
       expected_admission_revision?: number;
       admission_review_attested?: boolean;
+      arrival_places_attested?: boolean;
     },
   ) {
     return this.api.post<CommandBundle>(this.incident(id) + '/review', body, { retryUnauthorized: false });

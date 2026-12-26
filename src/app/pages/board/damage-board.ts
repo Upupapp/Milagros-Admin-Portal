@@ -16,6 +16,8 @@ import {
   damageError,
   damageFigures,
   familiesOf,
+  NOT_SEEN,
+  notSeenYet,
 } from '../../core/damage-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
@@ -141,6 +143,7 @@ interface Tile {
         @if (leftOut().length) {
           <p class="linknote" role="status">Not in these totals: @for (r of leftOut(); track r.id; let last = $last) { <a [routerLink]="[base, canReview() ? 'review' : 'capture', r.id]">{{ placeOf(r) }}</a>{{ familiesOf(r) }}{{ last ? '.' : ',' }} } {{ leftOutWhy() }} {{ leftOutNext() }}</p>
         }
+        @if (byPhone(); as line) { <p class="linknote" role="status">{{ line }}</p> }
         <app-damage-summary [barangays]="places()" [rows]="scopedRows()" [aggregate]="scoped(s)" />
       } @else {
         <section class="bcard"><app-list-state [loading]="busy()" [error]="error() || sumError()" [count]="0" what="totals" empty="The totals did not load." (retry)="again()" /></section>
@@ -173,6 +176,7 @@ interface Tile {
             @if (t.row; as r) {
               <div class="phead"><div><h2>{{ t.name }}</h2><p class="bnote">Version {{ r.version }}@if (r.data.method) { · {{ r.data.method }}} · {{ when(r.data.observed_at || r.updated_at) }}</p></div>
                 <span [class]="'tag ' + tone(r.status)">{{ label(r.status) }}</span></div>
+              @if (unseen(r)) { <p class="bempty">{{ notSeen }}. It was given by phone or radio.</p> }
               @if (r.status === 'correction' && r.correction_reason) { <p class="bempty">Returned for correction: {{ r.correction_reason }}</p> }
               <dl class="kvs big">
                 <div><dt>Families affected</dt><dd>{{ r.data.families ?? 'Not recorded' }}</dd></div>
@@ -229,7 +233,7 @@ interface Tile {
                 @for (r of shortList(); track r.id) {
                   <tr [class.hot]="r.status === 'submitted'">
                     <th scope="row">{{ r.barangay }}</th><td class="f">{{ r.data.families ?? '–' }}<span class="w"> families</span></td><td class="x">{{ r.data.people ?? '–' }}</td><td class="x">{{ houseCount(r) }}</td><td class="x">{{ when(r.updated_at) }}</td>
-                    <td class="st"><span [class]="'tag ' + tone(r.status)">{{ label(r.status) }}</span></td>
+                    <td class="st"><span [class]="'tag ' + tone(r.status)">{{ label(r.status) }}</span>@if (unseen(r)) { <small class="bnote unseen">{{ notSeen }}</small> }</td>
                     <td class="go">@if (r.status === 'submitted' && canReview()) { <a class="btn small primary" [routerLink]="[base, 'review', r.id]" [attr.aria-label]="'Review ' + r.barangay">Review</a> } @else { <a class="btn small" [routerLink]="[base, 'capture', r.id]" [attr.aria-label]="'Open ' + r.barangay">Open</a> }</td>
                   </tr>
                 }
@@ -286,6 +290,7 @@ interface Tile {
     .list { width: 100%; border-collapse: collapse; } .list th, .list td { padding: var(--s-2) var(--s-3); text-align: left; font-size: var(--fs-md); color: var(--text); font-variant-numeric: tabular-nums; }
     .list thead th { font-size: var(--fs-xs); font-weight: 500; color: var(--muted); } .list tbody th { font-weight: 600; color: var(--ink); } .list tbody tr > * { border-top: 1px solid var(--line); }
     .list .hot { background: var(--brand-50); } .list .go { width: 1%; } .list .go .btn { min-width: 5.5rem; justify-content: center; } .list .w { display: none; } .all { align-self: center; }
+    .list .unseen { display: block; margin-top: var(--s-1); }
     .phead { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s-2); }
     .kvs.big dd { font-size: var(--fs-xl); font-weight: 600; }
     .hbar { display: flex; flex-direction: column; gap: var(--s-1); }
@@ -601,6 +606,19 @@ export class DamageBoard {
     return agg ? leftOutOf(this.scopedRows(), agg) : [];
   });
   protected readonly familiesOf = familiesOf;
+  protected readonly notSeen = NOT_SEEN;
+  protected unseen(r: DamageAssessment) {
+    return notSeenYet(r.data);
+  }
+  /** S14 (26 Dec 2026): the counted reports that came by phone or radio and that nobody has seen on site yet. */
+  protected readonly byPhone = computed(() => {
+    const counted = new Set((this.aggregate()?.sources ?? []).map((s) => s.id)),
+      rows = this.scopedRows().filter((r) => counted.has(r.id) && this.unseen(r)),
+      one = rows.length === 1;
+    if (!rows.length) return '';
+    const names = rows.map((r) => this.placeOf(r)).join(', ');
+    return `${names}: ${one ? 'this report was' : 'these reports were'} given by phone or radio and ${one ? 'is' : 'are'} not seen on site yet. The totals count ${one ? 'it' : 'them'}.`;
+  });
   protected placeOf(r: DamageAssessment) {
     return barangayName(r.barangay);
   }
@@ -634,6 +652,7 @@ export class DamageBoard {
         'As of ' + this.when(agg.cutoff),
         ...(this.scope() === 'ALL' ? [] : [this.scopeName() + ' only']),
         this.countedLine(places, rows),
+        ...(this.byPhone() ? [this.byPhone()] : []),
         ...(this.leftOut().length ? [this.leftOutLine()] : []),
       ],
       heads: [],

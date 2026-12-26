@@ -74,6 +74,16 @@ export interface ManagedCentre {
   operational_authority: 'unavailable';
   server_time: string;
 }
+/**
+ * Decided 26 Dec 2026: whether a change touches what the MDRRMO approved. The name, the manager, the phone number, the source of
+ * the details and the map pin can be corrected without a new approval; the barangay, address, number of people and the help
+ * offered can't. The server decides the same way (`onlyDetailsChanged`).
+ */
+export function changesApproved(before: CentreProfile, after: CentreProfile): boolean {
+  const of = ({ barangay_id, address, reported_capacity, reported_status, reported_services }: CentreProfile) =>
+    JSON.stringify([barangay_id, address.trim(), reported_capacity, reported_status, normalizedReportedServices(reported_services)]);
+  return of(before) !== of(after);
+}
 export interface CentreReceipt {
   entity_id: string;
   version: number;

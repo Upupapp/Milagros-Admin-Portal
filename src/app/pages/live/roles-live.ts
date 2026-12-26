@@ -357,8 +357,12 @@ export class RolesLive {
 
   // ── Who may do what (the server's rules: Milagros-Backend access/admin.ts needGrant and needRevoke, on Permissions) ──
   private readonly viewingAs = computed(() => !!this.access.viewingAs());
-  private readonly mayGive = computed(() => !this.viewingAs() && can(this.access.current(), 'access', 'Permissions', 'Grant'));
-  private readonly mayTake = computed(() => !this.viewingAs() && can(this.access.current(), 'access', 'Permissions', 'Revoke'));
+  private readonly grants = computed(() => !this.viewingAs() && can(this.access.current(), 'access', 'Permissions', 'Grant'));
+  private readonly revokes = computed(() => !this.viewingAs() && can(this.access.current(), 'access', 'Permissions', 'Revoke'));
+  /** A role is for the whole municipality: somebody limited to some barangays gives roles and changes none (26 Dec 2026). */
+  private readonly wholeTown = computed(() => this.access.current().superAdmin || this.access.current().scope === 'lgu');
+  private readonly mayGive = computed(() => this.grants() && this.wholeTown());
+  private readonly mayTake = computed(() => this.revokes() && this.wholeTown());
   /** Details, offices, contacts, a new role and putting one back need the right to give. */
   protected readonly mayChange = this.mayGive;
   /** Ticks can be put on or taken off, or both. */
@@ -367,7 +371,7 @@ export class RolesLive {
   protected readonly toggleCheck = (on: boolean) => (on ? this.mayTake() : this.mayGive());
   protected readonly mayName = computed(() => canOpenSub(this.access.current(), 'access', 'admin-users'));
   /** Giving a role puts something on and may take something off, and the people come from Admin users. */
-  protected readonly mayGiveTo = computed(() => this.mayGive() && this.mayTake() && this.mayName());
+  protected readonly mayGiveTo = computed(() => this.grants() && this.revokes() && this.mayName());
   protected readonly mayLog = computed(() => canOpenSub(this.access.current(), 'access', 'audit-log'));
   protected readonly isSuperAdmin = computed(() => !!this.access.signedIn()?.superAdmin && !this.viewingAs());
   protected readonly mayDelete = computed(() => {

@@ -761,7 +761,7 @@ describe('A4 content pages from the server (API mode)', () => {
       const below = this.classList.contains('side');
       return { top: below ? 1500 : 100, bottom: below ? 1900 : 1400, height: 400 } as DOMRect;
     });
-    const scroll = HTMLElement.prototype.scrollIntoView;
+    const scroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
     HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
       went.push(this.getAttribute('aria-labelledby') ?? '');
     };
@@ -774,7 +774,9 @@ describe('A4 content pages from the server (API mode)', () => {
       expect(document.activeElement?.id).toBe('ed-h');
     } finally {
       rect.mockRestore();
-      HTMLElement.prototype.scrollIntoView = scroll;
+      // Taken away again when it wasn't there before: left behind, it hid the one another file puts on Element.
+      if (scroll) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scroll);
+      else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
     }
   });
 

@@ -110,14 +110,14 @@ describe('the side menu and the bar above the page', () => {
     expect(text(t.body.querySelector('header.top'))).toContain('Whole LGU');
   });
 
-  it('B9: viewing as someone, the bar says that saving is real and under whose name; back leads to where one started', async () => {
+  it('B9: viewing as someone, the bar says that nothing is saved from here (26 Dec 2026); back leads to where one started', async () => {
     const t = await open('/access/admin-users');
     expect(t.bar()).toBeNull();
     t.access.rememberViewAsReturn('/access/admin-users?person=editor1');
     await t.access.viewAs('editor1');
     await t.go('/');
     expect(text(t.bar())).toBe(
-      'You are viewing the portal as Content Editor 1. What you save here is real and is logged under your own name. Back to my own view',
+      'You are viewing the portal as Content Editor 1. You can look only: nothing is saved from here. Back to my own view',
     );
     t.bar()!.querySelector('button')!.click();
     await t.settle(() => t.router.url === '/access/admin-users?person=editor1');

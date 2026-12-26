@@ -11,6 +11,7 @@ import { Clock } from '../../core/clock';
 import { ServerClock } from '../../core/server-clock';
 import { noAnswer } from '../../core/lost-answer';
 import {
+  CasualtyListKept,
   Disaster,
   DisasterItem,
   DisasterSitrep,
@@ -81,6 +82,7 @@ import { DISASTER_STATE_LABEL, DISASTER_STATE_TONE } from '../../core/status';
 import { printSheet } from '../../core/print';
 import { ReliefApi, type ReliefCycle } from '../../core/relief-api';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { ReliefListsApi } from '../../core/relief-lists-api';
 import { seesAllRelief } from '../../core/relief-catalogue-access';
 import { textHas } from '../../core/text-match';
 import { countHandedOut } from './relief-operations';
@@ -123,11 +125,13 @@ export function disasterViews(
   incidents: number | null = null,
   sitreps = opens('reports-and-executive'),
   municipal = true,
+  casualties = false,
 ): BoardTab[] {
   const page = BASE + '/' + id;
   const v: BoardTab[] = [{ label: 'Response', link: page, value: 'response' }];
   if (sitreps) v.push({ label: 'SitReps', link: page, query: { tab: 'sitreps' }, value: 'sitreps' });
   if (opens('damage-and-needs')) v.push({ label: 'Affected people', link: page + '/affected', value: 'affected' });
+  if (casualties) v.push({ label: 'Dead, injured, missing', link: page + '/casualties', value: 'casualties' });
   if (EVACUATION_SUBS.some(opens)) v.push({ label: 'Evacuation', link: page, query: { tab: 'evacuation' }, value: 'evacuation' });
   if (municipal && EVACUEE_LIST_SUBS.some(opens)) v.push({ label: 'Evacuee lists', link: page + '/evacuee-lists', value: 'evacuee-lists' });
   v.push({ label: 'Center teams', link: page + '/teams', value: 'teams' });
@@ -1147,6 +1151,7 @@ export class Disasters {
   protected cap(t: string) {
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
+  private readonly casualtyList = inject(CasualtyListKept);
   protected readonly views = computed<BoardTab[]>(() =>
     disasterViews(
       this.id() ?? '',
@@ -1154,6 +1159,7 @@ export class Disasters {
       this.item()?.figures.incidents?.total ?? null,
       !!this.item()?.sitrep,
       wholeMunicipality(this.access.current()),
+      this.casualtyList.here(),
     ),
   );
 
@@ -1449,6 +1455,7 @@ export class Disasters {
   // ------------------------------------------------- FI-21 and FI-18 (24 Dec 2026): what is still open, the Mayor's page
   private readonly reliefApi = inject(ReliefApi);
   private readonly intakeApi = inject(ReliefIntakeApi);
+  private readonly listsApi = inject(ReliefListsApi);
   protected readonly canRelief = computed(() => this.opens('relief-and-logistics'));
   /** D2 (25 Dec 2026): only the Super Admin is sent every office's relief operations; anyone else reads whose these are. */
   protected readonly ownRelief = computed(() => this.canRelief() && !seesAllRelief(this.access));
@@ -1719,7 +1726,9 @@ export class Disasters {
       // Families served, for the newest few operations (one count each; open ones first).
       const relief = ops
         ? await Promise.all(
-            ops.slice(0, 6).map(async (op) => ({ op, served: await countHandedOut(this.intakeApi, op.id).catch(() => null) })),
+            ops
+              .slice(0, 6)
+              .map(async (op) => ({ op, served: await countHandedOut(this.intakeApi, op.id, undefined, this.listsApi).catch(() => null) })),
           )
         : null;
       // Another disaster was opened meanwhile: its figures don't belong on this one's sheet.

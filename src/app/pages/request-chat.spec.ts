@@ -173,7 +173,7 @@ describe('the Chat tab against the API (BE-10 contract)', () => {
       providers: [
         provideRouter([]),
         { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://fixture.test/api/v1' } },
-        { provide: AccessService, useValue: { mode: 'api', current: signal(person), signedIn: signal(person) } },
+        { provide: AccessService, useValue: { mode: 'api', current: signal(person), signedIn: signal(person), viewingAs: signal(false) } },
         { provide: ApiClient, useValue: api },
         { provide: FilesApi, useValue: { sample: false, bytes: vi.fn(async () => new Blob(['x'], { type: 'image/jpeg' })) } },
       ],
@@ -396,7 +396,7 @@ describe('the Chat screen of a Sakuna incident report (API builds, 23 Nov 2026)'
       providers: [
         provideRouter([]),
         { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://fixture.test/api/v1' } },
-        { provide: AccessService, useValue: { mode: 'api', current: signal(person), signedIn: signal(person) } },
+        { provide: AccessService, useValue: { mode: 'api', current: signal(person), signedIn: signal(person), viewingAs: signal(false) } },
         { provide: ApiClient, useValue: api },
         { provide: FilesApi, useValue: { sample: false, bytes: vi.fn(async () => new Blob(['x'], { type: 'image/jpeg' })) } },
       ],

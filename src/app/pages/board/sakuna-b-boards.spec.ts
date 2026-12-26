@@ -369,6 +369,19 @@ describe('FE-01 Damage & needs board', () => {
     expect(line!.textContent).toContain('The SitRep still counts it.');
   });
 
+  it('S14 (26 Dec 2026): the totals name the counted reports that came by phone and that nobody has seen on site, also on paper', async () => {
+    const phoned = assessment('d', 'Synthetic D', 'validated', 85);
+    phoned.data = { ...phoned.data, method: 'Phone or radio call; Barangay report' };
+    const visited = assessment('e', 'Synthetic E', 'validated', 5);
+    visited.data = { ...visited.data, method: 'Phone or radio call; Site visit' };
+    const totals = sums({ sources: ['a', 'd', 'e'].map((id) => ({ id })) as DamageAggregate['sources'] });
+    const { el, settle } = await summary(async () => totals, [...rows, phoned, visited]);
+    await settle(() => !!el.querySelector('app-damage-summary') && !!el.querySelector('.linknote'));
+    const line = 'Barangay Synthetic D: this report was given by phone or radio and is not seen on site yet. The totals count it.';
+    expect(el.querySelector('.linknote')!.textContent).toBe(line);
+    expect(Array.from(printed(el).querySelectorAll('.ps-line')).map((l) => l.textContent)).toContain(line);
+  });
+
   it('DMG-2: nothing is said when every validated report counts', async () => {
     const { el, settle } = await summary(async () => sums({ sources: [{ id: 'a' }] as DamageAggregate['sources'] }), rows);
     await settle(() => !!el.querySelector('app-damage-summary'));

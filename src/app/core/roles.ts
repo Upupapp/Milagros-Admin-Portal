@@ -135,6 +135,11 @@ export const SERVER_ADVISORY_ACTIONS: readonly string[] = [
 export const SERVER_EVACUEE_ACTIONS: readonly string[] = ['View evacuee needs'];
 /** Reports & executive action the backend registers (the same file): start, change or close a disaster (Sakuna step 2). */
 export const SERVER_DISASTER_ACTIONS: readonly string[] = ['Manage disasters'];
+/**
+ * The dead, injured and missing people of a disaster (S15, decided 26 Dec 2026), on Reports & executive (the same file): the
+ * MDRRMO records and its head approves the list; the Health Officer checks the dead and injured, the MSWDO head the missing.
+ */
+export const SERVER_CASUALTY_ACTIONS: readonly string[] = ['Record casualties', 'Approve casualty list', 'View casualty names'];
 /** Evacuee monitoring actions the backend registers for the work on evacuee records (the same file). */
 export const SERVER_EVACUEE_WORK: readonly string[] = [
   'Register evacuees',
@@ -194,7 +199,16 @@ const MDRRMO_SAKUNA: Line[] = [
     'sakuna',
     ['Reports & executive'],
     '*',
-    ['View', 'Generate reports', 'Export reports', 'Edit improvements', 'Close improvements', ...SERVER_DISASTER_ACTIONS, 'Import records'],
+    [
+      'View',
+      'Generate reports',
+      'Export reports',
+      'Edit improvements',
+      'Close improvements',
+      ...SERVER_DISASTER_ACTIONS,
+      'Import records',
+      ...SERVER_CASUALTY_ACTIONS,
+    ],
   ],
   ...Object.entries(SERVER_SAKUNA_SUBS).map(([sub, actions]): Line => ['sakuna', [sub], '*', ['View', ...actions]]),
 ];
@@ -226,6 +240,7 @@ const DECIDING = [
   'Validate assessment',
   'Consolidate assessments',
   'Manage disasters',
+  'Approve casualty list',
   'Close improvements',
   'Decide administrative review',
   'Revoke administrative review',
@@ -250,6 +265,11 @@ const MSWDO_STAFF_KEEPS: readonly string[] = ['Approve'];
  * Moves were the planning office's until 27 Dec 2026, when Kim removed the planning roles and gave moves to the Civil
  * Registrar. Neither approving action is in DECIDING, so the Civil Registrar's staff keep both.
  */
+/**
+ * Decided 26 Dec 2026 (S14): on a disaster day the barangay is there first, so its hall starts and sends the damage report of its own
+ * barangay. The MDRRMO checks and approves it. Staff limited to a barangay need no office for this.
+ */
+const BARANGAY_DAMAGE: Line = ['sakuna', ['Damage & needs'], '*', ['View', 'Edit assessment', 'Submit assessment']];
 const BARANGAY_UPDATES_SEND: Line = ['residents', ['Barangay updates'], '*', ['View', 'Submit barangay updates']];
 const LGC_A = 'RA 7160, Sec. 443(a): mandatory';
 const LGC_B = 'RA 7160, Sec. 443(b): optional';
@@ -452,7 +472,12 @@ const OFFICES: OfficeSpec[] = [
       ['dashboard', ['My work queue'], '*', ['View']],
     ],
     // Historical imports (Kim, 20 Nov 2026): the head brings in past Tulong records from a file; the staff do not.
-    headLines: [['tulong', ['Applications'], '*', ['View', 'Import past records']]],
+    headLines: [
+      ['tulong', ['Applications'], '*', ['View', 'Import past records']],
+      // S9, decided 26 Dec 2026: the MSWDO head approves relief, such as a list of families; handing out stays with who has the stock.
+      ['sakuna', ['Relief & logistics'], '*', ['View', 'Approve relief']],
+      ['sakuna', ['Reports & executive'], '*', ['View', 'Certify missing people', 'View casualty names']],
+    ],
     staffKeeps: MSWDO_STAFF_KEEPS,
     staffNote: "Does the work and, for now, also approves or rejects (owner, 18 Nov 2026; to become the head's only later).",
   },
@@ -468,6 +493,7 @@ const OFFICES: OfficeSpec[] = [
       ['balita', ['Balita posts'], '*', ['View', 'Write']],
       ['dashboard', ['My work queue'], '*', ['View']],
     ],
+    headLines: [['sakuna', ['Reports & executive'], '*', ['View', 'Check dead and injured', 'View casualty names']]],
   },
   {
     key: 'menro',
@@ -614,6 +640,7 @@ const OFFICES: OfficeSpec[] = [
       ['residents', ['Resident registry', 'Verification queue', 'Households', 'Rejected & appeals'], '*', ['View', 'Verify']],
       ['dokyu', ['Request queue', 'Release & pickup'], BARANGAY_DOCS, ['View', 'Process', 'Approve', 'Release']],
       ['sakuna', ['Incident reports'], '*', ['View', 'Respond']],
+      BARANGAY_DAMAGE,
       ['dashboard', ['My work queue'], '*', ['View']],
       BARANGAY_UPDATES_SEND,
     ],
@@ -628,6 +655,7 @@ const OFFICES: OfficeSpec[] = [
     lines: [
       ['residents', ['Resident registry', 'Verification queue', 'Households'], '*', ['View', 'Verify']],
       ['dokyu', ['Request queue', 'Release & pickup'], BARANGAY_DOCS, ['View', 'Process', 'Release']],
+      BARANGAY_DAMAGE,
       ['dashboard', ['My work queue'], '*', ['View']],
       BARANGAY_UPDATES_SEND,
     ],

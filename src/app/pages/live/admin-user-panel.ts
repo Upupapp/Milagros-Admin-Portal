@@ -1,12 +1,12 @@
 import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { ACCESS_CHANGE_SHOWS, AccessService, canOpenSub, scopeAfterRole, scopeChange, type Scope } from '../../core/access';
+import { ACCESS_CHANGE_SHOWS, AccessService, canOpenSub, notMyStaff, scopeAfterRole, scopeChange, type Scope } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { auditSentence, type AuditEntry } from '../../core/audit-labels';
 import { BARANGAYS } from '../../core/barangays';
 import { contactActionWords, contactActions, withContactAction } from '../../core/contacts-access';
 import { CoordinationApi, scopeWords, type CoordinationScope } from '../../core/coordination-api';
-import { dayTime, fmtDate } from '../../core/dates';
+import { dateTime, dayTime, fmtDate } from '../../core/dates';
 import { grantLeftover } from '../../core/error-copy';
 import { noAnswer } from '../../core/lost-answer';
 import { tabByKey } from '../../core/nav';
@@ -61,6 +61,7 @@ import { AsOf, ConfirmDialog, FIELD_STYLES } from './live-bits';
 import { officeShortName } from './relief-kit';
 import { roleContactsText } from './role-gives';
 import { RoleMemory, StaffBook } from './staff-book';
+import { StaffPasswordHelp } from './staff-password-help';
 
 type BoxKind = 'name' | 'role' | 'reset' | 'scope' | 'contacts' | 'back' | 'off' | 'on' | 'delete';
 interface Box {
@@ -95,7 +96,7 @@ const emptyLists = (needs: readonly DomainSpec[]) =>
  */
 @Component({
   selector: 'app-admin-user-panel',
-  imports: [AsOf, ConfirmDialog, DialogKeys, Icon, RouterLink],
+  imports: [AsOf, ConfirmDialog, DialogKeys, Icon, RouterLink, StaffPasswordHelp],
   template: `
     <div class="scrim" (click)="leave()" aria-hidden="true"></div>
     <section class="panel" role="dialog" aria-modal="true" aria-labelledby="au-who" appDialog (dismiss)="leave()">
@@ -106,6 +107,7 @@ const emptyLists = (needs: readonly DomainSpec[]) =>
             <div class="wn">
               <h2><span id="au-who">{{ u.name }}</span>@if (tag('name')) {<span class="pill plain tone-gold upd">Updated</span>}@if (mayGrant()) {<button type="button" class="pen" (click)="start('name')" [attr.aria-label]="'Change the name of ' + u.name" title="Change name"><app-icon name="edit" [size]="16" /></button>}</h2>
               <div class="sub"><span class="mail">{{ u.email ?? 'No email yet' }}</span><app-as-of [at]="at()" [busy]="reading()" label="Read this person again" (again)="again()" /></div>
+              @if (lastIn(); as t) { <div class="sub">{{ t }}</div> }
             </div>
             @if (u.disabled_at) { <span class="pill plain tone-slate">Turned off</span> }
           } @else { <h2 id="au-who" class="wn">Staff account</h2> }
@@ -165,8 +167,9 @@ const emptyLists = (needs: readonly DomainSpec[]) =>
                   <div class="v"><b>{{ reviews() ?? 'Couldn’t be read now' }}</b></div>
                   <a class="word" [routerLink]="['/access/admin-users', u.person_id, 'relief-intake-assignments']" [attr.aria-label]="'Change the relief reviews of ' + u.name">Change</a></li>
               }
+              @if (mayHelpSignIn()) { <li><app-staff-password-help [user]="u" /></li> }
             </ul>
-            @if (u.email) { <p class="quiet">Forgot their password? It can't be reset here yet. The system administrator can do it.</p> }
+            @if (u.email && !mayHelpSignIn()) { <p class="quiet">Forgot their password? {{ book.superAdmin() ? "It can't be reset here yet. The system administrator can do it." : 'The Super Admin can help.' }}</p> }
           } @else if (mayReviews()) {
             <ul class="rows" [attr.aria-label]="'What ' + u.name + ' has'">
               <li><span class="k">Relief reviews</span>
@@ -174,6 +177,7 @@ const emptyLists = (needs: readonly DomainSpec[]) =>
                 <a class="word" [routerLink]="['/access/admin-users', u.person_id, 'relief-intake-assignments']" [attr.aria-label]="'Change the relief reviews of ' + u.name">Change</a></li>
             </ul>
           }
+          @if (u.super_admin && mayHelpSignIn()) { <ul class="rows" [attr.aria-label]="'How ' + u.name + ' signs in'"><li><app-staff-password-help [user]="u" /></li></ul> }
           @if (book.mayReadLog()) {
             <section class="last" aria-labelledby="au-did">
               <div class="lh"><h3 id="au-did">What they did last</h3>@if (did()?.length) { <a class="word" routerLink="/access/audit-log" [queryParams]="{ who: u.person_id }" [attr.aria-label]="'See all that ' + u.name + ' did'">See all</a> }</div>
@@ -193,13 +197,13 @@ const emptyLists = (needs: readonly DomainSpec[]) =>
       </div>
 
       @if (u(); as u) {
-        @if (maySeeAs() || (u.disabled_at ? mayGrant() || mayRevoke() : mayRevoke())) {
+        @if (maySeeAs() || (u.disabled_at ? mayTurnOn() || mayRevoke() : mayTurnOff())) {
           <footer class="foot">
             @if (maySeeAs()) { <button type="button" class="btn" [disabled]="busy()" (click)="seeAs(u)" [attr.aria-label]="'See the portal as ' + u.name"><app-icon name="eye" [size]="16" />{{ access.switchingTo() === u.person_id ? 'Switching…' : 'See the portal as them' }}</button> }
-            @if (!u.disabled_at) { @if (mayRevoke()) { <button type="button" class="btn end" (click)="start('off')">Turn the account off</button> } }
+            @if (!u.disabled_at) { @if (mayTurnOff()) { <button type="button" class="btn end" (click)="start('off')">Turn the account off</button> } }
             @else {
               @if (mayRevoke()) { <button type="button" class="btn danger" (click)="start('delete')">Delete the account</button> }
-              @if (mayGrant()) { <button type="button" class="btn end" (click)="start('on')">Turn the account on</button> }
+              @if (mayTurnOn()) { <button type="button" class="btn end" (click)="start('on')">Turn the account on</button> }
             }
           </footer>
         }
@@ -410,13 +414,33 @@ export class AdminUserPanel {
   protected readonly locked = computed(() => {
     const u = this.u();
     if (!u) return '';
-    if (u.super_admin) return "The Super Admin opens everything, for every barangay and office. That can't be changed here.";
+    if (u.super_admin)
+      return (
+        "The Super Admin opens everything, for every barangay and office. That can't be changed here." +
+        (this.otherSuper() && !u.disabled_at ? ' When this person leaves, turn the account off below.' : '')
+      );
     if (this.access.viewingAs()) return 'You are seeing the portal as someone else. Go back to your own view to change people.';
     if (u.person_id === this.me().id) return 'This is your own account. Ask another administrator if something has to change.';
-    return '';
+    return notMyStaff(this.me(), u.scope);
   });
   protected readonly mayGrant = computed(() => !!this.u() && !this.locked() && this.book.may('Grant'));
   protected readonly mayRevoke = computed(() => !!this.u() && !this.locked() && this.book.may('Revoke'));
+  /**
+   * Decided 26 Dec 2026: one Super Admin can turn off and on the account of another, never their own, so someone who left the
+   * municipality can't sign in any more and there is always one who can. A server that can't do it yet sends no `last_in_at`.
+   */
+  private readonly otherSuper = computed(() => {
+    const u = this.u(),
+      me = this.me();
+    return !!u?.super_admin && !!me.superAdmin && u.person_id !== me.id && !this.access.viewingAs() && u.last_in_at !== undefined;
+  });
+  protected readonly mayTurnOff = computed(() => this.mayRevoke() || this.otherSuper());
+  protected readonly mayTurnOn = computed(() => this.mayGrant() || this.otherSuper());
+  /** Decided 26 Dec 2026: whoever changes accounts sees which ones nobody uses any more. '' when the server doesn't say. */
+  protected readonly lastIn = computed(() => {
+    const at = this.u()?.last_in_at;
+    return at === undefined ? '' : at ? 'Last in the portal ' + dateTime(at) : 'Not in the portal yet since this is recorded';
+  });
   private readonly mayPermissions = computed(() => canOpenSub(this.me(), 'access', 'permissions'));
   /**
    * Giving a role replaces their access, so the server asks for the Roles page and both Grant and Revoke on Permissions
@@ -445,6 +469,9 @@ export class AdminUserPanel {
     const u = this.u();
     return !!u && this.book.superAdmin() && u.person_id !== this.me().id && !u.disabled_at;
   });
+
+  /** The Super Admin gives them a way to choose a new password; without an email nobody signs in to the account. */
+  protected readonly mayHelpSignIn = computed(() => this.maySeeAs() && !!this.u()?.email);
 
   // ---- What they have, in words
 

@@ -211,10 +211,15 @@ describe('the API client', () => {
     api.token = () => 'abc';
     api.viewAs = () => 'mswdo2';
     s = stub(200, { ok: true }, { 'content-type': 'application/json' });
-    expect(await api.post('/things', { a: 1 })).toEqual({ ok: true });
+    // Looking as someone else is to look only (26 Dec 2026): nothing is sent but signing out and going on to another person.
+    for (const save of [() => api.post('/things', { a: 1 }), () => api.patch('/things/1', {}), () => api.delete('/things/1')])
+      await expect(save()).rejects.toMatchObject({ status: 403, code: 'VIEW_AS_READ_ONLY' });
+    expect(s.sent.length).toBe(0);
+    expect(describeError(new ApiError(403, 'VIEW_AS_READ_ONLY', ''))).toContain('nothing was saved');
+    expect(await api.post('/staff/view-as/editor1', { a: 1 })).toEqual({ ok: true });
     const { url, init } = s.sent[0];
     const h = init.headers as Record<string, string>;
-    expect(url).toBe(BASE + '/things');
+    expect(url).toBe(BASE + '/staff/view-as/editor1');
     expect(init.method).toBe('POST');
     expect(h['authorization']).toBe('Bearer abc');
     expect(h['x-view-as']).toBe('mswdo2');

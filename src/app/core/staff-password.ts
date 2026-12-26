@@ -31,20 +31,40 @@ export class StaffPassword {
   private readonly api = inject(ApiClient);
   /** Whether the server offers it (`password_change` of `GET /auth/methods`); null until it has answered. */
   readonly offered = signal<boolean | null>(null);
+  /** Whether the Super Admin can help somebody who can't sign in (`password_reset`), and by email too (`staff_password_link`). */
+  readonly reset = signal<boolean | null>(null);
+  readonly link = signal(false);
   private asking: Promise<boolean> | null = null;
 
   /** Asks the server once at a time. A yes is remembered; a server that does not say so (an older one) is a no. */
   ask(): Promise<boolean> {
-    if (this.offered()) return Promise.resolve(true);
+    if (this.offered() && this.reset()) return Promise.resolve(true);
     this.asking ??= this.api
-      .get<{ password_change?: boolean } | undefined>('/auth/methods', { anonymous: true })
+      .get<{ password_change?: boolean; password_reset?: boolean; staff_password_link?: boolean } | undefined>('/auth/methods', {
+        anonymous: true,
+      })
       .then((r) => {
         const yes = r?.password_change === true;
         this.offered.set(yes);
+        this.reset.set(r?.password_reset === true);
+        this.link.set(r?.staff_password_link === true);
         return yes;
       })
       .finally(() => (this.asking = null));
     return this.asking;
+  }
+
+  /** Emails a staff member a link to choose a password (Super Admin only). The link itself never comes here. */
+  sendLink(id: string) {
+    return this.api.post<{ sent_to: string; expires_at: string }>(`/staff/users/${encodeURIComponent(id)}/password-link`, {});
+  }
+  /** A password for somebody without a mailbox, in this answer only (Super Admin only). */
+  oneTime(id: string) {
+    return this.api.post<{ password: string; expires_at: string }>(`/staff/users/${encodeURIComponent(id)}/one-time-password`, {});
+  }
+  /** The new password of whoever opened the link in the email; nobody is signed in. */
+  finish(token: string, next: string) {
+    return this.api.post<{ changed: true }>('/auth/password-reset', { reset_token: token, new_password: next }, { anonymous: true });
   }
 
   async change(current: string, next: string): Promise<PasswordChanged> {

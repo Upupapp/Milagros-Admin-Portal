@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { describeError, noSuchRecord } from '../../core/api-client';
-import { Affected, DisastersApi, SECTORS, SECTOR_LABEL, SectorCell } from '../../core/disasters-api';
+import { Affected, CasualtyListKept, DisastersApi, SECTORS, SECTOR_LABEL, SectorCell } from '../../core/disasters-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
@@ -109,6 +109,7 @@ export class DisasterAffectedPage {
   /** FI-19 (24 Dec 2026): a barangay's row opens its damage report for this disaster, for those who open Damage & needs. */
   protected readonly canDamage = computed(() => canOpenSub(this.access.current(), 'sakuna', 'damage-and-needs'));
 
+  private readonly casualtyList = inject(CasualtyListKept);
   protected readonly views = computed(() =>
     disasterViews(
       this.id(),
@@ -116,6 +117,7 @@ export class DisasterAffectedPage {
       null,
       undefined,
       wholeMunicipality(this.access.current()),
+      this.casualtyList.here(),
     ),
   );
   /** The disaster's name, so the page says whose figures these are (test matrix A3). */

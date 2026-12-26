@@ -114,6 +114,7 @@ function oldLine(s: Situation, now: number): string {
         showsLevel(s.item.disaster) ? 'the signal level and state' : 'the state',
         f.incidents ? 'the number of incidents' : '',
         f.evacuees_recorded?.families || f.evacuees_recorded?.people ? 'the imported evacuee lists' : '',
+        f.casualties ? 'the dead, injured and missing' : '',
         f.damage ? 'the damage figures' : '',
         s.item.sitrep ? 'the next SitRep' : '',
       ].filter(Boolean),
@@ -233,6 +234,32 @@ function centresPart(s: Situation, now: number): PrintSection {
   };
 }
 
+/** S15: the approved numbers of dead, injured and missing; nothing while nobody was recorded, or for whoever doesn't get them. */
+function casualtyPart(s: Situation, now: number): PrintSection[] {
+  const c = s.item.figures.casualties,
+    was = readOn(s, now);
+  if (!c) return [];
+  return [
+    {
+      title: 'Dead, injured and missing',
+      lines: [
+        was ? 'As read on ' + was : '',
+        c.list_number ? 'From approved list ' + num(c.list_number) : 'No list is approved yet, so nobody is counted here.',
+        c.waiting ? num(c.waiting) + (c.waiting === 1 ? ' entry is' : ' entries are') + ' still to be checked or approved' : '',
+      ],
+      heads: ['', 'People'],
+      rows: c.list_number
+        ? [
+            ['Dead', num(c.dead)],
+            ['Injured', num(c.injured)],
+            ['Missing', num(c.missing)],
+          ]
+        : [],
+      empty: '',
+    },
+  ];
+}
+
 function damagePart(s: Situation, now: number): PrintSection {
   const d = s.item.figures.damage,
     was = readOn(s, now),
@@ -336,6 +363,13 @@ export function situationSheet(s: Situation, by: string, now = Date.now()): Prin
     rows: [],
     empty: '',
     by,
-    sections: [...incidentParts(s, now), centresPart(s, now), damagePart(s, now), reliefPart(s), advisoryPart(s, now)],
+    sections: [
+      ...incidentParts(s, now),
+      centresPart(s, now),
+      ...casualtyPart(s, now),
+      damagePart(s, now),
+      reliefPart(s),
+      advisoryPart(s, now),
+    ],
   };
 }

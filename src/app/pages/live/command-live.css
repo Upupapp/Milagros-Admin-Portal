@@ -1307,6 +1307,17 @@ textarea.growing {
 .needs.none {
   grid-template-columns: auto;
 }
+/* S8: one line per place the team took people to: the place, how many, remove. */
+.aplaces {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(var(--ctl-xl) * 2) var(--ctl);
+  align-items: center;
+  gap: var(--s-2);
+}
+.aplaces input {
+  width: 100%;
+  min-width: 0;
+}
 .ichecked {
   display: flex;
   flex-wrap: wrap;

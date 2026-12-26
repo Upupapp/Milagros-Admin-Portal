@@ -4,7 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
 import { AccessService, canOpenSub } from '../core/access';
-import { ApiClient } from '../core/api-client';
+import { ApiClient, ApiError, describeError } from '../core/api-client';
 import { canOpenOverview } from '../core/overview';
 import { PageData } from '../core/page-data';
 import {
@@ -551,8 +551,12 @@ export class NotificationBell {
       this.feed.allRead();
       // A read that left before this one answered would show them unread again: read once more.
       void this.feed.reset(this.noticeFilter(), true);
-    } catch {
-      this.workError.set('The notices could not be marked as read. Try again in a moment.');
+    } catch (e) {
+      this.workError.set(
+        e instanceof ApiError && e.code === 'VIEW_AS_READ_ONLY'
+          ? describeError(e)
+          : 'The notices could not be marked as read. Try again in a moment.',
+      );
     }
   }
 }

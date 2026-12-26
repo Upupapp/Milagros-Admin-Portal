@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type { TabGrant } from '../../core/access';
+import { AccessService, type TabGrant } from '../../core/access';
 import type { PermissionCatalog } from '../../core/admin-permissions-api';
 import { permissionDiff } from '../../core/permission-draft';
 import { permissionCatalog } from '../../../testing/permission-catalog';
@@ -55,6 +55,41 @@ function editor(tabs: Tabs, inputs: Record<string, unknown> = {}) {
 }
 
 describe('the tick list', () => {
+  it('26 Dec 2026: only the Super Admin gives the right to give access; whoever has it keeps it when something else changes', () => {
+    const as = (superAdmin: boolean) =>
+      TestBed.configureTestingModule({ providers: [{ provide: AccessService, useValue: { signedIn: () => ({ superAdmin }) } }] });
+    const rights = (...actions: string[]): Tabs => ({ access: { subs: ['permissions'], items: { Permissions: ['View', ...actions] } } });
+    const shown = (e: ReturnType<typeof editor>) => {
+      e.find('permissions');
+      return ['Grant', 'Revoke'].map((a) => {
+        const b = [...e.el.querySelectorAll<HTMLInputElement>('.acts input')].find((i) => i.getAttribute('aria-label')!.endsWith(': ' + a));
+        return [b!.checked, b!.disabled];
+      });
+    };
+    const said = 'Only the Super Admin gives someone Grant or Revoke here.';
+    as(false);
+    let e = editor(rights(), { saved: { scope: 'lgu', tabs: rights() } });
+    expect(shown(e)).toEqual([
+      [false, true],
+      [false, true],
+    ]);
+    expect(e.text()).toContain(said);
+    TestBed.resetTestingModule();
+    as(false);
+    e = editor(rights('Grant'), { saved: { scope: 'lgu', tabs: rights('Grant') } });
+    expect(shown(e)).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+    TestBed.resetTestingModule();
+    as(true);
+    e = editor(rights(), { saved: { scope: 'lgu', tabs: rights() } });
+    expect(shown(e)).toEqual([
+      [false, false],
+      [false, false],
+    ]);
+    expect(e.text()).not.toContain(said);
+  });
   it('shows on the closed list what is given, by the side menu’s names', () => {
     const e = editor(relief('Release relief'));
     expect(e.row('Sakuna')!.textContent).toContain('Relief & logistics');

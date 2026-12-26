@@ -24,14 +24,12 @@ function setup(warehouses: object[], items: object[], days: Record<string, numbe
 }
 
 describe('items and warehouses to check again', () => {
-  it('says what stops, before the day and after it', () => {
+  it('is a reminder, before the day and after it: nothing stops (26 Dec 2026)', () => {
     expect([day(-1), day(0), day(60), day(61), ''].map((d) => checkAgainState(d, NOW))).toEqual(['past', 'past', 'soon', '', '']);
     expect(checkAgainWords({ kind: 'item', expires_at: day(-1) }, NOW)).toBe(
-      'Past its “Check again by” day, so it can’t be approved or handed out',
+      'Past its “Check again by” day. Check its details; relief goes on meanwhile',
     );
-    expect(checkAgainWords({ kind: 'warehouse', expires_at: day(10) }, NOW)).toBe(
-      'Check it again by 4 Jan 2027; after that, nothing can be handed out from it',
-    );
+    expect(checkAgainWords({ kind: 'warehouse', expires_at: day(10) }, NOW)).toBe('Check its details again by 4 Jan 2027');
   });
 
   it('an operation is checked again when it closes: a later closing date takes the day along, an earlier one leaves it', () => {

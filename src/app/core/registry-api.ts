@@ -80,7 +80,8 @@ export interface NewResident {
   middleName?: string | null;
   lastName: string;
   suffix?: string | null;
-  birthdate: string;
+  /** Null only from the check-in desk, when nobody knows it (27 Dec 2026). */
+  birthdate: string | null;
   sex?: string | null;
   civilStatus?: string | null;
   barangay: string;

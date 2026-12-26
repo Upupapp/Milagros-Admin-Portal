@@ -84,6 +84,18 @@ export function scopeChange(before: Scope, after: Scope): { adds: boolean; remov
 }
 
 /**
+ * Decided 26 Dec 2026: somebody limited to some barangays manages only staff limited to these barangays. Why this person isn't
+ * one of them; '' when they may be changed. The server has the same rule.
+ */
+export function notMyStaff(me: Person, theirs: Scope): string {
+  const mine = me.scope;
+  if (me.superAdmin || mine === 'lgu') return '';
+  return theirs === 'lgu' || theirs.some((b) => !mine.includes(b))
+    ? `You manage only the staff of ${mine.join(' and ') || 'no barangay yet'}. Ask the Super Admin if something has to change here.`
+    : '';
+}
+
+/**
  * Request chat (FE-12; the server's rule is BE-10's `request-chat/offices.ts`). A request's chat belongs to the request,
  * so no new grantable action is added: whoever can open the request (its queue, View on its item, its barangay) reads
  * the chat, and whoever works the item (one of its working actions) answers it. View alone reads without replying, as
@@ -400,6 +412,7 @@ function mdrrmoSakuna(head: boolean): TabGrant {
         'Validate assessment',
         'Consolidate assessments',
         'Manage disasters',
+        'Approve casualty list',
         'Close improvements',
         'Decide administrative review',
         'Revoke administrative review',
@@ -486,6 +499,9 @@ function mdrrmoSakuna(head: boolean): TabGrant {
         'Close improvements',
         'Manage disasters',
         'Import records',
+        'Record casualties',
+        'Approve casualty list',
+        'View casualty names',
       ]),
       'Coordination directory': keep([
         'View',
@@ -581,6 +597,11 @@ export const PEOPLE: Person[] = [
       dokyu: grant('dokyu', ['Request queue', 'Release & pickup'], each(['Senior Citizen ID'], ['View', 'Process', 'Approve', 'Release'])),
       residents: grant('residents', ['Resident registry', 'Households'], each(['Resident registry', 'Households'], ['View'])),
       dashboard: grant('dashboard', ['Overview', 'My work queue'], each(['Overview', 'My work queue'], ['View'])),
+      // Decided 26 Dec 2026: the MSWDO head certifies the missing (S15) and approves relief, such as a list of families (S9).
+      sakuna: grant('sakuna', ['Relief & logistics', 'Reports & executive'], {
+        'Relief & logistics': ['View', 'Approve relief'],
+        'Reports & executive': ['View', 'Certify missing people', 'View casualty names'],
+      }),
     },
   },
   {
@@ -970,7 +991,8 @@ export class AccessService {
     try {
       await this.loadSelf();
     } catch (e) {
-      this.clear();
+      // A one-time password (26 Dec 2026): this sign-in is good for one thing, choosing their own (`pages/sign-in.ts`).
+      if (!(e instanceof ApiError && e.code === 'PASSWORD_CHANGE_REQUIRED')) this.clear();
       throw e;
     }
     this.endedReason.set(null);

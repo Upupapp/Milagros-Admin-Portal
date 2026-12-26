@@ -153,7 +153,7 @@ const OPENING_AFTER_MS = 500;
           <button type="button" class="btn small" (click)="signOut()">Sign out</button>
         </header>
         @if (access.viewingAs()) {
-          <p class="viewing" role="status">You are viewing the portal as {{ access.current().name }}. @if (access.mode === 'api') {What you save here is real and is logged under your own name. }<button type="button" (click)="ownView()">Back to my own view</button></p>
+          <p class="viewing" role="status">You are viewing the portal as {{ access.current().name }}. @if (access.mode === 'api') {You can look only: nothing is saved from here. }<button type="button" (click)="ownView()">Back to my own view</button></p>
         } @else if (access.viewEnded()) {
           <p class="viewing" role="status">{{ access.viewEnded() }} <button type="button" (click)="access.viewEnded.set('')">OK</button></p>
         }

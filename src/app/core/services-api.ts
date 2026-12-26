@@ -120,6 +120,8 @@ export interface RequestDetail extends RequestRow, Released {
   rejection: { reason: string | null; guidance: string | null; rejected_at: string | null } | null;
   request?: {
     purpose?: string;
+    /** An application the clean-up went over (27 Dec 2026): what was written and uploaded is gone, who got the help stays. */
+    cleared_at?: string;
     office?: string;
     expectedDays?: string;
     fee?: string;

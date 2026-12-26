@@ -577,6 +577,23 @@ describe('Admin users: one person (API mode)', () => {
     expect(x.panel()!.querySelector('.foot')).toBeNull();
   });
 
+  it('26 Dec 2026: somebody limited to some barangays manages only the staff of these barangays, and is told whom to ask', async () => {
+    const limited = (scope: 'lgu' | string[]) => {
+      const me = adminMe(['admin-users', 'permissions'], PERMISSIONS);
+      return { ...me, person: { ...me.person, scope } } as ReturnType<typeof adminMe>;
+    };
+    fa.users.find((u) => u.person_id === 'mswdo2')!.scope = ['Tawad', 'Bacolod'];
+    const x = await open('mswdo2', limited(['Tawad']));
+    expect(x.words(x.panel())).toContain('You manage only the staff of Tawad. Ask the Super Admin if something has to change here.');
+    expect(x.labelled('Change the barangays of ' + NAME)).toBeNull();
+    expect(x.panel()!.querySelector('.foot')).toBeNull();
+    TestBed.inject(AccessService).signOut();
+    TestBed.resetTestingModule();
+    const both = await open('mswdo2', limited(['Bacolod', 'Tawad']));
+    expect(both.words(both.panel())).not.toContain('You manage only');
+    expect(both.button('Turn the account off')).toBeDefined();
+  });
+
   it('says once that the Super Admin can’t be changed, and lets them set only their own relief reviews', async () => {
     const sa = await open('sa');
     await sa.settle(() => sa.words(sa.panel()!.querySelector('#au-who')) === 'Super Admin');
@@ -589,6 +606,29 @@ describe('Admin users: one person (API mode)', () => {
     const other = await open('sa', adminMe(['admin-users', 'permissions'], PERMISSIONS));
     await other.settle(() => other.words(other.panel()!.querySelector('#au-who')) === 'Super Admin');
     expect(other.panel()!.querySelector('.rows')).toBeNull();
+  });
+
+  it('26 Dec 2026: a Super Admin turns off the account of another one and changes nothing else of it; an older server offers nothing', async () => {
+    const second = { ...structuredClone(fa.users[0]), id: 'u-sa2', person_id: 'sa2', name: 'Synthetic second Super Admin' };
+    fa.users.push({ ...second, last_in_at: T0 } as unknown as (typeof fa.users)[number]);
+    const x = await open('sa2');
+    await x.settle(() => x.words(x.panel()!.querySelector('#au-who')) === second.name);
+    expect(x.words(x.panel())).toContain('When this person leaves, turn the account off below.');
+    expect(x.words(x.panel())).toContain('Last in the portal ');
+    expect(x.button('Delete the account')).toBeUndefined();
+    x.press(x.button('Turn the account off'));
+    x.confirm();
+    await x.settle(() => !!fa.users.at(-1)!.disabled_at);
+    await x.settle(() => x.words(x.panel()).includes('is turned off, and they are signed out.'));
+    expect(x.button('Turn the account on')).toBeDefined();
+    expect(x.button('Delete the account')).toBeUndefined();
+    TestBed.inject(AccessService).signOut();
+    TestBed.resetTestingModule();
+    fa.users[fa.users.length - 1] = second;
+    const old = await open('sa2');
+    await old.settle(() => old.words(old.panel()!.querySelector('#au-who')) === second.name);
+    expect(old.button('Turn the account off')).toBeUndefined();
+    expect(old.words(old.panel())).not.toContain('in the portal yet');
   });
 
   it('names the offices of their emergency contacts without the Coordination directory (live test, 19 Dec 2026)', async () => {

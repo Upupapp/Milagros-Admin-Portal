@@ -31,6 +31,8 @@ export interface StaffAccount {
   scope: Scope;
   tab_count: number;
   disabled_at: string | null;
+  /** When they were last in the portal; only whoever changes accounts is sent it, and an older server sends none. */
+  last_in_at?: string | null;
   version: number;
   person?: { tabs: Tabs } | null;
 }

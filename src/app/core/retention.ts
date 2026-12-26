@@ -123,9 +123,9 @@ export const RETENTION_KINDS: Readonly<Record<string, RetentionKind>> = {
     made: 'after they were filed',
     counted: 'Finished means released, cancelled or rejected. ' + APPEAL,
     gone: [
-      'Each one goes with its papers and its chat. The resident no longer sees it in the app.',
-      'A resident who got this help can then apply for it again.',
-      FEWER('applications'),
+      'Each one goes with its papers and its chat.',
+      'Of help that was given, who got it and when stays on record, so nobody gets it twice.',
+      FEWER('rejected and cancelled applications'),
     ],
   },
   incident_reports: {

@@ -10,7 +10,7 @@ import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { CommandApi } from '../../core/command-api';
 import { CoordinationApi } from '../../core/coordination-api';
 import { DamageApi } from '../../core/damage-api';
-import { PinnedDisasters } from '../../core/disasters-api';
+import { DisastersApi, PinnedDisasters } from '../../core/disasters-api';
 import { EvacuationApi } from '../../core/evacuation-api';
 import { BarangayIds } from '../../core/incident-register-api';
 import { NormalTransferApi } from '../../core/normal-transfer-api';
@@ -218,6 +218,8 @@ function apis() {
         next_cursor: null,
       })),
     },
+    // Nobody is recorded as dead, injured or missing unless a test says so.
+    disasters: { list: vi.fn(async (): Promise<{ items: unknown[] }> => ({ items: [] })) },
     ids: { byName: async () => new Map([['Tawad', 'b-tawad']]) },
   };
 }
@@ -247,6 +249,7 @@ function providers(a: Apis, person: Person, viewingAs = false) {
     { provide: PreparednessApi, useValue: a.preparedness },
     { provide: DamageApi, useValue: a.damage },
     { provide: PinnedDisasters, useValue: a.pinned },
+    { provide: DisastersApi, useValue: a.disasters },
     { provide: ReliefIntakeApi, useValue: a.intakes },
     { provide: ReliefCoverageApi, useValue: a.coverage },
     { provide: NormalTransferApi, useValue: a.transfers },
@@ -280,6 +283,33 @@ async function renderList(person: Person = ADMIN, a: Apis = apis(), viewingAs = 
 }
 
 describe('FI-29 Waiting for me', () => {
+  it('S15: what a list of dead, injured and missing asks of this person, for each disaster', async () => {
+    const a = apis(),
+      none = { dead: 0, injured: 0, missing: 0, list_number: null, waiting: 0, to_check: 0, to_correct: 0, to_approve: false };
+    a.disasters.list.mockResolvedValue({
+      items: [
+        { disaster: { id: 'd1', name: 'Sample Typhoon' }, figures: { casualties: { ...none, waiting: 3, to_check: 2, to_correct: 1 } } },
+        { disaster: { id: 'd2', name: 'Sample Flood' }, figures: { casualties: { ...none, waiting: 1, to_approve: true } } },
+        // Nobody recorded, and a server that doesn't keep the list yet.
+        { disaster: { id: 'd3', name: 'Sample Fire' }, figures: { casualties: null } },
+        { disaster: { id: 'd4', name: 'Older' }, figures: {} },
+      ],
+    });
+    const doctor: Person = {
+      ...ADMIN,
+      superAdmin: false,
+      tabs: { sakuna: { subs: ['reports-and-executive'], items: { 'Reports & executive': ['View', 'Check dead and injured'] } } },
+    };
+    const { items, hrefs, el } = await renderList(doctor, a);
+    // None of them has a time it waits since, so they stand by name.
+    expect(items()).toEqual(['Sample Flood', 'Sample Typhoon', 'Sample Typhoon']);
+    expect(hrefs()).toEqual(['d2', 'd1', 'd1'].map((id) => '/sakuna/disasters/' + id + '/casualties'));
+    expect(el.textContent).toContain('2 people to check on the list of dead, injured and missing');
+    expect(el.textContent).toContain('1 entry returned to you: correct and save again');
+    // Barangay staff add their own people; the checks are for the whole town.
+    expect(waitingAccess({ ...doctor, scope: ['Tawad'] }, 'api').casualties).toBe(false);
+  });
+
   it('lists what waits for the person from every list they act on, longest waiting first, each row opening its page', async () => {
     const { items, hrefs, el } = await renderList();
     expect(items()).toEqual([

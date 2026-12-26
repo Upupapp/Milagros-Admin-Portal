@@ -13,6 +13,7 @@ import { SearchService } from '../core/search-service';
 import {
   ROLES,
   SERVER_ADVISORY_ACTIONS,
+  SERVER_CASUALTY_ACTIONS,
   SERVER_DISASTER_ACTIONS,
   SERVER_EVACUEE_ACTIONS,
   SERVER_SAKUNA_SUBS,
@@ -509,6 +510,9 @@ describe('roles by office and position (G34)', () => {
                 ...SERVER_DISASTER_ACTIONS,
                 ...SERVER_EVACUEE_WORK,
                 ...SERVER_RELIEF_ACTIONS,
+                ...SERVER_CASUALTY_ACTIONS,
+                'Check dead and injured',
+                'Certify missing people',
               ]
             : []),
         ];
@@ -606,6 +610,8 @@ describe('roles by office and position (G34)', () => {
       'Export reports',
       'Edit improvements',
       'Import records',
+      'Record casualties',
+      'View casualty names',
     ]);
     expect(staff.items['Evacuee monitoring']).toEqual(head.items['Evacuee monitoring']);
     // The rest of the office's access, and its scope, stay as they were.

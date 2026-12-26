@@ -14,6 +14,7 @@ import { IncidentRegisterApi, RegisterItem } from '../../core/incident-register-
 import { SakunaAnalyticsApi } from '../../core/sakuna-analytics-api';
 import { ReliefApi, ReliefCycle } from '../../core/relief-api';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { ReliefListsApi } from '../../core/relief-lists-api';
 import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 
@@ -234,6 +235,10 @@ async function setup(
       { provide: SakunaAnalyticsApi, useValue: analytics },
       { provide: ReliefApi, useValue: relief },
       { provide: ReliefIntakeApi, useValue: intake },
+      {
+        provide: ReliefListsApi,
+        useValue: { served: vi.fn().mockResolvedValue([]), lists: vi.fn().mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'x')) },
+      },
       { provide: ExecutiveApi, useValue: reports },
     ],
   });
@@ -496,7 +501,9 @@ describe('Sakuna step 2: Disasters', () => {
     expect(s.text()).not.toContain('counted for the whole municipality');
     await s.go('/sakuna/disasters/d1');
     await until(() => s.text().includes('No advisory that goes only to Barangay Tawad is in effect.'));
-    expect(s.text()).toContain('One for the whole municipality may be: it isn’t listed here, and residents see it in the app.');
+    expect(s.text()).toContain(
+      'One for the whole municipality may be: read it on Advisories & alerts, under “For the whole municipality”.',
+    );
     expect(s.text()).not.toContain('No advisories are in effect now.');
     // The printed page says the same.
     const print = vi.spyOn(window, 'print').mockImplementation(() => {});

@@ -141,7 +141,10 @@ export function definiteRefusal(e: unknown): boolean {
 /** FE-06: the incident's own screens, in order (the chips above a selected incident). Chat: the report's chat with its resident (23 Nov 2026). */
 const CASE_VIEWS = ['incident', 'validate', 'dispatch', 'response', 'closure', 'closure-review', 'chat'];
 type ResponseDraft = Omit<Parameters<CommandApi['response']>[1], keyof CommandKey>;
-type ClosureDraft = Omit<CommandClosure, 'response_revision' | 'proposed_by_user_id' | 'proposed_at'>;
+type ClosureDraft = Omit<CommandClosure, 'response_revision' | 'proposed_by_user_id' | 'proposed_at' | 'arrival_places'> & {
+  /** One line per place, while it is typed; none: one center's check-in is confirmed instead. */
+  arrival_places?: { place: string; people: number | null }[];
+};
 type ResourceHistory = Awaited<ReturnType<CommandApi['resourceHistory']>>['items'][number];
 /** Pages of history read at once (50 events each on an incident, 25 on a team). */
 const HISTORY_PAGES = 8;
@@ -2974,8 +2977,10 @@ export class LiveCommandPage {
         '. It waits for review by someone else who can close incidents.'
       );
     if (i.phase === 'closed' || i.phase === 'legacy_closed') return 'This incident is closed.';
-    if (i.evacuees_transported && !this.admissionReview()?.ready)
-      return 'The team took people to a center: confirm the admission under this form first.';
+    if (i.evacuees_transported && !this.byPlaces() && !this.admissionReview()?.ready)
+      return this.placesOffered()
+        ? 'The team took people somewhere: name the places in this form, or confirm the center’s check-in under it first.'
+        : 'The team took people to a center: confirm the admission under this form first.';
     if (!this.closureOpen()) return RESPONSE_REQUIRED_TEXT;
     if (this.handoverBlocks()) return this.handoverLine();
     // E2E (11 Dec 2026): said before the press, so the server's refusal is not the first time staff hear of it.
@@ -3090,6 +3095,7 @@ export class LiveCommandPage {
     // Flow 2 review (16 Dec 2026): until a decision is chosen the button says "Choose a decision first"; the transport
     // sentence is only for a transport.
     if (!this.reviewDecision() || !i.evacuees_transported) return '';
+    if (this.sentPlaces()) return 'To approve this closure, tick both boxes.';
     return 'To approve this closure, the check-in of everyone the team took must be confirmed, and both boxes ticked.';
   }
   /**
@@ -3103,7 +3109,7 @@ export class LiveCommandPage {
     const i = this.bundle()?.incident;
     return (
       !!i &&
-      (!i.evacuees_transported || !!this.admissionReview()?.ready) &&
+      (!i.evacuees_transported || this.byPlaces() || !!this.admissionReview()?.ready) &&
       this.closureOpen() &&
       !this.handoverBlocks() &&
       !this.exceptionMissing()
@@ -3116,8 +3122,8 @@ export class LiveCommandPage {
       this.bundle()?.incident.evacuees_transported &&
       this.reviewDecision() === 'approve' &&
       (!this.admissionReview()?.can_review ||
-        !this.admissionReview()?.ready ||
-        this.bundle()?.incident.closure?.admission_revision !== this.admissionReview()?.revision ||
+        (!this.sentPlaces() &&
+          (!this.admissionReview()?.ready || this.bundle()?.incident.closure?.admission_revision !== this.admissionReview()?.revision)) ||
         !this.admissionAttested())
     )
       return false;
@@ -3805,6 +3811,7 @@ export class LiveCommandPage {
         no_handoff_reason: c.no_handoff_reason,
         followup_owner_person_id: c.followup_owner_person_id,
         followup: c.followup,
+        ...(c.arrival_places ? { arrival_places: structuredClone(c.arrival_places) } : {}),
       };
     // Test matrix E2.40, E2.42 / FI-16 (24 Dec 2026): a report handed over to another office starts on "Yes": the
     // server refuses "No" once a handover was asked for, and it said to wait although the office had confirmed.
@@ -4104,6 +4111,7 @@ export class LiveCommandPage {
         no_handoff_reason: c.no_handoff_reason,
         followup_owner_person_id: c.followup_owner_person_id,
         followup: c.followup,
+        ...(c.arrival_places ? { arrival_places: structuredClone(c.arrival_places) } : {}),
       }),
       ...Object.fromEntries([...this.closureMine].map((k) => [k, mine[k]])),
     });
@@ -5587,6 +5595,58 @@ export class LiveCommandPage {
   admissionDenied(error: unknown) {
     void this.reportStays(error);
   }
+  /**
+   * S8 (26 Dec 2026): people the team took may be at several places, or at one that checks nobody in (a hospital, a relative's
+   * house). The closure then says place by place where they are, and the MDRRMO officer who approves it checks with those places.
+   */
+  readonly placeOptions = [
+    [false, 'One center that checked them in'],
+    [true, 'Several places, or somewhere else'],
+  ] as const;
+  placesOffered() {
+    return !!this.bundle()?.incident.evacuees_transported && (this.byPlaces() || !!this.admissionReview()?.by_places);
+  }
+  byPlaces() {
+    return !!this.bundle()?.incident.evacuees_transported && !!this.closure().arrival_places?.length;
+  }
+  setByPlaces(on: boolean) {
+    if (on !== this.byPlaces())
+      this.setClosure('arrival_places', on ? [{ place: '', people: this.bundle()?.incident.last_response?.people || null }] : undefined);
+  }
+  setPlace(index: number, change: { place?: string; people?: number | null }) {
+    this.setClosure(
+      'arrival_places',
+      this.closure().arrival_places?.map((p, i) => (i === index ? { ...p, ...change } : p)),
+    );
+  }
+  addPlace() {
+    this.setClosure('arrival_places', [...(this.closure().arrival_places ?? []), { place: '', people: null }]);
+  }
+  removePlace(index: number) {
+    this.setClosure(
+      'arrival_places',
+      this.closure().arrival_places?.filter((_, i) => i !== index),
+    );
+  }
+  placeOk(p: { place: string; people: number | null }) {
+    return !!p.place.trim() && Number.isSafeInteger(p.people) && p.people! >= 1;
+  }
+  /** How many people the lines name, beside the number of the team's latest update. */
+  placesLine() {
+    const named = (this.closure().arrival_places ?? []).reduce((n, p) => n + (Number(p.people) || 0), 0),
+      took = this.bundle()?.incident.last_response?.people;
+    return (
+      `${named} ${named === 1 ? 'person' : 'people'} named.` + (took && took !== named ? ` The team’s latest update says ${took}.` : '')
+    );
+  }
+  /** The places on the closure that was sent, in place of a center's check-in. */
+  readonly sentPlaces = computed(() => {
+    const c = this.bundle()?.incident.closure;
+    return c?.arrival_places?.length && !c.admission_revision ? c.arrival_places : null;
+  });
+  placesText(places: { place: string; people: number }[]) {
+    return places.map((p) => `${p.place} (${p.people} ${p.people === 1 ? 'person' : 'people'})`).join(', ');
+  }
   setClosure<K extends keyof ClosureDraft>(key: K, value: ClosureDraft[K]) {
     this.closure.update((c) => ({ ...c, [key]: value }));
     this.closureMine.add(key);
@@ -5772,6 +5832,9 @@ export class LiveCommandPage {
       ...(unable && !this.closure().followup.trim() ? ['What still needs to be done: say what is left.'] : []),
       ...(!this.closure().summary.trim() ? ['What was done: say what the team did.'] : []),
       ...(!this.closurePeopleOk() ? ['People helped: enter how many, or 0 if none.'] : []),
+      ...(this.byPlaces() && !this.closure().arrival_places!.every((p) => this.placeOk(p))
+        ? ['Where the team took them: name each place and how many people are there.']
+        : []),
       ...(this.exceptionMissing() ? ['Why some proof is missing: ' + this.exceptionNeed()] : []),
       ...(this.whyNotMissing() ? ['Why not: say why no other office took in people.'] : []),
     ];
@@ -5782,7 +5845,7 @@ export class LiveCommandPage {
       return;
     }
     this.closureTried.set(false);
-    if (b.incident.evacuees_transported && !this.admissionReview()?.ready) {
+    if (b.incident.evacuees_transported && !this.byPlaces() && !this.admissionReview()?.ready) {
       this.error.set('The team took people to a center. Confirm their check-in under this form first, then send the closure.');
       return;
     }
@@ -5794,11 +5857,17 @@ export class LiveCommandPage {
       this.reveal();
       return;
     }
+    const { arrival_places, ...answers } = structuredClone(this.closure()),
+      places = this.byPlaces() ? arrival_places!.map((p) => ({ place: p.place.trim(), people: p.people! })) : null;
     const payload = {
       // The follow-up is asked only of a response that could not be completed: an answer hidden since is not sent.
-      closure: { ...structuredClone(this.closure()), ...(unable ? {} : { followup_owner_person_id: null, followup: '' }) },
+      closure: {
+        ...answers,
+        ...(unable ? {} : { followup_owner_person_id: null, followup: '' }),
+        ...(places ? { arrival_places: places } : {}),
+      },
       public_message: this.publicMessage(),
-      ...(b.incident.evacuees_transported ? { expected_admission_revision: this.admissionReview()!.revision } : {}),
+      ...(b.incident.evacuees_transported && !places ? { expected_admission_revision: this.admissionReview()!.revision } : {}),
     };
     void this.executeCase('closure', 'Respond', payload, async (key) => {
       try {
@@ -5814,7 +5883,9 @@ export class LiveCommandPage {
     const decision = this.reviewDecision();
     if (b.incident.evacuees_transported && decision === 'approve' && !this.reviewEligible()) {
       this.error.set(
-        'Another MDRRMO officer must review this closure, and the check-in of everyone the team took must be confirmed first.',
+        this.sentPlaces()
+          ? 'Another MDRRMO officer must review this closure, and tick that each place was checked.'
+          : 'Another MDRRMO officer must review this closure, and the check-in of everyone the team took must be confirmed first.',
       );
       return;
     }
@@ -5847,7 +5918,9 @@ export class LiveCommandPage {
       evidence_digest: b.evidence_digest,
       public_message: this.publicMessage(),
       ...(b.incident.evacuees_transported && decision === 'approve'
-        ? { expected_admission_revision: this.admissionReview()!.revision, admission_review_attested: this.admissionAttested() }
+        ? this.sentPlaces()
+          ? { arrival_places_attested: this.admissionAttested() }
+          : { expected_admission_revision: this.admissionReview()!.revision, admission_review_attested: this.admissionAttested() }
         : {}),
     };
     void this.executeCase('review', 'Close', payload, (key) => this.api.review(b.incident.id, { ...key, ...payload })).then(() => {

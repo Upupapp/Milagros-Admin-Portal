@@ -100,6 +100,13 @@ export const routes: Routes = [
     title: 'Sign in · Milagros Admin',
     loadComponent: () => import('./pages/sign-in').then((m) => m.SignIn),
   },
+  // The link in a staff member's email (26 Dec 2026): open to whoever has it, signed in or not.
+  {
+    path: 'set-password',
+    canMatch: [apiMode],
+    title: 'Choose your password · Milagros Admin',
+    loadComponent: () => import('./pages/set-password').then((m) => m.SetPasswordPage),
+  },
   {
     path: '',
     component: Shell,
@@ -111,6 +118,13 @@ export const routes: Routes = [
         canMatch: [apiMode],
         title: 'Change password · Milagros Admin',
         loadComponent: () => import('./pages/live/change-password').then((m) => m.ChangePasswordPage),
+      },
+      // Decided 26 Dec 2026: every staff member can look up what a status means. Before, only whoever opens Settings could.
+      {
+        path: 'account/status-labels',
+        canMatch: [apiMode],
+        title: 'What each status means · Milagros Admin',
+        loadComponent: () => import('./pages/live/status-labels-live').then((m) => m.LiveStatusLabels),
       },
       // Dashboard redesign DB-03: each section's Overview, before every `:tab/:sub` pattern (overview-routes.ts).
       ...OVERVIEW_ROUTES,
@@ -395,6 +409,16 @@ export const routes: Routes = [
         title: 'Relief operation · Milagros Admin',
         canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/relief-operation-detail').then((m) => m.ReliefOperationDetailPage),
+      },
+      // S9 (decided 26 Dec 2026): a list of families of an operation, approved once, and its counter.
+      {
+        path: 'sakuna/relief-and-logistics/lists/:id',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'sakuna', sub: 'relief-and-logistics' },
+        title: 'Relief list · Milagros Admin',
+        canDeactivate: [leaveTyped],
+        loadComponent: () => import('./pages/live/relief-list').then((m) => m.ReliefListPage),
       },
       {
         path: 'sakuna/relief-and-logistics/mapping-recovery',
@@ -1264,6 +1288,17 @@ export const routes: Routes = [
         data: { tab: 'sakuna', sub: 'damage-and-needs', subs: ['damage-and-needs'], board: true },
         title: 'Affected people · Milagros Admin',
         loadComponent: () => import('./pages/live/disaster-affected').then((m) => m.DisasterAffectedPage),
+      },
+      // S15 (decided 26 Dec 2026): the dead, injured and missing people of a disaster, checked and approved.
+      {
+        path: 'sakuna/disasters/:id/casualties',
+        pathMatch: 'full',
+        canMatch: [apiMode],
+        canActivate: [anySubGuard],
+        data: { tab: 'sakuna', sub: 'reports-and-executive', subs: DISASTER_SUBS, board: true },
+        title: 'Dead, injured, missing · Milagros Admin',
+        canDeactivate: [leaveTyped],
+        loadComponent: () => import('./pages/live/disaster-casualties').then((m) => m.DisasterCasualtiesPage),
       },
       // Sakuna history imports (Kim, 20 Nov 2026): the past evacuee lists imported for a disaster (read only).
       {

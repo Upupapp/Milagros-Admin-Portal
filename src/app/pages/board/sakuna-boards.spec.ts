@@ -435,6 +435,7 @@ describe('FE-01 Sakuna boards (API mode)', () => {
   });
 
   /** Barangay Tawad staff with View on advisories: the server gives them only the advisories that go to Tawad alone. */
+  let town: unknown[] | null = [];
   const openAsTawad = (url: string, items: unknown[]) => {
     const me: StaffMe = structuredClone(STAFF_ME.tawad1);
     me.person.tabs['sakuna'].subs.push('advisories-and-alerts');
@@ -445,6 +446,10 @@ describe('FE-01 Sakuna boards (API mode)', () => {
       (c) => {
         if (c.path === '/staff/me') return { status: 200, body: me };
         if (c.path === '/staff/alert-advisories') return { status: 200, body: { items, next_cursor: null } };
+        if (c.path === '/public/alert-feed')
+          return town
+            ? { status: 200, body: { items: town, next_cursor: null, server_time: iso(Date.now()), complete_population: 'unknown' } }
+            : { status: 503, body: { error: { code: 'UNAVAILABLE', message: 'x' } } };
         return undefined;
       },
       'tawad1',
@@ -454,9 +459,48 @@ describe('FE-01 Sakuna boards (API mode)', () => {
   it('Edge matrix M8 (25 Dec 2026): staff limited to Tawad never read that no advisory is in effect', async () => {
     const t = await openAsTawad('/sakuna/advisories-and-alerts', []);
     await t.settle(() => t.text().includes('No advisory only for Barangay Tawad is live'));
-    expect(t.text()).toContain('One for the whole municipality may be in effect, and residents see it in the app.');
+    expect(t.text()).toContain('What the whole municipality is told now is in the card below.');
     expect(t.text()).not.toContain('No advisory is in effect');
     expect(t.text()).not.toContain('All quiet');
+  });
+
+  it('26 Dec 2026: staff limited to Tawad read the advisories for the whole municipality that are in effect, and nothing else of them', async () => {
+    const now = Date.now(),
+      one = (id: string, over: object) => ({
+        id,
+        state: 'current',
+        title: 'Synthetic ' + id,
+        body: 'Synthetic words.',
+        protective_action: 'Synthetic action.',
+        assistance: null,
+        authority: 'MDRRMO',
+        source_url: null,
+        issued_at: iso(now - HOUR),
+        expires_at: iso(now + HOUR),
+        level: 'warning',
+        ...over,
+      });
+    town = [one('storm surge', { level: 'danger' }), one('old one', { state: 'expired' }), one('school day', { level: 'info' })];
+    const t = await openAsTawad('/sakuna/advisories-and-alerts', []);
+    await t.settle(() => t.text().includes('Synthetic storm surge'));
+    const card = t.body.querySelector('app-town-advisories')!;
+    expect(Array.from(card.querySelectorAll('summary b')).map((b) => b.textContent)).toEqual([
+      'Synthetic storm surge',
+      'Synthetic school day',
+    ]);
+    expect(card.textContent).toContain('What to do');
+    expect(card.textContent).not.toContain('Synthetic old one');
+    expect(card.querySelectorAll('a')).toHaveLength(0);
+  });
+
+  it('26 Dec 2026: when that list can’t be read, the card says there may be one, never "none"', async () => {
+    town = null;
+    const t = await openAsTawad('/sakuna/advisories-and-alerts', []);
+    await t.settle(() => t.text().includes('Couldn’t be read, so there may be one in effect.'));
+    expect(t.text()).not.toContain('None is in effect now.');
+    town = [];
+    t.body.querySelector<HTMLButtonElement>('app-town-advisories button')!.click();
+    await t.settle(() => t.text().includes('None is in effect now.'));
   });
 
   it('Edge matrix M8 and M11 (25 Dec 2026): with one live, the board says what the list leaves out and that it doesn’t follow the barangay at the top', async () => {
@@ -476,7 +520,7 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     // Asking for another level than the one live doesn't read as none for the town either.
     const t = await openAsTawad('/sakuna/advisories-and-alerts?level=danger', [row]);
     await t.settle(() => t.text().includes('No Danger advisory that goes only to Barangay Tawad is in effect.'));
-    expect(t.text()).toContain('You see only the advisories that go to Barangay Tawad and nowhere else.');
+    expect(t.text()).toContain('Listed here: the advisories that go to Barangay Tawad and nowhere else.');
     // M11: the barangay chosen at the top doesn't change this page, and it says so.
     expect(t.text()).not.toContain('this page doesn’t filter by barangay');
     TestBed.inject(AccessService).scopeFilter.set('Tawad');

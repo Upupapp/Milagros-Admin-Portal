@@ -231,6 +231,14 @@ describe('S05-A1 connected center screens', () => {
       basis: null,
       counter: { counts: { present: 3, present_families: 1, reserved: 0, reserved_families: 0, rooms: [] } },
     } as any);
+    // 26 Dec 2026: a corrected name, manager, phone number or map pin leaves the approval alone; the number of people does not.
+    page.record.set(centre() as any);
+    page.draft.set(structuredClone(centre().state.profile) as any);
+    page.setText('name', 'Synthetic corrected');
+    page.setText('manager', 'Synthetic new manager');
+    page.setText('contact', 'Synthetic number');
+    expect(page.saveEndsNote()).toBe('');
+    page.draft.update((p) => ({ ...p, reported_capacity: 77 }));
     expect(page.saveEndsNote()).toBe(
       'Saving this change ends its readiness approval: check-in stops until it is approved again. 3 people are inside now.',
     );
@@ -245,7 +253,7 @@ describe('S05-A1 connected center screens', () => {
       basis: null,
       counter: { counts: { present: 3, present_families: 1, reserved: 0, reserved_families: 0, rooms: [] } },
     } as any);
-    page.setText('name', 'Synthetic renamed');
+    page.setText('address', 'Synthetic other address');
     page.save();
     expect(api.edit).not.toHaveBeenCalled();
     expect(page.confirmEnds()).toBe(true);
@@ -1363,7 +1371,7 @@ describe('center page: Readiness sends what Setup holds', () => {
     const before = read.mock.calls.length;
     api.edit.mockResolvedValue({ entity_id: 'centre', version: 2 });
     api.get.mockResolvedValue(centre(2));
-    p.setText('name', 'Synthetic renamed');
+    p.setText('address', 'Synthetic new address');
     p.save();
     expect(p.confirmEnds()).toBe(true);
     p.save(true);
@@ -1400,7 +1408,7 @@ describe('center page: Readiness sends what Setup holds', () => {
     vi.spyOn(p, 'canLinkSetup').mockReturnValue(false);
     api.edit.mockResolvedValue({ entity_id: 'centre', version: 2 });
     api.get.mockResolvedValue(centre(2));
-    p.setText('name', 'Synthetic renamed');
+    p.setText('address', 'Synthetic new address');
     p.save();
     fixture.detectChanges();
     const ask = el.querySelector('app-confirm-dialog')!.textContent!;

@@ -44,6 +44,20 @@ export interface DisasterFigures {
   relief: { cycles: number } | null;
   /** Families and people on the evacuee lists imported for this disaster (never live centre counts); null without access. */
   evacuees_recorded?: { families: number; people: number } | null;
+  /**
+   * S15: the approved list of dead, injured and missing, and what waits for this person. Null while nobody was recorded and
+   * for barangay staff; absent on a server that doesn't keep the list yet.
+   */
+  casualties?: {
+    dead: number;
+    injured: number;
+    missing: number;
+    list_number: number | null;
+    waiting: number;
+    to_check: number;
+    to_correct: number;
+    to_approve: boolean;
+  } | null;
 }
 /** Sakuna step 3 (Kim, 19 Nov 2026): when the disaster's next situation report is due; null without Reports & executive. */
 export type SitrepTier = 'highest' | 'middle' | 'monitoring';
@@ -163,6 +177,8 @@ export interface DisasterSitrepSnapshot {
       inside_now: { people: number; families: number; centres: number };
       since_start: { people: number; families: number } | null;
     } | null;
+    /** S15: the approved list's numbers when it was made; null while nobody was recorded, absent on older SitReps. */
+    casualties?: { dead: number; injured: number; missing: number; list_number: number | null; waiting: number } | null;
   };
 }
 /**
@@ -313,14 +329,28 @@ export class DisasterEnds {
   }
 }
 
+/** S15: whether the server keeps the list of dead, injured and missing people. Its tab shows only then. */
+@Injectable({ providedIn: 'root' })
+export class CasualtyListKept {
+  readonly here = signal(false);
+  seen(i: DisasterItem | undefined) {
+    if (i?.figures && 'casualties' in i.figures && i.figures.casualties !== undefined) this.here.set(true);
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class DisastersApi {
   private readonly api = inject(ApiClient);
-  list(signal?: AbortSignal) {
-    return this.api.get<{ items: DisasterItem[] }>('/staff/disasters', { signal });
+  private readonly kept = inject(CasualtyListKept);
+  async list(signal?: AbortSignal) {
+    const r = await this.api.get<{ items: DisasterItem[] }>('/staff/disasters', { signal });
+    this.kept.seen(r?.items?.[0]);
+    return r;
   }
-  get(id: string, signal?: AbortSignal) {
-    return this.api.get<DisasterItem>('/staff/disasters/' + encodeURIComponent(id), { signal });
+  async get(id: string, signal?: AbortSignal) {
+    const i = await this.api.get<DisasterItem>('/staff/disasters/' + encodeURIComponent(id), { signal });
+    this.kept.seen(i);
+    return i;
   }
   create(body: NewDisaster) {
     return this.api.post<Disaster>('/staff/disasters', body);

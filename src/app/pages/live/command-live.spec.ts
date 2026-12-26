@@ -327,6 +327,92 @@ describe('S03 protected command state', () => {
       expect.any(Function),
     );
   });
+  it('S8 (26 Dec 2026): people taken to several places: the closure names them, in place of one center’s check-in', () => {
+    const { page } = setup();
+    page.bundle.set({
+      incident: {
+        id: 'case',
+        version: 6,
+        phase: 'responding',
+        evacuees_transported: true,
+        response_evidence_ids: ['r1'],
+        last_response: { action: 'evacuees_transported', people: 5, notes: '', occurred_at: '2026-12-26T01:00:00Z' },
+      },
+    } as unknown as CommandBundle);
+    page.setClosure('summary', 'Sample: two families moved.');
+    page.setClosure('people', 5);
+    const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
+    // An older server takes only a center's check-in, so the choice isn't there.
+    page.admissionReview.set({ revision: 0, ready: false, can_review: false });
+    expect(page.placesOffered()).toBe(false);
+    page.admissionReview.set({ revision: 0, ready: false, can_review: false, by_places: true });
+    expect(page.placesOffered()).toBe(true);
+    expect(page.closureEligible()).toBe(false);
+    page.setByPlaces(true);
+    expect(page.closure().arrival_places).toEqual([{ place: '', people: 5 }]);
+    expect(page.closureEligible()).toBe(true);
+    page.proposeClosure();
+    expect(execute).not.toHaveBeenCalled();
+    expect(page.error()).toContain('Where the team took them: name each place and how many people are there.');
+    page.setPlace(0, { place: ' Tawad Elementary School ', people: 3 });
+    page.addPlace();
+    page.setPlace(1, { place: 'Rural Health Unit', people: 1 });
+    expect(page.placesLine()).toBe('4 people named. The team’s latest update says 5.');
+    page.setPlace(1, { people: 2 });
+    expect(page.placesLine()).toBe('5 people named.');
+    page.proposeClosure();
+    const [, , payload] = execute.mock.calls[0] as unknown as [string, string, Record<string, Record<string, unknown>>];
+    expect(payload['closure']['arrival_places']).toEqual([
+      { place: 'Tawad Elementary School', people: 3 },
+      { place: 'Rural Health Unit', people: 2 },
+    ]);
+    expect(payload).not.toHaveProperty('expected_admission_revision');
+    // Back to one center: the places are not sent.
+    page.setByPlaces(false);
+    expect(page.closureEligible()).toBe(false);
+    page.admissionReview.set({ revision: 3, ready: true, can_review: false, by_places: true });
+    page.proposeClosure();
+    const [, , one] = execute.mock.calls[1] as unknown as [string, string, Record<string, Record<string, unknown>>];
+    expect(one['closure']).not.toHaveProperty('arrival_places');
+    expect(one['expected_admission_revision']).toBe(3);
+  });
+  it('S8: the MDRRMO officer approves the places after checking with them, without a center’s check-in', () => {
+    const { page } = setup();
+    page.bundle.set({
+      incident: {
+        id: 'case',
+        version: 5,
+        phase: 'closure_review',
+        evacuees_transported: true,
+        closure: {
+          exception: 'Synthetic fixture exception',
+          evidence_ids: [],
+          arrival_places: [
+            { place: 'Rural Health Unit', people: 1 },
+            { place: 'Tawad Elementary School', people: 3 },
+          ],
+        },
+      },
+      evidence: [],
+      evidence_digest: 'digest',
+    } as unknown as CommandBundle);
+    expect(page.placesText(page.sentPlaces()!)).toBe('Rural Health Unit (1 person), Tawad Elementary School (3 people)');
+    page.reviewDecision.set('approve');
+    page.reviewReason.set('Sample: called both places.');
+    page.reviewAttested.set(true);
+    const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
+    page.admissionReview.set({ revision: 0, ready: false, can_review: true, by_places: true });
+    expect(page.reviewEligible()).toBe(false);
+    expect(page.reviewWait()).toBe('To approve this closure, tick both boxes.');
+    page.admissionAttested.set(true);
+    page.admissionReview.set({ revision: 0, ready: false, can_review: false, by_places: true });
+    expect(page.reviewEligible()).toBe(false);
+    page.admissionReview.set({ revision: 0, ready: false, can_review: true, by_places: true });
+    page.review();
+    const [, , payload] = execute.mock.calls[0] as unknown as [string, string, Record<string, unknown>];
+    expect(payload['arrival_places_attested']).toBe(true);
+    expect(payload).not.toHaveProperty('expected_admission_revision');
+  });
   it('blocks approval when the saved closure targets an older admission revision', () => {
     const { page } = setup();
     page.bundle.set({

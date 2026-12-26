@@ -255,6 +255,10 @@ export class SearchService {
       if (gives && canOpenSub(me, 'access', 'roles'))
         task('New role', 'In Access control › Roles', 'add create make a role', 'shield', ['/access/roles/new']);
       if (this.passwords.offered()) task('Change password', 'Your own account', 'new password', 'lock', ['/account/password']);
+      if (!canOpenSub(me, 'settings', 'status-labels'))
+        task('What each status means', 'A guide for staff', 'status labels meaning under review pending', 'info', [
+          '/account/status-labels',
+        ]);
     }
 
     if (canOpenSub(me, 'access', 'admin-users')) {
