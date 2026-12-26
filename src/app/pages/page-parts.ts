@@ -83,6 +83,8 @@ const headOf = (el: HTMLElement) =>
     /* End-to-end run (22 Dec 2026): each step sits in the middle of its equal tile, so short and long names read evenly. */
     .full a { justify-content: center; text-align: center; min-height: var(--ctl-lg); padding: 0 var(--s-3); border-color: transparent; border-radius: var(--r-md); background: var(--slate-50); color: var(--slate); font-size: var(--fs-md); font-weight: 500; }
     .full .n { flex: none; background: var(--white); color: var(--slate); }
+    /* A name on two lines breaks evenly: "What this role can / do" stood in New role at 1000 (26 Dec 2026). */
+    .full .lbl { text-wrap: balance; }
     .full .done { background: var(--brand-50); color: var(--brand-700); } .full .done .n { background: var(--brand); color: var(--white); }
     .full .on { background: var(--brand); color: var(--white); } .full .on .n { background: var(--white); color: var(--brand-700); }
     .said { flex: 1; text-align: right; font-size: var(--fs-sm); color: var(--slate); }
