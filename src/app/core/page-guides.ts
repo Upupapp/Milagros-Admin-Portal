@@ -654,12 +654,12 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'Choose what to look at',
       target: 'app-overview-frame .fbar',
-      body: 'Response, Trends and response times, or Evacuation and relief. Narrow by barangay or incident type. The date range in the banner sets the period.',
+      body: 'Response, Trends and response times, or Evacuation and relief. Upkeep lists what is due, such as contacts and stock. Waiting for me lists what waits for you. Narrow by barangay or incident type.',
     },
     {
       title: 'Key figures',
       target: 'app-overview-frame section.kpis',
-      body: 'Active incidents, reports awaiting validation, incidents with a team responding, and advisories in effect. Click a card to open its list.',
+      body: 'Figures for the part you chose. For Response: active incidents, reports awaiting validation, incidents with a team responding, and advisories in effect. Click a card to open its list.',
     },
     {
       title: 'The blocks',
