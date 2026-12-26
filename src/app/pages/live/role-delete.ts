@@ -5,7 +5,17 @@ import { ApiError, describeError, isStaleWrite } from '../../core/api-client';
 import { noAnswer } from '../../core/lost-answer';
 import { RoleBehind } from '../../core/role-behind';
 import { type GiveRow, RoleGiving } from '../../core/role-give';
-import { CASHIER_ROLES, accessGap, barangayChange, cashierNames, listWords, opensSections, people, someNames } from '../../core/role-rules';
+import {
+  CASHIER_ROLES,
+  accessLost,
+  barangayChange,
+  cashierNames,
+  listWords,
+  lostWords,
+  opensSections,
+  people,
+  someNames,
+} from '../../core/role-rules';
 import { type RoleRecord, RolesApi } from '../../core/roles-api';
 import { GiveProgress } from './give-progress';
 import { ConfirmDialog } from './live-bits';
@@ -29,7 +39,7 @@ export interface RoleGone {
   imports: [ConfirmDialog, GiveProgress, RoleGives],
   providers: [RoleGiving],
   template: `
-    <app-confirm-dialog [title]="'Delete the role ' + role().title + '?'" [confirmLabel]="label()" [danger]="true" [busy]="busy()" [disabled]="!!off()" (confirm)="go()" (cancel)="closed.emit(giving.done() > 0)">
+    <app-confirm-dialog [title]="'Delete the role ' + role().title + '?'" [confirmLabel]="label()" [danger]="true" [busy]="busy()" [disabled]="!!off()" (confirm)="go()" (cancel)="close()">
       @if (giving.rows().length) {
         <app-give-progress [role]="to()?.title ?? ''" doing="Moving" [bare]="true" />
         @if (!busy() && giving.left().length) { <p>The role is not deleted yet: {{ listed(leftNames()) }} {{ leftNames().length === 1 ? 'still holds' : 'still hold' }} it.</p> }
@@ -65,7 +75,7 @@ export class RoleDelete {
   readonly roles = input<readonly RoleRecord[]>([]);
   readonly names = input<ReadonlyMap<string, string>>(new Map());
   readonly officeList = input<readonly { id: string; name: string }[]>([]);
-  /** Put away without deleting; true when somebody was moved already. */
+  /** Put away without deleting; true when somebody was moved already, or it was tried: the roles are then read again. */
   readonly closed = output<boolean>();
   readonly deleted = output<RoleGone>();
 
@@ -108,8 +118,7 @@ export class RoleDelete {
           .filter((u) => barangayChange(u.scope, t.scope) === change)
           .map((u) => u.name),
       whole = names('whole'),
-      none = names('none'),
-      gives = opensSections(t.grant).map((s) => s.label);
+      none = names('none');
     if (whole.length)
       out.push(`${someNames(whole)} ${whole.length === 1 ? 'gets' : 'get'} the whole LGU with it, not only their own barangays.`);
     if (none.length)
@@ -117,8 +126,8 @@ export class RoleDelete {
         `${someNames(none)} ${none.length === 1 ? 'covers' : 'cover'} the whole LGU now and will have no barangay: until one is chosen on their page they see nothing.`,
       );
     for (const u of this.staff()) {
-      const own = accessGap(u.person?.tabs, this.role().grant).more.filter((s) => !gives.includes(s));
-      if (own.length) out.push(`${u.name} also has ${listWords(own)}, beside the role. That goes.`);
+      const own = lostWords(accessLost(u.person?.tabs, [this.role().grant, t.grant]));
+      if (own) out.push(`${u.name} also has ${own}, beside the role. That goes.`);
     }
     return out;
   });
@@ -146,6 +155,9 @@ export class RoleDelete {
     inject(DestroyRef).onDestroy(() => (this.gone = true));
   }
 
+  protected close() {
+    this.closed.emit(this.giving.rows().length > 0 || this.moved.length > 0);
+  }
   protected async go() {
     if (this.busy() || this.off()) return;
     this.busy.set(true);

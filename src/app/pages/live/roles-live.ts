@@ -167,7 +167,7 @@ const canScroll = () => typeof window !== 'undefined' && !/jsdom/i.test(navigato
               </section>
             }
             @case ('people') {
-              <app-role-people [role]="r" [roles]="roles()" [names]="placeNames()" [officeList]="draft.officeList()" [mayGive]="mayGiveTo()" [mayName]="mayName()" [unsaved]="draft.dirty()" [ours]="givingKey() === r.key" [(giveOpen)]="giveOpen" [(chosen)]="chosen" (give)="give($event)" />
+              <app-role-people [role]="r" [roles]="roles()" [names]="placeNames()" [officeList]="draft.officeList()" [mayGive]="mayGiveTo()" [mayName]="mayName()" [unsaved]="draft.dirty()" [before]="before()" [ours]="givingKey() === r.key" [(giveOpen)]="giveOpen" [(chosen)]="chosen" (give)="give($event)" />
             }
           }
         </div>
@@ -337,6 +337,9 @@ export class RolesLive {
   protected readonly givingKey = signal('');
   /** The role was just saved: the people who hold it are offered what it gives now. */
   protected readonly after = signal(false);
+  /** The open role as it was before each change since it was opened: what somebody has beyond these was given to them by hand. */
+  protected readonly before = signal<readonly RoleRecord[]>([]);
+  private last: RoleRecord | null = null;
   /** How far down the list was when a role was opened. */
   private place = 0;
 
@@ -429,7 +432,10 @@ export class RolesLive {
     // The open role was read or read again: under what is typed, never over it (R1, R31).
     effect(() => {
       const r = this.role();
-      untracked(() => this.takeIn(r));
+      untracked(() => {
+        this.remember(r);
+        this.takeIn(r);
+      });
     });
     // Whose offices and contacts differ is read when it is shown: on People, and after a save.
     const setup = computed(() => {
@@ -440,6 +446,10 @@ export class RolesLive {
     });
     effect(() => {
       if (setup()) untracked(() => void this.behind.readSetup(this.role()!));
+    });
+    // Who has it is read again after every round of giving, also after "Try Ana again" and "Go on with the other 3".
+    effect(() => {
+      if (this.giving.rounds()) untracked(() => void this.readGiven());
     });
     void this.refresh();
   }
@@ -573,6 +583,12 @@ export class RolesLive {
     this.draft.open(r);
     this.work.settled();
     if (r && this.work.bringBack()) this.toasts.info('What you changed before is back. Check it, then save it.');
+  }
+  private remember(r: RoleRecord | null) {
+    const was = this.last;
+    this.last = r;
+    if (!r || was?.key !== r.key) this.before.set([]);
+    else if (was.version !== r.version) this.before.update((list) => [...list, was]);
   }
   private takeIn(r: RoleRecord | null) {
     const base = this.draft.base();
@@ -808,7 +824,8 @@ export class RolesLive {
     this.work.settled();
     if (this.tab() !== 'people') this.setTab('people');
     await this.giving.start(r, list);
-    if (this.abort.signal.aborted) return;
+  }
+  private async readGiven() {
     await Promise.all([this.load(), this.behind.readEveryone()]);
     this.given.update((n) => n + 1);
   }
@@ -818,21 +835,28 @@ export class RolesLive {
   /**
    * After a save: the people who hold the role still have what it gave before. It is offered with their names, never done by
    * itself (the ruling of 18 Dec stays: without that press only new people get it). Whoever would lose something of their
-   * own is chosen under People.
+   * own is chosen under People, and so is an account that is turned off.
    */
   protected readonly offer = computed(() => {
     const r = this.role();
     if (!r || !this.after() || !this.mayGiveTo() || this.tab() === 'people' || this.draft.dirty() || this.giving.busy()) return null;
-    const all = this.behind.holders(r, this.draft.officeList()).filter((h) => h.can),
+    // Not a moment earlier: an office or a contact chosen for one of them has to be known first.
+    if (this.behind.comparing()) return null;
+    const all = this.behind.holders(r, this.draft.officeList(), this.before()).filter((h) => h.can && !h.off),
       now = all.filter((h) => !h.own),
       own = all.filter((h) => h.own),
-      names = (list: readonly Holder[]) => someNames(list.map((h) => h.name));
+      still = (list: readonly Holder[]) =>
+        `${someNames(list.map((h) => h.name))} still ${list.length === 1 ? 'has' : 'have'} what this role gave before`;
     if (!all.length) return null;
     return {
       now,
-      text:
-        (now.length ? `Saved. ${names(now)} still ${now.length === 1 ? 'has' : 'have'} what this role gave before.` : 'Saved.') +
-        (own.length ? ` ${names(own)} would also lose something of their own: choose under People.` : ''),
+      text: [
+        'Saved.',
+        now.length ? still(now) + '.' : '',
+        own.length ? still(own) + ', but would lose something of their own if you give it to them: choose under People.' : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
       label: now.length === 1 ? `Give it to ${now[0].name} now` : `Give it to those ${now.length} people now`,
     };
   });

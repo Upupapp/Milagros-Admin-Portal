@@ -63,6 +63,8 @@ export class RoleGiving {
   readonly done = computed(() => this.rows().filter((r) => r.state === 'done').length);
   /** The people who still don't have it. Whoever has it isn't sent a second time, so nobody gets the same notice twice. */
   readonly left = computed(() => this.rows().filter((r) => r.state === 'waiting' || r.state === 'no' || r.state === 'unsure'));
+  /** Rounds that ended, also after "Try again" and when nobody got it: the page then reads again who has the role. */
+  readonly rounds = signal(0);
   /** The number of the person being done now, for "3 of 12". */
   readonly at = computed(() => this.rows().findIndex((r) => r.state === 'now') + 1);
   private role: RoleRecord | null = null;
@@ -113,6 +115,7 @@ export class RoleGiving {
     } finally {
       this.busy.set(false);
       this.pause.set(0);
+      this.rounds.update((n) => n + 1);
     }
   }
 
@@ -125,12 +128,15 @@ export class RoleGiving {
   /** One person. Answers why everybody after them has to wait too, or '' to go on. */
   private async one(id: string, role: RoleRecord): Promise<string> {
     let lost = 0,
-      stale = 0;
+      stale = 0,
+      missing = 0;
     for (;;) {
+      let there = false;
       try {
         const now = await this.staff.current(id),
           row = this.row(id),
           has = now.role_key ?? '';
+        there = true;
         if (has !== row.had && has !== role.key) {
           this.put(id, {
             state: 'other',
@@ -172,8 +178,14 @@ export class RoleGiving {
           return 'The server gives no answer. Check your connection, then go on.';
         }
         const code = e instanceof ApiError ? e.code : '';
-        // Nobody is left to give it to, so nobody waits for them either.
         if (code === 'NOT_FOUND') {
+          // Their account was still there a moment ago, so it is the role that is gone: one more look tells the two apart.
+          if (there && missing++ < 1) continue;
+          if (there) {
+            this.put(id, { state: 'waiting', words: '' });
+            return `The role ${role.title} was deleted meanwhile, so nobody can get it any more. Close this and choose another role.`;
+          }
+          // Nobody is left to give it to, so nobody waits for them either.
           this.put(id, { state: 'other', words: 'This account was deleted meanwhile.' });
           return '';
         }

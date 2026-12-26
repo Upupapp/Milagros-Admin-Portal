@@ -9,7 +9,7 @@ import { tabByKey } from '../../core/nav';
 import { OfficeAccessApi } from '../../core/office-access-api';
 import { accessGaps, accessSections } from '../../core/page-actions';
 import { freeRoleKey, moneyWords, opensSections, opensWithPages, roleIsFor, titleProblem } from '../../core/role-rules';
-import { type RoleRecord, RolesApi } from '../../core/roles-api';
+import { type RoleRecord, RolesApi, emptyDetails } from '../../core/roles-api';
 import { Toasts } from '../../core/toast';
 import { typedWork } from '../../core/typed-work';
 import { PageFrame } from '../page-frame';
@@ -282,7 +282,19 @@ export class RoleNew {
     }
     // "Make a copy" on a role's page names the role to start from. What was typed before the session ended counts more.
     if (this.typed.bringBack()) this.toasts.info('What you filled in before is back. Check it, then create the role.');
-    else if (!this.typed.dirty()) this.startFrom(this.route.snapshot.queryParamMap.get('from') ?? '');
+    else if (this.onlyTitle()) this.startFrom(this.route.snapshot.queryParamMap.get('from') ?? '');
+  }
+  /** Nothing is filled in yet but a title, which a copy leaves as it is: it was typed while the roles were still being read. */
+  private onlyTitle(): boolean {
+    const d = this.draft,
+      { title, basis } = d.details();
+    return (
+      !d.taken() &&
+      !d.area() &&
+      !d.offices() &&
+      !Object.keys(d.ticks().tabs).length &&
+      JSON.stringify(d.details()) === JSON.stringify({ ...emptyDetails(), title, basis })
+    );
   }
   protected async readSections() {
     this.sectionsProblem.set('');

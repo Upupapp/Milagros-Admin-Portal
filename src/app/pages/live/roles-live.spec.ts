@@ -210,6 +210,8 @@ describe('Roles (API mode)', () => {
   });
 
   it('says before saving that the person who holds it keeps what they have, and offers it to them afterwards (R19)', async () => {
+    // They have exactly what the role gives until now.
+    holder['person'] = { tabs: { tulong: { subs: ['applications'], items: {} } } };
     const p = await open('/access/roles?id=mswdo-staff');
     await p.settle(() => !!p.body.querySelector('select[name=role-scope]'));
     p.put('select[name=role-scope]', 'lgu');
@@ -221,6 +223,21 @@ describe('Roles (API mode)', () => {
     p.press('Give it to MSWDO Staff 2 now');
     await p.settle(() => p.text().includes('MSWDO Staff 2 has the role MSWDO staff now.'));
     expect(calls('/staff/users/mswdo2/apply-role', 'POST').map((c) => c.body)).toEqual([{ role_key: 'mswdo-staff', expected_version: 1 }]);
+  });
+
+  it('someone who was given something by hand is named after a save, and never loses it in one press (R19)', async () => {
+    // Burial AICS was ticked for them only: the role never gave it.
+    const p = await open('/access/roles?id=mswdo-staff');
+    await p.settle(() => !!p.body.querySelector('select[name=role-scope]'));
+    p.put('select[name=role-scope]', 'lgu');
+    p.press('Save role');
+    await p.settle(() => p.text().includes('MSWDO Staff 2 still has what this role gave before, but would lose something of their own'));
+    expect(p.button('Give it to MSWDO Staff 2 now')).toBeUndefined();
+    p.press('Choose who');
+    // Nor are they ticked where it is given again: that is done on purpose or not at all.
+    await p.settle(() => !!p.button('Tick someone first'));
+    expect(p.body.querySelector<HTMLInputElement>('.folk input[type=checkbox]')!.checked).toBe(false);
+    expect(calls('/staff/users/mswdo2/apply-role', 'POST').length).toBe(0);
   });
 
   it('People says who has something else than the role gives now, and gives it again in one press (R5, R28)', async () => {
@@ -239,9 +256,44 @@ describe('Roles (API mode)', () => {
     expect(p.text()).toContain('Choose someone first.');
     p.body.querySelector<HTMLInputElement>('app-role-give-to .who input')!.click();
     await p.settle(() => p.text().includes('They get the whole LGU.'));
+    // Both roles open Tulong, and what they do there now is not in this one.
+    expect(p.text()).toContain('They lose some pages or actions in Tulong.');
     p.press('Give it to MSWDO Staff 2');
     await p.settle(() => p.text().includes('MSWDO Staff 2 has the role Health staff now.'));
     expect(calls('/staff/users/mswdo2/apply-role', 'POST').map((c) => c.body)).toEqual([{ role_key: 'health-staff', expected_version: 1 }]);
+  });
+
+  it('a role with something not saved yet is given to nobody, also when the form was open already (R15)', async () => {
+    const p = await open('/access/roles?id=health-staff&tab=people&give=new');
+    await p.settle(() => !!p.body.querySelector('app-role-give-to .who input'));
+    p.body.querySelector<HTMLButtonElement>('#rt-details')!.click();
+    await p.settle(() => !!p.body.querySelector(GROUP));
+    p.put(GROUP, 'Sanitation');
+    p.body.querySelector<HTMLButtonElement>('#rt-people')!.click();
+    await p.settle(() => !!p.body.querySelector('app-role-give-to .who input'));
+    p.body.querySelector<HTMLInputElement>('app-role-give-to .who input')!.click();
+    await p.settle(() => p.text().includes('People get the role as it is saved. Save or discard the changes first.'));
+    expect(p.button('Give it to MSWDO Staff 2')!.disabled).toBe(true);
+    p.press('Save role');
+    await p.settle(() => p.button('Give it to MSWDO Staff 2')?.disabled === false);
+  });
+
+  it('after "Try again" the list of its people is the new one too (R5)', async () => {
+    let lost = true;
+    api.on((c) => {
+      if (!c.path.endsWith('/apply-role') || !lost) return undefined;
+      lost = false;
+      return envelope(422, 'VALIDATION_FAILED');
+    }, true);
+    const p = await open('/access/roles?id=health-staff&tab=people&give=new');
+    await p.settle(() => !!p.body.querySelector('app-role-give-to .who input'));
+    p.body.querySelector<HTMLInputElement>('app-role-give-to .who input')!.click();
+    await p.settle(() => p.button('Give it to MSWDO Staff 2')?.disabled === false);
+    p.press('Give it to MSWDO Staff 2');
+    await p.settle(() => !!p.button('Try MSWDO Staff 2 again') && p.text().includes('Nobody holds this role yet.'));
+    p.press('Try MSWDO Staff 2 again');
+    await p.settle(() => p.text().includes('MSWDO Staff 2 has the role Health staff now.'));
+    await p.settle(() => p.text().includes('1 person holds it, as it is now.') && !!p.body.querySelector('.folk tbody tr'));
   });
 
   it('deleting a role people hold: they get another one first, and the list says who has what now (R4)', async () => {

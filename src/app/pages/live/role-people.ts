@@ -24,7 +24,7 @@ const PAGE_SIZE = 10;
     <section class="bcard" aria-label="People with this role">
       @if (ours() && giving.rows().length) { <app-give-progress [role]="role().title" (done)="giving.clear()" /> }
       @if (giveOpen() && mayGive() && !giving.busy()) {
-        <app-role-give-to [role]="role()" [roles]="roles()" [names]="names()" [officeList]="officeList()" [(chosen)]="chosen" (cancel)="close()" (give)="start($event)" />
+        <app-role-give-to [role]="role()" [roles]="roles()" [names]="names()" [officeList]="officeList()" [unsaved]="unsaved()" [(chosen)]="chosen" (cancel)="close()" (give)="start($event)" />
       } @else {
         <div class="bhead">
           <p class="lead">{{ lead() }}</p>
@@ -107,6 +107,8 @@ export class RolePeople {
   readonly mayName = input(false);
   /** Something on the role isn't saved yet: giving it now would give the role as it was. */
   readonly unsaved = input(false);
+  /** The role as it was before its last changes, when this visit saw them: tells what is somebody's own. */
+  readonly before = input<readonly RoleRecord[]>([]);
   /** What is being given now is this role, not the one that was open before. */
   readonly ours = input(true);
   readonly giveOpen = model(false);
@@ -121,7 +123,7 @@ export class RolePeople {
     computation: () => new Map(),
   });
 
-  protected readonly holders = computed(() => this.behind.holders(this.role(), this.officeList()));
+  protected readonly holders = computed(() => this.behind.holders(this.role(), this.officeList(), this.before()));
   protected readonly shown = computed(() => {
     const at = Math.min(this.page(), Math.max(0, Math.ceil(this.holders().length / PAGE_SIZE) - 1)) * PAGE_SIZE;
     return this.holders().slice(at, at + PAGE_SIZE);

@@ -1,7 +1,9 @@
 import {
   accessGap,
+  accessLost,
   barangayChange,
   freeRoleKey,
+  lostWords,
   moneyWords,
   officesOnto,
   opensLike,
@@ -82,6 +84,19 @@ describe('Rules about roles', () => {
     expect(accessGap(have, role)).toEqual({ more: [], less: [], other: [] });
     expect(accessGap(have, {}).more).toEqual(['Sakuna']);
     expect(accessGap({}, role).less).toEqual(['Sakuna']);
+  });
+  it('says what goes with a role, also a page or an action inside a section both have (R15)', () => {
+    const role = { tulong: { subs: ['applications'], items: { 'Burial AICS': ['View'] } } },
+      have = {
+        tulong: { subs: ['applications'], items: { 'Burial AICS': ['View', 'Approve'] } },
+        sakuna: { subs: ['damage-and-needs'], items: { 'Damage & needs': ['View'] } },
+      };
+    expect(accessLost(have, [role])).toEqual({ sections: ['Sakuna'], inside: ['Tulong'] });
+    expect(lostWords(accessLost(have, [role]))).toBe('Sakuna, and some pages or actions in Tulong');
+    expect(accessLost(role, [have])).toEqual({ sections: [], inside: [] });
+    // What the role gave before it was changed isn't something of their own.
+    expect(accessLost(have, [role, { sakuna: have.sakuna }])).toEqual({ sections: [], inside: ['Tulong'] });
+    expect(accessLost(have, [role, have])).toEqual({ sections: [], inside: [] });
   });
   it('says what giving a role does to the barangays someone has', () => {
     expect(barangayChange(['Tawad'], 'lgu')).toBe('whole');
