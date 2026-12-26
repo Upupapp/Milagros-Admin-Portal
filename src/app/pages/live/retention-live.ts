@@ -110,9 +110,9 @@ type Wanted = Pick<RetentionRule, 'action' | 'keep_days' | 'basis'>;
         </section>
         <section class="card stack" aria-labelledby="dr-kept">
           <h2 id="dr-kept">Not on this list, always kept</h2>
-          <p>Relief requests, evacuation records, advisories sent, and the emergency reports in Command &amp; response.</p>
+          <p>Relief requests, evacuation records, advisories sent, payouts of assistance, and the emergency reports in Command &amp; response. Also families and households with the help they need, and problem reports.</p>
           <h3>When a resident asks to have the account deleted</h3>
-          <p>The rules above also decide what may be deleted then. What has to stay is named on the request.</p>
+          <p>The rules above also decide what may be deleted then. What has to stay is named on the request. The family, the household and the problem reports stay too.</p>
           @if (seesPrivacy()) { <a class="btn small" routerLink="/support/privacy-requests">Privacy requests</a> }
         </section>
       </div>

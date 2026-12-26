@@ -570,6 +570,9 @@ describe('Settings › Data retention (API mode)', () => {
     api.on((c) => (c.method === 'GET' && c.path === '/staff/me' ? { status: 200, body: me } : undefined), true);
     const { body, page } = await open('viewer');
     expect(page()).toContain('When a resident asks to have the account deleted');
+    // The server never deletes these and doesn't name them on the request (26 Dec 2026).
+    expect(page()).toContain('Also families and households with the help they need, and problem reports.');
+    expect(page()).toContain('The family, the household and the problem reports stay too.');
     expect(body.querySelector('main a[href="/support/privacy-requests"]')).toBeNull();
   });
 });
