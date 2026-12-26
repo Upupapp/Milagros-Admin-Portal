@@ -82,7 +82,7 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
         <p>{{ bannerText }}</p>
       </div>
       <div class="wrap pills">
-        <span class="pill plain on-brand">{{ dataPill() }}</span>
+        @if (dataPill()) { <span class="pill plain on-brand">{{ dataPill() }}</span> }
         @if (canWrite()) { <a class="btn write" routerLink="/balita/balita-posts/new"><app-icon name="news" [size]="16" />Write a post</a> }
         @if (canPublish()) { <button type="button" class="btn exp" #expBtn [class.open]="exporting()" [attr.aria-expanded]="exporting()" aria-controls="bl-export" (click)="exporting() ? closeExport() : exporting.set(true)"><app-icon name="download" [size]="16" />Export summary</button> }
       </div>
@@ -663,8 +663,8 @@ export class BalitaPosts {
       .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
   });
 
-  /** "Test data" when the server says its figures are (spec §8); otherwise "Live data". */
-  protected readonly dataPill = computed(() => (this.summary()?.test_data ? 'Test data' : 'Live data'));
+  /** "Test data" when the server says its figures are (spec §8); otherwise nothing. */
+  protected readonly dataPill = computed(() => (this.summary()?.test_data ? 'Test data' : ''));
   /** The banner says only what the page is for (owner, 9 Dec 2026); the figures are in the cards below. */
   protected readonly bannerText = 'News, notices and reminders residents read.';
   protected readonly updated = computed(() => {

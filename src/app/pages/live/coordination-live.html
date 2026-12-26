@@ -477,6 +477,8 @@
         [hideViews]="hideViews()"
         [more]="!!auditNext()"
         [busy]="busy()"
+        [failed]="!!error()"
+        (retry)="loadTimeline()"
         (loadMore)="loadTimeline(true)"
       />}@else{
       <p class="muted">Your access does not include this contact's history.</p>
@@ -773,6 +775,8 @@
     [more]="!!auditNext()"
     [busy]="busy()"
     [canPutBack]="canPutBack()"
+    [failed]="!!error()"
+    (retry)="openAudit({id:ac.id,state:{data:{name:ac.name}}})"
     (loadMore)="loadAudit(true)"
     (putBack)="putBack($event)"
   />} @else if(typedAudit()){

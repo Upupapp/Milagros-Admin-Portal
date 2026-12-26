@@ -45,7 +45,7 @@ function chatTypesFor(p: Person, live: boolean): (typeof CHAT_TYPES)[number][] {
         <p>Messages residents send about their requests.</p>
       </div>
       <div class="wrap" style="gap: var(--s-2); align-items: center">
-        <span class="pill plain on-brand">{{ live ? 'Live data' : 'Sample data' }}</span>
+        @if (!live) { <span class="pill plain on-brand">Sample data</span> }
         @if (canSettings()) { <a class="btn light" routerLink="/chats/settings">Chat settings</a> }
       </div>
     </section>

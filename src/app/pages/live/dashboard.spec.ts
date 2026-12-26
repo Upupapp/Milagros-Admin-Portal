@@ -30,18 +30,19 @@ const data: DashboardSnapshot = {
 function setup(get = vi.fn().mockResolvedValue(data)) {
   const current = signal(person),
     actor = signal<Person | null>(person),
-    scopeFilter = signal('ALL');
+    scopeFilter = signal('ALL'),
+    viewingAs = signal(false);
   TestBed.configureTestingModule({
     imports: [LiveDashboard],
     providers: [
       provideRouter([]),
-      { provide: AccessService, useValue: { current, signedIn: actor, scopeFilter } },
+      { provide: AccessService, useValue: { current, signedIn: actor, scopeFilter, viewingAs } },
       { provide: ApiClient, useValue: { get } },
     ],
   });
   const fixture = TestBed.createComponent(LiveDashboard);
   fixture.detectChanges();
-  return { fixture, page: fixture.componentInstance, get, current, actor, scopeFilter };
+  return { fixture, page: fixture.componentInstance, get, current, actor, scopeFilter, viewingAs };
 }
 async function settled(s: ReturnType<typeof setup>) {
   await Promise.resolve();
@@ -62,6 +63,23 @@ describe('server dashboard totals', () => {
     expect(s.fixture.nativeElement.querySelector('a[href="/support/problem-reports"]')).not.toBeNull();
     expect(s.fixture.nativeElement.textContent).not.toContain('18%');
     expect(s.fixture.nativeElement.textContent).not.toContain('Requests this week');
+  });
+  it('offers Create staff account to exactly those who can finish it on that page (B7, 26 Dec 2026)', async () => {
+    const s = setup();
+    await settled(s);
+    const offered = async (items: Record<string, string[]>) => {
+      s.current.set({ ...person, tabs: { ...person.tabs, access: { subs: ['admin-users'], items } } });
+      await settled(s);
+      const a = (s.fixture.nativeElement as HTMLElement).querySelector('nav.quick a[href="/access/admin-users/create"]');
+      return a ? a.textContent!.trim() : null;
+    };
+    const mayCreate = { 'Admin users': ['View'], Permissions: ['View', 'Grant'] };
+    expect(await offered(mayCreate)).toBe('Create staff account');
+    // Grant on Admin users alone does nothing on that page, nor on the server.
+    expect(await offered({ 'Admin users': ['View', 'Grant'], Permissions: ['View'] })).toBeNull();
+    // Seeing the portal as someone, no account is made.
+    s.viewingAs.set(true);
+    expect(await offered(mayCreate)).toBeNull();
   });
   it('links the command cards to the command queue only for someone who can open Command & response', async () => {
     const sakuna: DashboardSnapshot = {

@@ -38,7 +38,9 @@ Rules:
   person can open, its entry only when one tab shows, and grants still name each sub function (Access control ›
   Permissions adds "in the sidebar: Verification › Duplicates").
 - A person only sees their tabs and sub functions in the sidebar; a typed address they were
-  not given goes to "No access".
+  not given goes to "No access", which names the page, opens it once it is given ("Check again"), and lists the pages they
+  can open. A section's own address (`/access`) opens the first page of it they may open. An address the live portal has
+  no page for says "Not found", for everyone.
 - Table rows are limited to the person's barangays and, for Dokyu, Tulong and Digital ID, to items they can View.
 - A person with only View sees no action buttons.
 - A list that names a request (Payments › Transactions) links it only when the person can open that request: its
@@ -57,7 +59,10 @@ grants tree and sidebar from `GET /staff/me`, and the server refuses any call ou
 the sidebar's tabs and sub functions (`personFromServer`, `tabsFromSidebar`), the barangay limit from each
 sidebar entry's `visible_barangays`, and which buttons appear (`can`). View-as goes through
 `POST /staff/view-as/:id` and the `X-View-As` header, so the server applies the viewed person's access and
-audits the real actor.
+audits the real actor. The view changes as a whole or not at all: the header follows only once that person's access has
+arrived, and until then the page and its calls stay one's own. Going back is at once, also without a connection. A reload
+goes on with the same view and isn't logged as a new one. When that person's account is gone, the view ends by itself and the
+top line says so (26 Dec 2026).
 
 **Staying signed in (A3).** Access tokens last 12 hours. The portal keeps the single-use refresh token from
 sign-in and renews with `POST /auth/refresh` a minute before expiry, or when a call answers 401. Concurrent calls
@@ -88,10 +93,11 @@ browser tab.
   (`src/app/core/files-api.ts`).
 
 **Access changes apply while signed in (A2).** In API mode the portal asks `GET /staff/me` again every 5 minutes
-and when the browser tab gets focus (at most once in 30 seconds), with the view-as person when viewing as.
-A change the Super Admin made shows without a reload: the sidebar and buttons follow, and a page the person may no
-longer open sends them to the no-access page. A 401 ends the session as on any call; any other failure keeps the
-access shown and is tried again later (`AccessService.refresh`).
+and when the browser tab gets focus (at most once in 30 seconds), with the view-as person when viewing as. It also asks as
+soon as the bell brings a notice that the person's access was changed. A change the Super Admin made shows without a
+reload: the sidebar and buttons follow, and a page the person may no longer open sends them to the no-access page, which
+says that their access was changed. A 401 ends the session as on any call; any other failure keeps the access shown and is
+tried again later (`AccessService.refresh`).
 
 **A reload on a weak connection (25 Dec 2026).** A saved sign-in is checked with `GET /staff/me` before any page opens
 (`AccessService.ready`). A refusal sends the person to sign-in. Without an answer in 30 seconds the sign-in is kept and nothing

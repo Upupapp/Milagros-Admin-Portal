@@ -1,6 +1,8 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { until } from '../../../testing/until';
+import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { CentreReadinessApi, RTeam, RTeamCandidate } from '../../core/centre-readiness-api';
 import { CentreInside, givenName, nameList } from './centre-inside';
@@ -29,7 +31,12 @@ const team = (over: Partial<RTeam> = {}): RTeam => ({
   revision: 'r1',
   ...over,
 });
-async function card(first: RTeam) {
+/** Who is using the portal: the Super Admin, unless a test says otherwise. */
+const using = (superAdmin: boolean) => {
+  const me = { id: 'me', superAdmin };
+  return { current: signal(me), signedIn: signal(me), viewingAs: signal(null), mode: 'api' };
+};
+async function card(first: RTeam, superAdmin = true) {
   const api = {
     team: vi.fn(async () => first),
     setTeam: vi.fn(async (_id: string, b: { manager_person_id: string | null; approver_person_id: string | null }) => {
@@ -38,7 +45,14 @@ async function card(first: RTeam) {
       return { ...first, revision: 'r2', managers: named(b.manager_person_id), approvers: named(b.approver_person_id) };
     }),
   };
-  TestBed.configureTestingModule({ imports: [CentreTeam], providers: [provideRouter([]), { provide: CentreReadinessApi, useValue: api }] });
+  TestBed.configureTestingModule({
+    imports: [CentreTeam],
+    providers: [
+      provideRouter([{ path: '**', children: [] }]),
+      { provide: CentreReadinessApi, useValue: api },
+      { provide: AccessService, useValue: using(superAdmin) },
+    ],
+  });
   const f = TestBed.createComponent(CentreTeam);
   f.componentRef.setInput('centre', 'c-1');
   f.componentRef.setInput('name', 'Sample hall');
@@ -128,7 +142,60 @@ describe('manager and approver of a center (Kim, 16 Dec 2026)', () => {
     f.detectChanges();
     expect(radio(0, 'Staff Three').disabled).toBe(true);
     expect(radio(1, 'Staff Three').disabled).toBe(true);
-    expect(el.querySelector('.dlg a')!.getAttribute('href')).toBe('/access/permissions/office-access');
+    // 26 Dec 2026: that person's own Offices page, at Evacuees; it was a list of everybody.
+    const links = Array.from(el.querySelectorAll('.dlg a'));
+    expect(links.map((a) => a.getAttribute('aria-label'))).toEqual(['Set their office: Staff Three', 'Set their office: Staff Three']);
+    expect(links[0].getAttribute('href')).toBe('/access/permissions/office-access?person=blind&domain=evacuation');
+  });
+
+  it('26 Dec 2026: someone other than the Super Admin is told whom to ask, with no link to a page they can’t change', async () => {
+    const { f, el, text } = await card(team(), false);
+    el.querySelector('button')!.click();
+    f.detectChanges();
+    expect(text()).toContain('Ask the Super Admin to set it for them for Evacuees, in Admin users under Offices.');
+    expect(el.querySelector('.dlg a')).toBeNull();
+  });
+
+  it('26 Dec 2026: back from someone’s Offices page the box opens again with the two chosen, once', async () => {
+    const { f, el, api, radio } = await card(team());
+    el.querySelector('button')!.click();
+    f.detectChanges();
+    radio(0, 'Staff One').click();
+    radio(1, 'Staff Two').click();
+    f.detectChanges();
+    el.querySelector<HTMLAnchorElement>('.dlg a')!.click();
+    const router = TestBed.inject(Router);
+    await until(() => router.url === '/access/permissions/office-access?person=blind&domain=evacuation');
+    f.destroy();
+    // The office was set there: they can be chosen now, and the two from before still stand.
+    api.team.mockResolvedValue(team({ candidates: team().candidates.map((c) => ({ ...c, sees_inside: true })) }));
+    const open = async () => {
+      const again = TestBed.createComponent(CentreTeam);
+      again.componentRef.setInput('centre', 'c-1');
+      await until(
+        () => !!again.componentInstance.team(),
+        () => again.detectChanges(),
+      );
+      again.detectChanges();
+      return again;
+    };
+    const back = await open();
+    expect(back.componentInstance.picking()).toBe(true);
+    expect([back.componentInstance.manager(), back.componentInstance.approver()]).toEqual(['one', 'two']);
+    back.destroy();
+    // Opened another time, the card is just the card.
+    expect((await open()).componentInstance.picking()).toBe(false);
+  });
+
+  it('an approver whose account is off: somebody else has to be chosen, and Save isn’t offered as the way out', async () => {
+    const { text } = await card(
+      team({
+        approvers: [{ person_id: 'left', name: 'Account turned off', role: '', version: 1, sees_inside: false, has_access: false }],
+      }),
+    );
+    expect(text()).toContain('Nobody can do this until somebody else is chosen. Click Change.');
+    expect(text()).not.toContain('then Save to give it');
+    expect(text()).not.toContain('Can’t see the families inside, so can’t do this yet');
   });
 
   it('says what saving gives; someone named before without it can be saved again as they are', async () => {

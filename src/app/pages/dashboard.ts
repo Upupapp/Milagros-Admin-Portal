@@ -250,7 +250,7 @@ export class Dashboard {
       { label: 'Post Balita', icon: 'news', link: ['/', 'balita', 'balita-posts'], tab: 'balita' },
       { label: 'Send a broadcast', icon: 'send', link: ['/', 'notifications', 'broadcasts'], tab: 'notifications' },
       { label: 'Send advisory', icon: 'alert', link: ['/', 'sakuna', 'advisories-and-alerts'], tab: 'sakuna' },
-      { label: 'Add admin user', icon: 'users', link: ['/', 'access', 'admin-users'], tab: 'access' },
+      { label: 'Create staff account', icon: 'users', link: ['/', 'access', 'admin-users'], tab: 'access' },
     ].filter((a) => canOpenSub(me, a.tab, a.link[2]));
   });
 

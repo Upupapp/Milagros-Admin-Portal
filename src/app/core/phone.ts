@@ -18,3 +18,15 @@ export function localPhone(value: string | null | undefined): string {
   if (/^[3-8]\d{8}$/.test(n)) return `(0${n.slice(0, 2)}) ${n.slice(2, 5)}-${n.slice(5)}`;
   return value;
 }
+
+/**
+ * The link that calls the number written in a line of text: "0917 123 4567", "+63 56 578 2035", "(056) 578-2035, captain".
+ * None when the text holds no number, or more than one: then the person reads the line and picks.
+ */
+export function callLink(text: string | null | undefined): string | null {
+  const found = (text ?? '').match(/\+?\d[\d\s().-]{5,}\d/g) ?? [];
+  if (found.length !== 1) return null;
+  const digits = found[0].replace(/\D/g, '');
+  if (digits.length < 7 || digits.length > 12) return null;
+  return 'tel:' + (found[0].startsWith('+') ? '+' : '') + digits;
+}

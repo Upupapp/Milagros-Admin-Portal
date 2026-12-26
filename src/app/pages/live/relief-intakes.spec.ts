@@ -827,7 +827,7 @@ describe('ReliefIntakesPage', () => {
       expect(text).not.toContain("You don't have access to the evacuation office of this record");
       // Why the rest isn't shown is said once, with who can change it.
       expect(text.split('kept by an office you aren’t assigned to').length).toBe(2);
-      expect(text).toContain('Ask the Super Admin to assign it to you.');
+      expect(text).toContain('Ask the Super Admin to set it for you for Evacuees, in Admin users under Offices.');
       expect(text).not.toContain('Select Reload');
     });
 
@@ -841,14 +841,13 @@ describe('ReliefIntakesPage', () => {
       expect(text).not.toContain('Start the assessment');
     });
 
-    it('someone who gives office assignments gets the link, not "ask the Super Admin"', async () => {
-      const { text, facts, harness } = await open('coverage', { ...person(), superAdmin: true });
+    it('26 Dec 2026: someone who sets offices for others is told whom to ask too, with no link: their own they can’t set', async () => {
+      const me = person(),
+        access = { subs: ['admin-users', 'permissions'], items: { Permissions: ['View', 'Grant', 'Revoke'], 'Admin users': ['View'] } };
+      const { text, facts, harness } = await open('coverage', { ...me, tabs: { ...me.tabs, access } });
       expect(facts).toEqual(['Past relief: Checked before the decision']);
-      expect(text).not.toContain('Ask the Super Admin');
-      const link = Array.from((harness.routeNativeElement as HTMLElement).querySelectorAll('a')).find(
-        (a) => a.textContent!.trim() === 'Open Office assignments',
-      );
-      expect(link!.getAttribute('href')).toBe('/access/permissions/office-access?domain=evacuation');
+      expect(text).toContain('Ask the Super Admin to set it for you for Evacuees, in Admin users under Offices.');
+      expect((harness.routeNativeElement as HTMLElement).querySelector('a[href*="office-access"]')).toBeNull();
     });
 
     it('uses the decision read when the server sent it', () => {

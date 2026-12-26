@@ -26,7 +26,7 @@ import {
   STOCK_ENTRY_MAX,
   exactDecimalEquivalent,
 } from '../../core/relief-stock-api';
-import { OfficeAssignmentHint } from './office-access';
+import { OfficeAssignmentHint } from './office-hint';
 import { revealAlert } from '../reveal-alert';
 import { plainKey } from '../../core/plain-words';
 import { dateTime, manilaDay, realDate } from '../../core/dates';

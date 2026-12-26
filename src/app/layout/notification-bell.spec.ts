@@ -102,14 +102,20 @@ function server(items: StaffWorkItem[], notices: StaffNotice[] | 'missing' = [])
     }
     return Promise.reject(new ApiError(404, 'NOT_FOUND', ''));
   });
-  return { get, post };
+  /** One more notice, sent while the portal is open. */
+  const arrive = (n: StaffNotice) => (rows = [{ ...n }, ...rows]);
+  return { get, post, arrive };
 }
 
-async function render(api: { get: ReturnType<typeof vi.fn>; post?: ReturnType<typeof vi.fn> }, who: Person = person) {
+async function render(
+  api: { get: ReturnType<typeof vi.fn>; post?: ReturnType<typeof vi.fn> },
+  who: Person = person,
+  refresh = vi.fn(() => Promise.resolve(true)),
+) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
-      { provide: AccessService, useValue: { mode: 'api', current: signal(who), signedIn: signal(who) } },
+      { provide: AccessService, useValue: { mode: 'api', current: signal(who), signedIn: signal(who), refresh } },
       { provide: ApiClient, useValue: { post: vi.fn(), ...api } },
       { provide: PageData, useValue: { workQueue: () => [] } },
     ],
@@ -424,6 +430,28 @@ describe('the notification bell', () => {
     expect(row('Your access changed')).not.toContain('See the permissions');
     expect(text(el.querySelector('#bell-panel'))).not.toContain('Nothing is waiting for you');
     expect(askedQueue()).toBe(false);
+  });
+
+  it('a new notice about my access reads my access again at once, so its page is in the menu when I read it (26 Dec 2026)', async () => {
+    const access = NOTICES.find((n) => n.category === 'access')!;
+    const api = server([], [access]);
+    const refresh = vi.fn(() => Promise.resolve(true));
+    const { f, el } = await render(api, person, refresh);
+    // One that was waiting already is no change.
+    openPanel(f, el);
+    await until(
+      () => rows(el).length === 1,
+      () => f.detectChanges(),
+    );
+    expect(refresh).not.toHaveBeenCalled();
+    openPanel(f, el);
+    api.arrive({ ...access, id: 'n-9' });
+    openPanel(f, el);
+    await until(
+      () => rows(el).length === 2,
+      () => f.detectChanges(),
+    );
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it('an empty list sends whoever acts on Sakuna records to their own list, and says "nothing" to nobody else (25 Dec 2026)', async () => {

@@ -5,6 +5,7 @@ import { load, save } from './persist';
 import { TABS, TAB_ITEMS, Tab, tabByKey } from './nav';
 import { StoredSession, isExpired, loadApiSession, newSessionId, saveApiSession, saveLastPerson } from './session';
 import { REFRESH_SYNC, Rotation } from './refresh-sync';
+import { refusalState } from './refusal';
 import { LIST_TIMEOUT_MS } from './remote-list';
 
 /**
@@ -38,6 +39,8 @@ export interface Person {
   tabs: Record<string, TabGrant>;
   /** `tab/slug` of sub functions this build does not show, even to the Super Admin (API builds: {@link API_HIDDEN_SUBS}). */
   withheld?: string[];
+  /** The staff account is turned off. Only in the staff list of an API build, for the search. */
+  disabled?: boolean;
 }
 
 /** Any action also gives View; removing View removes everything. */
@@ -686,6 +689,11 @@ interface SignInReply {
 
 /** The server's no to this sign-in. No answer at all, or a server that is down or busy, is not a no. */
 const refused = (e: unknown): e is ApiError => e instanceof ApiError && [400, 401, 403, 501].includes(e.status);
+/** The server no longer shows the portal as that person: their account is gone, or the caller may not look any more. */
+const viewRefused = (e: unknown) => e instanceof ApiError && (e.status === 403 || e.status === 404);
+/** What the shell says when that happens. */
+const viewGone = (name = 'that person') =>
+  `You are back in your own view. The portal can't be shown as ${name} any more; their account may have been deleted.`;
 
 /** A row of `GET /staff/users?include=access`: the list row plus the person's access tree. */
 interface StaffUserRow {
@@ -698,6 +706,19 @@ interface StaffUserRow {
   disabled_at: string | null;
   person?: Person;
 }
+/** The row as the portal's person. */
+const fromRow = (u: StaffUserRow): Person => ({
+  ...(u.person ?? {
+    id: u.person_id,
+    name: u.name,
+    role: u.role,
+    roleKey: u.role_key ?? undefined,
+    superAdmin: u.super_admin,
+    scope: u.scope,
+    tabs: {},
+  }),
+  ...(u.disabled_at ? { disabled: true } : {}),
+});
 
 /**
  * B26: when someone sees a change made to their access. The portal reads their access again every 5 minutes
@@ -734,6 +755,13 @@ export class AccessService {
   private readonly me = signal<StaffMe | null>(null);
   /** The signed-in person's own access, kept while they view the portal as someone else. */
   private readonly self = signal<Person | null>(null);
+  /** The same as the server sent it: going back to one's own view needs no new answer. */
+  private own: StaffMe | null = null;
+  /** The person whose view was asked for and isn't there yet, for the button to say "Switching…". */
+  readonly switchingTo = signal<string | null>(null);
+  private switching: Promise<void> = Promise.resolve();
+  /** Why the view of someone else ended by itself, for the shell to say; '' when it did not. */
+  readonly viewEnded = signal('');
   private restoring: Promise<void> | null = null;
   /** Why the person was sent back to sign-in, for the sign-in screen to say. */
   readonly endedReason = signal<string | null>(null);
@@ -748,7 +776,12 @@ export class AccessService {
   /** Coming back to the browser tab checks access again, but not more than once in this long. */
   static FOCUS_GAP_MS = 30_000;
   private refreshTimer: ReturnType<typeof setInterval> | null = null;
-  private refreshing: Promise<void> | null = null;
+  private refreshing: Promise<boolean> | null = null;
+  /** The search reads the staff list again when it is older than this. */
+  static STAFF_OLD_MS = 60_000;
+  /** When everyone was last read; 0 while the list is empty or holds its first page only. */
+  private staffAt = 0;
+  private readingStaff: Promise<void> | null = null;
   private lastRefresh = 0;
   private readonly onFocus = () => {
     if (Date.now() - this.lastRefresh >= AccessService.FOCUS_GAP_MS) void this.refresh();
@@ -856,7 +889,7 @@ export class AccessService {
     };
   }
 
-  /** Everyone the portal knows: the sample people (local), or the server's admin users when the person may list them (API). */
+  /** Everyone the portal knows: the sample people (local), or the server's staff accounts when the person may list them (API). */
   readonly all = computed(() => this.people());
   /** The person whose access applies. An id that matches nobody gets no access at all, never the Super Admin's. */
   readonly current = computed(() => {
@@ -979,20 +1012,23 @@ export class AccessService {
 
   /**
    * The view a reload interrupted; one's own when that person is gone or may not be viewed any more. It has a time limit of
-   * its own, as the check before it had, so the loading screen always ends in a page or in Try again (25 Dec 2026).
+   * its own, as the check before it had, so the loading screen always ends in a page or in Try again (25 Dec 2026). It is
+   * the same look going on, so it isn't started, and logged, again (26 Dec 2026).
    */
   private async viewAgain(id: string) {
     try {
-      await this.viewAs(id, AbortSignal.timeout(LIST_TIMEOUT_MS));
+      await this.show(id, AbortSignal.timeout(LIST_TIMEOUT_MS));
     } catch (e) {
-      if (!this.session || !(e instanceof ApiError && (e.status === 403 || e.status === 404))) throw e;
+      if (!this.session || !viewRefused(e)) throw e;
       this.setSession({ ...this.session, viewAs: null });
+      this.viewEnded.set(viewGone());
     }
   }
 
   /** Loads the signed-in person's own access, and the admin users when they may see them. */
   private async loadSelf(signal?: AbortSignal) {
     const me = await this.api.get<StaffMe>('/staff/me', { signal });
+    this.own = me;
     this.me.set(me);
     const self = personFromServer(me);
     this.self.set(self);
@@ -1001,10 +1037,20 @@ export class AccessService {
   }
 
   /**
-   * The admin users, for the Super Admin's "View the portal as" list and the Access control pages.
-   * Needs View on Access control › Admin users; anyone else sees only themself.
+   * The search is being used: everyone, also past the first 100, as of a minute ago at most (B12, 26 Dec 2026). An account
+   * made since signing in was never found. What is here already is shown until then, and stays when no answer comes.
    */
-  private async loadRoster(signal?: AbortSignal) {
+  freshStaff() {
+    if (!this.isApi || this.readingStaff || Date.now() - this.staffAt < AccessService.STAFF_OLD_MS) return;
+    if (!canOpenSub(this.current(), 'access', 'admin-users')) return;
+    this.readingStaff = this.loadRoster(undefined, true).finally(() => (this.readingStaff = null));
+  }
+
+  /**
+   * The staff accounts, for the search at the top. Needs View on Access control › Admin users; anyone else sees only themself.
+   * Signing in reads the first page and no more, so the first screen doesn't wait for a long list.
+   */
+  private async loadRoster(signal?: AbortSignal, everyone = false) {
     const self = this.self();
     if (!self) return;
     if (!canOpenSub(self, 'access', 'admin-users')) {
@@ -1012,27 +1058,25 @@ export class AccessService {
       return;
     }
     try {
-      // One call with every person's access tree (backend 1.1, batched on the server).
-      const page = await this.api.get<{ items: StaffUserRow[] }>('/staff/users', { query: { include: 'access', limit: 100 }, signal });
-      const rows = page.items.filter((u) => !u.disabled_at);
-      this.people.set(
-        rows.map((u) =>
-          u.person_id === self.id
-            ? self
-            : (u.person ??
-              ({
-                id: u.person_id,
-                name: u.name,
-                role: u.role,
-                roleKey: u.role_key ?? undefined,
-                superAdmin: u.super_admin,
-                scope: u.scope,
-                tabs: {},
-              } as Person)),
-        ),
-      );
+      const rows: StaffUserRow[] = [];
+      let cursor: string | null = null;
+      do {
+        // One call with every person's access tree (backend 1.1, batched on the server).
+        const page: { items: StaffUserRow[]; next_cursor?: string | null } = await this.api.get('/staff/users', {
+          query: { include: 'access', limit: everyone ? 500 : 100, cursor },
+          signal,
+        });
+        rows.push(...page.items);
+        cursor = page.next_cursor ?? null;
+      } while (everyone && cursor && rows.length < 10_000);
+      // Signed out, or someone else signed in, while the answer was on its way.
+      if (this.self()?.id !== self.id) return;
+      this.people.set(rows.map((u) => (u.person_id === self.id ? self : fromRow(u))));
+      this.staffAt = cursor ? 0 : Date.now();
     } catch {
-      this.people.set([self]);
+      if (!this.people().length) this.people.set([self]);
+      // Asked again soon, but not at every letter typed.
+      if (everyone) this.staffAt = Date.now() - AccessService.STAFF_OLD_MS + 10_000;
     }
   }
 
@@ -1058,24 +1102,48 @@ export class AccessService {
   /**
    * Only the Super Admin may look at the portal as another person. API mode asks the server
    * (`POST /staff/view-as/:id`, logged) and sends `X-View-As` from then on; choosing yourself ends it.
+   *
+   * 26 Dec 2026: the view changes as a whole or not at all. `X-View-As` used to change before the new access was read, so
+   * when that answer was lost the page showed one person while everything read and saved went out as the other.
    */
-  async viewAs(id: string, signal?: AbortSignal): Promise<void> {
-    if (!this.signedIn()?.superAdmin) return;
+  viewAs(id: string): Promise<void> {
+    if (!this.signedIn()?.superAdmin) return Promise.resolve();
     if (!this.isApi) {
       this.currentId.set(id);
       this.scopeFilter.set('ALL');
-      return;
+      return Promise.resolve();
     }
-    const self = this.self()!;
-    if (id === self.id) {
-      this.setSession({ ...this.session!, viewAs: null });
-      this.me.set(await this.api.get<StaffMe>('/staff/me', { signal }));
-    } else {
-      await this.api.post('/staff/view-as/' + encodeURIComponent(id), undefined, { signal });
-      this.setSession({ ...this.session!, viewAs: id });
-      this.me.set(await this.api.get<StaffMe>('/staff/me', { signal }));
-    }
+    this.viewEnded.set('');
+    // Pressed twice, or for a second person meanwhile: one look at a time, asked and logged once.
+    if (this.switchingTo()) return this.switching;
+    if (this.session!.viewAs) this.ownView();
+    if (id === this.self()!.id) return Promise.resolve();
+    this.switchingTo.set(id);
+    this.switching = this.startView(id).finally(() => this.switchingTo.set(null));
+    return this.switching;
+  }
+
+  private async startView(id: string) {
+    await this.api.post('/staff/view-as/' + encodeURIComponent(id));
+    await this.show(id);
+  }
+
+  /** The portal as that person sees it. Nothing changes here before their access has arrived. */
+  private async show(id: string, signal?: AbortSignal) {
+    const me = await this.api.get<StaffMe>('/staff/me', { headers: { 'x-view-as': id }, signal });
+    // Signed out while the answer was on its way.
+    if (!this.session) return;
+    this.setSession({ ...this.session, viewAs: id });
+    this.me.set(me);
     this.scopeFilter.set('ALL');
+  }
+
+  /** Back to one's own view, at once and also without a connection: it is still here, and is read again behind the page. */
+  private ownView() {
+    this.setSession({ ...this.session!, viewAs: null });
+    this.me.set(this.own);
+    this.scopeFilter.set('ALL');
+    void this.refresh();
   }
 
   /**
@@ -1169,36 +1237,46 @@ export class AccessService {
    * API mode: asks the server for the current access again (`GET /staff/me`, with the view-as person when viewing as),
    * so a change made by the Super Admin applies without reloading the page. If the page open is no longer allowed,
    * the person is moved to the no-access page. A 401 ends the session as on any call; other failures keep the
-   * access already shown and are tried again later.
+   * access already shown and are tried again later. Resolves true when the server has answered.
    */
-  refresh(): Promise<void> {
-    if (!this.isApi || !this.session || !this.self()) return Promise.resolve();
+  refresh(): Promise<boolean> {
+    if (!this.isApi) return Promise.resolve(true);
+    if (!this.session || !this.self()) return Promise.resolve(false);
     this.refreshing ??= this.doRefresh().finally(() => (this.refreshing = null));
     return this.refreshing;
   }
 
-  private async doRefresh() {
+  private async doRefresh(): Promise<boolean> {
     this.lastRefresh = Date.now();
     const asked = this.session?.viewAs ?? null;
     let me: StaffMe;
     try {
       me = await this.api.get<StaffMe>('/staff/me');
-    } catch {
-      return;
+    } catch (e) {
+      // The person in view was deleted: every page would refuse from now on, without a word why (26 Dec 2026).
+      if (asked && this.session?.viewAs === asked && viewRefused(e)) {
+        const name = this.me()?.viewing_as?.name;
+        this.ownView();
+        this.viewEnded.set(viewGone(name));
+        return true;
+      }
+      return false;
     }
     // Signed out, or switched who they view as, while the request was out: this reply is stale.
-    if (!this.self() || (this.session?.viewAs ?? null) !== asked) return;
-    if (JSON.stringify(me) === JSON.stringify(this.me())) return;
+    if (!this.self() || (this.session?.viewAs ?? null) !== asked) return false;
+    if (JSON.stringify(me) === JSON.stringify(this.me())) return true;
     this.me.set(me);
     if (!me.viewing_as) {
+      this.own = me;
       const before = this.self();
       this.self.set(personFromServer(me));
       if (JSON.stringify(before) !== JSON.stringify(this.self())) await this.loadRoster();
     }
     this.leaveIfClosed();
+    return true;
   }
 
-  /** After access changed: the page open must still be one the person may open. */
+  /** After access changed: the page open must still be one the person may open. No access then says that it was changed. */
   private leaveIfClosed() {
     let router: Router;
     try {
@@ -1211,7 +1289,10 @@ export class AccessService {
     if (!known) return;
     const isSub = !!sub && known.subs.some((s) => s.slug === sub);
     const open = isSub ? canOpenSub(this.current(), tab, sub) : canOpenTab(this.current(), tab);
-    if (!open) void router.navigate(['/no-access']);
+    if (!open)
+      void router.navigate(['/no-access'], {
+        state: refusalState({ tab, sub: isSub ? sub : undefined, url: router.url, changed: true }),
+      });
   }
 
   private startRefresh() {
@@ -1237,7 +1318,10 @@ export class AccessService {
   private forget() {
     this.me.set(null);
     this.self.set(null);
+    this.own = null;
+    this.viewEnded.set('');
     this.people.set([]);
+    this.staffAt = 0;
   }
 
   /** A 401 on a signed-in call: drop the session and go back to sign-in, saying why. */

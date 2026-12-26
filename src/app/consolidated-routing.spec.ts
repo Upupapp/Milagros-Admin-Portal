@@ -9,6 +9,10 @@ import { leaveTyped } from './core/typed-work';
 
 describe('consolidated connected navigation boundaries', () => {
   const shell = routes.find((r) => r.path === '' && r.children)!;
+  const asks = (r: (typeof routes)[number] | undefined, name: string) => {
+    expect(r, `Missing page ${name}`).toBeDefined();
+    expect(r!.canDeactivate, `Leaving ${name} asks nothing`).toContain(leaveTyped);
+  };
   it('keeps each accepted module connected before its historical sample route', () => {
     expect(shell.canActivate).toContain(authGuard);
     for (const path of [
@@ -51,10 +55,6 @@ describe('consolidated connected navigation boundaries', () => {
     expect(reliefNeedsMatcher(seg('sakuna', 'relief-and-logistics', 'inventory'))).toBeNull();
   });
   it('every Sakuna form that someone types on asks before it is left (live run L2.18, 25 Dec 2026)', () => {
-    const asks = (r: (typeof routes)[number] | undefined, name: string) => {
-      expect(r, `Missing page ${name}`).toBeDefined();
-      expect(r!.canDeactivate, `Leaving ${name} asks nothing`).toContain(leaveTyped);
-    };
     for (const path of [
       'sakuna/advisories-and-alerts/compose',
       'sakuna/advisories-and-alerts/compose/:id',
@@ -90,6 +90,36 @@ describe('consolidated connected navigation boundaries', () => {
       shell.children!.find((r) => r.matcher === reliefNeedsMatcher),
       'a relief request',
     );
+  });
+  it('every Administration form that someone types on asks before it is left; a page that asks nothing only shows (B5, 26 Dec 2026)', () => {
+    for (const path of [
+      'access/admin-users',
+      'access/admin-users/create',
+      'access/admin-users/:personId/relief-intake-assignments',
+      'access/roles',
+      'access/roles/new',
+      'access/permissions',
+      'access/permissions/office-access',
+      'access/permissions/operational',
+      'settings/data-retention',
+    ])
+      asks(
+        shell.children!.find((r) => r.path === path && !r.canMatch?.includes(localMode)),
+        path,
+      );
+    // A new page of this area belongs in one of the two lists.
+    const onlyShows = [
+      'access/audit-log',
+      'access/audit-log/history',
+      'access/audit-log/operational',
+      'settings/barangays',
+      'settings/status-labels',
+      'settings/branding',
+    ];
+    const asksNothing = shell.children!.filter(
+      (r) => /^(access|settings)\//.test(r.path ?? '') && r.canMatch?.includes(apiMode) && !r.canDeactivate?.includes(leaveTyped),
+    );
+    expect(asksNothing.map((r) => r.path).filter((path) => !onlyShows.includes(path!))).toEqual([]);
   });
   it('refuses historical prototype entry points in API mode', () => {
     TestBed.configureTestingModule({ providers: [{ provide: AccessService, useValue: { mode: 'api' } }] });

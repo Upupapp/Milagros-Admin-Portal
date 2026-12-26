@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest';
+import { AuditEntry, AuditNames, auditSentence } from '../../core/audit-labels';
+import { Change, changedFields, entryLines, valueWords } from './audit-values';
+
+const entry = (action: string, before: unknown, after: unknown, extra: Partial<AuditEntry> = {}): AuditEntry => ({
+  id: 'e-1',
+  at: '2026-12-26T02:00:00.000Z',
+  actor_user_id: 'u-1',
+  actor_person_id: 'p-1',
+  actor_name: 'MSWDO Staff 2',
+  viewing_as_person_id: null,
+  viewing_as_name: null,
+  actor_label: null,
+  action,
+  entity: action.split('.')[0],
+  entity_id: 'r-1',
+  request_id: null,
+  before,
+  after,
+  ...extra,
+});
+const BARANGAY = '0b7c2f6a-6a56-4a8e-9d0b-2f1f4a7c1b22',
+  CENTER = '7f0e3a1c-91d2-4a55-8a7c-0e9f5b1d3c44';
+const names: AuditNames = {
+  people: new Map([['p-3', 'MSWDO Staff 3']]),
+  contacts: new Map(),
+  barangays: new Map([[BARANGAY, 'Tawad']]),
+};
+const read = (c: Change) => `${c.sign ?? ''}${c.label}: ` + (c.names?.join(', ') ?? c.note ?? `${c.before} → ${c.after}`);
+/** The lines under an entry's own sentence, as text. */
+const under = (e: AuditEntry) => entryLines(e, names, auditSentence(e, names)).map(read);
+const changed = (before: unknown, after: unknown) => changedFields({ before, after }, names).map(read);
+
+describe('What a change did, field by field (owner, 18 Dec 2026)', () => {
+  it('shows only the fields whose value changed, in words, without bookkeeping fields', () => {
+    const out = changedFields({
+      before: { name: 'Old desk', version: 3, updated_at: '2026-12-17T01:00:00Z', role: 'Content editor' },
+      after: { name: 'New desk', version: 4, updated_at: '2026-12-18T01:00:00Z', role: 'Content editor' },
+    });
+    expect(out).toEqual([{ label: 'Name', before: 'Old desk', after: 'New desk' }]);
+    expect(changedFields({ before: undefined, after: { name: 'x' } })).toEqual([]);
+  });
+  it('says what someone can do now that they could not before, and the reverse, never both lists (W55)', () => {
+    const page = (subs: string[], items: object = {}) => ({ subs, items });
+    expect(
+      changed(
+        { tabs: { sakuna: page(['a']), tulong: page([]), support: page([]) } },
+        {
+          tabs: {
+            support: page([]),
+            dashboard: page([]),
+            sakuna: page(['a', 'incident-reports'], { 'Incident reports': ['View', 'Respond'] }),
+          },
+        },
+      ),
+    ).toEqual(['+Added: Dashboard, Sakuna › Incident reports (View, Respond)', '-Taken away: Tulong']);
+    expect(changed({ grant: {} }, { grant: { balita: page([]) } })).toEqual(['+Added: Balita & Events']);
+  });
+  it('reads lists, yes and no, dates, codes and amounts as words', () => {
+    expect(valueWords('tabs', { sakuna: { subs: [], items: {} } })).toBe('Sakuna');
+    expect(valueWords('tabs', {})).toBe('Nothing');
+    expect(valueWords('scope', ['Tawad', 'Bara'])).toBe('Tawad, Bara');
+    expect(valueWords('scope', 'lgu')).toBe('Whole LGU');
+    expect(valueWords('office_access', [{}, {}])).toBe('Set in 2 Sakuna sections');
+    expect(valueWords('disabled', true)).toBe('Yes');
+    expect(valueWords('note', null)).toBe('—');
+    expect(valueWords('status', 'needs_information')).toBe('Needs information');
+    expect(valueWords('channel', 'walk-in')).toBe('Walk-in');
+    expect(valueWords('expires_on', '2026-12-20')).toBe('20 Dec 2026');
+    expect(valueWords('starts_at', '2026-12-20T01:00:00Z')).toBe('20 Dec 2026, 9:00 AM');
+    expect(valueWords('fee_centavos', 15500)).toBe('₱155.00');
+    // What somebody typed stays as they typed it.
+    expect(valueWords('remarks', 'bring the id')).toBe('bring the id');
+  });
+  it('names the app screen a banner opens, and keeps a web address', () => {
+    expect(changed({ link: null, alt: 'x' }, { link: 'milagros://dokyu', alt: 'x' })).toEqual(['When tapped: — → Dokyu']);
+    expect(valueWords('link', 'https://example.test/')).toBe('https://example.test/');
+  });
+  it('tells an app content edit field by field, and a picture as added, changed or taken off (content-21)', () => {
+    expect(
+      changed(
+        { live: { line_a: 'Hamos', line_b: 'po', photo_file_id: 'f1' }, status: 'Live', sort: 0 },
+        { live: { line_a: 'Tuloy', line_b: 'po', photo_file_id: null }, status: 'Live', sort: 1 },
+      ),
+    ).toEqual(['First line: Hamos → Tuloy', 'Picture: Taken off', 'Order: 1 → 2']);
+    // An older entry kept no copy from before the edit: only what each field became.
+    expect(changed({ draft: null }, { draft: { line_a: 'Tuloy' } })).toEqual(['First line: Tuloy']);
+    expect(changed({ draft: { line_a: 'Tuloy' } }, { draft: null })).toEqual(['Unpublished changes: Discarded']);
+  });
+  it('says what came into a list, what went and what is different, by name', () => {
+    const room = (id: string, name: string, cap = 5) => ({ id, name, cap });
+    expect(
+      changed({ rooms: [room('1', 'Room A'), room('2', 'Room B')] }, { rooms: [room('1', 'Room A', 9), room('3', 'Room C')] }),
+    ).toEqual(['+Rooms added: Room C', '-Rooms taken away: Room B', 'Rooms changed: Room A']);
+    expect(changed({ scope: ['Tawad', 'Bara'] }, { scope: ['Tawad'] })).toEqual(['-Barangays taken away: Bara']);
+  });
+  it('never shows an id: a name where one is known, else only that it changed', () => {
+    expect(changed({ barangay_id: null }, { barangay_id: BARANGAY })).toEqual(['Barangay: — → Tawad']);
+    expect(changed({ centre_id: BARANGAY.replace('0b', '1c') }, { centre_id: CENTER })).toEqual(['Center: Changed']);
+    expect(changed({ claimed_by_user_id: null }, { claimed_by_user_id: CENTER })).toEqual([]);
+    // The name beside the id says it.
+    expect(changed({ centre_id: null, centre_name: 'A' }, { centre_id: CENTER, centre_name: 'B' })).toEqual(['Center: A → B']);
+    expect(changed({ centre_type: 'a' }, { centre_type: 'b' })).toEqual(['Center type: A → B']);
+  });
+});
+
+describe('The lines under an entry of a record’s history (L6, W56)', () => {
+  it('names the private details that changed, never what they were', () => {
+    const hidden = { complete_address: '[withheld]', occupation: '[withheld]' };
+    const e = entry(
+      'resident.update',
+      { ...hidden, status: 'Active' },
+      { ...hidden, status: 'Moved' },
+      { changed: ['complete_address', 'status'] },
+    );
+    expect(under(e)).toEqual(['Status: Active → Moved', 'Private, not shown here: Address']);
+    // An older server doesn't say which of them changed.
+    expect(under(entry('resident.update', hidden, hidden))).toEqual(['Private: What changed is not shown here']);
+  });
+  it('says that something private changed in a household, whose address stands in a group of its own', () => {
+    const was = { info: { complete_address: '[withheld]', water_source: 'Deep well' }, other_families: [] };
+    const household = (after: object, extra: Partial<AuditEntry> = {}) =>
+      under(entry('household.update', was, { ...was, family_name: null, ...after }, extra));
+    expect(household({})).toEqual(['Private: What changed is not shown here']);
+    expect(household({}, { changed: ['complete_address'] })).toEqual(['Private, not shown here: Address']);
+    expect(household({ family_name: '[withheld]' })).toEqual(['Private, not shown here: Family name']);
+    // What isn't private is told as before.
+    expect(household({ info: { ...was.info, water_source: 'Faucet' } })).toEqual(['Water source: Deep well → Faucet']);
+  });
+  it('says what a new record was made with, and what a deleted one was, without repeating the sentence', () => {
+    expect(under(entry('relief_item.create', null, { name: 'Rice', unit: 'kg', status: 'active', version: 1, note: '' }))).toEqual([
+      'Status: Active',
+      'Name: Rice',
+      'Unit: kg',
+    ]);
+    const gone = entry('post.delete', { title: 'Coastal cleanup', status: 'Published' }, null);
+    expect(auditSentence(gone)).toContain('Coastal cleanup');
+    expect(under(gone)).toEqual(['Status: Published']);
+  });
+  it('adds nothing under a look, a status the sentence says, and a time that is the entry’s own', () => {
+    expect(under(entry('resident.read', null, { fields: ['name'] }))).toEqual([]);
+    expect(under(entry('request.transition', { status: 'Submitted' }, { status: 'Under Review' }))).toEqual([]);
+    expect(under(entry('staff_user.update', { disabled_at: null }, { disabled_at: '2026-12-26T02:00:00.400Z' }))).toEqual([]);
+    expect(under(entry('request.unclaim', { claimed_by: 'MSWDO Staff 3' }, { claimed_by: null, because: 'account_off' }))).toEqual([]);
+  });
+  it('names who got access with a new program, and who lost it with a deleted one', () => {
+    expect(
+      under(entry('service.publish', { status: 'Draft' }, { status: 'Published', access_given: [{ person_id: 'p-3', added: ['View'] }] })),
+    ).toEqual(['Status: Draft → Published', 'Can now open and approve it: MSWDO Staff 3']);
+    expect(under(entry('service.delete', { access: { people: ['p-3', 'p-9'], roles: ['mswdo-staff'] } }, null))).toEqual([
+      'Could open it: MSWDO Staff 3, 1 staff member, 1 role',
+    ]);
+  });
+});

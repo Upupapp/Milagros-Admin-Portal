@@ -901,7 +901,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     await page.record();
     await shows('Everyone in this family is checked in already.');
     expect(el().querySelector('.note.bad')!.textContent).toBe(
-      'They are checked in already, at Sample gym, so nothing was recorded twice. If they are here now, press Open family and record the move.',
+      'They are checked in already, at Sample gym, so nothing was recorded twice. If they are here now, press Open family, then Review family transfer.',
     );
     expect(open()!.getAttribute('href')).toBe('/sakuna/evacuee-monitoring/family/reg-1');
     // A center this person's lists don't name.

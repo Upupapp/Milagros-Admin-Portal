@@ -3,20 +3,9 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
 import { AccessService } from '../../core/access';
-import { API_CONFIG } from '../../core/api-config';
-import {
-  AccessItem,
-  DOMAINS,
-  assignmentChanges,
-  domainSpec,
-  hasFunction,
-  holdingFromItem,
-  officeAccessGate,
-} from '../../core/office-access-api';
-import { fakeBackend } from '../../../testing/fake-api';
+import { AccessItem, DOMAINS, domainSpec, hasFunction, holdingFromItem, officeAccessGate } from '../../core/office-access-api';
 import { STAFF_ME } from '../../../testing/staff-me.fixtures';
 import { until } from '../../../testing/until';
-import { OfficeAssignmentHint } from './office-access';
 
 const spec = (k: string) => domainSpec(k)!;
 
@@ -62,18 +51,6 @@ describe('office assignments: reading who holds what', () => {
     expect(officeAccessGate(STAFF_ME.sa.person)).toBe('ok');
   });
 
-  it('lists what a save gives and takes away', () => {
-    expect(assignmentChanges({ office_ids: ['a'], extra: null }, { office_ids: ['b'], extra: ['e1'] }, 'events')).toEqual([
-      { kind: 'office', id: 'b', give: true },
-      { kind: 'office', id: 'a', give: false },
-      { kind: 'all-events', id: '', give: false },
-      { kind: 'events', id: 'e1', give: true },
-    ]);
-    expect(assignmentChanges({ office_ids: ['a'], extra: ['w1'] }, { office_ids: ['a'], extra: [] }, 'warehouses')).toEqual([
-      { kind: 'warehouses', id: 'w1', give: false },
-    ]);
-  });
-
   it('knows who can open a function: the sub function and View', () => {
     const d = spec('command');
     expect(
@@ -85,62 +62,6 @@ describe('office assignments: reading who holds what', () => {
     expect(hasFunction({ superAdmin: false, tabs: { sakuna: { subs: [], items: { 'Command & response': ['View'] } } } }, d)).toBe(false);
     expect(hasFunction({ superAdmin: true, tabs: {} }, d)).toBe(true);
     expect(DOMAINS.map((x) => x.key)).toEqual(['command', 'alert', 'damage', 'report', 'evacuation', 'relief']);
-  });
-});
-
-const OFFICE = { id: '00000000-0000-4000-8000-000000000001', name: 'Sample office A' };
-
-describe('the "why is this queue empty?" hint', () => {
-  let api: ReturnType<typeof fakeBackend>;
-  let offices: { id: string; name: string }[];
-  beforeEach(() => {
-    sessionStorage.clear();
-    offices = [];
-    api = fakeBackend();
-    api.on((c) =>
-      c.method === 'GET' && c.path === '/staff/command-context'
-        ? { status: 200, body: { person_id: 'mswdo2', offices, barangays: [], event_ids: null } }
-        : undefined,
-    );
-  });
-  afterEach(() => {
-    TestBed.inject(AccessService).signOut();
-    api.restore();
-  });
-  async function render() {
-    TestBed.configureTestingModule({
-      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
-    });
-    await TestBed.inject(AccessService).signInWithPassword('mswdo2@milagros-admin.test', 'demo');
-    const f = TestBed.createComponent(OfficeAssignmentHint);
-    f.componentRef.setInput('domain', 'command');
-    const text = () => (f.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
-    return { f, text };
-  }
-
-  it('explains an empty queue to staff with the function but no office', async () => {
-    const { f, text } = await render();
-    await until(
-      () => text().includes('Why is this queue empty?'),
-      () => f.detectChanges(),
-    );
-    expect(text()).toContain('shows only records from the offices assigned to you, and you have none yet');
-    // mswdo2 cannot open Permissions, so no link to a page they cannot open.
-    expect((f.nativeElement as HTMLElement).querySelector('a')).toBeNull();
-    expect(text()).toContain('Ask an administrator');
-  });
-
-  it('stays hidden once an office is assigned', async () => {
-    offices = [OFFICE];
-    const { f, text } = await render();
-    await until(
-      () => api.calls.some((c) => c.path === '/staff/command-context'),
-      () => f.detectChanges(),
-    );
-    f.detectChanges();
-    await f.whenStable();
-    f.detectChanges();
-    expect(text()).toBe('');
   });
 });
 

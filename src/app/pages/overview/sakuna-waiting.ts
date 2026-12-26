@@ -539,8 +539,9 @@ export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
     if (!ctx.capabilities.receive.allowed || !ctx.receiving_centre_ids.length) return { rows: [] };
     const label = new Map(ctx.receiving_centres.map((c) => [c.id, c.label]));
     let unread = 0,
-      more = ctx.receiving_centre_ids.length > 20;
-    const pages = await inBatches(ctx.receiving_centre_ids.slice(0, 20), 4, (id) =>
+      more = false;
+    // Every one of them, at most a hundred: the Super Admin receives at all centers (core/super-admin-receiving.ts).
+    const pages = await inBatches(ctx.receiving_centre_ids, 5, (id) =>
       this.transfersApi.inbox({ contract: NORMAL_TRANSFER_CONTRACT, centre_id: id, state: 'in_transit', limit: 50 }, s).then(
         (p) => {
           more ||= !!p.next_cursor;

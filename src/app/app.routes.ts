@@ -126,7 +126,8 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: view === 'matrix' ? [subGuard, personPageGuard] : [subGuard],
         // Test matrix E6.3 (24 Dec 2026): leaving a contact edit with unsaved changes asks first.
-        ...(view === 'verify' ? { canDeactivate: [leaveContactEdit] } : {}),
+        // B5 (26 Dec 2026): so does what one person can do with emergency contacts.
+        ...(view === 'verify' ? { canDeactivate: [leaveContactEdit] } : view === 'matrix' ? { canDeactivate: [leaveTyped] } : {}),
         // Flow 4 (17 Dec 2026): the directory is a board like Hotlines (its banner draws the Hotlines tabs itself).
         data: { tab, sub, view, ...(view === 'directory' ? { board: true } : {}) },
         title: COORDINATION_TITLES[view] + ' · Milagros Admin',
@@ -1452,25 +1453,25 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         canDeactivate: [leaveTyped],
-        data: { tab: 'settings', sub: 'data-retention', area: 'retention' },
+        data: { tab: 'settings', sub: 'data-retention' },
         title: 'Data retention · Milagros Admin',
-        loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard),
+        loadComponent: () => import('./pages/live/retention-live').then((m) => m.LiveRetention),
       },
       {
         path: 'settings/barangays',
         canMatch: [apiMode],
         canActivate: [subGuard],
-        data: { tab: 'settings', sub: 'barangays', area: 'barangays' },
+        data: { tab: 'settings', sub: 'barangays' },
         title: 'Barangays · Milagros Admin',
-        loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard),
+        loadComponent: () => import('./pages/live/barangays-live').then((m) => m.LiveBarangays),
       },
       {
         path: 'settings/status-labels',
         canMatch: [apiMode],
         canActivate: [subGuard],
-        data: { tab: 'settings', sub: 'status-labels', area: 'status-labels' },
+        data: { tab: 'settings', sub: 'status-labels' },
         title: 'Status labels · Milagros Admin',
-        loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard),
+        loadComponent: () => import('./pages/live/status-labels-live').then((m) => m.LiveStatusLabels),
       },
       {
         path: 'directory/office-hours',
@@ -1665,7 +1666,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         canDeactivate: [leaveTyped],
         data: { tab: 'access', sub: 'permissions' },
-        title: 'Office assignments · Milagros Admin',
+        title: 'Offices · Milagros Admin',
         loadComponent: () => import('./pages/live/office-access').then((m) => m.OfficeAccessPage),
       },
       {

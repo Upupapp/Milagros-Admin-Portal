@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
@@ -29,6 +30,7 @@ function staff(id: string, name: string, keys: string[], more: Record<string, un
     disabled_at: null as string | null,
     person: {
       superAdmin: false,
+      scope: 'lgu',
       tabs: specs.length
         ? { sakuna: { subs: specs.map((d) => d.slug), items: Object.fromEntries(specs.map((d) => [d.item, ['View']])) } }
         : {},
@@ -40,7 +42,7 @@ const SA = staff('sa', 'Super Admin', [], {
   role: 'Super Admin',
   role_key: null,
   super_admin: true,
-  person: { superAdmin: true, tabs: {} },
+  person: { superAdmin: true, scope: 'lgu', tabs: {} },
 });
 
 /** A synthetic administrator (as editor1's session) with only the given Access control grants. */
@@ -58,6 +60,7 @@ describe('Who has which offices (API mode)', () => {
   let people: ReturnType<typeof staff>[];
   let roles: { key: string; title: string; office: string; offices?: RoleOffices | null }[];
   let rows: Record<string, AccessItem[]>;
+  let offices: { id: string; name: string }[];
   /** Paths that don't answer now, and those the server breaks on. */
   let down: (c: Call) => boolean;
   let me: unknown;
@@ -82,6 +85,7 @@ describe('Who has which offices (API mode)', () => {
     rows = {
       command: [{ person_id: 'drrm', office_ids: [MDRRMO.id], event_ids: null, version: 2, updated_at: '2026-12-01T00:00:00.000Z' }],
     };
+    offices = [MHO, MSWDO, MDRRMO];
     down = () => false;
     me = null;
     api = fakeBackend();
@@ -96,7 +100,7 @@ describe('Who has which offices (API mode)', () => {
       if (d) {
         if (d.superAdminOnly && !superAdmin(c)) return envelope(403, 'SUPER_ADMIN_ONLY');
         const list = (rows[d.key] ??= []);
-        if (c.method === 'GET') return { status: 200, body: { items: list, offices: [MHO, MSWDO, MDRRMO], next_cursor: null } };
+        if (c.method === 'GET') return { status: 200, body: { items: list, offices, next_cursor: null } };
         const id = decodeURIComponent(c.path.slice(d.listPath.length + 1)).replace(/^profile-/, ''),
           sent = c.body as { expected_version: number } & Partial<AccessItem>,
           had = list.find((x) => x.person_id === id);
@@ -123,6 +127,7 @@ describe('Who has which offices (API mode)', () => {
   afterEach(() => {
     TestBed.inject(AccessService).signOut();
     api.restore();
+    vi.restoreAllMocks();
   });
 
   async function open(url = URL, as = 'sa') {
@@ -152,51 +157,69 @@ describe('Who has which offices (API mode)', () => {
       harness.detectChanges();
     };
     const type = (words: string) => {
-      const box = body.querySelector<HTMLInputElement>('input[type=search]')!;
+      // The bar on top of the portal has a search box too.
+      const box = body.querySelector<HTMLInputElement>('app-offices-overview input[type=search]')!;
       box.value = words;
       box.dispatchEvent(new Event('input'));
       harness.detectChanges();
     };
-    const card = (label: string) => buttons().find((b) => b.classList.contains('sec') && b.textContent!.includes(label))!;
-    const names = () => Array.from(body.querySelectorAll('.tbl tbody th')).map((x) => (x.querySelector('a') ?? x).textContent!.trim());
-    const rowOf = (name: string) =>
-      Array.from(body.querySelectorAll('.tbl tbody tr'))
-        .find((x) => x.textContent!.includes(name))!
-        .textContent!.replace(/\s+/g, ' ');
+    const plain = (x: Element) => x.textContent!.replace(/\s+/g, ' ').trim();
+    /** The quick choices above the list. */
+    const chips = () => Array.from(body.querySelectorAll('.quick .filter')).map(plain);
+    const section = (key: string) => choose('select[aria-label=Section]', key);
+    const names = () => Array.from(body.querySelectorAll('.ov tbody .t')).map(plain);
+    const row = (name: string) => Array.from(body.querySelectorAll('.ov tbody tr')).find((x) => plain(x).includes(name))!;
+    const rowOf = (name: string) => plain(row(name));
+    const cells = (name: string) => Array.from(row(name).querySelectorAll('td')).map(plain);
     if (url.startsWith(URL) && !url.includes('person=')) await settle(() => !text().includes('Loading') && !text().includes('Reading'));
-    return { harness, body, text, settle, button, click, choose, type, card, names, rowOf, url: () => TestBed.inject(Router).url };
+    return {
+      harness,
+      body,
+      text,
+      settle,
+      button,
+      click,
+      choose,
+      type,
+      chips,
+      section,
+      names,
+      row,
+      rowOf,
+      cells,
+      url: () => TestBed.inject(Router).url,
+    };
   }
+  /** How often each section's list was read. Only this page reads them; signing in reads the staff accounts as well. */
+  const reads = () => DOMAINS.map((d) => api.calls.filter((c) => c.method === 'GET' && c.path === d.listPath).length);
   const puts = () => api.calls.filter((c) => c.method === 'PUT').map((c) => ({ path: c.path, body: c.body }));
 
   it('opens without a person and names first who works in front of an empty list; one person keeps their own page', async () => {
-    const { harness, body, text, settle, names, card, rowOf } = await open();
+    const { harness, body, text, settle, names, chips, rowOf, button, url } = await open();
     expect(document.title === '' || document.title.includes('Who has which offices')).toBe(true);
     expect(text('h1')).toBe('Who has which offices');
     expect(body.querySelector('a.pback')!.getAttribute('href')).toBe('/access/admin-users');
     // Rosa in three sections, Niño in one, the fire officer in one. The Super Admin, a turned-off account and someone who
     // opens no section don't count.
-    expect(text('.strip')).toContain('3 people see an empty list');
-    expect(names().slice(0, 3)).toEqual(['Fire Officer 1', 'MSWDO Staff Niño', 'MSWDO Staff Rosa']);
-    expect(names()).toEqual(expect.arrayContaining(['MDRRMO Staff 1', 'Super Admin']));
-    expect(names()).not.toContain('Former Staff');
-    expect(names()).not.toContain('Treasury Clerk');
+    expect(chips()).toEqual(['3 people see an empty Sakuna list', '2 offices have nobody']);
+    expect(button('Give 3 people an office').closest('.banner')).not.toBeNull();
+    // Not in the list: a turned-off account, and someone who opens no section. Both are counted under it.
+    expect(names()).toEqual(['Fire Officer 1', 'MSWDO Staff Niño', 'MSWDO Staff Rosa', 'MDRRMO Staff 1', 'Super Admin']);
+    expect(text('.tend')).toContain("The other 2 can't open any of these sections. Search finds them too.");
     expect(rowOf('Super Admin')).toContain('Sees every office');
-    expect(rowOf('MDRRMO Staff 1')).toContain('MDRRMO');
-    expect(card('Incident reports').textContent!.replace(/\s+/g, ' ')).toContain('2need an officeof 3 who can open it');
-    expect(card('Relief & logistics').textContent).toContain('2');
-    expect(card('Reports').textContent).toContain('Nobody can open it yet');
-    // Six lists, the staff and the roles, each read once.
-    expect(api.calls.filter((c) => c.path === '/staff/users')).toHaveLength(1);
-    expect(api.calls.find((c) => c.path === '/staff/users')!.search).toContain('limit=500');
+    expect(rowOf('MDRRMO Staff 1')).toContain('MDRRMO Incident reports');
+    expect(rowOf('MSWDO Staff Rosa')).toContain('Needs an office Incident reports, Evacuees and Relief & logistics');
+    expect(reads()).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(api.calls.some((c) => c.path === '/staff/users' && c.search.includes('limit=500'))).toBe(true);
 
     await harness.navigateByUrl(URL + '?person=rosa&domain=relief');
-    await settle(() => !!body.querySelector('app-live-permissions'));
-    expect(body.querySelector('app-offices-overview')).toBeNull();
+    await settle(() => !body.querySelector('app-offices-overview'));
+    expect(url()).toContain('person=rosa');
   });
 
   it('gives everyone their role’s office: a preview first, then an answer for each person', async () => {
-    const { text, click, settle, button, body } = await open();
-    click('Give them all an office');
+    const { text, click, settle, button, body, chips } = await open();
+    click('Give 3 people an office');
     expect(puts()).toEqual([]);
     expect(text('#rv-h')).toBe('Give 3 people an office');
     expect(text('.rv')).toContain('Incident reports, Evacuees and Relief & logistics' + MSWDO.name);
@@ -218,9 +241,9 @@ describe('Who has which offices (API mode)', () => {
     expect(Array.from(body.querySelectorAll('.rvlist .pill')).map((p) => p.textContent!.trim())).toEqual(['Saved', 'Saved']);
     expect(text('.rvlist')).not.toContain('Fire Officer 1');
     expect(button('Done')).toBeTruthy();
-    await settle(() => api.calls.filter((c) => c.path === '/staff/users').length === 2);
+    await settle(() => reads().every((n) => n === 2));
     click('Done');
-    await settle(() => text('.strip').includes('1 person sees an empty list'));
+    await settle(() => chips()[0] === '1 person sees an empty Sakuna list');
   });
 
   it('one person: their own button, and an office chosen by hand where the role has none', async () => {
@@ -239,8 +262,8 @@ describe('Who has which offices (API mode)', () => {
   });
 
   it('someone unticked stays as they are, and Cancel saves nothing', async () => {
-    const { text, click, body, harness, settle } = await open(URL + '?domain=relief');
-    click('Give them all an office');
+    const { text, click, body, harness, settle, chips } = await open(URL + '?domain=relief');
+    click('Give 2 people an office');
     const boxes = body.querySelectorAll<HTMLInputElement>('.rv input[type=checkbox]');
     expect(boxes).toHaveLength(2);
     boxes[0].click();
@@ -250,11 +273,11 @@ describe('Who has which offices (API mode)', () => {
     await settle(() => text('.foot').includes('Saved for MSWDO Staff Rosa.'));
     expect(puts().map((p) => p.path)).toEqual(['/staff/relief-access/profile-rosa']);
     click('Done');
-    await settle(() => text('.strip').includes('1 person sees an empty list in Relief & logistics'));
-    click('Give them an office');
+    await settle(() => chips()[0] === '1 person sees an empty list in Relief & logistics');
+    click('Give 1 person an office');
     click('Cancel');
     expect(puts()).toHaveLength(1);
-    expect(text('.strip')).toContain('1 person');
+    expect(chips()[0]).toContain('1 person');
   });
 
   it('a role set to every office or to a list gives exactly those; set to no office it is no one’s mistake', async () => {
@@ -263,25 +286,25 @@ describe('Who has which offices (API mode)', () => {
       evacuation: { mode: 'list', office_ids: [MHO.id] },
       relief: { mode: 'none', office_ids: [] },
     };
-    const { text, click, settle, rowOf, card } = await open();
+    const { text, click, settle, rowOf, chips, section } = await open();
     // Niño only opens Relief & logistics, where the role gives no office on purpose.
-    expect(text('.strip')).toContain('2 people see an empty list');
-    expect(card('Relief & logistics').textContent).toContain('0');
+    expect(chips()).toContain('2 people see an empty Sakuna list');
+    expect(chips()).toContain('2 people have no office, as their role sets');
     expect(rowOf('MSWDO Staff Niño')).toContain('None, as their role sets');
     click('Give MSWDO Staff Rosa an office');
-    expect(text('.rvlist')).toContain('Incident reportsEvery office');
+    expect(text('.rvlist')).toContain('Incident reportsAll 3 offices');
     click('Save');
     await settle(() => text('.foot').includes('Saved for'));
     expect(puts().map((p) => (p.body as AccessItem).office_ids)).toEqual([[MSWDO.id, MDRRMO.id, MHO.id].sort(), [MHO.id]]);
     click('Done');
-    card('Relief & logistics').click();
-    await settle(() => text('.strip').includes('Nobody is waiting for an office in Relief & logistics'));
-    expect(text('.strip')).toContain('2 people have none, because their role is set to no office there.');
+    section('relief');
+    await settle(() => text('.fine') === 'Nobody needs an office in Relief & logistics');
+    expect(chips()).toContain('2 people have no office, as their role sets');
   });
 
   it('the connection drops half way: it says what is saved, what isn’t and what nobody knows, and goes on from there', async () => {
     const { text, click, settle, body } = await open(URL + '?domain=relief');
-    click('Give them all an office');
+    click('Give 2 people an office');
     let saved = 0;
     down = (c) => (c.method === 'PUT' ? ++saved > 1 : saved > 1);
     click('Save for 2 people');
@@ -308,7 +331,7 @@ describe('Who has which offices (API mode)', () => {
   it('a person refused by the server is named with the reason; the others are saved', async () => {
     api.on((c) => (c.method === 'PUT' && c.path.endsWith('profile-nino') ? envelope(409, 'ASSIGNMENT_TARGET_DISABLED') : undefined), true);
     const { text, click, settle } = await open(URL + '?domain=relief');
-    click('Give them all an office');
+    click('Give 2 people an office');
     click('Save for 2 people');
     await settle(() => text('.foot').includes('Saved for 1 of 2 people.'));
     expect(text('.rvlist')).toContain('Not saved');
@@ -318,10 +341,10 @@ describe('Who has which offices (API mode)', () => {
 
   it('leaving asks while offices are being saved, and not otherwise', async () => {
     const { harness, click, text, settle } = await open(URL + '?domain=relief');
-    const page = harness.routeDebugElement!.componentInstance as { typed: { leave(): boolean } };
+    const page = harness.routeDebugElement!.query(By.css('app-offices-overview')).componentInstance as { typed: { leave(): boolean } };
     const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
     expect(page.typed.leave()).toBe(true);
-    click('Give them all an office');
+    click('Give 2 people an office');
     expect(page.typed.leave()).toBe(true);
     let answer!: () => void;
     const held = new Promise<void>((r) => (answer = r));
@@ -347,28 +370,30 @@ describe('Who has which offices (API mode)', () => {
 
   it('a list that couldn’t be read is never "nobody": it is named, and read again on asking', async () => {
     down = (c) => c.path === '/staff/relief-access';
-    const { text, card, settle, body } = await open();
-    expect(card('Relief & logistics').textContent).toContain("It couldn't be read.");
-    expect(text('.strip')).toContain('2 people see an empty list');
-    expect(text('.strip')).toContain("Not counted here, because it couldn't be read: Relief & logistics.");
-    expect(Array.from(body.querySelectorAll('.tbl thead th')).map((x) => x.textContent!.trim())).not.toContain('Relief & logistics');
+    const { text, chips, settle, body, click } = await open();
+    // Neither "nobody" nor "can't open" is said while a part is missing.
+    expect(chips()).toEqual(['2 people see an empty Sakuna list']);
+    expect(text('.msg.warn')).toContain("Relief & logistics couldn't be read, so it isn't counted here.");
+    expect(text('select[aria-label=Section]')).toContain("Relief & logistics (couldn't be read)");
+    expect(body.querySelector('.tend p')).toBeNull();
     down = () => false;
-    card('Relief & logistics').click();
-    await settle(() => text('.strip').includes('3 people see an empty list'));
+    click('Try again');
+    await settle(() => chips()[0] === '3 people see an empty Sakuna list');
   });
 
   it('the section itself couldn’t be read, or the staff list: that is said, with Try again', async () => {
     down = (c) => c.path === '/staff/relief-access';
-    const { text, click, settle } = await open(URL + '?domain=relief');
-    expect(text('.list')).toContain("Relief & logistics couldn't be read.");
+    const { text, click, settle, chips } = await open(URL + '?domain=relief');
+    expect(text('.tcard')).toContain("Relief & logistics couldn't be read.");
+    expect(chips()).toEqual([]);
     expect(text()).not.toContain('Nobody needs');
     down = () => false;
     click('Try again');
-    await settle(() => text('.strip').includes('2 people see an empty list in Relief & logistics'));
+    await settle(() => chips()[0] === '2 people see an empty list in Relief & logistics');
   });
 
   it('a refresh that fails keeps what is there and says since when', async () => {
-    const { text, click, settle, names } = await open();
+    const { text, click, settle, names, chips } = await open();
     const before = names();
     down = (c) => c.path === '/staff/users' || c.path === '/staff/relief-access';
     click('Read the offices again');
@@ -376,72 +401,148 @@ describe('Who has which offices (API mode)', () => {
     expect(text()).toContain('What you see is from');
     expect(text()).toContain("Relief & logistics couldn't be read again.");
     expect(names()).toEqual(before);
-    expect(text('.strip')).toContain('3 people see an empty list');
+    expect(chips()[0]).toBe('3 people see an empty Sakuna list');
   });
 
   it('nothing could be read at all: Try again, no figures', async () => {
     down = (c) => c.path === '/staff/users';
     const { text, body, click, settle } = await open();
     expect(text('app-list-state')).toContain("The list of staff couldn't be read.");
-    expect(body.querySelector('.secs')).toBeNull();
+    expect(body.querySelector('.quick')).toBeNull();
     down = () => false;
     click('Try again');
-    await settle(() => !!body.querySelector('.secs'));
+    await settle(() => !!body.querySelector('.quick'));
   });
 
   it('filters stay in the address, a name never does: Niño is found as nino', async () => {
-    const { card, settle, url, choose, type, names, text, click, harness, body } = await open();
-    card('Incident reports').click();
-    await settle(() => url().includes('domain=command'));
-    choose('.vfield:last-of-type select', 'has');
-    choose('.office select', MDRRMO.id);
-    await settle(() => url().includes('show=has') && url().includes('office=' + MDRRMO.id));
+    const { section, settle, url, choose, type, names, text, click, harness, body, cells, row, rowOf } = await open();
+    section('command');
+    choose('select[aria-label=Office]', MDRRMO.id);
+    await settle(() => url().includes('domain=command') && url().includes('office=' + MDRRMO.id));
     expect(names()).toEqual(['MDRRMO Staff 1']);
-    expect(text('.tbl')).toContain(MDRRMO.name);
-    expect(text('.tbl')).toContain('Every disaster');
+    expect(cells('MDRRMO Staff 1').slice(1, 4)).toEqual(['MDRRMO', 'All', '1 office']);
+    expect(row('MDRRMO Staff 1').querySelector('td[title]')!.getAttribute('title')).toBe(MDRRMO.name);
     click('Clear');
-    card('Incident reports').click();
+    await settle(() => url() === URL);
+    choose('select[aria-label=Order]', 'name');
+    await settle(() => url().includes('order=name'));
+    expect(names().slice(0, 2)).toEqual(['Fire Officer 1', 'MDRRMO Staff 1']);
+    choose('select[aria-label=Order]', '');
     await settle(() => url() === URL);
     type('  NINO ');
     await settle(() => names().length === 1);
     expect(names()).toEqual(['MSWDO Staff Niño']);
     expect(url()).toBe(URL);
+    // A typed name is looked for among all staff, also those who aren't in the list.
+    type('clerk');
+    expect(rowOf('Treasury Clerk')).toContain("Can't open any of these sections");
     type('zzz');
-    expect(text('.list')).toContain('No staff member matches these filters.');
+    expect(text('.tcard')).toContain('No staff member matches.');
     // An older link, an unknown section, a page past the end: the page opens all the same, on what there is.
     await harness.navigateByUrl(URL + '?domain=nothing&show=what&page=9&office=gone');
     await settle(() => url() === URL + '?page=9' || url() === URL);
     expect(body.querySelector('app-offices-overview')).not.toBeNull();
   });
 
-  it('lists 20 to a page', async () => {
+  it('lists 10 to a page', async () => {
     people = [SA, ...Array.from({ length: 45 }, (_, i) => staff('p' + i, 'Staff ' + String(i + 1).padStart(2, '0'), ['command']))];
     const { names, text, settle, url, click } = await open(URL + '?show=needs');
-    expect(names()).toHaveLength(20);
-    expect(text('app-pager')).toContain('1–20 of 45');
+    expect(names()).toHaveLength(10);
+    expect(text('app-table-foot')).toContain('Showing 1–10 of 45');
     click('Next');
     await settle(() => url().includes('page=2'));
-    expect(names()[0]).toBe('Staff 21');
-    click('Give them all an office');
+    expect(names()[0]).toBe('Staff 11');
+    click('Give 45 people an office');
     expect(text('#rv-h')).toBe('Give 45 people an office');
   });
 
+  it('a quick choice lists those it counts, and pressed again it is off', async () => {
+    const { click, button, settle, url, names, type } = await open();
+    type('fire');
+    click('3 people see an empty Sakuna list');
+    expect(button('3 people see an empty Sakuna list').getAttribute('aria-pressed')).toBe('true');
+    expect(names()).toEqual(['Fire Officer 1', 'MSWDO Staff Niño', 'MSWDO Staff Rosa']);
+    await settle(() => url() === URL + '?show=needs');
+    click('3 people see an empty Sakuna list');
+    await settle(() => url() === URL);
+    expect(names()).toHaveLength(5);
+  });
+
+  it('a press anywhere on a row opens that person at the chosen section; its button only opens the preview', async () => {
+    const { row, click, settle, url, text } = await open(URL + '?domain=command');
+    click('Give Fire Officer 1 an office');
+    expect(text('#rv-h')).toBe('Give Fire Officer 1 an office in Incident reports');
+    expect(url()).toBe(URL + '?domain=command');
+    click('Cancel');
+    row('Fire Officer 1').querySelector<HTMLElement>('td.sees')!.click();
+    await settle(() => url().includes('person=guest') && url().includes('domain=command'));
+  });
+
+  it('many offices take one line, and two with the same first letters keep their names', async () => {
+    const accountant = { id: '00000000-0000-4000-8000-000000000004', name: "Municipal Accountant's Office" },
+      assessor = { id: '00000000-0000-4000-8000-000000000005', name: "Municipal Assessor's Office" };
+    offices = [MHO, MSWDO, MDRRMO, accountant, assessor];
+    const has = (person_id: string, ids: string[]): AccessItem => ({
+      person_id,
+      office_ids: ids,
+      event_ids: null,
+      version: 1,
+      updated_at: '2026-12-01T00:00:00.000Z',
+    });
+    rows['command'] = [
+      has('drrm', [MDRRMO.id, MSWDO.id, MHO.id, accountant.id]),
+      has('guest', [accountant.id]),
+      has(
+        'rosa',
+        offices.map((o) => o.id),
+      ),
+    ];
+    const { cells } = await open(URL + '?domain=command');
+    expect(cells('MDRRMO Staff 1').slice(1, 4)).toEqual(['MDRRMO, MHO and 2 more', 'All', '4 offices']);
+    expect(cells('Fire Officer 1')[1]).toBe(accountant.name);
+    expect(cells('MSWDO Staff Rosa').slice(1, 4)).toEqual(['All 5 offices', 'All', 'Everything']);
+  });
+
+  it('an office set for someone who can’t open the section is named in amber, not counted as missing', async () => {
+    rows['relief'] = [{ person_id: 'clerk', office_ids: [MHO.id], warehouse_ids: [], version: 1, updated_at: '2026-12-01T00:00:00.000Z' }];
+    const { chips, click, names, rowOf } = await open();
+    expect(chips()).toContain("1 person can't open their section yet");
+    click("1 person can't open their section yet");
+    expect(names()).toEqual(['Treasury Clerk']);
+    expect(rowOf('Treasury Clerk')).toContain("MHO Relief & logistics: can't open it yet");
+  });
+
   it('the other way round: which offices have nobody, and who sees the records of one', async () => {
-    const { text, click, settle, url, rowOf, names, card } = await open();
-    click('Offices');
-    await settle(() => url().includes('view=offices'));
-    // The Super Admin sees every office, which is not "someone from that office".
-    expect(text('.strip')).toContain('2 offices have nobody in any section');
-    expect(card('Incident reports').textContent!.replace(/\s+/g, ' ')).toContain('2offices have nobodyof 3');
+    const { text, click, settle, url, row, rowOf, names, button } = await open();
+    click('2 offices have nobody');
+    await settle(() => url().includes('view=offices') && url().includes('show=nobody'));
+    expect(names()).toEqual([MHO.name, MSWDO.name]);
+    expect(rowOf(MHO.name)).toContain('Nobody All 6 sections');
+    expect(text('.tnote')).toContain('only the Super Admin sees the records of that office.');
+    click('2 offices have nobody');
+    expect(button('Offices').getAttribute('aria-pressed')).toBe('true');
+    // The Super Admin sees every office, which is not "someone from that office". A name leads straight to that person.
     expect(names()).toEqual([MHO.name, MSWDO.name, MDRRMO.name]);
-    expect(rowOf(MHO.name)).toContain('Nobody');
-    click('1 person sees the records of ' + MDRRMO.name + ' in Incident reports. Show them');
-    await settle(() => url().includes('office=') && !url().includes('view='));
-    expect(names()).toEqual(['MDRRMO Staff 1']);
-    click('Offices');
-    await settle(() => url().includes('view=offices'));
-    expect(text('.strip')).toContain('2 offices have nobody in Incident reports');
-    expect(rowOf(MDRRMO.name)).toContain('MDRRMO Staff 1');
+    expect(rowOf(MDRRMO.name)).toContain('MDRRMO Staff 1 Incident reports');
+    expect(row(MDRRMO.name).querySelector('a')!.getAttribute('href')).toBe(URL + '?person=drrm&domain=command');
+  });
+
+  it('an office with many people shows three of them, and all of them on asking', async () => {
+    const ids = [1, 2, 3, 4, 5, 6].map((n) => 'p' + n);
+    people = [SA, ...ids.map((id) => staff(id, 'Staff ' + id, ['command']))];
+    rows['command'] = ids.map((person_id) => ({
+      person_id,
+      office_ids: [MDRRMO.id],
+      event_ids: null,
+      version: 1,
+      updated_at: '2026-12-01T00:00:00.000Z',
+    }));
+    const { click, settle, url, rowOf, names, button } = await open(URL + '?view=offices');
+    expect(rowOf(MDRRMO.name)).toContain('Staff p1, Staff p2, Staff p3 and 3 more');
+    click('Show all 6 people of ' + MDRRMO.name);
+    await settle(() => url().includes('show=has') && url().includes('office=' + MDRRMO.id));
+    expect(names()).toHaveLength(6);
+    expect(button('6 people see its records').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('an administrator who isn’t the Super Admin sees four sections, is told about the other two, and not their own', async () => {
@@ -452,11 +553,11 @@ describe('Who has which offices (API mode)', () => {
     });
     people.push(staff('editor1', 'Synthetic Administrator', ['command']));
     const { text, body, rowOf } = await open(URL + '?domain=relief', 'editor1');
-    expect(body.querySelectorAll('.sec')).toHaveLength(4);
+    expect(body.querySelectorAll('select[aria-label=Section] option')).toHaveLength(5);
     expect(text()).toContain('Only the Super Admin sees and sets the offices for Evacuees and Relief & logistics.');
     // Not asked for, so not refused.
     expect(api.calls.some((c) => ['/staff/relief-access', '/staff/evacuation-office-access'].includes(c.path))).toBe(false);
-    expect(text('.strip')).toContain('One of them is you: ask another administrator to set yours.');
+    expect(text('.aside')).toContain('You need an office yourself: ask another administrator to set it.');
     expect(rowOf('Synthetic Administrator')).toContain('This is you');
     expect(rowOf('Synthetic Administrator')).not.toContain('Give an office');
   });
@@ -464,15 +565,15 @@ describe('Who has which offices (API mode)', () => {
   it('looking only: the same page, whom to ask, and no button', async () => {
     me = adminMe(['admin-users', 'permissions'], { 'Admin users': ['View'], Permissions: ['View', 'Grant'] });
     const { text, body } = await open(URL, 'editor1');
-    expect(text('.strip')).toContain('You can look only. Ask the Super Admin if you need to change this.');
-    expect(text('.strip')).not.toContain('Give');
+    expect(text('.aside')).toContain('You can look only. Ask the Super Admin if you need to change this.');
+    expect(body.querySelector('.btn.light')).toBeNull();
     expect(body.querySelector('.act')).toBeNull();
   });
 
   it('without Roles nothing is filled in, and that is said; roles that couldn’t be read can be read again', async () => {
     me = adminMe(['admin-users', 'permissions'], { 'Admin users': ['View'], Permissions: ['View', 'Grant', 'Revoke'] });
     const a = await open(URL + '?domain=command', 'editor1');
-    a.click('Give them all an office');
+    a.click('Give 2 people an office');
     expect(api.calls.some((c) => c.path === '/staff/roles')).toBe(false);
     expect(a.text('.rv')).toContain("Roles isn't among what you can do");
     expect(a.body.querySelectorAll('.rv select')).toHaveLength(2);
@@ -481,7 +582,7 @@ describe('Who has which offices (API mode)', () => {
   it('the roles couldn’t be read: read again from the preview', async () => {
     down = (c) => c.path === '/staff/roles';
     const { text, click, settle } = await open(URL + '?domain=relief');
-    click('Give them all an office');
+    click('Give 2 people an office');
     expect(text('.rv')).toContain("The roles couldn't be read, so nothing is filled in from them.");
     down = () => false;
     click('Try again');
@@ -498,8 +599,8 @@ describe('Who has which offices (API mode)', () => {
   it('everyone has one: a quiet line, no button', async () => {
     people = [SA, staff('drrm', 'MDRRMO Staff 1', ['command'])];
     const { text, body } = await open();
-    expect(text('.strip')).toBe('Everyone who can open a Sakuna section has an office there');
-    expect(body.querySelector('.strip button')).toBeNull();
+    expect(text('.fine')).toBe('Nobody needs an office');
+    expect(body.querySelector('.btn.light')).toBeNull();
   });
 });
 
@@ -523,11 +624,11 @@ describe('Who has which offices (sample mode)', () => {
       harness.detectChanges();
     };
     await until(
-      () => !!body.querySelector('.strip'),
+      () => !!body.querySelector('.quick'),
       () => harness.detectChanges(),
     );
     expect(body.textContent).toContain('Sample data.');
-    press('Give the');
+    press('Give');
     press('Save');
     await until(
       () => (body.querySelector('.foot')?.textContent ?? '').includes('Saved for'),

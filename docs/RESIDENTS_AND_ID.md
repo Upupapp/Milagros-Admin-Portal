@@ -18,7 +18,7 @@ Fields, option lists and wording follow the mobile app (`lib/models/resident_pro
 
 With the backend configured, these addresses show the server's records instead of the samples (`pages/live/`,
 matched only in API mode by `apiMode` in `app.routes.ts`; local mode keeps the sample pages below). The page
-header says "Live data". The server limits every list to the person's barangays; the Super Admin's barangay
+header has no word about the data then (sample pages say "Sample data"). The server limits every list to the person's barangays; the Super Admin's barangay
 filter in the top bar is sent as `barangay`.
 
 | Page | Server calls | Actions (and the access that shows them) |

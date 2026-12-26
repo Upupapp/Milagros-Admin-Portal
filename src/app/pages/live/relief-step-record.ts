@@ -1,12 +1,8 @@
-import { Component, computed, inject, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { AccessService } from '../../core/access';
+import { Component, computed, input } from '@angular/core';
 import { dateTime } from '../../core/dates';
-import { officeAccessGate } from '../../core/office-access-api';
 import type { DecisionDetailR2 } from '../../core/relief-coverage-extension';
 import type { StaffDetail } from '../../core/relief-intake-types';
 import { qtyUnit } from '../../core/relief-qty';
-import { OFFICE_ACCESS_PATH } from './office-access';
 
 /** The steps a finished request shows as a record; the others keep their own pages. */
 export type RecordStep = 'program' | 'coverage' | 'decision';
@@ -90,22 +86,17 @@ export class ReliefStepRecord {
 }
 
 /**
- * Why past relief or the decision can't be opened, when the server refuses it: never "Try again", and never "ask the
- * Super Admin" to someone who gives office assignments themselves (live run H1.3, 25 Dec 2026).
+ * Why past relief or the decision can't be opened, when the server refuses it: never "Try again" (live run H1.3, 25 Dec 2026).
+ * It is about one's own office, which only the Super Admin sets, and the Super Admin is never refused here: so whom to ask,
+ * and no link to a page where the reader can't change it (26 Dec 2026).
  */
 @Component({
   selector: 'app-relief-refused',
-  imports: [RouterLink],
   template: `
     <p role="status">
       @if (evacuation()) {
         This family also has an evacuation center record, kept by an office you aren’t assigned to. Past relief and the decision’s
-        details open only with that office.
-        @if (mayAssign()) {
-          <a [routerLink]="path" [queryParams]="{ domain: 'evacuation' }">Open Office assignments</a>
-        } @else {
-          Ask the Super Admin to assign it to you.
-        }
+        details open only with that office. Ask the Super Admin to set it for you for Evacuees, in Admin users under Offices.
       } @else {
         {{ message() }}
       }
@@ -114,7 +105,6 @@ export class ReliefStepRecord {
   styles: `
     :host { display: block; min-width: 0; }
     p { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); color: var(--text); font-size: var(--fs-sm); }
-    a { color: var(--brand-700); font-weight: 500; }
   `,
 })
 export class ReliefRefused {
@@ -122,8 +112,5 @@ export class ReliefRefused {
   readonly code = input.required<string>();
   /** What the page says for any other refusal. */
   readonly message = input('');
-  private readonly access = inject(AccessService);
-  protected readonly path = OFFICE_ACCESS_PATH;
   protected readonly evacuation = computed(() => this.code() === 'COVERAGE_EVAC_OFFICE_SCOPE');
-  protected readonly mayAssign = computed(() => officeAccessGate(this.access.current()) === 'ok');
 }

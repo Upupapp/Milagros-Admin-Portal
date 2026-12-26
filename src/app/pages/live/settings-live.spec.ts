@@ -28,17 +28,7 @@ describe('A5 office hours and branding (API mode)', () => {
       b.click();
       harness.detectChanges();
     };
-    const input = (label: string) => {
-      const l = Array.from(body.querySelectorAll('label')).find((x) => x.textContent!.includes(label))!;
-      return (l.htmlFor ? body.querySelector<HTMLInputElement>('#' + l.htmlFor) : l.querySelector('input'))!;
-    };
-    const type = (label: string, v: string) => {
-      const el = input(label);
-      el.value = v;
-      el.dispatchEvent(new Event('input'));
-      harness.detectChanges();
-    };
-    return { harness, body, settle, text, click, input, type };
+    return { harness, body, settle, text, click };
   }
   const calls = (path: string, method = 'GET') => api.calls.filter((c) => c.path === path && c.method === method);
 
@@ -93,39 +83,43 @@ describe('A5 office hours and branding (API mode)', () => {
     expect(monday.querySelector('.pill.tone-gold')!.textContent).toBe('Updated');
   });
 
-  it('locks the seal to the official file: no picker, no upload, seal_file_id never sent', async () => {
-    const { body, settle, text, click, type } = await open('sa', '/settings/branding');
-    await settle(() => text().includes('Munisipalidad ng Milagros'));
-    expect(body.querySelector<HTMLImageElement>('.seal img')!.getAttribute('src')).toBe('img/seal.png');
-    expect(text()).toContain('Official seal (locked)');
-    click('Edit branding');
-    expect(body.querySelector('input[type=file]')).toBeNull();
-    expect(text()).toContain("Only the LGU's official seal file is used");
-    type('Line under the name', 'Bayan ng Milagros, Masbate');
-    const picker = body.querySelector<HTMLInputElement>('input[type=color]')!;
-    picker.value = '#0f766e';
-    picker.dispatchEvent(new Event('input'));
-    click('Save branding');
-    await settle(() => text().includes('Branding saved.'));
-    expect(calls('/staff/settings/branding', 'PUT')[0].body).toEqual({
-      app_name: 'Milagros',
-      brand_line: 'Bayan ng Milagros, Masbate',
-      primary_color: '#0F766E',
-    });
-    expect(fa.uploads.length).toBe(0);
+  // B1 (26 Dec 2026): what was saved here changed nothing in the app or the portal, and the "Main color" was a blue that
+  // nothing has. The page now says how things are and where each one shows.
+  it('Branding is a sheet to look at: the true names and colors, where each shows, nothing to change', async () => {
+    const { body, text } = await open('sa', '/settings/branding');
+    const page = body.querySelector('app-live-branding')!;
+    const words = (el: Element | null) => el!.textContent!.replace(/\s+/g, ' ').trim();
+    expect([...page.querySelectorAll('dl > div')].map((row) => [words(row.querySelector('dt')), words(row.querySelector('dd b'))])).toEqual(
+      [
+        ['Seal', 'The official seal of the municipality'],
+        ['App name', 'Milagros'],
+        ['Full name', 'Milagros, Masbate Mobile'],
+        ['Line under it', 'Municipality of Milagros, Masbate'],
+        ['Greeting', 'Hamos sa Milagros!'],
+        ['This portal', 'Milagros Admin'],
+      ],
+    );
+    expect(
+      [...page.querySelectorAll('.colors li')].map((c) => words(c.querySelector('b')) + ' ' + words(c.querySelector('.code'))),
+    ).toEqual(['Seal green #347800', 'Deep green #245500', 'Gold #FF9F16', 'Light gray #F4F6FA']);
+    for (const part of page.querySelectorAll('dl > div, .colors li'))
+      expect(words(part.querySelector('small'))).toMatch(/^Where it shows: \S/);
+    expect(page.querySelector<HTMLImageElement>('img.seal')!.getAttribute('src')).toBe('img/seal.png');
+    expect(text()).toContain("so they can't be changed here. To change one, ask the system administrator.");
+    // Nothing to press or fill in, and no word that it is live data: nothing was read.
+    expect(page.querySelector('.card button, .card a, .card input, .card select')).toBeNull();
+    expect(text()).not.toContain('Live data');
+    expect(api.calls.filter((c) => c.path.includes('/branding'))).toEqual([]);
   });
 
-  it("checks the color before saving, and stops on someone else's change", async () => {
-    const { body, settle, text, click, type } = await open('sa', '/settings/branding');
-    await settle(() => text().includes('Munisipalidad ng Milagros'));
-    click('Edit branding');
-    type('Main color', 'blue');
-    expect(text()).toContain('Write the color as #');
-    type('Main color', '#0f766e');
-    fa.branding.app_name = 'Milagros App';
-    click('Save branding');
-    await settle(() => !!body.querySelector('.note.warn'));
-    expect(calls('/staff/settings/branding', 'PUT').length).toBe(0);
-    expect(text()).toContain('Milagros App');
+  it('draws the top of the app and of the portal, each said in words for a screen reader', async () => {
+    const { body } = await open('sa', '/settings/branding');
+    const pictures = [...body.querySelectorAll('app-live-branding [role="img"]')];
+    expect(pictures.map((p) => p.getAttribute('aria-label')!.split(':')[0])).toEqual([
+      'The top of the app’s home screen',
+      'The top of this portal',
+    ]);
+    expect(pictures[0].textContent).toContain('Hello, Milagros!');
+    expect(pictures[1].textContent).toContain('Milagros Admin');
   });
 });

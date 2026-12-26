@@ -1,5 +1,4 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { AccessService } from '../core/access';
 import { Icon } from '../core/ui';
 import { revealRefusals } from './reveal-alert';
@@ -121,15 +120,14 @@ export type AssessmentEditorIntent =
 @Component({
   selector: 'app-relief-assessment-editor',
   host: { '[class.embedded]': 'embedded()' },
-  imports: [ManilaPipe, FormsModule, Icon, RouterLink],
+  imports: [ManilaPipe, FormsModule, Icon],
   templateUrl: './relief-assessment-editor.html',
   styleUrl: './relief-rule-editor.css',
 })
 export class ReliefAssessmentEditor {
   private readonly accessService = inject(AccessService);
-  /** The Super Admin, signed in as themselves, can give themselves access to a program's office (17 Dec 2026). */
+  /** The Super Admin, signed in as themselves, has every relief office (super-admin-relief.ts): that is never what is missing. */
   protected readonly superAdmin = computed(() => !!this.accessService.signedIn()?.superAdmin && !this.accessService.viewingAs());
-  protected readonly me = computed(() => this.accessService.current().id);
   readonly context = input.required<ReliefAssessmentContext>();
   /** Redesign A (16 Dec 2026): inside the request page's step card, which already names the family and the step. */
   readonly embedded = input(false);

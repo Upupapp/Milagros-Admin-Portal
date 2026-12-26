@@ -44,7 +44,11 @@ export function timeRange(first: string, last: string): string {
   imports: [PlainRecord, Icon],
   template: `
     @if (!days().length) {
-      <p class="muted">{{ busy() ? 'Reading the history…' : 'Nothing recorded yet.' }}</p>
+      @if (failed() && !busy()) {
+        <div class="row"><span class="muted">The history could not be read.</span><button type="button" class="btn small" (click)="retry.emit()">Try again</button></div>
+      } @else {
+        <p class="muted">{{ busy() ? 'Reading the history…' : 'Nothing recorded yet.' }}</p>
+      }
     }
     @for (d of days(); track d.day) {
       <h3 class="day">{{ d.label }}</h3>
@@ -143,6 +147,9 @@ export class ContactTimeline {
   readonly hideViews = input(true);
   readonly more = input(false);
   readonly busy = input(false);
+  /** The history could not be read: said here with Try again, never as if nothing were recorded (26 Dec 2026). */
+  readonly failed = input(false);
+  readonly retry = output<void>();
   readonly loadMore = output<void>();
   /** Flow 4 (17 Dec 2026): an edit's changed fields can be put back to what they were, with one press. */
   readonly canPutBack = input(false);

@@ -432,6 +432,15 @@ export class NotificationBell {
         if (this.notices.sample || this.open()) void this.feed.reset(f);
       });
     });
+    // "Your access changed" came in: the menu and the pages follow at once. The notice was there within a minute, and what it
+    // told of up to five minutes later, so its own link was not offered yet (26 Dec 2026).
+    let told: number | null = null;
+    effect(() => {
+      const now = this.notices.summary()?.counts.access ?? null;
+      if (now === null) return;
+      if (told !== null && now > told) untracked(() => void this.access.refresh());
+      told = now;
+    });
     inject(DestroyRef).onDestroy(() => {
       this.gone = true;
       this.feed.stop();

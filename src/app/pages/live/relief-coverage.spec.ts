@@ -149,9 +149,9 @@ describe('ReliefCoveragePage', () => {
     page.model.error.set("You don't have access to the evacuation office of this record.");
     page.model.refused.set('COVERAGE_EVAC_OFFICE_SCOPE');
     harness.fixture.detectChanges();
-    const text = (harness.routeNativeElement as HTMLElement).textContent!;
+    const text = (harness.routeNativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
     expect(text).toContain('kept by an office you aren’t assigned to');
-    expect(text).toContain('Ask the Super Admin to assign it to you.');
+    expect(text).toContain('Ask the Super Admin to set it for you for Evacuees, in Admin users under Offices.');
     expect(text).not.toContain('Try again');
   });
 

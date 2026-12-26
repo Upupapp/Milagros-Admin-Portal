@@ -7,7 +7,7 @@ import { until } from '../../testing/until';
 import { AccessService } from '../core/access';
 import { API_CONFIG } from '../core/api-config';
 import { Disaster, PinnedDisasters } from '../core/disasters-api';
-import { bringInto, cutOff } from './menu-scroll';
+import { bringInto, bringSection, cutOff } from './menu-scroll';
 import { Shell } from './shell';
 
 /**
@@ -60,11 +60,49 @@ describe('a link brought into view in the menu’s list', () => {
     expect(at(TOP - 20)).toBe(500 - 20 - 48);
     expect(at(TOP + TALL)).toBe(500 + ROW + 48);
   });
-  it('says what is cut off, and a pixel of rounding is nothing', () => {
-    const list = (scrollTop: number) => ({ scrollTop, scrollHeight: 1000.4, clientHeight: 300 }) as HTMLElement;
-    expect(cutOff(list(0))).toEqual({ above: false, below: true });
-    expect(cutOff(list(350))).toEqual({ above: true, below: true });
-    expect(cutOff(list(700))).toEqual({ above: true, below: false });
+  it('says what is cut off: a pixel of rounding is nothing, nor is the blank room after the last line (W1)', () => {
+    /** Ten lines, 400 high together, in a list that shows 300 and has been moved up by this much. */
+    const moved = (by: number) => {
+      const list = document.createElement('div');
+      list.getBoundingClientRect = () => box(TOP, TALL);
+      for (let i = 0; i < 10; i++) list.appendChild(document.createElement('a')).getBoundingClientRect = () => box(TOP + i * ROW - by, ROW);
+      return cutOff(list);
+    };
+    expect(moved(0)).toEqual({ above: false, below: true });
+    expect(moved(50)).toEqual({ above: true, below: true });
+    // The last line shows: whatever is left to scroll is blank.
+    expect([moved(99.4), moved(100), moved(116)]).toEqual(Array(3).fill({ above: true, below: false }));
+    expect(cutOff(document.createElement('div'))).toEqual({ above: false, below: false });
+  });
+});
+
+/** W1, 26 Dec 2026. The list is TALL high and scrolled to 500; every line is ROW high, at these heights in the window. */
+describe('the open section brought into view in the menu’s list', () => {
+  const after = (name: number, last: number, own = name) => {
+    const list = document.createElement('div');
+    list.scrollTop = 500;
+    list.getBoundingClientRect = () => box(TOP, TALL);
+    const line = (top: number) => {
+      const a = document.createElement('a');
+      a.getBoundingClientRect = () => box(TOP + top - (list.scrollTop - 500), ROW);
+      return a;
+    };
+    bringSection(list, line(name), line(last), line(own));
+    return list.scrollTop;
+  };
+  it('leaves the list alone when the section shows from its name to its last page', () => {
+    expect([after(0, 100), after(40, 240), after(0, TALL - ROW)]).toEqual([500, 500, 500]);
+  });
+  it('shows all of it and a line of the next one, and never pushes its name out', () => {
+    expect(after(100, 280)).toBe(500 + 20 + 48);
+    expect(after(30, 290)).toBe(500 + 30);
+    expect(after(-60, 40)).toBe(500 - 60 - 48);
+  });
+  it('longer than the list: its name on top, or as far down as the open page needs', () => {
+    expect(after(200, 900, 320)).toBe(500 + 200);
+    expect(after(200, 900, 700)).toBe(500 + 700 + ROW - TALL + 48);
+    // The open page shows: the list stays where the person left it.
+    expect(after(-300, 500, 100)).toBe(500);
   });
 });
 
@@ -123,6 +161,16 @@ describe('the side menu in place beside the page', () => {
     // The link really started out of view: the list had to move.
     expect(rowsOf(list).indexOf(own()) * ROW).toBeGreaterThan(TALL);
     expect(list.scrollTop).toBeGreaterThan(0);
+  });
+  it('shows the whole open section, from its name to its last page (W1, 26 Dec 2026)', async () => {
+    const { list, see, inView } = await open('/access/admin-users');
+    await see(inView);
+    const name = list.querySelector('a.tab[aria-current]')!,
+      last = [...name.nextElementSibling!.querySelectorAll('a')].at(-1)!;
+    expect(name.textContent).toContain('Access control');
+    expect(last.textContent).toContain('Audit log');
+    expect(name.getBoundingClientRect().top).toBeGreaterThanOrEqual(TOP);
+    expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(TOP + TALL);
   });
   it('stays where the person left it when the next page’s link shows already', async () => {
     const { list, own, router, see, inView, scrollTo } = await open(DEEP);

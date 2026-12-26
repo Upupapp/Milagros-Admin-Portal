@@ -44,7 +44,8 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   ALERT_ALREADY_ADOPTED: 'This advisory is already handled in Advisories & alerts. Open it there.',
   ALERT_ENDPOINT_REQUIRED: 'This advisory is handled in Advisories & alerts. Open it there.',
   ALERT_LOCAL_SCAN_LIMIT: 'There are too many advisories to read at once. Ask the system administrator for help.',
-  ALERT_OFFICE_UNASSIGNED: 'No advisory office is assigned to you. Ask the person who manages Access control to assign one.',
+  ALERT_OFFICE_UNASSIGNED:
+    'No advisory office is assigned to you. Ask the Super Admin to add one on your page: Admin users › your name › Offices › Advisories & alerts.',
   ALLOCATION_INCONSISTENT:
     "This resource's assignment records don't agree, so it can't be changed now. Reload the page; if it still fails, ask the Super Admin.",
   ALREADY_ANSWERED: 'You already answered this alert.',
@@ -504,7 +505,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
     'The receiving office has not acknowledged this handoff yet. A destination that was only typed in or proposed does not count. Wait for their acknowledgement, then try again.',
   // Live test D5.6 (24 Dec 2026): "Current explicit receiving-center assignment required".
   RECEIVING_ASSIGNMENT_REQUIRED:
-    'Only staff who have this center among their receiving centers can record arrivals there. The Super Admin gives receiving centers in Access control › Office assignments (Sakuna section Evacuees, Receiving centers).',
+    'Only staff who have this center among their receiving centers can record arrivals there. The Super Admin gives receiving centers on your page: Access control › Admin users › your name › Offices › Evacuees.',
   RECEIVING_HANDOFF_APPLICABLE:
     "Receiving coordination was asked for on this incident, so it can't be skipped. Keep the handoff and wait until it is acknowledged before you propose closure.",
   REGISTRATION_CONFLICT: 'An earlier registration with different details is not finished yet. Try again with the same details as before.',
@@ -599,7 +600,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   SCHEDULE_TOO_FAR: 'Schedule it at most 90 days ahead.',
   SCHEDULE_TOO_SOON: 'Schedule it at least 10 minutes from now.',
   SCOPED_EVIDENCE_ROUTE_REQUIRED: 'Open this file from the record it belongs to: its assessment, incident or barangay update.',
-  SELF_EDIT: "You can't change your own access or office assignments. Ask another person who manages Access control.",
+  SELF_EDIT: "You can't change your own access or offices. Ask another person who manages Access control.",
   SIGNATURE_INVALID: 'Draw the signature again, or upload it as a file.',
   SOURCE_OFFICE_OUT_OF_SCOPE:
     'This report uses records from an office you are not assigned to. Choose only your offices, or ask the Super Admin.',

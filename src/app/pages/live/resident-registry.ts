@@ -1,6 +1,7 @@
 import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub, canOpenTab } from '../../core/access';
+import { readOverviewQuery } from '../../core/list-filters';
 import { keepSearch } from '../../core/list-search';
 import { describeError } from '../../core/api-client';
 import { canImportResidents } from '../../core/imports-api';
@@ -357,6 +358,8 @@ export class LiveResidentRegistry {
   private actor: ReturnType<AccessService['signedIn']> | null = null;
 
   constructor() {
+    // A link from Barangays opens the list on that barangay, for this page only.
+    if (this.route) readOverviewQuery(this.route, this.access, 'residents');
     keepSearch('residents', this.query, (words) => this.find(words));
     effect(() => {
       this.query();

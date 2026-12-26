@@ -321,7 +321,7 @@ describe('A4 content pages from the server (API mode)', () => {
   it('writes a Balita post as a draft, then publishes it (Super Admin)', async () => {
     const { settle, text, click, type, find } = await open('sa', '/balita/balita-posts/manage');
     await settle(() => text().includes('Coastal cleanup this Saturday'));
-    expect(text()).toContain('Live data');
+    expect(text()).not.toMatch(/(Live|Sample) data/);
     click('New post');
     expect((find('Save as draft') as HTMLButtonElement).disabled).toBe(true);
     expect(text()).toContain('Still needed: Title, Text.');
@@ -407,6 +407,53 @@ describe('A4 content pages from the server (API mode)', () => {
     click('Try again');
     await settle(() => text().includes('Eye screening'));
     expect(text()).toContain('7 Oct 2026'); // human date
+  });
+
+  it('says no number before the list was read, and takes nothing away when it can’t be read again (S26, S27)', async () => {
+    let down = true;
+    api.on((c) => (down && c.method === 'GET' && c.path === '/staff/posts' ? envelope(500, 'INTERNAL', 'Server error') : undefined), true);
+    const { settle, text, click, type, body } = await open('editor1', '/balita/balita-posts/manage');
+    const names = () => [...body.querySelectorAll('main tbody td.main')].map((td) => td.textContent!.trim());
+    await settle(() => text().includes('Try again'));
+    expect(body.querySelector('main .tcount')).toBeNull();
+    down = false;
+    click('Try again');
+    await settle(() => names().length === 2);
+    expect(body.querySelector('main .tcount')!.textContent).toContain('2 posts');
+    click('Free rabies shots');
+    click('Edit');
+    type('Title', 'Free rabies shots for dogs');
+    down = true;
+    click('Save changes');
+    await settle(() => text().includes('Changes saved.'));
+    // It was saved: the list and the panel show it, and the page says from when the rest is.
+    expect(names()).toEqual(['Coastal cleanup this Saturday', 'Free rabies shots for dogs']);
+    expect(body.querySelector('.side h2')!.textContent).toContain('Free rabies shots for dogs');
+    expect(text()).toContain('What you see is from');
+    // Another tab is another question: these rows are no answer to it.
+    click(/^Published/);
+    await settle(() => !names().length);
+    expect(text()).not.toContain('What you see is from');
+    expect(body.querySelector('main .tcount')).toBeNull();
+  });
+
+  it('names the facts of a row, so it reads as a card in a narrow window (S30)', async () => {
+    const { settle, text, body } = await open('sa', '/balita/events');
+    await settle(() => text().includes('Eye screening'));
+    const cells = [...body.querySelector('main table.as-cards tbody tr')!.querySelectorAll('td')];
+    expect(cells.map((td) => td.getAttribute('data-label'))).toEqual([null, null, 'Date', 'Venue', 'Interested', 'Status']);
+  });
+
+  it('says so when a link names a record that isn’t there (S31)', async () => {
+    const { settle, text } = await open('sa', '/balita/events?id=e9');
+    await settle(() => text().includes("This event can't be opened. It may have been removed, or it is outside your access."));
+    expect(text()).toContain('Eye screening');
+  });
+  it('doesn’t call a record removed when it only couldn’t be read (S31)', async () => {
+    api.on((c) => (c.path === '/staff/events/e9' ? envelope(503, 'UNAVAILABLE') : undefined), true);
+    const { settle, text } = await open('sa', '/balita/events?id=e9');
+    await settle(() => text().includes("The event in this link couldn't be read."));
+    expect(text()).not.toContain('It may have been removed');
   });
 
   it('marks a banner with unpublished changes, and discards them with the danger confirm', async () => {

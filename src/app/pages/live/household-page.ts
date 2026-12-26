@@ -270,6 +270,7 @@ import { BackLink } from '../back-link';
           <app-family-head class="hhead" [level]="1" headingId="hh-h" [title]="(d.families[0]?.family_name || d.head?.name) + ' household'" [pill]="headPill()" [sub]="subline()">
             <div acts class="acts">
               @if (d.head && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', d.head.account_id]">Open the head of household</a> }
+              @if (canHistory()) { <a class="btn small" routerLink="/access/audit-log/history" [queryParams]="{ entity: 'household', id: d.id }">History</a> }
               @if (canEdit()) { <button type="button" class="btn small" [disabled]="busy()" (click)="editHome()">Edit the household</button> }
               @if (canEdit() && d.families.length) { <button type="button" class="btn small primary" [disabled]="busy()" (click)="addMember()">Add a member</button> }
             </div>
@@ -513,6 +514,8 @@ export class LiveHouseholdPage {
   private readonly access = inject(AccessService);
   /** Links to a resident's page only for someone who may open the registry (the server's rule for that page). */
   protected readonly canRegistry = computed(() => canOpenSub(this.access.current(), 'residents', 'resident-registry'));
+  /** Who changed this family's address, and when: its history, for someone who may read the Audit log (L24). */
+  protected readonly canHistory = computed(() => canOpenSub(this.access.current(), 'access', 'audit-log'));
   private readonly api = inject(ResidentsApi);
   private readonly routeId = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
   /** The household to show when this is the households list's panel (the page itself takes it from the route). */

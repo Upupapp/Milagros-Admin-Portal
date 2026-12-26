@@ -1,5 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { AccessService, can, canOpenSub } from '../../core/access';
+import { AccessService, can } from '../../core/access';
+import { checkInStart } from '../../core/check-in-access';
 import { RouterLink } from '@angular/router';
 import { ApiError, describeError } from '../../core/api-client';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
@@ -106,7 +107,7 @@ const refused = (start: string, e: ApiError) =>
           }
         </div>
         @if (!centreId()) {
-          <div class="empty"><span class="ring"><app-icon name="building" [size]="40" /></span>@if (noCentres()) { <h3>Nothing to fill in yet</h3><p role="status">No one is checked in at a center in your scope yet. The form fills from the families checked in at a center.</p>@if (canCheckIn()) { <a class="btn small" routerLink="/sakuna/evacuee-monitoring/checkin">Check in a family</a> } } @else { <h3>Choose a center</h3><p>The people in its file will show here.</p> }</div>
+          <div class="empty"><span class="ring"><app-icon name="building" [size]="40" /></span>@if (noCentres()) { <h3>Nothing to fill in yet</h3><p role="status">No one is checked in at a center in your scope yet. The form fills from the families checked in at a center.</p>@if (checkIn(); as to) { <a class="btn small" [routerLink]="to">Check in a family</a> } } @else { <h3>Choose a center</h3><p>The people in its file will show here.</p> }</div>
         } @else if (summaryError()) {
           <p class="note bad" role="alert">{{ summaryError() }}</p>
         } @else if (loadingSummary() && !summary()) {
@@ -226,11 +227,8 @@ export class FamilyProfiling {
   readonly withheld = signal({ families: 0, people: 0 });
   readonly printing = signal(false);
   readonly printError = signal('');
-  readonly canCheckIn = computed(
-    () =>
-      canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring') &&
-      can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Check in'),
-  );
+  /** Where checking in a family starts for this person; '' when they can't. */
+  readonly checkIn = computed(() => checkInStart(this.access));
   readonly canExport = computed(() => can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Export reports'));
   /** No one in the person's scope is present (the server says PROFILING_EMPTY, or the file would hold no one). */
   readonly nothingInScope = computed(() => {

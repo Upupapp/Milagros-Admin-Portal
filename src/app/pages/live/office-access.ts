@@ -1,9 +1,9 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { tabByKey } from '../../core/nav';
-import { OfficeAccessApi, OfficeDomain, OwnScope, domainSpec, officeAccessGate } from '../../core/office-access-api';
+import { OfficeDomain, domainSpec } from '../../core/office-access-api';
 import type { RoleSetup } from '../../core/office-fill';
 import { OfficeNeedsApi } from '../../core/office-needs';
 import { Toasts } from '../../core/toast';
@@ -106,71 +106,5 @@ export class OfficeAccessPage {
     if (this.problem()) return;
     this.typed.settled();
     this.toasts.success(`Saved. These are the offices of ${this.who()?.name ?? 'this person'} now.`);
-  }
-}
-
-/**
- * "Why is my queue empty?" for a queue page that depends on an office assignment. Shows only when the signed-in
- * person has the function but no assigned office (or, for evacuation, no receiving centre where that matters).
- * Usage on a queue page: `<app-office-assignment-hint domain="command" />`. Where something else is empty, `ask` and `what`
- * name it: `ask="Why is this list empty?" what="This list"`.
- */
-@Component({
-  selector: 'app-office-assignment-hint',
-  imports: [RouterLink],
-  template: `
-    @if (text(); as t) {
-      <aside class="assignment-hint" role="note">
-        <b>{{ ask() }}</b> {{ t }}
-        @if (mayOpen()) { <a [routerLink]="path" [queryParams]="{ domain: domain() }">Open office assignments</a> }
-        @else { Ask an administrator for an office: it comes with your role, or is set for you under Offices in Admin users. }
-      </aside>
-    }
-  `,
-  styles: `
-    :host { display: contents; }
-    .assignment-hint { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); line-height: 1.5; }
-    b { font-weight: 500; }
-    a { color: var(--brand-700); font-weight: 500; }
-  `,
-})
-export class OfficeAssignmentHint {
-  readonly domain = input.required<string>();
-  readonly ask = input('Why is this queue empty?');
-  readonly what = input('');
-  private readonly api = inject(OfficeAccessApi);
-  private readonly access = inject(AccessService);
-  protected readonly path = OFFICE_ACCESS_PATH;
-  protected readonly scope = signal<OwnScope | null>(null);
-  protected readonly mayOpen = computed(() => officeAccessGate(this.access.current()) === 'ok');
-  protected readonly text = computed(() => {
-    const d = domainSpec(this.domain()),
-      s = this.scope();
-    if (!d || !s || s.offices === null) return '';
-    if (s.offices === 0)
-      return (
-        (this.what() || 'Your ' + d.queue + ' (' + d.label + ')') +
-        ' shows only records from the offices assigned to you, and you have none yet.'
-      );
-    if (d.key === 'evacuation' && s.extra === 0)
-      return 'Transfers arrive in your receiving inbox only for receiving centers assigned to you, and you have none yet.';
-    if (d.key === 'relief' && s.extra === 0) return 'Stock work shows only warehouses assigned to you, and you have none yet.';
-    return '';
-  });
-  constructor() {
-    effect((onCleanup) => {
-      const d = domainSpec(this.domain());
-      this.access.current();
-      const controller = new AbortController();
-      onCleanup(() => controller.abort());
-      untracked(() => {
-        this.scope.set(null);
-        if (!d || this.access.mode !== 'api' || this.access.current().superAdmin) return;
-        this.api.ownScope(d, controller.signal).then(
-          (s) => this.scope.set(s),
-          () => this.scope.set(null),
-        );
-      });
-    });
   }
 }

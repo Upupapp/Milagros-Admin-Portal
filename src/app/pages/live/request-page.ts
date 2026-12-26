@@ -1,7 +1,7 @@
 import { DokyuServiceState } from '../../core/dokyu-scope';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, convertToParamMap } from '@angular/router';
 import { map, of } from 'rxjs';
 import { AccessService, can, canOpenSub, canReadChat, canRecordPayment } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
@@ -356,6 +356,7 @@ export class LiveRequestPage {
   /** DOKYU-TWO-SERVICES: the note on a request whose service is switched off. */
   protected readonly svc = inject(DokyuServiceState);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly access = inject(AccessService);
   private readonly api = inject(ServicesApi);
   private readonly toasts = inject(Toasts);
@@ -549,8 +550,13 @@ export class LiveRequestPage {
       const me = this.access.current();
       // PAY-01: a cashier takes any fee in their scope, so a request the server opens for them is not hidden by its item.
       const collects = d.payment.required && canRecordPayment(me, { handledBy: d.handled_by, barangay: d.barangay });
-      if (d.kind !== tab || !(collects || can(me, d.kind, d.item, 'View'))) {
+      if (!(collects || can(me, d.kind, d.item, 'View'))) {
         this.missing.set('Your current access does not include this request item.');
+        return null;
+      }
+      // A link under the other section (an assistance application opened as a document request) leads on to the right one.
+      if (d.kind !== tab) {
+        void this.router.navigate(['/requests', d.kind, this.id()], { queryParamsHandling: 'preserve', replaceUrl: true });
         return null;
       }
       this.r.set(d);

@@ -88,7 +88,7 @@ describe('services from the server (API mode, A3)', () => {
   it('lists the request queue with the status filter, Claimed by me and the barangay filter sent to the server', async () => {
     const { access, settle, text, click } = await open('sa', '/dokyu/request-queue');
     await settle(() => text().includes('DOK-2026-0001'));
-    expect(text()).toContain('Live data');
+    expect(text()).not.toMatch(/(Live|Sample) data/);
     expect(query('/staff/requests').get('kind')).toBe('dokyu');
     expect(query('/staff/requests').get('status')).toBe('open');
     expect(text()).not.toContain('DOK-2026-0003'); // rejected is not open
@@ -109,6 +109,12 @@ describe('services from the server (API mode, A3)', () => {
     fail = false;
     click('Try again');
     await settle(() => text().includes('DOK-2026-0001'));
+  });
+
+  it('leads on to the right section when a link names the wrong one, with the rest of the address', async () => {
+    const { settle, text, router } = await open('sa', '/requests/dokyu/tul-1?panel=chat');
+    await settle(() => text().includes('TUL-2026-0001') && router.url === '/requests/tulong/tul-1?panel=chat');
+    expect(text()).not.toContain('Your current access does not include this request');
   });
 
   it('renders the server steps, claims, and hides Approve from someone without the Approve action, saying who takes it', async () => {

@@ -55,10 +55,10 @@ describe('residents from the server (API mode, A2)', () => {
     sessionStorage.clear();
   });
 
-  it('lists the registry from the server with a Live data label, and sends search, status and the barangay filter', async () => {
+  it('lists the registry from the server, without a word about the data, and sends search, status and the barangay filter', async () => {
     const { access, settle, text, body, click } = await open('sa', '/residents/resident-registry');
     await settle(() => text().includes('Sample Resident 20'));
-    expect(text()).toContain('Live data');
+    expect(text()).not.toMatch(/(Live|Sample) data/);
     expect(text()).not.toContain('Sample data');
     expect(text()).toContain('3 people');
     expect(query('/staff/registry/people').get('limit')).toBe('25');
@@ -77,6 +77,17 @@ describe('residents from the server (API mode, A2)', () => {
     access.scopeFilter.set('Matanglad');
     await settle(() => query('/staff/registry/people').get('barangay') === 'Matanglad');
     await settle(() => text().includes('No one matches these filters.'));
+  });
+
+  it('opens on the barangay of the link, for this page only, and leaves out one that doesn’t exist', async () => {
+    const { access, settle, text } = await open('sa', '/residents/resident-registry?barangay=Matanglad');
+    await settle(() => query('/staff/registry/people').get('barangay') === 'Matanglad');
+    expect(access.scopeFilter()).toBe('Matanglad');
+    await settle(() => !!document.querySelector('app-live-resident-registry .pc') && !text().includes('Sample Resident 20'));
+    TestBed.resetTestingModule();
+    const other = await open('sa', '/residents/resident-registry?barangay=Nowhere');
+    await other.settle(() => other.text().includes('Sample Resident 20'));
+    expect(query('/staff/registry/people').get('barangay')).toBeNull();
   });
 
   it('shows loading, then an error with Try again, then the rows', async () => {
@@ -596,10 +607,12 @@ describe('residents from the server (API mode, A2)', () => {
   });
 
   it('shows no household edit buttons without Edit on Households', async () => {
-    const { settle, text } = await open('viewer', '/residents/household/' + HOUSEHOLD);
+    const { settle, text, body } = await open('viewer', '/residents/household/' + HOUSEHOLD);
     await settle(() => text().includes('Sample Member 19-1'));
     expect(text()).not.toContain('Edit the household');
     expect(text()).not.toContain('Add a member');
+    // The history is a page of the Audit log, which this person can't open.
+    expect(body.querySelector('a[href*="/access/audit-log"]')).toBeNull();
     // Owner (7 Dec 2026): no helper paragraph under the header.
     expect(text()).not.toContain('correcting them needs Edit on Households');
     expect(text()).not.toContain('The head keeps these details in the app');
@@ -621,6 +634,7 @@ describe('residents from the server (API mode, A2)', () => {
     );
     expect(Array.from(body.querySelectorAll('.hhead .acts .btn')).map((b) => b.textContent!.trim())).toEqual([
       'Open the head of household',
+      'History',
       'Edit the household',
       'Add a member',
     ]);

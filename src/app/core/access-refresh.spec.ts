@@ -142,10 +142,14 @@ describe('access refresh while signed in (API mode)', () => {
   it('keeps the access shown when the server cannot be reached, and tries again later', async () => {
     const access = setup();
     await access.signInWithPassword('mswdo2@milagros-admin.test', 'demo');
-    api.on((c) => (c.path === '/staff/me' ? envelope(503, 'UNAVAILABLE') : undefined));
-    await access.refresh();
+    let down = true;
+    api.on((c) => (down && c.path === '/staff/me' ? envelope(503, 'UNAVAILABLE') : undefined));
+    // It says whether the server has answered: "Check again" on No access tells the person (26 Dec 2026).
+    expect(await access.refresh()).toBe(false);
     expect(access.signedIn()?.id).toBe('mswdo2');
     expect(access.tabs().map((t) => t.key)).toContain('tulong');
+    down = false;
+    expect(await access.refresh()).toBe(true);
   });
 });
 
