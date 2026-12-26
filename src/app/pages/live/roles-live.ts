@@ -235,15 +235,17 @@ const canScroll = () => typeof window !== 'undefined' && !/jsdom/i.test(navigato
     .hint.warn { color: var(--gold-800); }
     .views, .tabs { margin-right: auto; }
     /* Every part of a role stays in sight at every width: the tabs go on in a second line, on a phone two by two. */
-    .tabs { flex-wrap: wrap; overflow: visible; }
+    .tabs, .views { flex-wrap: wrap; overflow: visible; }
     .tabs [aria-selected='true'] .n { color: var(--brand-100); }
     .dot { flex: none; width: var(--s-2); height: var(--s-2); border-radius: var(--r-pill); background: var(--gold); }
     .panel, .part { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    /* The box for who it is for takes the height that the card beside it has more. */
+    .part > app-role-details { flex: 1 0 auto; }
     .part h2, .done h2 { margin: 0; }
     .two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--s-3); }
     .del { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); margin-top: auto; padding-top: var(--s-3); border-top: 1px solid var(--line); font-size: var(--fs-sm); color: var(--muted); }
-    /* The lines share the height of the card, so nothing is left empty under them. */
-    .short { flex: 1; display: grid; grid-auto-rows: 1fr; margin: 0; padding: 0; list-style: none; }
+    /* Each line is as high as its words; what the card has more they share, so nothing is left empty under them. */
+    .short { flex: 1; display: grid; margin: 0; padding: 0; list-style: none; }
     .short li + li { border-top: 1px solid var(--line); }
     .short button { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); width: 100%; height: 100%; min-height: var(--ctl-lg); padding: var(--s-2) var(--s-1); border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
     .short button:hover { background: var(--brand-wash); }
@@ -266,9 +268,17 @@ const canScroll = () => typeof window !== 'undefined' && !/jsdom/i.test(navigato
     .offer .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); margin-left: auto; }
     @media (max-width: 1100px) { .two { grid-template-columns: minmax(0, 1fr); } }
     @media (max-width: 720px) {
-      .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+      /* The time stands beside the way back, above them. */
+      .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; order: 1; }
       .tabs > button { justify-content: center; white-space: normal; min-height: var(--ctl); }
       .tabs > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+      .tabs ~ app-as-of { margin-left: auto; }
+    }
+    /* On a phone the choices above the list stand two by two as well, so none is out of sight; the round button stays beside them. */
+    @media (max-width: 480px) {
+      .views { flex: 0 1 calc(100% - var(--ctl-sm) - var(--s-3)); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-right: 0; }
+      .views > button { justify-content: center; padding-inline: var(--s-1); }
+      .views > :last-child:nth-child(odd) { grid-column: 1 / -1; }
     }
     @media print { .offer { display: none; } }
   `,

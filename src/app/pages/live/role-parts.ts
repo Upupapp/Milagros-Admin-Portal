@@ -77,15 +77,18 @@ export type OfficesRead = 'reading' | 'read' | 'failed';
   `,
   styles: [
     FIELD_STYLES,
-    `:host{display:block;min-width:0;container-type:inline-size}
-    fieldset{border:0;padding:0;margin:0;min-width:0}
-    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-3) var(--s-4);align-items:start}
-    .wide{grid-column:1/-1}
+    `:host{display:flex;flex-direction:column;min-width:0;container-type:inline-size}
+    fieldset{flex:1 0 auto;display:flex;flex-direction:column;border:0;padding:0;margin:0;min-width:0}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-3) var(--s-4);align-items:start;align-content:start}
+    /* In a card that is higher than these boxes need, the box for who it is for takes the rest. */
+    fieldset > .grid{flex:1 0 auto;grid-template-rows:auto auto 1fr}
+    .wide{grid-column:1/-1;align-self:stretch}
+    .field textarea{flex:1 0 auto}
     .note{margin:0 0 var(--s-3)}
     .field small{color:var(--muted);font-size:var(--fs-xs)}
     .more summary{cursor:pointer;min-height:var(--ctl-sm);display:list-item;font-size:var(--fs-sm);font-weight:500;color:var(--brand-700)}
     .more .grid{margin-top:var(--s-2)}
-    @container (max-width:560px){.grid{grid-template-columns:minmax(0,1fr)}}`,
+    @container (max-width:560px){.grid{grid-template-columns:minmax(0,1fr)} fieldset > .grid{grid-template-rows:repeat(4,auto) 1fr}}`,
   ],
 })
 export class RoleDetails {
