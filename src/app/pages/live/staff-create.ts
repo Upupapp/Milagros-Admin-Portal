@@ -141,9 +141,10 @@ export class StaffCreatePage {
     return this.scopeMode() === 'barangays';
   });
   private readonly ticked = computed(() => this.barangays().filter((b) => this.selected().includes(b.id)));
+  /** Always short enough for one line: a second line would move the ticks below it while they are being pressed. */
   protected readonly chosen = computed(() => {
     const names = this.ticked().map((b) => b.name);
-    return names.length > 3 ? `${names.length} barangays` : list(names) || 'Choose at least one below';
+    return names.length > 1 ? `${names.length} barangays` : (names[0] ?? 'Choose below');
   });
   /** Null until the barangays are known. */
   private readonly scope = computed<'lgu' | Place[] | null>(() => {

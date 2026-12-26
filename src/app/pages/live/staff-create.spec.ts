@@ -679,7 +679,7 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
       expect(p.button('Create account')!.disabled).toBe(true);
       p.tick('Bacolod');
       p.tick('Tawad');
-      expect(p.text()).toContain('Bacolod and Tawad');
+      expect(p.text()).toContain('2 barangays');
       expect(p.text()).not.toContain('Still needed');
       p.choose('staff-role', 'barangay-treasurer');
       expect(p.box('Bacolod').checked).toBe(true);
@@ -696,7 +696,7 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
       expect(p.text()).toContain('4 barangays');
       p.press('Clear');
       await p.settle(() => !p.el().querySelectorAll('.ticks input:checked').length);
-      expect(p.text()).toContain('Choose at least one below');
+      expect(p.text()).toContain('Choose below');
     });
 
     it('a role for the whole LGU, for someone who works in some barangays only', async () => {

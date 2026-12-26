@@ -29,17 +29,56 @@ a:not(.btn) {
   color: var(--gold-800);
   font-size: var(--fs-sm);
 }
+/* A small choice beside what it changes ("Only some barangays", "Clear"). */
+.textlink {
+  min-height: var(--s-6);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand-700);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.textlink:hover {
+  text-decoration: underline;
+}
+.textlink:disabled {
+  color: var(--slate);
+  text-decoration: none;
+  cursor: not-allowed;
+}
 
-/* The form: what is filled in at the left, what the role gives at the right, the barangays under both. In less room one
-   under the other, with the barangays right after the role. */
+/* Two cards of one height: the form with its buttons at the bottom, and what the role gives. In less room the second one
+   stands under the first. */
 .new {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-4);
   container-type: inline-size;
 }
 .parts {
   display: grid;
+  gap: var(--s-3);
+}
+.main,
+.gives {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.main {
+  gap: var(--s-4);
+  container-type: inline-size;
+}
+.gives {
+  gap: var(--s-3);
+}
+.gives app-role-gives {
+  flex: 1;
+}
+fieldset {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   gap: var(--s-4);
   min-width: 0;
   margin: 0;
@@ -47,6 +86,7 @@ a:not(.btn) {
   border: 0;
 }
 .fields {
+  flex: 1;
   display: grid;
   gap: var(--s-3) var(--s-4);
   align-content: space-between;
@@ -116,21 +156,22 @@ select:disabled {
   color: var(--brand-700);
 }
 
-.places,
-.gives {
+.places {
   display: flex;
   flex-direction: column;
   gap: var(--s-2);
   min-width: 0;
 }
-.places h2,
-.gives h2 {
+.places h2 {
   font-size: var(--fs-md);
 }
+/* As high with "Clear" as without it, so the ticks don't move when the first one is pressed. */
 .head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-3);
+  gap: 0 var(--s-3);
+  min-height: var(--s-6);
 }
 .ticks {
   display: grid;
@@ -201,7 +242,9 @@ select:disabled {
   font-size: var(--fs-sm);
 }
 
-@container (min-width: 30rem) {
+/* The room of the form's own card (1366 and 1000 wide): two boxes beside each other. In less room one under the other, so
+   an email that can't be changed later is seen whole, and the card is about as high as the one beside it. */
+@container (min-width: 36rem) {
   .fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -209,17 +252,10 @@ select:disabled {
     grid-column: 1 / -1;
   }
 }
-@container (min-width: 45rem) {
+/* The room of the page: 1366 down to 800 wide, where the side menu folds away. */
+@container (min-width: 42rem) {
   .parts {
-    grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
-  }
-  .gives {
-    grid-area: 1 / 2;
-    padding-left: var(--s-4);
-    border-left: 1px solid var(--line);
-  }
-  .places {
-    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 2fr) minmax(17rem, 1fr);
   }
 }
 
@@ -266,4 +302,21 @@ select:disabled {
 }
 .ready {
   font-size: var(--fs-sm);
+}
+
+/* For a finger: a text button is as high as the box it stands in, and a barangay or a name can be tapped. */
+@media (pointer: coarse) {
+  .fixed {
+    padding-block: 0;
+  }
+  .head,
+  .check {
+    min-height: var(--ctl);
+  }
+  .textlink,
+  .who a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--ctl);
+  }
 }
