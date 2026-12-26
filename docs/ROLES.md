@@ -2,10 +2,11 @@
 
 Access control › Roles lists a ready-made role for each office and position of a Philippine municipality and its
 barangays. Giving a person a role sets their title, their tabs, sub functions, items and actions, and whether
-they see the whole LGU or one barangay. It can be adjusted afterwards on the person's page in Admin users (Sections they can open).
+they see the whole LGU or one barangay. It can be adjusted afterwards on the person's page in Admin users (What they can do).
 
 Code: `src/app/core/roles.ts` (the list), `pages/roles.ts` (the list page), `pages/role-page.ts` (one role and
-"Give this role"), `AccessService.applyRole`.
+"Give this role"), `AccessService.applyRole`. What each built-in role opens under Administration, and with which actions, is a table in
+`core/administration-rights.spec.ts`; change it together with a role.
 
 ## One page per person (owner, 18 Dec 2026)
 
@@ -23,7 +24,7 @@ since 19 December 2026 (option A, below). Anyone who can open Permissions but no
   chosen by hand, or no office. The tab shows on every role (owner, 19 Dec 2026); on one with no Sakuna page it says so and
   opens What it can do. New role has the same step,
   between What it can do and Emergency contacts. The backend keeps it on the role (`offices`, Milagros-Backend,
-  19 Dec 2026); changing it needs Grant on Roles.
+  19 Dec 2026); changing it needs Grant on Permissions, as everything else a role gives does. Grant on Roles alone changes nothing.
 - **Giving the role sets them, the same everywhere** (owner, 19 Dec 2026, "make sure all is centralized"). Admin users,
   Create staff account and moving people off a deleted role all call `setUpFromRole` (`core/office-fill.ts`): in the
   sections the role sets, the person's offices become the role's; a role that sets its emergency contacts replaces the
