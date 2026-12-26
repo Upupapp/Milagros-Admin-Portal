@@ -219,7 +219,9 @@ describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
     page.setHead({ first: 'Juan', born: '1980-01-02', sex: 'Male' });
     registry.addResident.mockRejectedValueOnce(new ApiError(409, 'ALREADY_IN_REGISTRY', 'Already in the registry'));
     await page.save();
-    expect(page.problem()).toBe('Juan Sample is in the records already. Close this and search for them by name to check them in.');
+    expect(page.problem()).toBe(
+      'Juan Sample is in the records already. Close this and search for them by name to check them in. If the search doesn’t show them, add another adult of the family as the head.',
+    );
   });
 
   it('S2.22: a household this person can’t read hands the family over to be found by the head’s name', async () => {

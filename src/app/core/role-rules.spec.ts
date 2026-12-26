@@ -1,6 +1,7 @@
 import {
   accessGap,
   accessLost,
+  accessShort,
   barangayChange,
   freeRoleKey,
   lostWords,
@@ -97,6 +98,18 @@ describe('Rules about roles', () => {
     // What the role gave before it was changed isn't something of their own.
     expect(accessLost(have, [role, { sakuna: have.sakuna }])).toEqual({ sections: [], inside: ['Tulong'] });
     expect(accessLost(have, [role, have])).toEqual({ sections: [], inside: [] });
+  });
+  it('knows what a role gave all along and somebody does not have, apart from what is new on it (R19)', () => {
+    const was = { tulong: { subs: ['applications'], items: { 'Burial AICS': ['View', 'Approve'] } } },
+      now = { ...was, sakuna: { subs: ['damage-and-needs'], items: { 'Damage & needs': ['View'] } } },
+      // Approve was taken off for this one person.
+      have = { tulong: { subs: ['applications'], items: { 'Burial AICS': ['View'] } } };
+    expect(accessShort(have, [now, was])).toBe(true);
+    expect(accessShort({}, [now, was])).toBe(true);
+    // All it gave before: only the new page isn't there yet.
+    expect(accessShort(was, [now, was])).toBe(false);
+    // Taken off the role itself as well: nothing would come back.
+    expect(accessShort(have, [have, was])).toBe(false);
   });
   it('says what giving a role does to the barangays someone has', () => {
     expect(barangayChange(['Tawad'], 'lgu')).toBe('whole');

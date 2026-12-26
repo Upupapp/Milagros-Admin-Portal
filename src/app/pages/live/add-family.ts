@@ -353,7 +353,10 @@ export class AddFamily {
     if (!this.account() && noAnswer(e))
       return 'No answer came, so ' + at + ' may have been added. Close this and search for them before adding them again.';
     if (!this.account() && e instanceof ApiError && e.code === 'ALREADY_IN_REGISTRY')
-      return at + ' is in the records already. Close this and search for them by name to check them in.';
+      return (
+        at +
+        ' is in the records already. Close this and search for them by name to check them in. If the search doesn’t show them, add another adult of the family as the head.'
+      );
     if (stage === 'member' && noAnswer(e))
       return 'No answer came, so ' + at + ' may have been added. Press Add and check in again to go on; nobody is added twice.';
     // J12: an older server counts its days in UTC, so until 8:00 AM it refuses a baby born today.

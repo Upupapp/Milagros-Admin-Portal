@@ -14,8 +14,7 @@ import { Icon } from '../../core/ui';
   host: { class: 'tsearch', '(document:keydown)': 'jump($event)' },
   template: `
     <app-icon name="search" [size]="16" />
-    <span class="sr-only">{{ label() }}</span>
-    <input #box class="tq" type="search" [placeholder]="placeholder()" [value]="value()" (input)="value.set($any($event.target).value)" />
+    <input #box class="tq" type="search" [attr.aria-label]="label()" [placeholder]="placeholder()" [value]="value()" (input)="value.set($any($event.target).value)" />
     <kbd aria-hidden="true" title="Press / to search">/</kbd>
   `,
   styles: `
@@ -24,6 +23,7 @@ import { Icon } from '../../core/ui';
     .tq { flex: 1; min-width: 0; min-height: calc(var(--ctl-sm) - var(--s-1)); border: 0; padding: 0; background: transparent; color: var(--ink); font-size: var(--fs-sm); box-shadow: none; }
     .tq:focus { outline: none; }
     kbd { padding: 0 var(--s-1); border: 1px solid var(--line); border-radius: var(--r-sm); font: inherit; font-size: var(--fs-2xs); color: var(--muted); }
+    @media (pointer: coarse) { kbd { display: none; } }
   `,
 })
 export class TableSearch {

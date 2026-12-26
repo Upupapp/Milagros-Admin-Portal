@@ -495,6 +495,10 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
     const el = fixture.nativeElement as HTMLElement,
       box = el.querySelector('.makeup')!;
     expect(box.textContent).toContain('Waiting for a second person to approve');
+    // It was asked for, not approved: the card must not say both (26 Dec 2026).
+    expect(el.querySelector('.saved-decision .pill')!.textContent).toBe('Not approved yet');
+    expect(el.querySelector('.saved-decision dl')!.textContent).toContain('Asked for a make-up pack');
+    expect(el.querySelector('.saved-decision dl')!.textContent).not.toContain('Approved');
     expect(el.textContent).toContain('Missed the hand-out');
     const button = (t: string) => [...box.querySelectorAll('button')].find((b) => b.textContent!.trim() === t)!;
     button('Refuse').click();

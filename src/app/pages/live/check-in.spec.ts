@@ -536,8 +536,13 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect([...el().querySelectorAll('.found .mk')].map((m) => m.textContent)).toEqual(['Sample', 'Rosa']);
     expect(text()).toContain('2 families with part of this name can’t be checked in');
     page.type('Tina');
-    await shows('2 families with this name can’t be checked in');
+    await shows('2 families with this name can’t be checked in: the household record needs correcting first.');
     expect(evacuation['identities'].mock.calls[1][4]).toBe('Tina');
+    // Nobody else found (26 Dec 2026): somebody whose account was deleted stands at the door, and only a new record helps them.
+    page.type('Bumalik');
+    await shows('No family found for “Bumalik”');
+    expect(text()).toContain('Add them as a new family, so that nobody waits at the door.');
+    expect(button('Add family')).toBeDefined();
   });
 
   it('edge check J13 (25 Dec 2026): a name too long for the server is said to be too long, never "No family found"', async () => {

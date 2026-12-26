@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, effect, inject, input, output, signal,
 import { Router, RouterLink } from '@angular/router';
 import { ACCESS_CHANGE_SHOWS, AccessService, canOpenSub, scopeAfterRole, scopeChange, type Scope } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
-import { auditSentence, isView, type AuditEntry } from '../../core/audit-labels';
+import { auditSentence, type AuditEntry } from '../../core/audit-labels';
 import { BARANGAYS } from '../../core/barangays';
 import { contactActionWords, contactActions, withContactAction } from '../../core/contacts-access';
 import { CoordinationApi, scopeWords, type CoordinationScope } from '../../core/coordination-api';
@@ -12,6 +12,7 @@ import { noAnswer } from '../../core/lost-answer';
 import { tabByKey } from '../../core/nav';
 import { DOMAINS, OfficeAccessApi, hasFunction, type DomainSpec } from '../../core/office-access-api';
 import {
+  comesAlone,
   fillContactsFromRole,
   givesContacts,
   givesEveryContact,
@@ -55,6 +56,7 @@ import { Toasts } from '../../core/toast';
 import { typedPart } from '../../core/typed-work';
 import { Icon } from '../../core/ui';
 import { DialogKeys } from '../dialog';
+import { beginRead, readOn } from './audit-read';
 import { AsOf, ConfirmDialog, FIELD_STYLES } from './live-bits';
 import { officeShortName } from './relief-kit';
 import { roleContactsText } from './role-gives';
@@ -177,7 +179,7 @@ const emptyLists = (needs: readonly DomainSpec[]) =>
               <div class="lh"><h3 id="au-did">What they did last</h3>@if (did()?.length) { <a class="word" routerLink="/access/audit-log" [queryParams]="{ who: u.person_id }" [attr.aria-label]="'See all that ' + u.name + ' did'">See all</a> }</div>
               @if (did(); as list) {
                 @if (list.length) { <ul>@for (d of list; track d.id) { <li><span>{{ d.text }}</span><time>{{ d.when }}</time></li> }</ul> }
-                @else { <p class="quiet">Nothing lately.</p> }
+                @else { <p class="quiet">{{ onlyLooked() ? 'They opened pages and records lately, and changed nothing.' : 'Nothing yet.' }}</p> }
               } @else if (did() === null) { <p class="quiet">This couldn't be read now. <button type="button" class="word in" (click)="readLog()">Try again</button></p> }
               @else { <p class="quiet">Reading…</p> }
               <a class="word hist" routerLink="/access/audit-log/history" [queryParams]="{ entity: 'staff_user', id: u.person_id }">History of this account</a>
@@ -278,7 +280,7 @@ const emptyLists = (needs: readonly DomainSpec[]) =>
     `
     :host { display: contents; }
     .scrim { position: fixed; inset: 0; z-index: 39; background: rgb(15 23 42 / 0.28); }
-    .panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 40; display: flex; flex-direction: column; width: min(440px, 100vw); background: var(--white); box-shadow: var(--shadow-lift); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+    .panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 40; display: flex; flex-direction: column; width: min(440px, 100%); background: var(--white); box-shadow: var(--shadow-lift); font-size: var(--fs-sm); overflow-wrap: anywhere; }
     .top { flex: none; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border-bottom: 1px solid var(--line); }
     .who { display: flex; align-items: flex-start; gap: var(--s-3); }
     .av { flex: none; width: var(--ctl-lg); height: var(--ctl-lg); border-radius: 50%; display: grid; place-items: center; background: var(--brand-100); color: var(--brand-700); font-size: var(--fs-md); font-weight: 600; }
@@ -310,7 +312,9 @@ const emptyLists = (needs: readonly DomainSpec[]) =>
     .opt { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); } .opt input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--brand); }
     .brs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s-3); margin: 0; padding: 0; border: 0; min-width: 0; } .brs legend { padding: 0; color: var(--slate); font-size: var(--fs-sm); }
     .plan { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); } .plan > div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--s-2); } .plan dt { color: var(--muted); } .plan dd { margin: 0; color: var(--ink); }
-    @media (max-width: 480px), (pointer: coarse) { .word:not(.in), .opt { min-height: var(--ctl-lg); } .pen, .shut { width: var(--ctl-lg); height: var(--ctl-lg); } .foot .btn { flex: 1 1 auto; justify-content: center; } .foot .end { margin-left: 0; } }
+    @media (max-width: 480px), (pointer: coarse) { .word:not(.in), .opt { min-height: var(--ctl-lg); } .pen, .shut { width: var(--ctl-lg); height: var(--ctl-lg); } .foot .btn { flex: 1 1 auto; justify-content: center; } .foot .end { margin-left: 0; }
+      /* The small words in a sentence: more to press for a finger, nothing moves. */
+      .word.in { padding-block: var(--s-3); margin-block: calc(-1 * var(--s-3)); } }
     @media (max-width: 480px) { .rows > li { grid-template-columns: minmax(0, 1fr) auto; } .rows .k { order: 1; align-self: center; } .rows .word:not(.in) { order: 2; } .rows .v { order: 3; grid-column: 1 / -1; } }
   `,
 })
@@ -358,6 +362,7 @@ export class AdminUserPanel {
   private readonly reviewing = signal<string | null | undefined>(undefined);
   protected readonly reviews = computed(() => (this.reviewing() === undefined ? 'Reading…' : this.reviewing()));
   protected readonly did = signal<{ id: string; text: string; when: string }[] | null | undefined>(undefined);
+  protected readonly onlyLooked = signal(false);
   private readonly log = signal<readonly RoleEntry[] | null>(null);
   protected readonly started = signal<RequestRow[] | null | undefined>(undefined);
   protected readonly showPages = signal(false);
@@ -561,7 +566,13 @@ export class AdminUserPanel {
     if (!u.email) out.push("No email yet, so they can't sign in. An email can't be added here yet. The system administrator can do it.");
     if (u.disabled_at) return out;
     if (!this.opens())
-      out.push(this.hasNoRole() ? 'No role yet, so they open nothing. Give them one under Role.' : 'They can sign in but open nothing.');
+      out.push(
+        this.hasNoRole()
+          ? 'No role yet, so they open nothing. Give them one under Role.'
+          : u.email
+            ? 'They can sign in but open nothing.'
+            : 'They also open nothing yet.',
+      );
     else if (u.scope !== 'lgu' && !u.scope.length && this.sections().some((s) => !tabByKey(s.key)?.lguOnly))
       out.push('No barangay yet, so they see no records. Choose theirs under Barangays.');
     const needs = this.officeFacts()?.needs ?? [];
@@ -651,12 +662,20 @@ export class AdminUserPanel {
     if (!u || !this.book.mayReadLog()) return;
     const read = <T>(query: Record<string, string | number>) => this.api.get<{ items: T[] }>('/staff/audit-log', { query });
     try {
-      const { items } = await read<AuditEntry>({ actor_person_id: u.person_id, limit: 50 });
+      // Asked as the Audit log asks: the newest 50 entries of a busy person can be looks only (the look, 26 Dec 2026).
+      let reads = 0;
+      const own = (e: AuditEntry) => !e.action.startsWith('view_as'),
+        log = await readOn(
+          this.api,
+          beginRead({ show: 'changes', who: u.person_id, kinds: [], from: '', to: '' }),
+          (rows) => rows.filter(own).length >= 5 || reads++ >= 2,
+        );
       if (turn !== this.turnLog) return;
+      this.onlyLooked.set(log.looks);
       const people = new Map((this.book.people() ?? []).map((p) => [p.person_id, p.name] as const));
       this.did.set(
-        items
-          .filter((e) => !isView(e.action) && !e.action.startsWith('view_as'))
+        log.rows
+          .filter(own)
           .slice(0, 5)
           .map((e) => ({ id: e.id, text: auditSentence(e, { people, contacts: new Map() }), when: dayTime(e.at) })),
       );
@@ -783,21 +802,25 @@ export class AdminUserPanel {
       kept = new Map<string, string[]>(),
       then = { ...u, disabled_at: null, person: { tabs: to.grant ?? {} } },
       none: string[] = [],
-      byRole: string[] = [];
+      byRole: string[] = [],
+      put = (where: Map<string, string[]>, name: string, d: DomainSpec) => where.set(name, [...(where.get(name) ?? []), d.label]);
     for (const { d, offices, holdings } of lists.filter((l) => opens(l.d))) {
       const { ids, asRole } = officesAfter(to, from, d, offices, holdings.get(u.person_id)?.office_ids ?? []),
         gives = roleGives(to, d, offices) ?? [];
       if (!ids.length) (officeState(then, d, undefined, to) === 'by-role' ? byRole : none).push(d.label);
       else {
         const all = offices.length > 1 && ids.length === offices.length,
-          name = all ? 'every office' : listed(offices.filter((o) => ids.includes(o.id)).map((o) => officeShortName(o.name))),
-          where = asRole || ids.every((id) => gives.includes(id)) ? by : kept;
-        where.set(name, [...(where.get(name) ?? []), d.label]);
+          name = all ? 'every office' : listed(offices.filter((o) => ids.includes(o.id)).map((o) => officeShortName(o.name)));
+        put(asRole || ids.every((id) => gives.includes(id)) ? by : kept, name, d);
       }
     }
-    const hidden = DOMAINS.filter((d) => !this.book.sections().includes(d) && opens(d)).map((d) => d.label),
-      words = (m: Map<string, string[]>) =>
-        [...m].map(([name, where]) => (name || 'an office no longer listed') + ' for ' + listed(where)).join('; ');
+    const hidden: string[] = [];
+    for (const d of DOMAINS.filter((d) => !this.book.sections().includes(d) && opens(d)))
+      // The two MDRRMO roles bring their office there too, whoever gives them: nobody is sent to the Super Admin for it.
+      if (comesAlone(to, d, from)) put(by, officeShortName(to.office ?? ''), d);
+      else hidden.push(d.label);
+    const words = (m: Map<string, string[]>) =>
+      [...m].map(([name, where]) => (name || 'an office no longer listed') + ' for ' + listed(where)).join('; ');
     return [
       capital(words(by)),
       kept.size ? 'Kept, set for them only: ' + words(kept) : '',

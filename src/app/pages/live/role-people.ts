@@ -34,10 +34,11 @@ const PAGE_SIZE = 10;
         </div>
         @if (unsaved() && mayGive()) { <p class="why">People get the role as it is saved. Save or discard the changes first.</p> }
         @if (behind.problem() && mayName()) { <p class="note bad" role="alert">{{ behind.problem() }} <button type="button" class="btn small" [disabled]="behind.reading()" (click)="behind.readEveryone()">Try again</button></p> }
+        @if (behind.unread() && mayName()) { <p class="note bad" role="status">Their offices or emergency contacts couldn't be read, so a difference there isn't shown here. <button type="button" class="btn small" (click)="behind.readSetup(role())">Try again</button></p> }
         @if (again().length && mayGive() && !giving.busy()) {
           <div class="strip">
             <p>Whoever is ticked gets exactly what the role gives now: pages and actions, offices and emergency contacts. What is only theirs goes.</p>
-            <button type="button" class="btn primary" [disabled]="!ticked().length || unsaved()" (click)="giveAgain()">{{ againText() }}</button>
+            <button type="button" class="btn primary" [disabled]="!ticked().length || unsaved() || behind.comparing()" (click)="giveAgain()">{{ againText() }}</button>
           </div>
         }
       }
@@ -89,6 +90,7 @@ const PAGE_SIZE = 10;
     @media (min-width: 961px) { .folk td { padding-block: var(--s-2); } }
     @media (max-width: 960px) {
       .folk tbody tr.go { position: relative; padding-right: var(--s-8); }
+      .folk td::before { flex: none; }
       .folk td.tgo { display: block; position: absolute; top: 50%; right: var(--s-2); width: auto; padding: 0; transform: translateY(-50%); }
     }
   `,
@@ -140,10 +142,13 @@ export class RolePeople {
     const hold = `${people(n)} ${n === 1 ? 'holds' : 'hold'} it`;
     if (!this.mayName()) return `${hold}. Their names need Admin users: ask the Super Admin.`;
     if (!this.behind.everyone()) return this.behind.reading() ? `${hold}. Reading who…` : hold + '.';
-    if (!late) return hold + (n === 1 ? ', as it is now.' : ', and all of them have it as it is now.');
+    if (!late && this.behind.comparing()) return `${hold}. Looking up what they have…`;
+    if (!late) return hold + (this.behind.unread() ? '.' : n === 1 ? ', as it is now.' : ', and all of them have it as it is now.');
     return `${hold}. ${late === n ? (n === 1 ? 'They have' : 'All of them have') : late === 1 ? 'One of them has' : late + ' of them have'} something else than it gives now.`;
   });
   protected readonly againText = computed(() => {
+    // Until then somebody may be ticked who has something of their own there.
+    if (this.behind.comparing()) return 'Looking up what they have…';
     const t = this.ticked();
     if (!t.length) return 'Tick someone first';
     return t.length === 1 ? `Give it to ${t[0].name} again` : `Give it to those ${t.length} people now`;

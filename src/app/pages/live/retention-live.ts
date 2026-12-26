@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
@@ -26,7 +26,6 @@ import {
   ruleText,
   sameRule,
 } from '../../core/retention';
-import { Toasts } from '../../core/toast';
 import { typedWork } from '../../core/typed-work';
 import { Icon } from '../../core/ui';
 import { DialogKeys } from '../dialog';
@@ -207,7 +206,7 @@ type Wanted = Pick<RetentionRule, 'action' | 'keep_days' | 'basis'>;
     dd { margin: 0; color: var(--ink); white-space: nowrap; }
     .note.warn { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); }
     .scrim { position: fixed; inset: 0; z-index: 40; background: var(--brand-veil); }
-    .panel { position: fixed; z-index: 41; top: 0; right: 0; bottom: 0; box-sizing: border-box; width: min(27.5rem, 100vw); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-5) var(--s-5) 0; background: var(--white); box-shadow: var(--shadow-lift); color: var(--slate); font-size: var(--fs-sm); }
+    .panel { position: fixed; z-index: 41; top: 0; right: 0; bottom: 0; box-sizing: border-box; width: min(27.5rem, 100%); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-5) var(--s-5) 0; background: var(--white); box-shadow: var(--shadow-lift); color: var(--slate); font-size: var(--fs-sm); }
     .panel > * { flex-shrink: 0; }
     .top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); }
     .top h2 { color: var(--ink); }
@@ -243,9 +242,9 @@ type Wanted = Pick<RetentionRule, 'action' | 'keep_days' | 'basis'>;
 export class LiveRetention {
   private readonly api = inject(ApiClient);
   private readonly access = inject(AccessService);
-  private readonly toasts = inject(Toasts);
   private readonly clock = inject(Clock);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
   private readonly wanted = inject(ActivatedRoute).snapshot.queryParamMap.get('id') ?? '';
   protected readonly tab = tabByKey('settings')!;
   protected readonly units = PERIOD_UNITS;
@@ -615,8 +614,17 @@ export class LiveRetention {
     const kind = retentionKind(now);
     const text =
       'Saved. ' + kind.name + ': ' + lower(ruleText(now, now.record, kind, this.safe())) + '. ' + ruleNote(now, kind, this.safe());
-    this.note.set({ text: text.trim(), done: true });
-    this.toasts.success('Saved. ' + kind.name + ': ' + lower(ruleText(now, now.record, kind, this.safe())) + '.');
+    this.say(text.trim());
+  }
+  /** Said once, in the line above the list, and brought into sight: a message in the corner would lie over a rule's button. */
+  private say(text: string) {
+    this.note.set({ text, done: true });
+    const look = () => {
+      const line = this.host.querySelector('.did-note'),
+        at = line?.getBoundingClientRect();
+      if (at && (at.top < 0 || at.bottom > window.innerHeight)) line?.scrollIntoView?.({ block: 'center' });
+    };
+    afterNextRender(look, { injector: this.injector });
   }
   /** No answer came: the rule is read again, and what it says now decides what the person is told. */
   private async afterNoAnswer(seen: RetentionRule, sent: Wanted) {
@@ -669,11 +677,10 @@ export class LiveRetention {
       '.';
     try {
       this.put(await this.api.post<RetentionRule>(PATH + '/' + r.record + '/stop', { expected_version: r.version }));
-      this.note.set({ text: said(this.ruleNow(r.record) ?? r), done: true });
-      this.toasts.success('The new rule for ' + kind.many + ' was stopped.');
+      this.say(said(this.ruleNow(r.record) ?? r));
     } catch (e) {
       const now = (await this.load()) ? this.ruleNow(r.record) : null;
-      if (now && noAnswer(e) && now.version !== r.version && !now.starts_at) this.note.set({ text: said(now), done: true });
+      if (now && noAnswer(e) && now.version !== r.version && !now.starts_at) this.say(said(now));
       else if (noAnswer(e) && !now)
         this.problem.set('We don’t know if the new rule was stopped: the connection dropped. Refresh the rules when it is back.');
       else if (noAnswer(e)) this.problem.set('The connection dropped, and the new rule wasn’t stopped. Press “Stop it” again.');

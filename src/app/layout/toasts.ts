@@ -6,8 +6,8 @@ import { Icon } from '../core/ui';
 type Box = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
 /** Free space under the stack once it stands above a button. */
 const GAP = 8;
-/** When to look for buttons under it: the one that comes next may appear a moment after the message. */
-const LOOKS_MS = [0, 400, 1200];
+/** How often it looks for buttons under it while a message stands: the next one may appear, or a panel with Save may open. */
+const LOOK_MS = 400;
 
 /**
  * How far up the stack goes so that it covers no button (practice run, 26 Dec 2026: "Saved." lay over the button that comes
@@ -28,7 +28,8 @@ export function wayUp(stack: Box, buttons: readonly Box[], screen: number): numb
  * The toast stack (owner, 26 Nov 2026), mounted once in the shell: lower right, newest at the bottom; on a phone, along
  * the bottom inside the gutter. Two live regions that are always on the page, so a screen reader hears each new toast:
  * `role="status"` (polite) for done and info, `role="alert"` for errors, which sit below them. Nothing here takes focus.
- * While the pointer or the keyboard is on a toast, none counts down. With reduced motion, they appear without sliding.
+ * While somebody moves the pointer on a toast, or the keyboard is on it, none counts down. With reduced motion, they appear
+ * without sliding.
  * A button that stands in that corner, such as Save in a bar at the bottom, stays free: the stack goes above it.
  */
 @Component({
@@ -38,7 +39,7 @@ export function wayUp(stack: Box, buttons: readonly Box[], screen: number): numb
   template: `
     <div class="stack" role="status" aria-live="polite">
       @for (t of polite(); track t.id) {
-        <div class="tw" animate.leave="leaving"><div [class]="'toast ' + t.tone" (mouseenter)="hold('hover', true)" (mouseleave)="hold('hover', false)" (focusin)="hold('focus', true)" (focusout)="hold('focus', false)">
+        <div class="tw" animate.leave="leaving"><div [class]="'toast ' + t.tone" (mousemove)="onIt($event)" (mouseleave)="hold('hover', false)" (focusin)="hold('focus', true)" (focusout)="hold('focus', false)">
           <span class="ic" aria-hidden="true"><app-icon [name]="icon(t)" [size]="16" /></span>
           <p>{{ t.text }}</p>
           @if (t.action; as a) { <button type="button" class="act" (click)="act(t)">{{ a.label }}</button> }
@@ -48,7 +49,7 @@ export function wayUp(stack: Box, buttons: readonly Box[], screen: number): numb
     </div>
     <div class="stack" role="alert">
       @for (t of alerts(); track t.id) {
-        <div class="tw" animate.leave="leaving"><div [class]="'toast ' + t.tone" (mouseenter)="hold('hover', true)" (mouseleave)="hold('hover', false)" (focusin)="hold('focus', true)" (focusout)="hold('focus', false)">
+        <div class="tw" animate.leave="leaving"><div [class]="'toast ' + t.tone" (mousemove)="onIt($event)" (mouseleave)="hold('hover', false)" (focusin)="hold('focus', true)" (focusout)="hold('focus', false)">
           <span class="ic" aria-hidden="true"><app-icon [name]="icon(t)" [size]="16" /></span>
           <p>{{ t.text }}</p>
           <button type="button" class="x" aria-label="Close this message" (click)="close(t)"><app-icon name="close" [size]="16" /></button>
@@ -132,20 +133,26 @@ export class ToastHost implements OnDestroy {
   /** How far the stack stands above its usual place now. */
   protected readonly up = signal(0);
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private looks: ReturnType<typeof setTimeout>[] = [];
+  private look: ReturnType<typeof setTimeout> | undefined;
   private empty = true;
 
   constructor() {
     effect(() => {
       const some = this.toasts.list().length > 0;
       untracked(() => {
-        this.looks.forEach(clearTimeout);
+        clearTimeout(this.look);
         // The last one fades where it stands. The next one starts from the usual place.
         if (some && this.empty) this.up.set(0);
         this.empty = !some;
-        this.looks = some ? LOOKS_MS.map((ms) => setTimeout(() => this.makeWay(), ms)) : [];
+        if (some) this.watch(0);
       });
     });
+  }
+  private watch(ms: number) {
+    this.look = setTimeout(() => {
+      this.makeWay();
+      this.watch(LOOK_MS);
+    }, ms);
   }
 
   /** Above the buttons in its corner. Never while somebody is on it, and not down again before the last one is gone. */
@@ -175,6 +182,13 @@ export class ToastHost implements OnDestroy {
   protected hold(why: 'hover' | 'focus', on: boolean) {
     this.toasts.hold(why, on);
   }
+  /**
+   * A pointer that moves on it holds it. One that still rests where Save was gets the message under it without a move: that says
+   * nothing, and the message has to make way all the same (26 Dec 2026: it lay over the buttons of the panel that opened).
+   */
+  protected onIt(e: MouseEvent) {
+    if (e.movementX || e.movementY) this.hold('hover', true);
+  }
   protected act(t: Toast) {
     this.close(t);
     t.action?.run();
@@ -187,7 +201,7 @@ export class ToastHost implements OnDestroy {
   }
 
   ngOnDestroy() {
-    this.looks.forEach(clearTimeout);
+    clearTimeout(this.look);
     this.toasts.clear();
   }
 }

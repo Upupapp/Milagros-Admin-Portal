@@ -229,6 +229,11 @@ describe('Roles (API mode)', () => {
       'Saved. Whoever gets the role MSWDO staff from now on gets this. MSWDO Staff 2 still has what this role gave before.',
     );
     expect(corner()).toEqual([]);
+    // A note that is saved after it reaches nobody: what was asked here still waits for an answer.
+    p.put('textarea[name=role-note]', 'For whoever starts in January');
+    await p.settle(() => !p.body.querySelector('.offer'));
+    p.press('Save role');
+    await p.settle(() => !!p.button('Give it to MSWDO Staff 2 now'));
     // Only saving the role gives nobody anything.
     expect(calls('/staff/users/mswdo2/apply-role', 'POST').length).toBe(0);
     p.press('Give it to MSWDO Staff 2 now');
@@ -257,6 +262,8 @@ describe('Roles (API mode)', () => {
     await p.settle(() => p.text().includes('from now on gets this. Looking up who still has what it gave before…'));
     expect(p.button('Choose who')).toBeUndefined();
     expect(p.button('Give it to MSWDO Staff 2 now')).toBeUndefined();
+    // Nor OK: a finger on its way there would press the button that gives it, which comes in that place.
+    expect(p.body.querySelector('.offer button')).toBeNull();
     known();
     await p.settle(() => !!p.button('Give it to MSWDO Staff 2 now'));
     expect(p.text()).not.toContain('Looking up who still has');
@@ -292,10 +299,67 @@ describe('Roles (API mode)', () => {
     expect(calls('/staff/users/mswdo2/apply-role', 'POST').length).toBe(0);
   });
 
+  it('what was taken off for one person never comes back in one press after a save: it is said first (R19)', async () => {
+    // The role approves burial help; for this person Approve was taken off by hand.
+    fa.db['roles'][0]['grant'] = { tulong: { subs: ['applications'], items: { 'Burial AICS': ['View', 'Approve'] } } };
+    const p = await open('/access/roles?id=mswdo-staff');
+    await p.settle(() => !!p.body.querySelector('select[name=role-scope]'));
+    p.put('select[name=role-scope]', 'lgu');
+    p.press('Save role');
+    await p.settle(() => p.text().includes('MSWDO Staff 2 has less than this role gave before, and would get all of it'));
+    expect(p.button('Give it to MSWDO Staff 2 now')).toBeUndefined();
+    p.press('Choose who');
+    await p.settle(() => !!p.button('Tick someone first'));
+    expect(p.text()).toContain('Less than the role gave before');
+    expect(calls('/staff/users/mswdo2/apply-role', 'POST').length).toBe(0);
+  });
+
+  it('offices that could not be read after a save: no one press, and People says so until they are read (R19)', async () => {
+    const opens = { sakuna: { subs: ['damage-and-needs'], items: { 'Damage & needs': ['View'] } } };
+    fa.db['roles'][0]['grant'] = structuredClone(opens);
+    holder['person'] = { tabs: structuredClone(opens) };
+    let down = true;
+    api.on((c) => {
+      if (c.path !== '/staff/damage-office-access' || c.method !== 'GET') return undefined;
+      return down ? envelope(503, 'UNAVAILABLE') : { status: 200, body: { items: [], offices: [], next_cursor: null } };
+    }, true);
+    const p = await open('/access/roles?id=mswdo-staff');
+    await p.settle(() => !!p.body.querySelector('select[name=role-scope]'));
+    p.put('select[name=role-scope]', 'lgu');
+    p.press('Save role');
+    await p.settle(() => p.text().includes("Their offices or emergency contacts couldn't be read: look under People"));
+    expect(p.button('Give it to MSWDO Staff 2 now')).toBeUndefined();
+    p.press('Choose who');
+    const unread = () => p.text().includes("couldn't be read, so a difference there isn't shown here.");
+    await p.settle(unread);
+    down = false;
+    p.press('Try again', 'app-role-people');
+    await p.settle(() => !unread() && p.button('Give it to MSWDO Staff 2 again')?.disabled === false);
+  });
+
+  it('saved and given under People: the bar of that save is not left standing on the next tab (R19)', async () => {
+    holder['person'] = { tabs: { tulong: { subs: ['applications'], items: {} } } };
+    const p = await open('/access/roles?id=mswdo-staff');
+    await p.settle(() => !!p.body.querySelector('select[name=role-scope]'));
+    p.put('select[name=role-scope]', 'lgu');
+    p.body.querySelector<HTMLButtonElement>('#rt-people')!.click();
+    await p.settle(() => !!p.body.querySelector('.folk') && p.button('Save role')?.disabled === false);
+    p.press('Save role');
+    await p.settle(() => p.button('Give it to MSWDO Staff 2 again')?.disabled === false);
+    p.press('Give it to MSWDO Staff 2 again');
+    await p.settle(() => p.text().includes('MSWDO Staff 2 has the role MSWDO staff now.') && p.text().includes('As the role'));
+    p.body.querySelector<HTMLButtonElement>('#rt-details')!.click();
+    await p.settle(() => !!p.body.querySelector('select[name=role-scope]'));
+    // It said "The person who holds it keeps what they have now", though they had just been given it.
+    expect(p.body.querySelector('.offer')).toBeNull();
+  });
+
   it('People says who has something else than the role gives now, and gives it again in one press (R5, R28)', async () => {
     const p = await open('/access/roles?id=mswdo-staff&tab=people');
     await p.settle(() => p.text().includes('Other pages or actions in Tulong'));
     expect(p.text()).toContain('1 person holds it. They have something else than it gives now.');
+    // Not before their offices and contacts were looked up as well.
+    await p.settle(() => p.button('Give it to MSWDO Staff 2 again')?.disabled === false);
     p.press('Give it to MSWDO Staff 2 again');
     await p.settle(() => p.text().includes('MSWDO Staff 2 has the role MSWDO staff now.') && p.text().includes('As the role'));
     expect(calls('/staff/users/mswdo2/apply-role', 'POST').length).toBe(1);

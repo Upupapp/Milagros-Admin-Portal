@@ -143,8 +143,11 @@ export interface FillOptions {
 const sameIds = (a: readonly string[] | null, b: readonly string[] | null) =>
   a === b || (!!a && !!b && a.length === b.length && [...a].sort().every((x, i) => x === [...b].sort()[i]));
 
-/** A role that brings its own office by itself leaves nothing to ask, unless an earlier role may have left another one there. */
-function comesAlone(role: RoleSetup, d: DomainSpec, from: RoleBefore | null | undefined): boolean {
+/**
+ * A role that brings its own office by itself leaves nothing to ask, unless an earlier role may have left another one there.
+ * Asked by the save and by the box before it.
+ */
+export function comesAlone(role: RoleSetup, d: DomainSpec, from: RoleBefore | null | undefined): boolean {
   if (!BRINGS_OFFICE.has(role.key ?? '') || (role.offices?.[d.key as RoleOfficeKey]?.mode ?? 'own') !== 'own') return false;
   const sameOffice = (from?.office ?? '').trim().toLowerCase() === (role.office ?? '').trim().toLowerCase();
   return !from || sameOffice || (!!from.tabs && !hasFunction({ superAdmin: false, tabs: from.tabs }, d));
