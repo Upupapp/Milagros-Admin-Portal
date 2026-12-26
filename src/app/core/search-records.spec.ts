@@ -76,6 +76,34 @@ describe('records in the search', () => {
     expect(s.search('other words')).toEqual([]);
   });
 
+  it('keeps the results of the Search page while a new word is typed in the box at the top (O9, 26 Dec 2026)', async () => {
+    const get = vi.fn((_p: string, o: { query: { q: string } }) => Promise.resolve({ items: [hit({ title: 'Found for ' + o.query.q })] }));
+    const s = setup(get);
+    s.askRecords('sample');
+    await vi.advanceTimersByTimeAsync(RECORDS_PAUSE);
+    s.askRecords('another', 'box');
+    expect(s.asking()).toBe(false);
+    await vi.advanceTimersByTimeAsync(RECORDS_PAUSE);
+    expect(s.search('sample').map((h) => h.title)).toEqual(['Found for sample']);
+    expect(s.suggest('another').map((h) => h.title)).toEqual(['Found for another']);
+    // Enter opens the page for the new word: what the box found is used, and typing on does not take it away.
+    s.askRecords('another');
+    s.askRecords('third', 'box');
+    await vi.advanceTimersByTimeAsync(RECORDS_PAUSE);
+    expect(s.search('another').map((h) => h.title)).toEqual(['Found for another']);
+    expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  it('asks once when Enter is pressed before the box has asked', async () => {
+    const get = vi.fn().mockResolvedValue({ items: [hit({})] });
+    const s = setup(get);
+    s.askRecords('sample', 'box');
+    s.askRecords('sample');
+    await vi.advanceTimersByTimeAsync(RECORDS_PAUSE);
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(s.search('sample')).toHaveLength(1);
+  });
+
   it('says when the records could not be searched, and keeps the pages', async () => {
     const s = setup(vi.fn().mockRejectedValue(new ApiError(0, 'NETWORK', 'lost')));
     s.askRecords('request');

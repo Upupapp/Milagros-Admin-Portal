@@ -130,7 +130,7 @@ export function publishedDays(words: unknown): number | null {
           <div class="wrap" style="gap: var(--s-2); align-items: center"><span class="ref">{{ r.reference_no }}</span><span [class]="'tag dot tone-' + tone(r.status)">{{ statusText(r.status) }}</span></div>
           <h2>{{ r.type_name }}</h2>
           <p class="bnote">{{ r.applicant_name }} · Brgy. {{ r.barangay }} · {{ sent(r) }}</p>
-          @if (r.status !== 'Rejected' && r.status !== 'Under Review') {
+          @if (!ended(r) && r.status !== 'Under Review') {
             <!-- The same step line as every other panel (owner, 16 Dec 2026, option B). -->
             <app-step-progress label="Progress of this request" [steps]="stageLabels" [states]="stageStates(r.status)" doneLabel="Released" />
           }
@@ -480,6 +480,10 @@ export class DokyuQueueBoard {
   /** A closed request is not waiting: the Waiting column shows when it closed, or a dash when the server does not say. */
   protected closed(r: RequestRow) {
     return CLOSED.has(r.status);
+  }
+  /** Ended without a release (cancelled, rejected, …): it has no step and nothing comes next; its status says it all. */
+  protected ended(r: RequestRow) {
+    return r.status !== 'Released' && (CLOSED.has(r.status) || r.status === 'Declined' || r.status === 'Expired');
   }
   protected closedOn(r: RequestRow) {
     const at = (r as RequestRow & { closed_at?: string | null }).closed_at;

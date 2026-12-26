@@ -14,6 +14,15 @@ export interface KpiDelta {
   tone: 'green' | 'rose' | 'slate' | 'gold';
 }
 
+/** One part of a figure made of two ("Tulong 1"), with the list that shows it; no link: plain text. */
+export interface KpiPart {
+  text: string;
+  link: string | null;
+  query?: Record<string, string> | null;
+  /** Where it leads, for screen readers ("Open applications"). */
+  words?: string;
+}
+
 /** A card's icon tone class (as the pages name them: `tone-brand-soft`, `tone-gold` …, or `blue`, `gold` …) to its colour. */
 const TONE: Record<string, string> = {
   'brand-soft': 'var(--brand)',
@@ -203,7 +212,10 @@ export class KpiChart {
             <span [class]="'chg ' + d.tone" [attr.title]="d.words || d.text">@if (d.words) { <span aria-hidden="true">{{ d.text }}</span><span class="sr-only">{{ d.words }}</span> } @else { {{ d.text }} }</span>
           }
         </span>
-        <span class="notes">
+        <span class="notes" [class.free]="parts().length">
+          @if (parts().length) {
+            <span class="parts">@for (p of parts(); track p.text) { @if (p.link) { <a class="part" [routerLink]="p.link" [queryParams]="p.query">{{ p.text }}<span class="sr-only">, {{ p.words }}</span></a> } @else { <span class="part">{{ p.text }}</span> } }</span>
+          }
           <span class="sub" [class.one]="tags().length" [attr.title]="noteTitle() || note() || null">{{ note() }}</span>
           @if (tags().length) { <span class="tags">@for (t of tags(); track t.text) { <span [class]="'tg ' + t.tone" [attr.title]="t.text">{{ t.text }}</span> }</span> }
         </span>
@@ -254,6 +266,9 @@ export class KpiChart {
     .chg.green { background: var(--green-50); color: var(--green); } .chg.rose { background: var(--rose-50); color: var(--rose); }
     .chg.slate { background: var(--slate-50); color: var(--slate); } .chg.gold { background: var(--gold-50); color: var(--gold-800); }
     .notes { display: flex; flex-direction: column; height: 2.7em; font-size: var(--fs-xs); line-height: 1.35; min-width: 0; }
+    /* Each part is a link of its own, tall enough to press. */
+    .notes.free { height: auto; min-height: 2.7em; }
+    .parts { display: flex; flex-wrap: wrap; gap: 0 var(--s-3); } .part { display: inline-flex; align-items: center; min-height: var(--s-6); color: var(--muted); } a.part { color: var(--brand-700); font-weight: 500; text-decoration: underline; }
     .sub { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
     .sub.one { -webkit-line-clamp: 1; }
     .tags { display: flex; gap: var(--s-1); min-width: 0; overflow: hidden; }
@@ -286,6 +301,8 @@ export class KpiCard {
   readonly chart = input(true);
   readonly chartLabel = input('');
   readonly emptyText = input('');
+  /** The figure's parts, each a link to its own list, in the note's place. Use with no `link`: a link can't hold links. */
+  readonly parts = input<readonly KpiPart[]>([]);
   /** The page the card opens; null: a card that leads nowhere is not a link. */
   readonly link = input<string | readonly unknown[] | null | undefined>(null);
   readonly query = input<Record<string, string> | null | undefined>(null);

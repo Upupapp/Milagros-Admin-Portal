@@ -656,11 +656,12 @@ function servicePage(d: ServiceDetail) {
 }
 
 describe('FE-18 (QA-02 LOW) a service page has no 1970 date and marks a sample fee as the app does', () => {
-  it('the seeded version reads Seeded; a real publish keeps its date', async () => {
+  it('the first version reads In the starting list; a real publish keeps its date', async () => {
     const t = servicePage(service());
     await until(() => t.text().includes('Publishing history'), t.tick);
     expect(t.text()).not.toContain('1970');
-    expect(t.text()).toContain('Seeded');
+    expect(t.text()).toContain('In the starting list');
+    expect(t.text()).not.toContain('Seeded');
     expect(t.text()).toContain('Published 16 Nov 2026 by Super Admin');
   });
   it('a service switched back on shows its fee and time as samples until it is published again', async () => {

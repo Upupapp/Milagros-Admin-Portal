@@ -359,10 +359,11 @@ export class LiveServicePage {
     const d = this.s();
     return d?.kind === 'dokyu' && d.sample_values && text && !/sample/i.test(text) ? text + SAMPLE_SUFFIX : sampleOnce(text);
   }
-  /** "Published 12 Nov 2026 by …"; a version from the starting catalogue has no real date, so it reads "Seeded". */
+  /** "Published 12 Nov 2026 by …"; a version from the starting catalogue has no real date, so it reads "In the starting list". */
   protected versionLine(v: ServiceDetail['versions'][number]) {
     if (!v.published_at) return 'Not published';
-    if (placeholderDate(v.published_at)) return v.published_by && v.published_by !== 'Seed' ? 'Published by ' + v.published_by : 'Seeded';
+    if (placeholderDate(v.published_at))
+      return v.published_by && v.published_by !== 'Seed' ? 'Published by ' + v.published_by : 'In the starting list';
     return 'Published ' + this.date(v.published_at) + (v.published_by ? ' by ' + v.published_by : '');
   }
 }

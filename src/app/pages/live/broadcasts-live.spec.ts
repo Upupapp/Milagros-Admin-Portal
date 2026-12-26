@@ -324,6 +324,11 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     click('Town fiesta'); // its panel stays open beside the cancel
     click('Cancel');
     expect(body.querySelector('[role=alertdialog] .btn.danger')).not.toBeNull();
+    // C24: only one of the two buttons starts with Cancel.
+    expect(Array.from(body.querySelectorAll('[role=alertdialog] button')).map((b) => b.textContent!.trim())).toEqual([
+      'Keep it',
+      'Cancel broadcast',
+    ]);
     click('Cancel broadcast', '[role=alertdialog] button');
     await settle(() => text().includes('The broadcast is cancelled.'));
     expect(body.querySelector('td .pill')!.textContent!.trim()).toBe('Cancelled');
