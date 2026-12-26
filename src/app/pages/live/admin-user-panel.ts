@@ -289,7 +289,7 @@ const emptyLists = (needs: readonly DomainSpec[]) =>
     .pen, .shut { display: inline-grid; place-items: center; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border: 0; border-radius: var(--r-pill); background: none; color: var(--brand-700); cursor: pointer; }
     .pen { margin: calc(-1 * var(--s-1)) 0 calc(-1 * var(--s-1)) var(--s-1); vertical-align: middle; } .shut { flex: none; color: var(--slate); }
     .pen:hover, .shut:hover { background: var(--brand-50); }
-    .upd { margin-left: var(--s-2); vertical-align: middle; }
+    h2 .upd { margin-left: var(--s-2); vertical-align: middle; }
     .body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); }
     .body > * { flex: none; margin: 0; }
     .note1, .quiet { margin: 0; color: var(--slate); } .quiet { color: var(--muted); }
@@ -299,7 +299,7 @@ const emptyLists = (needs: readonly DomainSpec[]) =>
     .rows { list-style: none; padding: 0; }
     .rows > li { display: grid; grid-template-columns: 8rem minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--s-2); padding: var(--s-2) 0; border-top: 1px solid var(--line); }
     .rows > li:last-child { border-bottom: 1px solid var(--line); }
-    .k { color: var(--muted); } .v { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; } .v:last-child { grid-column: 2 / -1; }
+    .k { color: var(--muted); } .v { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); min-width: 0; } .v:last-child { grid-column: 2 / -1; }
     .v b { font-weight: 500; font-size: var(--fs-md); color: var(--ink); }
     .s { flex: 1 1 100%; color: var(--muted); font-size: var(--fs-xs); line-height: 1.5; } .s.warn { color: var(--gold-800); }
     .word { min-height: var(--ctl-sm); padding: 0; border: 0; background: none; color: var(--brand-700); font: inherit; font-size: var(--fs-sm); font-weight: 500; text-decoration: none; text-align: left; cursor: pointer; }
