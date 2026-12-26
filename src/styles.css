@@ -829,6 +829,10 @@ label.field > .req-mark {
 .viewrow:has(> app-as-of) > app-board-tabs {
   margin-right: auto;
 }
+/* Nothing beside the way back yet (the page is still read, or couldn't be): it keeps its place at the left. */
+.viewrow > .pback:has(+ app-as-of) {
+  margin-right: auto;
+}
 .viewrow:has(> app-as-of) > .vfields {
   margin-left: 0;
 }
@@ -1312,6 +1316,8 @@ svg.icon {
   line-height: 1.5;
   color: var(--brand-100);
   max-width: 560px;
+  /* No single word on a line of its own. */
+  text-wrap: pretty;
 }
 .banner .chip {
   width: var(--ctl-lg);
