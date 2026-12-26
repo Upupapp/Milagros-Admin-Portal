@@ -2592,7 +2592,7 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
   });
 
   it('FI-35: open centers in the audience’s barangays add "Go to …" to What to do, once', async () => {
-    const { page } = await open('compose', live('Draft'));
+    const { page, el, fixture } = await open('compose', live('Draft'));
     page.draft.update((d) => ({ ...d, audience: 'communities', community_ids: ['c1'] }));
     page.centres.set([
       { id: 'e1', name: 'Sample covered court', barangay: 'Tawad', status: 'Open', left: 40 },
@@ -2603,8 +2603,17 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
     ]);
     expect(page.openCentres().map((c) => c.id)).toEqual(['e1', 'e2']);
     page.addCentre(page.openCentres()[0]);
+    expect(page.centreNote()).toBe('');
     page.addCentre(page.openCentres()[0]);
     expect(page.draft().protective_action).toBe('Go to Sample covered court, Tawad.');
+    // 26 Dec 2026: a press that adds nothing says why, until What to do is changed; a full box is not cut off in silence.
+    expect(page.centreNote()).toBe('Sample covered court is already in What to do.');
+    page.setField('protective_action', 'x'.repeat(1990));
+    expect(page.centreNote()).toBe('');
+    page.addCentre(page.openCentres()[0]);
+    expect(page.draft().protective_action).toBe('x'.repeat(1990));
+    fixture.detectChanges();
+    expect(text(el.querySelector('.ocpick [role=status]')!)).toBe('What to do has no room left. Shorten it, then press the center again.');
   });
 
   it('matrix S S2.75: a published advisory offers Write its replacement, also where nothing can replace it yet', async () => {
