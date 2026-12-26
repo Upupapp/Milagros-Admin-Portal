@@ -57,6 +57,7 @@ a:not(.btn) {
 }
 .parts {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-3);
 }
 .main,
@@ -88,6 +89,7 @@ fieldset {
 .fields {
   flex: 1;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-3) var(--s-4);
   align-content: space-between;
   min-width: 0;
@@ -115,6 +117,8 @@ select {
   background: var(--white);
   color: var(--ink);
   font-size: var(--fs-md);
+  /* The longest role titles don't fit a closed box: they end in "…", and the open list has them whole. */
+  text-overflow: ellipsis;
 }
 input:not([type='checkbox']):disabled,
 select:disabled {
