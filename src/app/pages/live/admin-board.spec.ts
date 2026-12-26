@@ -9,7 +9,7 @@ import { envelope, fakeBackend } from '../../../testing/fake-api';
 import { fakeAdmin } from '../../../testing/fake-admin';
 import { STAFF_ME } from '../../../testing/staff-me.fixtures';
 import { until } from '../../../testing/until';
-import { A5_AREAS, holderWords, setRoleHolderNames } from './admin-areas';
+import { A5_AREAS } from './admin-areas';
 
 describe('A5 admin lists from the server (API mode)', () => {
   let api: ReturnType<typeof fakeBackend>;
@@ -737,16 +737,5 @@ describe('A5 roles (API mode)', () => {
     await settle(() => !body.querySelector('.bar'));
     expect(group().value).toBe(theirs);
     expect(body.querySelector<HTMLSelectElement>('select[name=role-office]')!.value).toBe('Municipal Social Welfare');
-  });
-});
-
-describe('Roles: who holds a role, in words', () => {
-  afterEach(() => setRoleHolderNames([]));
-  it('names the holders it knows and counts the rest, never showing a record ID', () => {
-    setRoleHolderNames([['p-ce', 'Content Editor 1']]);
-    expect(holderWords([])).toBe('Nobody yet');
-    expect(holderWords(['p-ce'])).toBe('Content Editor 1');
-    expect(holderWords(['p-ce', 'synthetic-staging-admin-20261113'])).toBe('Content Editor 1 and 1 other staff member');
-    expect(holderWords(['x-1', 'x-2'])).toBe('2 staff members');
   });
 });

@@ -1,13 +1,10 @@
 import type { ContentItem } from '../../core/content-api';
-import { tabByKey } from '../../core/nav';
 import { Area, lines, nullIfBlank, orNot, s, taken, when } from './content-areas';
 import { fmtDate } from '../../core/dates';
 import { num } from '../../core/money';
 import { barangayHall } from '../../core/barangays';
 import { statusText, toneOf } from '../../core/status';
 import { codeProblem } from './template-help';
-import type { TabGrant } from '../../core/access';
-import { contactActionWords, contactActions } from '../../core/contacts-access';
 
 /**
  * A5 lists from the backend (API mode), on the same board as A4 content: Directory (offices, officials, barangay
@@ -44,47 +41,6 @@ const templateWords = (v: unknown) =>
     .replace(/\s*\(v\d+(\.\d+)*\)/g, '')
     .trim();
 const toNum = (v: unknown) => (s(v).trim() === '' ? undefined : Number(v));
-/** ["Residents · 2 pages", "Dokyu · 5 pages"…] from a role's grant tree: each section and how many of its pages. */
-function grantList(g: unknown): string[] {
-  if (!g || typeof g !== 'object') return [];
-  return Object.entries(g as Record<string, { subs?: string[] }>).map(([tab, v]) => {
-    const n = v.subs?.length ?? 0;
-    return (tabByKey(tab)?.label ?? tab) + ' · ' + n + (n === 1 ? ' page' : ' pages');
-  });
-}
-/** Flow 4 (17 Dec 2026): what a role lets its holders do with emergency contacts, in words. */
-function contactsBox(x: ContentItem): string {
-  const actions = contactActions(x['grant'] as Record<string, TabGrant> | undefined);
-  return actions.includes('View') ? contactActionWords(actions) + '.' : "Can't open emergency contacts.";
-}
-/** "Residents (2), Dokyu (5)…", or "No access yet". */
-function grantSummary(g: unknown): string {
-  return grantList(g).join(', ') || 'No access yet';
-}
-const scopeText = (x: ContentItem) => (x['scope'] === 'barangay' ? 'Own barangays' : 'Whole LGU');
-const holdersOf = (x: ContentItem) => (Array.isArray(x['holders']) ? (x['holders'] as unknown[]) : []);
-/** Flow 4 (17 Dec 2026): staff names by person ID, read by the Roles board, so "Held by" names people instead of IDs. */
-const HOLDER_NAMES = new Map<string, string>();
-export function setRoleHolderNames(names: Iterable<readonly [string, string]>) {
-  HOLDER_NAMES.clear();
-  for (const [id, name] of names) HOLDER_NAMES.set(id, name);
-}
-const holderName = (h: unknown) =>
-  typeof h === 'string' ? (HOLDER_NAMES.get(h) ?? '') : s((h as Record<string, unknown> | null)?.['name'] ?? '');
-/**
- * "Content Editor 1, MSWDO Staff 2", or "Content Editor 1 and 1 other staff member": a holder the staff list doesn't
- * name (an account this person can't see) is counted, never shown as its record ID (live test, 17 Dec 2026).
- */
-export function holderWords(holders: unknown[]): string {
-  const named = holders.map(holderName).filter(Boolean);
-  const other = holders.length - named.length;
-  if (!holders.length) return 'Nobody yet';
-  const rest = other ? other + (named.length ? ' other' : '') + (other === 1 ? ' staff member' : ' staff members') : '';
-  if (!named.length) return rest;
-  return rest ? named.join(', ') + ' and ' + rest : named.join(', ');
-}
-const kindText = (x: ContentItem) =>
-  x['built_in'] ? (x['customized_at'] ? 'Built-in, changed here on ' + fmtDate(s(x['customized_at'])) : 'Built-in') : 'Added here';
 
 const del = (noun: string, need: string) => ({
   verb: 'delete',
@@ -180,138 +136,6 @@ function reportThread(x: ContentItem): { who: string; text: string; at: string }
 }
 
 export const A5_AREAS: Record<string, Area> = {
-  roles: {
-    key: 'roles',
-    tab: 'access',
-    sub: 'roles',
-    item: 'Roles',
-    path: '/staff/roles',
-    title: 'Roles',
-    noun: 'role',
-    idKey: 'key',
-    listOnly: true,
-    search: true,
-    name: (x) => s(x['title']),
-    columns: [
-      { label: 'Role', keys: ['title'], value: (x) => s(x['title']) },
-      { label: 'Office', keys: ['office'], value: (x) => s(x['office']) },
-      { label: 'Level', keys: ['level'], value: (x) => s(x['level']), nowrap: true },
-      { label: 'Barangays', keys: ['scope'], value: scopeText, nowrap: true },
-      { label: 'Holders', keys: ['holders'], value: (x) => String(holdersOf(x).length), nowrap: true },
-    ],
-    // Owner's board 27 B (8 Dec 2026): a two-line list with a level filter; the chosen role large on the right.
-    master: {
-      sub: (x) => [s(x['office']).trim(), s(x['level']).trim()].filter(Boolean).join(' · '),
-      count: (x) => holdersOf(x).length,
-      countLabel: 'holder',
-      filter: { label: 'Filter by level', options: ['Elected', 'Head', 'Staff'], of: (x) => s(x['level']) },
-      chips: (x) => [
-        { text: kindText(x), tone: x['built_in'] ? 'slate' : 'gold', keys: ['built_in', 'customized_at'] },
-        ...(s(x['level']) ? [{ text: s(x['level']), tone: 'slate', keys: ['level'] }] : []),
-        { text: scopeText(x), tone: 'brand-soft', keys: ['scope'] },
-      ],
-      boxes: [
-        { label: 'Office', keys: ['office'], value: (x) => orNot(x['office']) },
-        { label: 'Group', keys: ['group'], value: (x) => orNot(x['group']) },
-        // Owner, 18 Dec 2026: the law behind a position is not shown on the role; it is kept in docs/ROLES.md and on
-        // the role's form (Legal basis), where a new role records where its title comes from.
-        {
-          label: 'Held by',
-          keys: ['holders'],
-          value: (x) => holderWords(holdersOf(x)),
-        },
-        { label: 'Note', keys: ['note'], value: (x) => orNot(x['note']) },
-        { label: 'With emergency contacts', keys: ['grant'], value: contactsBox },
-      ],
-      // Owner, 18 Dec 2026: a role carries what it can do; it is set here, once, not on each person.
-      tags: {
-        label: 'What this role can do',
-        keys: ['grant'],
-        of: (x) => grantList(x['grant']),
-        none: 'Nothing yet. Press Change to choose what this role can do.',
-        change: (x) => ({
-          link: '/access/roles',
-          query: { id: s(x['key']), tab: 'access' },
-          label: 'Change what ' + s(x['title']) + ' can do',
-        }),
-      },
-      icon: 'shield',
-      search: 'Search roles or offices',
-      pageSize: 8,
-    },
-    facts: [
-      { label: 'Office', keys: ['office'], value: (x) => orNot(x['office']) },
-      { label: 'Group', keys: ['group'], value: (x) => orNot(x['group']) },
-      { label: 'Access', keys: ['grant'], value: (x) => grantSummary(x['grant']) },
-      {
-        label: 'Held by',
-        keys: ['holders'],
-        value: (x) => holderWords(holdersOf(x)),
-      },
-      {
-        label: 'Kind',
-        keys: ['built_in', 'customized_at'],
-        value: (x) =>
-          x['built_in'] ? (x['customized_at'] ? 'Built-in, changed here on ' + fmtDate(s(x['customized_at'])) : 'Built-in') : 'Added here',
-      },
-      { label: 'Note', keys: ['note'], value: (x) => orNot(x['note']) },
-    ],
-    fields: [
-      { key: 'title', label: 'Title', type: 'text', required: true, min: 2, max: 120 },
-      { key: 'office', label: 'Office', type: 'text', max: 120 },
-      { key: 'group', label: 'Group', type: 'text', max: 80 },
-      { key: 'level', label: 'Level', type: 'select', options: ['Staff', 'Head', 'Elected'] },
-      {
-        key: 'scope',
-        // Same word as a person's Barangays row in Admin users (owner, 18 Dec 2026: one vocabulary in Access control).
-        label: 'Barangays',
-        type: 'select',
-        options: ['lgu', 'barangay'],
-        optionLabel: (v) => (v === 'barangay' ? "Only each person's own barangays" : 'Whole LGU'),
-      },
-      {
-        key: 'basis',
-        label: 'Legal basis (optional)',
-        type: 'text',
-        max: 240,
-        hint: 'The law or ordinance that creates this position, so its title can be checked. Not shown on the role.',
-      },
-      { key: 'note', label: 'Note', type: 'textarea', max: 500 },
-    ],
-    createNeed: 'Grant',
-    editNeed: 'Grant',
-    values: (x) => ({
-      title: x['title'] ?? '',
-      office: x['office'] ?? '',
-      group: x['group'] ?? '',
-      level: x['level'] ?? 'Staff',
-      scope: x['scope'] ?? 'lgu',
-      basis: x['basis'] ?? '',
-      note: x['note'] ?? '',
-    }),
-    body: (v, creating) => ({
-      title: s(v['title']).trim(),
-      office: s(v['office']).trim(),
-      group: s(v['group']).trim(),
-      level: v['level'] || 'Staff',
-      scope: v['scope'] || 'lgu',
-      basis: s(v['basis']).trim(),
-      note: nullIfBlank(v['note']),
-      ...(creating ? { grant: {} } : {}),
-    }),
-    actions: [
-      {
-        verb: 'delete',
-        label: 'Delete',
-        need: 'Revoke',
-        danger: true,
-        when: (x) => !x['built_in'],
-        done: 'The role was deleted.',
-        confirm: (x) => `Delete the role "${s(x['title'])}"? People who hold it must be given another role first. This cannot be undone.`,
-      },
-    ],
-    empty: 'No roles yet.',
-  },
   offices: {
     key: 'offices',
     tab: 'directory',

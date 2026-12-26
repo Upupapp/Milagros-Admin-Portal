@@ -11,8 +11,7 @@ import { pageFor } from '../../core/pages';
 import { isConflict } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
-import { Pager, pageOf } from '../pager';
-import { A5_AREAS, setRoleHolderNames } from './admin-areas';
+import { A5_AREAS } from './admin-areas';
 import { AREAS, Action, Area, Column, Field, appStatus, plural } from './content-areas';
 import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
 import { LGU_SOURCE } from './balita-data';
@@ -24,7 +23,7 @@ import { Toasts } from '../../core/toast';
 import { dateTime, fmtDate, shownFrom } from '../../core/dates';
 import { phaseTone, toneOf } from '../../core/status';
 import { searchAsYouType } from '../../core/search-as-you-type';
-import { holdsAll, holdsAny, lineAround, markWords, queryWords, textHas } from '../../core/text-match';
+import { holdsAll, holdsAny, lineAround, markWords, queryWords } from '../../core/text-match';
 
 /**
  * One A4 content page in API mode (Balita, app content, Sakuna, Resident IDs), driven by its {@link Area}.
@@ -50,78 +49,8 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
     TemplateHelp,
     NgTemplateOutlet,
     RouterLink,
-    Pager,
   ],
   template: `
-    @if (area.master; as m) {
-    <!-- Owner (17 Dec 2026, "tidy up this UI"): Roles has the same green banner as every other page, its New role
-         button and count inside it, and the Access control tabs under it (drawn by the banner). -->
-    <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [action]="canCreate() ? 'New ' + area.noun : ''" (act)="startNew()">
-      @if (readAt()) { <span inBanner class="pill plain on-brand bcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span> }
-      @if (m.link; as l) { <a inBanner class="btn light" [routerLink]="l.to">{{ l.label }}</a> }
-    </app-page-frame>
-    @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
-    @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
-    @if (conflict()) { <p class="note warn" role="status">{{ conflict() }}</p> }
-    <div class="master rise d2">
-      <section class="card mlist" aria-labelledby="cb-h" [attr.aria-busy]="loading()">
-        <h2 id="cb-h" class="sr-only">{{ area.title }}</h2>
-        <div class="mbar">
-          <label class="srch msearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ area.title }}</span><input type="search" [value]="q()" (input)="search.typed($any($event.target).value)" (change)="search.now($any($event.target).value)" (keyup.enter)="search.now($any($event.target).value)" [placeholder]="m.search" /></label>
-          <app-pager [total]="levelRows().length" [size]="m.pageSize" [(page)]="mpage" [label]="'Pages of ' + plural(area.noun)" />
-        </div>
-        <div class="seg segbar fill" role="group" [attr.aria-label]="m.filter.label">
-          @for (o of ['All'].concat(m.filter.options); track o) { <button type="button" [class.on]="level() === o" [attr.aria-pressed]="level() === o" (click)="setLevel(o)">{{ o }}</button> }
-        </div>
-        <app-list-state [loading]="loading()" [error]="error()" [count]="levelRows().length" [what]="area.title.toLowerCase()" [empty]="filtered() || level() !== 'All' ? 'Nothing matches these filters.' : area.empty" (retry)="load()" />
-        @if (levelRows().length) {
-          <ul class="mrows">
-            @for (x of masterPage(); track x.id) {
-              <li><button type="button" class="mrow" [class.on]="x.id === picked()?.id" [attr.aria-pressed]="x.id === picked()?.id" (click)="pick(x)">
-                <span class="mt"><span class="mname">{{ area.name(x) || 'Untitled' }}</span><span class="msub">{{ m.sub(x) }}</span></span>
-                <span class="mcount" [attr.aria-label]="m.count(x) + ' ' + (m.count(x) === 1 ? m.countLabel : plural(m.countLabel))"><app-icon name="user" [size]="14" />{{ m.count(x) }}</span>
-              </button></li>
-            }
-          </ul>
-          @if (next()) { <div class="wrap" style="justify-content: center"><button type="button" class="btn" [disabled]="loading()" (click)="more()">{{ loading() ? 'Loading…' : 'Show more' }}</button></div> }
-        }
-      </section>
-      <div class="mside">
-        @if (editing(); as ed) {
-          <ng-container [ngTemplateOutlet]="editorTpl" [ngTemplateOutletContext]="{ $implicit: ed }" />
-        } @else if (picked(); as x) {
-          <section class="card side big" aria-labelledby="pk-h">
-            <div class="dtop">
-              <span class="dic" aria-hidden="true"><app-icon [name]="m.icon" [size]="20" /></span>
-              <div class="dtitle">
-                <h2 id="pk-h">{{ area.name(x) || 'Untitled' }}</h2>
-                <div class="chips">@for (c of m.chips(x); track c.text) { <span [class]="'pill plain tone-' + c.tone">{{ c.text }}</span>@if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> } }</div>
-              </div>
-              <div class="dact">
-                @if (canEdit(x)) { <button type="button" class="btn" [disabled]="busy()" (click)="startEdit(x)"><app-icon name="edit" [size]="16" />Edit</button> }
-                @for (a of actionsFor(x); track a.label) {
-                  <button type="button" class="btn" [class.primary]="!!a.primary?.(x) && allowed(a) && !a.danger" [class.danger]="a.danger && !a.primary?.(x)" [class.off]="!allowed(a)" [disabled]="busy() || !allowed(a)" [attr.title]="allowed(a) ? null : 'Your access does not include ' + a.need" (click)="choose(x, a)">@if (!allowed(a)) { <app-icon name="lock" [size]="14" /> } @else if (a.danger) { <app-icon name="trash" [size]="16" /> }{{ a.label }}</button>
-                }
-              </div>
-            </div>
-            <dl class="boxes">
-              @for (c of m.boxes; track c.label) { <div><dt>{{ c.label }}</dt><dd [class.unset]="['Not recorded', 'Nobody yet'].includes(show(c, x))">{{ show(c, x) }}@if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }</dd></div> }
-            </dl>
-            @if (m.tags; as t) {
-              <div class="tags"><div class="thead"><h3>{{ t.label }}@if (isUpdated(x, t.keys)) { <span class="pill tone-gold upd">Updated</span> }</h3>@if (t.change && canEdit(x)) { <a class="btn small" [routerLink]="t.change(x).link" [queryParams]="t.change(x).query" [attr.aria-label]="t.change(x).label">Change</a> }</div>
-                <div class="chips">@for (g of t.of(x); track g) { <span class="pill plain tone-brand-soft tag">{{ g }}</span> } @empty { <span class="muted">{{ t.none }}</span> }</div>
-              </div>
-            }
-            @if (locked(x).length) { <p class="muted">You can view this, but your access does not include: {{ locked(x).join(', ') }}.</p> }
-            @if (!canEdit(x) && !actionsFor(x).length) { <p class="muted">{{ nothingToDo() }}</p> }
-            @if (m.foot) { <p class="muted mfoot">{{ m.foot }}</p> }
-          </section>
-        } @else if (levelRows().length) {
-          <section class="card side"><p class="muted">Choose a {{ area.noun }} to see it here.</p></section>
-        }
-      </div>
-    </div>
-    } @else {
     <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [pillAfter]="!!area.bannerPill" [action]="canCreate() ? 'New ' + area.noun : privacyTools()?.canRecord() ? 'Record a request' : ''" (act)="canCreate() ? startNew() : privacyTools()?.start()">
       @if (area.bannerPill) { <span inBanner class="pill plain on-brand">{{ area.bannerPill }}</span> }
       <!-- Owner (11 Dec 2026): with no tabs or search, the count goes in the banner instead of a row of its own. -->
@@ -222,7 +151,6 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
         </section>
       }
     </div>
-    }
     <ng-template #editorTpl let-ed>
         <section class="card stack side" aria-labelledby="ed-h">
           <h2 id="ed-h" tabindex="-1">{{ ed.id ? 'Edit ' + area.noun : 'New ' + area.noun }}</h2>
@@ -327,49 +255,8 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
     .lbl { white-space: normal; } .hint { font-size: var(--fs-xs); }
     .field.full { width: 100%; }
     .btn.step, .side .btn { justify-content: center; } .btn.off { background: var(--paper); color: var(--muted); }
-    /* List and detail (owner's board 27 B, 8 Dec 2026). */
-    .sp { flex: 1; }
     .lnk { display: inline-flex; align-items: center; gap: var(--s-1); color: var(--brand-700); font-weight: 500; text-decoration: none; }
     .lnk:hover { text-decoration: underline; }
-    .master { display: grid; grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
-    .mlist { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
-    /* The search and, at its right end, the pager: one row (owner, 11 Dec 2026). */
-    .mbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-    .msearch { flex: 1 1 12rem; display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--muted); }
-    .msearch:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
-    .mlist .msearch input[type='search'] { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; background: transparent; font-size: var(--fs-sm); color: var(--ink); }
-    .srch input:focus { outline: none; }
-    .mrows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
-    .mrow { width: 100%; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); border: 1px solid transparent; border-radius: var(--r-md); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-    .mrow:hover { background: var(--brand-50); }
-    .mrow.on { background: var(--brand-50); border-color: var(--brand-200); }
-    .mrow.on .mname { color: var(--brand-700); }
-    .mt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); }
-    .mname { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .msub { font-size: var(--fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .mcount { flex: none; display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
-    .mside { min-width: 0; display: flex; flex-direction: column; }
-    .big { gap: var(--s-4); }
-    .dtop { display: flex; align-items: flex-start; gap: var(--s-3); padding-bottom: var(--s-3); border-bottom: 1px solid var(--line); }
-    .dic { flex: none; width: var(--ctl-lg); height: var(--ctl-lg); border-radius: var(--r-pill); display: inline-flex; align-items: center; justify-content: center; background: var(--brand-50); color: var(--brand-700); }
-    .dtitle { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-1); }
-    .dtitle h2 { font-size: var(--fs-xl); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
-    .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); }
-    .dact { flex: none; display: flex; flex-wrap: wrap; gap: var(--s-2); }
-    .dact .btn { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl); }
-    .boxes { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
-    .boxes > div { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); min-width: 0; }
-    /* No dead space: a lone last box takes the whole row. */
-    .boxes > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
-    .boxes dt { font-size: var(--fs-xs); color: var(--muted); }
-    .boxes dd { margin: 0; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
-    .boxes dd.unset { font-weight: 400; color: var(--slate); }
-    .tags { display: flex; flex-direction: column; gap: var(--s-2); }
-    .tags h3 { font-size: var(--fs-sm); font-weight: 500; color: var(--slate); }
-    .tags .thead { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
-    .tag { font-size: var(--fs-sm); }
-    .mfoot { margin-top: var(--s-2); font-size: var(--fs-xs); }
-    @media (max-width: 960px) { .master { grid-template-columns: minmax(0, 1fr); } .dtop { flex-wrap: wrap; } }
     @media (max-width: 600px) { .boxes { grid-template-columns: minmax(0, 1fr); } }`,
 })
 export class LiveContentBoard {
@@ -468,18 +355,6 @@ export class LiveContentBoard {
     }
     return [...first, ...then];
   });
-  /** List and detail (owner's board 27 B): the level filter, and the page of the two-line list. */
-  protected readonly level = signal('All');
-  protected readonly mpage = signal(0);
-  /** The loaded rows that match the search (name or second line; also here, as the list reads them all) and the level. */
-  protected readonly levelRows = computed(() => {
-    const m = this.area.master;
-    if (!m) return this.items();
-    return this.items().filter(
-      (x) => (this.level() === 'All' || m.filter.of(x) === this.level()) && textHas(`${this.area.name(x)} ${m.sub(x)}`, this.q()),
-    );
-  });
-  protected readonly masterPage = computed(() => pageOf(this.levelRows(), this.mpage(), this.area.master?.pageSize ?? 10).rows);
   private readonly me = computed(() => this.access.current());
   protected readonly canCreate = computed(() => !!this.area.createNeed && !!this.area.fields && this.may(this.area.createNeed));
   protected readonly fieldsShown = computed(() => (this.area.fields ?? []).filter((f) => f.showWhen?.(this.vals()) ?? true));
@@ -512,15 +387,6 @@ export class LiveContentBoard {
       const id = m.get('open');
       if (id && !this.deepLink) void this.openRecord(id);
     });
-    // Live run (18 Dec 2026): after a search or a level, the open role is one the list still shows (the first), never a
-    // role the list has just hidden.
-    effect(() => {
-      if (!this.area.master) return;
-      const rows = this.levelRows(),
-        p = untracked(() => this.picked());
-      if (untracked(() => this.editing())) return;
-      if (rows.length && (!p || !rows.some((x) => x.id === p.id))) untracked(() => this.picked.set(rows[0]));
-    });
     if (
       (this.area.fields ?? []).some((f) => f.optionsFrom === 'categories') ||
       [...this.area.columns, ...this.area.facts].some((c) => c.lookup === 'categories')
@@ -533,16 +399,8 @@ export class LiveContentBoard {
       }
       this.me();
       if (this.area.scoped) this.access.scopeFilter();
-      untracked(() => {
-        this.mpage.set(0);
-        void this.load();
-      });
+      untracked(() => void this.load());
     });
-  }
-
-  protected setLevel(o: string) {
-    this.level.set(o);
-    this.mpage.set(0);
   }
 
   /** The next page (v1.1.3 paging). */
@@ -561,25 +419,6 @@ export class LiveContentBoard {
     return JSON.stringify([this.me().id, this.access.scopeFilter(), here ? '' : this.status(), here ? '' : this.q().trim()]);
   }
 
-  /** Roles: the holders' names (Admin users), when this person may read them; their IDs stay otherwise. */
-  private holderNamesRead = false;
-  private async readHolderNames() {
-    if (this.holderNamesRead || !canOpenSub(this.access.current(), 'access', 'admin-users')) return;
-    this.holderNamesRead = true;
-    // Every page of the staff list (up to 10 pages of 50), so no holder is left unnamed because the list was long.
-    const names: (readonly [string, string])[] = [];
-    let cursor: string | undefined;
-    for (let i = 0; i < 10; i++) {
-      const r = await this.api.list('/staff/users', { limit: 50, cursor }).catch(() => null);
-      if (!r) break;
-      names.push(...r.items.map((u) => [String(u['person_id']), String(u['name'])] as const));
-      if (!r.next_cursor) break;
-      cursor = r.next_cursor;
-    }
-    if (!names.length) return;
-    setRoleHolderNames(names);
-    this.items.update((all) => [...all]);
-  }
   /**
    * Reads the list, or its next page; true when that worked. A read that fails takes nothing away (26 Dec 2026): the rows
    * stay, with since when they are from. They go only when they answer another question (another person, tab or search) or
@@ -601,7 +440,6 @@ export class LiveContentBoard {
         cursor: cursor ?? undefined,
       });
       if (!current()) return false;
-      if (this.area.key === 'roles' && !cursor) void this.readHolderNames();
       const k = this.area.idKey;
       const rows = k ? r.items.map((x) => ({ ...x, id: String(x[k]) })) : r.items;
       this.items.update((all) => (cursor ? [...all, ...rows.filter((x) => !all.some((y) => y.id === x.id))] : rows));
@@ -622,7 +460,6 @@ export class LiveContentBoard {
       this.deepLink = null;
       if (dl?.create && this.canCreate()) this.startNew();
       else if (dl?.id) await this.openRecord(dl.id, current);
-      else if (this.area.master && !this.picked() && !this.editing() && rows.length) this.picked.set(rows[0]);
       return true;
     } catch (e) {
       if (!current()) return false;
