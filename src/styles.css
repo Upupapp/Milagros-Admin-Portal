@@ -659,8 +659,9 @@ label.field > .req-mark {
     background-color 0.15s ease,
     color 0.15s ease;
 }
-.segbar > button:not(.on):hover,
-.segbar > a:not(.on):hover,
+/* The chosen one keeps its green under the mouse, and on a phone after the tap that chose it, however it is marked
+   (26 Dec 2026: it turned pale and its number vanished). */
+.segbar > :is(button, a):not(.on, [aria-pressed='true'], [aria-current='page'], [aria-selected='true']):hover,
 .segbar > .segmore:not(.on) > summary:hover {
   color: var(--ink);
   background: var(--paper);
@@ -692,7 +693,8 @@ label.field > .req-mark {
 }
 .segbar > .on .n,
 .segbar > [aria-pressed='true'] .n,
-.segbar > [aria-current='page'] .n {
+.segbar > [aria-current='page'] .n,
+.segbar > [aria-selected='true'] .n {
   color: var(--brand-100);
 }
 /* A bar that fills its row, its options sharing the width evenly. */
