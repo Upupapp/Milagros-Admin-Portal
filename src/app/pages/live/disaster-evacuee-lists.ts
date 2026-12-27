@@ -84,7 +84,7 @@ const notesOf = (r: EvacueeRecord) =>
               <thead><tr><th scope="col">Name</th><th scope="col">Relationship</th><th scope="col">Date of birth</th><th scope="col">Sex</th><th scope="col">Center</th><th scope="col">Notes</th><th scope="col">In the registry</th></tr></thead>
               <tbody>@for (r of list.items(); track r.id) {
                 <tr [class.head]="r.is_head">
-                  <td>{{ nameOf(r) }}@if (r.is_head) { <span class="tag tone-blue">Head</span> }</td>
+                  <td>{{ nameOf(r) }} @if (r.is_head) { <span class="tag tone-blue">Head</span> }</td>
                   <td data-label="Relationship">{{ r.relationship ?? 'Not recorded' }}</td><td data-label="Date of birth">{{ r.birthdate ? day(r.birthdate) : 'Not recorded' }}</td><td data-label="Sex">{{ r.sex ?? 'Not recorded' }}</td><td data-label="Center">{{ centreName(r.centre) }}</td>
                   <td data-label="Notes">@for (n of notesOf(r); track n) { <span class="tag tone-slate">{{ n }}</span> } @empty { – }</td>
                   <td data-label="In the registry">{{ r.person_link ? 'Yes' : '–' }}</td>

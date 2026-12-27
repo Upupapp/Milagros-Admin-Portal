@@ -74,7 +74,7 @@ export const commentTotal = (all: readonly StaffComment[]) =>
                 <label><span class="sr-only">Edit the comment</span><textarea rows="2" [value]="editText()" [disabled]="busy()" (input)="editText.set($any($event.target).value)"></textarea></label>
                 <div class="acts pad"><button type="button" class="btn small primary" [disabled]="busy() || !editText().trim() || editText().trim().length > max" (click)="saveEdit(c)">{{ busy() ? 'Saving…' : 'Save comment' }}</button><button type="button" class="btn small" [disabled]="busy()" (click)="editing.set(null)">Cancel</button></div>
               } @else {
-                <div class="bub" [class.lgu]="c.by_lgu"><b class="who">{{ c.by_lgu ? source() || 'The Municipality' : c.author }}@if (c.by_lgu) { <span class="pill plain tone-brand-soft">LGU</span> }</b><span class="body">{{ c.body }}</span></div>
+                <div class="bub" [class.lgu]="c.by_lgu"><b class="who">{{ c.by_lgu ? source() || 'The Municipality' : c.author }} @if (c.by_lgu) { <span class="pill plain tone-brand-soft">LGU</span> }</b><span class="body">{{ c.body }}</span></div>
               }
               @if (c.status === 'Hidden') {
                 <span class="muted why"><span class="pill tone-slate">Hidden</span> Hidden by {{ c.moderated_by || 'staff' }}@if (c.moderation_reason) { · {{ c.moderation_reason }} }</span>

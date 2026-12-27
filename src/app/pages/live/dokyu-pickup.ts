@@ -73,7 +73,7 @@ const PAGE = 10;
               <td>{{ x.barangay }}</td>
               <td>{{ x.pickup || 'Not recorded' }}</td>
               <td class="nowrap">{{ date(x.since) }}</td>
-              <td>@if (x.status === 'Released') { Released@if (x.released_to) { <span class="muted"> to {{ x.released_to }}</span> } } @else { {{ statusText(x.status) }} }</td>
+              <td>@if (x.status === 'Released') { Released @if (x.released_to) { <span class="muted"> to {{ x.released_to }}</span> } } @else { {{ statusText(x.status) }} }</td>
               <td>@if (x.can_release) { <a class="btn small" [routerLink]="['/requests/dokyu', x.id]">Release<span class="sr-only">: {{ x.reference_no }}</span></a> }</td>
             </tr>
           }</tbody>

@@ -80,7 +80,7 @@ const PAGE = 50;
               <td class="nw" style="font-weight: 500; color: var(--ink)">{{ p.ref }}@if (p.or_number) { <span class="muted or">OR no. {{ p.or_number }}</span> }</td>
               <td class="nw">@if (canOpen(p)) { <a class="link" [routerLink]="['/requests', kindOf(p), p.request_id]">{{ p.request_reference }}</a> } @else { {{ p.request_reference }} }</td>
               <td>{{ serviceOf(p) }}</td><td>{{ p.barangay }}</td><td>{{ p.method }}</td>
-              <td>{{ p.amount }}@if (p.refunded_centavos) { <span class="muted"> · {{ cash(p.refunded_centavos) }} refunded</span> }</td>
+              <td>{{ p.amount }} @if (p.refunded_centavos) { <span class="muted"> · {{ cash(p.refunded_centavos) }} refunded</span> }</td>
               <td><span [class]="'pill tone-' + tone(p.status)">{{ label(p.status) }}</span></td>
               <td class="nw">{{ date(p.paid_at || p.created_at) }}</td>
               <td style="text-align: right; white-space: nowrap">

@@ -152,7 +152,7 @@ class ReportLeft {
       </div>
     </section>
     @if (figuresIgnore() && view() === 'list') { <p class="bnote" role="status">{{ figuresIgnore() }}</p> }
-    @if (figuresNote(); as why) { <p class="bnote dfor" role="status">{{ why }}@if (aError()) { <button type="button" class="btn small" [disabled]="aLoading()" (click)="loadAnalytics()">Try again</button> }</p> }
+    @if (figuresNote(); as why) { <p class="bnote dfor" role="status">{{ why }} @if (aError()) { <button type="button" class="btn small" [disabled]="aLoading()" (click)="loadAnalytics()">Try again</button> }</p> }
 
     @if (view() === 'summary') {
       <section class="bcard" aria-labelledby="ir-sum" [attr.aria-busy]="aLoading()">

@@ -80,7 +80,7 @@ function savedSlots(c: Row | null | undefined): string[] {
               } @else {
                 @if (c.team?.members?.length) {
                   <ul class="members">@for (m of c.team!.members; track m.person_id) {
-                    <li [class.lead]="m.role === 'leader'"><span class="role">{{ m.role === 'leader' ? 'Team leader' : 'Member' }}</span><span>{{ m.name }}@if (m.title) { <span class="t"> · {{ m.title }}</span> }</span></li>
+                    <li [class.lead]="m.role === 'leader'"><span class="role">{{ m.role === 'leader' ? 'Team leader' : 'Member' }}</span><span>{{ m.name }} @if (m.title) { <span class="t"> · {{ m.title }}</span> }</span></li>
                   }</ul>
                 } @else { <p class="bempty">No team yet for this center.</p> }
                 @if (d.disaster.state === 'completed') { <p class="bnote">This disaster is completed, so its teams can no longer change.</p> }

@@ -194,7 +194,7 @@ export function requestError(e: unknown): string {
           @switch (panel()) {
             @case ('details') {
               <dl class="facts">
-                <div><dt>Resident</dt><dd>{{ d.applicant_name }}@if (d.imported && !d.imported.linked) { <span class="muted"> · not linked to a resident yet</span> }</dd></div>
+                <div><dt>Resident</dt><dd>{{ d.applicant_name }} @if (d.imported && !d.imported.linked) { <span class="muted"> · not linked to a resident yet</span> }</dd></div>
                 <div><dt>Barangay</dt><dd>{{ d.barangay }}</dd></div>
                 @if (d.request?.purpose && !purposeInAnswers()) { <div><dt>Purpose</dt><dd>{{ d.request?.purpose }}</dd></div> }
                 <div><dt>Handled by</dt><dd>{{ d.handled_by === 'barangay' ? 'Barangay hall' : d.request?.office || 'Municipal office' }}</dd></div>

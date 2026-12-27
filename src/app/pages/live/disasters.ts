@@ -221,7 +221,7 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
           </div>
         </section>
         @if (!openShown().length && !doneShown().length) {
-          <p class="bnote" role="status">{{ noneLine() }}@if (show() !== 'all') { <button type="button" class="btn small" (click)="pick('all')">Show all disasters</button> }</p>
+          <p class="bnote" role="status">{{ noneLine() }} @if (show() !== 'all') { <button type="button" class="btn small" (click)="pick('all')">Show all disasters</button> }</p>
         }
       }
       @if (openShown().length) {
@@ -431,7 +431,7 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
                       @if (finalLinks(f, it); as ls) { @if (ls.length) { <div class="fa">@for (l of ls; track l.label) { <a class="btn small" [routerLink]="l.link" [queryParams]="l.query">{{ l.label }}</a> }</div> } }
                     </li>
                   }</ul>
-                  @if (savedSay(); as s) { <p class="bnote" role="status">{{ s }}@if (saved()?.state === 'failed') { <button type="button" class="btn small" (click)="loadSaved()">Try again</button> }</p> }
+                  @if (savedSay(); as s) { <p class="bnote" role="status">{{ s }} @if (saved()?.state === 'failed') { <button type="button" class="btn small" (click)="loadSaved()">Try again</button> }</p> }
                   }
                 </section>
               }
@@ -479,7 +479,7 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
                     <li><span class="bn">{{ c.name }}</span><span class="bv">{{ c.present ?? 'Not counted' }}@if (c.capacity !== null) { of {{ c.capacity }} }</span></li>
                   }</ul>
                 }
-              } @else if (evacSay()) { <p class="bempty" role="status">{{ evacSay() }}@if (evacFailed()) { <button type="button" class="btn small" (click)="loadEvacuation()">Try again</button> }</p> }
+              } @else if (evacSay()) { <p class="bempty" role="status">{{ evacSay() }} @if (evacFailed()) { <button type="button" class="btn small" (click)="loadEvacuation()">Try again</button> }</p> }
               <!-- Live run H2.ADM.2 (25 Dec 2026): the center directory opens with Center profiles only. -->
               @if (opens('centre-profiles')) { <a routerLink="/sakuna/evacuation-centres">See today’s counts in Evacuation centers</a> }
               @if (opens('evacuee-monitoring')) { <a routerLink="/sakuna/evacuee-monitoring">Open Evacuee monitoring</a> }

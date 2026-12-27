@@ -240,7 +240,7 @@ type View = 'grid' | 'list' | 'map';
       </div>
     </div>
     <app-barangay-chips [options]="brgyOptions()" />
-    @if (countsNote()) { <p class="notice warn" role="status">{{ countsNote() }}@if (countsFailed()) { <button type="button" class="btn small" [disabled]="busy()" (click)="load()">Try again</button> }</p> }
+    @if (countsNote()) { <p class="notice warn" role="status">{{ countsNote() }} @if (countsFailed()) { <button type="button" class="btn small" [disabled]="busy()" (click)="load()">Try again</button> }</p> }
     <app-list-state [loading]="loading()" [error]="error()" [count]="shown().length" what="evacuation centers"
       [empty]="emptyText()" [icon]="cards().length ? 'sliders' : 'building'"
       [hint]="cards().length ? '' : 'Centers you add show up here.'" (retry)="load()" />

@@ -166,7 +166,7 @@ const SECTION_ICON: Record<string, string> = {
           <div class="scroll-x"><table class="q"><caption class="sr-only">Newest active incidents</caption>
             <thead><tr><th scope="col">Reference</th><th scope="col">Type</th><th scope="col">Barangay</th><th scope="col">Phase</th><th scope="col">Updated</th></tr></thead>
             <tbody>@for (r of queue(); track r.id) {
-              <tr><td>@if (r.link) { <a [routerLink]="r.link">{{ r.ref }}</a> } @else { {{ r.ref }} }</td><td>{{ r.type }}@if (r.sos) { <span class="pill tone-rose plain">SOS</span> }</td><td>{{ r.barangay }}</td>
+              <tr><td>@if (r.link) { <a [routerLink]="r.link">{{ r.ref }}</a> } @else { {{ r.ref }} }</td><td>{{ r.type }} @if (r.sos) { <span class="pill tone-rose plain">SOS</span> }</td><td>{{ r.barangay }}</td>
                 <td><span [class]="'pill plain ' + r.tone">{{ r.phase }}</span></td><td class="muted">{{ r.when }}</td></tr>
             }</tbody>
           </table></div>

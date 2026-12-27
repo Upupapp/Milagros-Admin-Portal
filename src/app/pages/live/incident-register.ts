@@ -78,7 +78,7 @@ export interface DisasterName {
       desc="Reports from residents and staff, newest first." />
 
     @if (figuresIgnore() && view() === 'list') { <p class="muted" role="status">{{ figuresIgnore() }}</p> }
-    @if (figuresNote(); as why) { <p class="muted wrap" role="status">{{ why }}@if (aError()) { <button type="button" class="btn small" [disabled]="aLoading()" (click)="loadAnalytics()">Try again</button> }</p> }
+    @if (figuresNote(); as why) { <p class="muted wrap" role="status">{{ why }} @if (aError()) { <button type="button" class="btn small" [disabled]="aLoading()" (click)="loadAnalytics()">Try again</button> }</p> }
     <div class="toolbar rise" role="group" aria-label="Filter reports">
       <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by source">
         @for (s of sources; track s[0]) {
