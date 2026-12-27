@@ -865,6 +865,38 @@ describe('A4 content pages from the server (API mode)', () => {
     expect(ui.text()).not.toContain('Current report read');
   });
 
+  it('Resident IDs: a chosen status keeps the numbers of the other choices, though the server counts only the chosen one', async () => {
+    const card = (n: number, status: string) => ({
+      id: 'card-' + n,
+      version: 1,
+      number: 'MM-RES-2024-930' + n,
+      holder_name: 'Synthetic Holder ' + n,
+      barangay: 'Tawad',
+      status,
+      generation: 1,
+      valid_until: '2029-01-01',
+      issued_at: '2026-01-01T00:00:00Z',
+    });
+    const cards = [card(1, 'Active'), card(2, 'Active'), card(3, 'Suspended')];
+    api.on((c) => {
+      if (c.path !== '/staff/resident-ids' || c.method !== 'GET') return undefined;
+      const status = new URLSearchParams(c.search).get('status');
+      const items = cards.filter((x) => !status || x.status === status);
+      const n = (st: string) => items.filter((x) => x.status === st).length;
+      return {
+        status: 200,
+        body: { items, counts: { Active: n('Active'), Suspended: n('Suspended'), Expired: n('Expired') }, next_cursor: null },
+      };
+    }, true);
+    const { settle, text, click } = await open('sa', '/digital-id/resident-ids');
+    await settle(() => text().includes('Active · 2'));
+    click('Suspended · 1');
+    await settle(() => !text().includes('MM-RES-2024-9301') && text().includes('MM-RES-2024-9303'));
+    expect(text()).toContain('Active · 2');
+    expect(text()).toContain('Suspended · 1');
+    expect(text()).not.toContain('Active · 0');
+  });
+
   // The older-app incident board moved to its own register and record page (Sakuna v2 §2): incident-register.spec.ts.
   it('suspends a Resident ID with a reason (sa); an ID changed meanwhile is reloaded instead', async () => {
     const { settle, text, click, type } = await open('sa', '/digital-id/resident-ids');

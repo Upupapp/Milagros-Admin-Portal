@@ -537,7 +537,8 @@ export class LiveContentBoard {
         const c: Record<string, number> = {};
         for (const st of this.area.statuses) if (st !== 'All') c[st] = rows.filter((x) => x.status === st).length;
         this.counts.set({ ...c, ...served });
-      } else if (served) this.counts.set(served);
+        this.countedFor = '';
+      } else if (served) this.counts.set(this.narrowed(served));
       const p = this.picked();
       if (p) this.picked.set(rows.find((x) => x.id === p.id) ?? null);
       const dl = this.deepLink;
@@ -605,6 +606,24 @@ export class LiveContentBoard {
   /** This record's row, as it is now. */
   private putRow(x: ContentItem) {
     this.items.update((all) => all.map((y) => (y.id === x.id ? { ...y, ...x } : y)));
+  }
+
+  /** The search the counts of the other choices belong to. */
+  private countedFor = '';
+  /**
+   * Where the server counts after the chosen status, every other choice would read 0 ("Active · 0" beside 3 active IDs,
+   * 27 Dec 2026): only the chosen one's number is new. Without a count for this search the others show no number.
+   */
+  private narrowed(served: Record<string, number>): Record<string, number> {
+    const q = this.q().trim(),
+      st = this.status();
+    if (!this.area.countsFollowStatus || st === 'All') {
+      this.countedFor = q;
+      return served;
+    }
+    const next = { ...(this.countedFor === q ? this.counts() : {}), [st]: served[st] };
+    this.countedFor = q;
+    return next;
   }
 
   /** Server counts keyed by status (lower or title case) → the filter labels, with All as the sum. */
