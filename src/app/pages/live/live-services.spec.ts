@@ -784,8 +784,11 @@ describe('services from the server (API mode, A3)', () => {
     expect(off.textContent).toContain('Community Tax Certificate (Cedula)');
     expect(off.textContent).toContain('Not in the app and closed to new requests.');
     expect(Array.from(off.querySelectorAll('a.btn')).map((a) => a.textContent!.trim())).toEqual(['View']);
-    // Owner, 7 Dec 2026 (Services): the group is folded away at the foot of the list card, apart from the table.
-    expect(off.closest('[aria-labelledby="sc-h"]')).not.toBeNull();
+    // Owner, 7 Dec 2026 (Services): the group is folded away, apart from the table. Since 27 Dec 2026 (Ella, no dead space) it is
+    // a card of its own under the list, so opening it leaves no blank beside the list.
+    const list = body.querySelector('[aria-labelledby="sc-h"]')!;
+    expect(list.contains(off)).toBe(false);
+    expect(list.compareDocumentPosition(off) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(body.querySelector('[aria-labelledby="sc-h"] table.blist:not(.plain)')!.textContent).not.toContain('Cedula');
   });
 
