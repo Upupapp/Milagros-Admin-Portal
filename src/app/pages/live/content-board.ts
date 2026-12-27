@@ -240,7 +240,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
         <p>{{ confirmText(ac.x, ac.a) }}</p>
         @for (f of ac.a.ask ?? []; track f.key) {
           <label class="field full">{{ f.label }}@if (f.required) {<span class="req-mark" aria-hidden="true">*</span>}
-            @if (f.type === 'select') { <select [attr.aria-required]="f.required ? 'true' : null" [value]="askStr(f)" (change)="setAsk(f.key, $any($event.target).value)">@for (o of f.options; track o) { <option [value]="o" [selected]="askStr(f) === o">{{ o }}</option> }</select> }
+            @if (f.type === 'select') { <select [attr.aria-required]="f.required ? 'true' : null" [value]="askStr(f)" (change)="setAsk(f.key, $any($event.target).value)">@for (o of f.options; track o) { <option [value]="o" [selected]="askStr(f) === o">{{ o || f.blank }}</option> }</select> }
             @else if (f.type === 'textarea') { <textarea rows="3" [attr.aria-required]="f.required ? 'true' : null" [value]="askStr(f)" (input)="setAsk(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null"></textarea> }
             @else { <input type="text" [attr.aria-required]="f.required ? 'true' : null" [value]="askStr(f)" (input)="setAsk(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" /> }
             @if (tooShort(f)) { <span class="muted hint">Write at least {{ f.min }} characters.</span> }

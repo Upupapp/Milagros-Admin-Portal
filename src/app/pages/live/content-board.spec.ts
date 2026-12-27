@@ -1219,6 +1219,36 @@ describe('A4 review fixes (Ericson)', () => {
     expect(confirm.disabled).toBe(false);
   });
 
+  // The server takes only its own reasons; the box for free text was refused every time (checklist walk, 27 Dec 2026).
+  it('lets staff choose the reason of a reissue from the ones the server takes', async () => {
+    const { settle, body, click, text, harness } = await open('sa', '/digital-id/resident-ids');
+    await settle(() => text().includes('MM-RES-2024-9101'));
+    click('MM-RES-2024-9101');
+    click('Reissue');
+    const confirm = [...body.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button')].find(
+      (b) => b.textContent!.trim() === 'Reissue',
+    )!;
+    expect(confirm.disabled).toBe(true); // nothing is chosen for them
+    const why = body.querySelectorAll<HTMLSelectElement>('[role=alertdialog] select')[1];
+    expect([...why.options].map((o) => o.textContent!.trim())).toEqual([
+      'Choose the reason',
+      'The card was lost or damaged',
+      'The resident changed phones',
+      'A detail on the card was corrected',
+    ]);
+    why.value = 'The card was lost or damaged';
+    why.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    await settle(() => calls('/staff/resident-ids/r1/reissue', 'POST').length > 0);
+    expect(calls('/staff/resident-ids/r1/reissue', 'POST')[0].body).toEqual({
+      years: 3,
+      reason: 'The card was lost or damaged',
+      expected_version: 1,
+    });
+  });
+
   it("shows residents' comments on a Balita post and hides one with a reason", async () => {
     let hidden = false;
     const comment = (id: string, body: string, at: string, mine = false) => ({

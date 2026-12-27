@@ -314,6 +314,21 @@ const appContent = (noun: string, withHide: boolean): Action[] => [
     : []),
 ];
 
+/** The reasons the server takes for a new card (`residentid/service.ts`); any other text is refused. An expired card has one more. */
+const REISSUE_WHY = ['The card was lost or damaged', 'The resident changed phones', 'A detail on the card was corrected'];
+const reissueAsks = (why: readonly string[]): Field[] => [
+  { key: 'years', label: 'Valid for (years)', type: 'select', options: ['3', '1', '5'], required: true },
+  { key: 'reason', label: 'Why is it reissued?', type: 'select', options: ['', ...why], blank: 'Choose the reason', required: true },
+];
+const REISSUE = {
+  verb: 'reissue',
+  label: 'Reissue',
+  need: 'Issue',
+  done: 'A new card was issued. The old card no longer scans as valid.',
+  confirm: 'Reissue this ID? The resident gets a new card and the old one stops scanning as valid.',
+  body: (_x: ContentItem, v: Record<string, unknown>) => ({ years: Number(v['years'] || 3), reason: s(v['reason']).trim() }),
+};
+
 export const AREAS: Record<string, Area> = {
   posts: {
     key: 'posts',
@@ -1119,19 +1134,8 @@ export const AREAS: Record<string, Area> = {
         done: 'The ID is valid again.',
         confirm: 'Reinstate this ID? Scans show it as valid again.',
       },
-      {
-        verb: 'reissue',
-        label: 'Reissue',
-        need: 'Issue',
-        when: (x) => x.status !== 'Suspended',
-        done: 'A new card was issued. The old card no longer scans as valid.',
-        confirm: 'Reissue this ID? The resident gets a new card and the old one stops scanning as valid.',
-        ask: [
-          { key: 'years', label: 'Valid for (years)', type: 'select', options: ['3', '1', '5'], required: true },
-          { key: 'reason', label: 'Why is it reissued?', type: 'text', required: true, min: 3, max: 200 },
-        ],
-        body: (_x, v) => ({ years: Number(v['years'] || 3), reason: s(v['reason']).trim() }),
-      },
+      { ...REISSUE, when: (x) => x.status !== 'Suspended' && x.status !== 'Expired', ask: reissueAsks(REISSUE_WHY) },
+      { ...REISSUE, when: (x) => x.status === 'Expired', ask: reissueAsks(['The ID expired', ...REISSUE_WHY]) },
     ],
     empty: 'No Resident IDs match. IDs are issued when a resident is verified.',
   },
