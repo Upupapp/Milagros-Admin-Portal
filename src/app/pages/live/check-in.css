@@ -1,7 +1,5 @@
-/* One-page check-in (Kim, 16 Dec 2026): a single narrow column, so the form reads top to bottom. */
+/* One-page check-in (Kim, 16 Dec 2026): a single column, so the form reads top to bottom. No dead space (Ella, 27 Dec 2026): it takes the page's whole width. */
 .col {
-  max-width: 47.5rem;
-  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: var(--s-4);

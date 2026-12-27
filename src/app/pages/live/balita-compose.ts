@@ -277,8 +277,8 @@ interface Form {
     .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
     .head h1 { font-size: var(--fs-2xl); font-weight: 600; color: var(--ink); }
     .st { padding: var(--s-0) var(--s-3); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 500; } .st.slate { background: var(--slate-50); color: var(--slate); } .st.green { background: var(--green-50); color: var(--green); }
-    .grid { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr); align-items: start; }
-    @media (min-width: 780px) { .grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } .prev { position: sticky; top: var(--s-3); } }
+    .grid { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+    @media (min-width: 780px) { .grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } }
     /* Just wide enough for the menu beside the page: the phone keeps its own width, the form takes the rest. */
     @media (min-width: 1001px) and (max-width: 1099px) { .grid { grid-template-columns: minmax(0, 1fr) 21rem; } }
     .formcol { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
@@ -329,10 +329,11 @@ interface Form {
     .btn.main { border-color: var(--brand); background: var(--brand); color: var(--white); font-weight: 600; }
     .btn.main.off { border-color: var(--slate-50); background: var(--slate-50); color: var(--muted); }
     .seep { display: none; }
-    .prev { gap: var(--s-3); }
+    /* No dead space (Ella, 27 Dec 2026): the preview is as tall as the form, the phone stands in the room left, and the checks share the width. */
+    .prev { gap: var(--s-3); } .prev app-balita-phone { flex: 1 1 auto; }
     .psel select { min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
     .center { text-align: center; } .bh { font-size: var(--fs-md); font-weight: 600; }
-    .check { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+    .check { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); column-gap: var(--s-4); }
     .check li { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-2) 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
     .ct { display: flex; flex-direction: column; } .ct b { font-weight: 500; color: var(--ink); }
     .mk { flex: none; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-xs); font-weight: 700; }

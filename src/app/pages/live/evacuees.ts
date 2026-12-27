@@ -65,7 +65,7 @@ import {
 import { givenName } from './centre-inside';
 import { OfficeAssignmentHint } from './office-hint';
 import { tabByKey } from '../../core/nav';
-import { Icon, ROW_FILTER_CSS } from '../../core/ui';
+import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
@@ -288,16 +288,15 @@ function arrivable(c: EvacBundle) {
       .blist.as-cards { min-width: 0; } .blist.as-cards tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1) var(--s-3); padding: var(--s-2); }
       .blist.as-cards td:first-child { flex-direction: column; gap: var(--s-0); } .blist.as-cards td:nth-child(2) { flex-direction: column; align-items: flex-end; justify-content: flex-start; gap: var(--s-0); }
       .blist.as-cards td:nth-child(2)::before { content: none; } .blist.as-cards td:nth-child(3) { grid-column: 1 / -1; justify-content: flex-start; } .blist.as-cards td:nth-child(3)::before { margin-right: 0; }
-    }
-    .evf .fl { max-width: 100%; min-width: 0; } .evf .fl select { flex: 0 1 auto; min-width: 0; }`,
-    // FI-51: the families list's filters, one row under its heading.
-    ROW_FILTER_CSS + '.evf { padding-bottom: var(--s-3); } .evf .btn.small { min-height: var(--ctl-sm); }',
+    }`,
+    // FI-51: the families list's search and filters. Ella (27 Dec 2026): one bar with boxes of one height that share the card's whole width.
+    `.evf { display: flex; flex-wrap: wrap; gap: var(--s-2); } .evf .bsearch { flex: 2 1 13rem; } .evf .fl { flex: 1 1 8.5rem; min-width: 0; display: flex; }
+    .evf input, .evf select { width: 100%; min-width: 0; min-height: var(--ctl); border-radius: var(--r-md); font-size: var(--fs-sm); }
+    .evb { display: flex; flex-wrap: wrap; gap: var(--s-2); }`,
     // Registry (Kim, 16 Dec 2026): the family stays in view beside a long list. Its card is as tall as what it says (live
     // run H1.16): stretched to the list's height it was more than half empty.
     `.pin { display: flex; flex-direction: column; gap: var(--s-3); }
     .next .btn { flex: 1; justify-content: center; text-align: center; }
-    .bhead .btn.small { min-height: var(--ctl); }
-    .bhead .find { flex: 0 1 16rem; } .bhead .find input { min-height: var(--ctl); }
     .bfoot.next .btn.primary { flex: 1 0 100%; min-height: var(--ctl-xl); font-size: var(--fs-lg); font-weight: 600; box-shadow: var(--shadow-brand); }
     .next .soft { border-color: var(--brand-200); background: var(--brand-50); color: var(--brand-700); font-weight: 600; }`,
     // Family registry A (owner, 8 Dec 2026).
@@ -311,22 +310,20 @@ function arrivable(c: EvacBundle) {
     .btn.link:disabled { color: var(--muted); }
     .lhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
     .lhead h2, .lhead h3, .lhead p { margin: 0; }
-    .fsplit { display: grid; grid-template-columns: minmax(17rem, 2fr) minmax(0, 3fr); gap: var(--s-4); align-items: start; }
-    @media (max-width: 1000px) { .fsplit { grid-template-columns: minmax(0, 1fr); } }
+    /* No dead space (Ella, 27 Dec 2026): the family stands on top over the whole width, its members side by side and its next steps in one row; the rest comes under it. Beside the longer half it left a blank corner. */
+    .fsplit { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
     .fold.quiet { margin: 0; } .fold.quiet:not([open]) > summary h2 { font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); } .fold.quiet:not([open]) > summary { justify-content: flex-start; gap: var(--s-2); padding: var(--s-2) 0; } .fold.quiet:not([open]) > summary::after { margin-left: 0; }
+    @media (min-width: 1101px) { .pform { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } .pform > .btn { grid-column: 1 / -1; justify-self: start; } }
     .fname { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
     .fname .bnote { font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
     .lact { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
     .lact .check { flex: 1 1 16rem; min-height: 0; }
-    .fam { position: sticky; top: var(--s-4); }
     /* No dead space (test matrix X.1): beside a taller family card, the right column takes its height and the last card fills it. */
-    .fsplit:has(> .fam) { align-items: stretch; }
-    .fsplit > .fam { align-self: start; }
     .fsplit > .bmain > .bcard:last-of-type { flex: 1; }
     .fstate { margin: 0; padding: var(--s-1) var(--s-3); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-sm); align-self: flex-start; }
     .sub { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
-    .mlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
-    .mlist li { display: flex; align-items: center; gap: var(--s-2); }
+    .mlist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--s-2); }
+    .mlist li { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); }
     .mlist .t { flex: 1; }
     .av { width: var(--ctl-sm); height: var(--ctl-sm); border-radius: var(--r-pill); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; flex: none; }
     .needs { border-top: 1px solid var(--line); padding-top: var(--s-3); }
@@ -343,8 +340,8 @@ function arrivable(c: EvacBundle) {
     .nfacts dt { color: var(--muted); }
     .nfacts dd { margin: 0; overflow-wrap: anywhere; }
     .needs h4 { margin: var(--s-3) 0 0; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
-    .fsteps { display: flex; flex-direction: column; gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--line); }
-    .fsteps .btn { justify-content: center; text-align: center; }
+    .fsteps { display: flex; flex-wrap: wrap; gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+    .fsteps .btn { flex: 1 1 14rem; justify-content: center; text-align: center; }
     .aidform > summary { list-style: none; align-self: flex-start; display: inline-flex; }
     .aidform > summary::-webkit-details-marker { display: none; }
     .aidform[open] > summary { margin-bottom: var(--s-3); }

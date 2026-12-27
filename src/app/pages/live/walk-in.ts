@@ -129,6 +129,7 @@ const fileRefused = (f: File) =>
         <section class="card stack" style="gap: var(--s-2)" aria-labelledby="wq-h">
           <h2 id="wq-h">Requirements handed over</h2>
           @if (def.requirements.length) { <p class="muted">Tick what the resident brought. You can attach a scan or photo of each: JPG, PNG, WebP or PDF, up to 10 MB.</p> }
+          <div class="rqs">
           @for (q of def.requirements; track q) {
             <div class="rq">
               <label class="tick"><input type="checkbox" [checked]="received().includes(q)" [disabled]="recordMissing() && isRecord(q)" (change)="receive(q)" /> {{ q }}</label>
@@ -139,6 +140,7 @@ const fileRefused = (f: File) =>
               @if (fileProblem()[q]) { <p class="err" role="alert">{{ fileProblem()[q] }}</p> }
             </div>
           }
+          </div>
           @if (!def.requirements.length) { <p class="muted">This service asks for no attachments.</p> }
           @if (def.payment?.required) {
             <h2 style="margin-top: var(--s-2)">Payment</h2>
@@ -182,6 +184,8 @@ const fileRefused = (f: File) =>
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; } .err { color: var(--rose); } .err { font-size: var(--fs-xs); }
     .checks { display: flex; flex-wrap: wrap; gap: var(--s-2); } .checks label, .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
     input[type='checkbox'] { flex: none; width: 18px; height: 18px; accent-color: var(--brand); }
+    /* No dead space (Ella, 27 Dec 2026): two requirements in a row on a wide window. */
+    .rqs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 0 var(--s-6); align-items: start; }
     .rq { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1) var(--s-3); align-items: center; padding: var(--s-2) 0; border-top: 1px solid var(--line); }
     .rq > .got, .rq > .err { grid-column: 1 / -1; margin: 0; }
     .attach { display: inline-flex; align-items: center; gap: var(--s-1); position: relative; cursor: pointer; } .attach.off { opacity: 0.5; cursor: default; } .attach:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }

@@ -81,7 +81,6 @@ const AVAILABLE: Record<string, Move[]> = {
       @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
       @if (conflict()) { <div class="note warn" role="alert">{{ conflict() }}</div> }
 
-      <!-- The cards share the row's height, so Actions ends where What residents see ends. -->
       <div class="wrap" style="gap: var(--s-3); align-items: stretch">
         @if (editing()) {
           <section class="card stack" style="flex: 999 1 480px; min-width: 0; gap: var(--s-3)" aria-labelledby="ed-h">
@@ -113,17 +112,19 @@ const AVAILABLE: Record<string, Move[]> = {
             </dl>
             <h3 style="font-size: var(--fs-md); font-weight: 600">Requirements</h3>
             @if (def.requirements.length) {
-              <ul class="plain">@for (q of def.requirements; track q) { <li>{{ q }}{{ d.optional_requirements.includes(q) ? ' (Optional)' : '' }}</li> }</ul>
+              <ul class="plain reqs">@for (q of def.requirements; track q) { <li>{{ q }}{{ d.optional_requirements.includes(q) ? ' (Optional)' : '' }}</li> }</ul>
             } @else { <p class="muted">No attachments needed.</p> }
             @if (def.process?.length) {
               <h3 style="font-size: var(--fs-md); font-weight: 600">Steps</h3>
-              <ol class="plain">@for (p of def.process; track $index) { <li>{{ p }}</li> }</ol>
+              <ol class="plain reqs">@for (p of def.process; track $index) { <li>{{ p }}</li> }</ol>
             }
             @if (d.draft && d.live) { <p class="note">A draft is saved and not yet published.</p> }
           </section>
         }
-        <section class="card stack" style="flex: 1 1 300px; gap: var(--s-3)" aria-labelledby="act-h">
+        <!-- No dead space (Ella, 27 Dec 2026): over the whole width, the buttons in one row and the history beside its heading. -->
+        <section class="card stack" style="flex: 1 1 100%; gap: var(--s-3)" aria-labelledby="act-h">
           <h2 id="act-h">Actions</h2>
+          <div class="wrap acts">
           @if (canFile()) { <a class="btn primary" [routerLink]="['/services', d.key, 'new-request']">New walk-in request</a> }
           @if (d.can_manage) {
             @if (d.status !== 'Archived' && !editing()) { <button type="button" class="btn" [disabled]="busy()" (click)="edit()">{{ d.draft ? 'Edit the draft' : 'Edit as a new draft' }}</button> }
@@ -133,8 +134,9 @@ const AVAILABLE: Record<string, Move[]> = {
           } @else {
             <p class="muted">Changing it needs the Approve action on {{ d.item }}.</p>
           }
+          </div>
           <h3 style="font-size: var(--fs-md); font-weight: 600">Publishing history</h3>
-          <ul class="plain">
+          <ul class="plain reqs">
             @for (v of d.versions; track v.version) { <li>{{ versionLine(v) }}</li> }
             @if (!d.versions.length) { <li class="muted">Not published yet.</li> }
           </ul>
@@ -150,6 +152,8 @@ const AVAILABLE: Record<string, Move[]> = {
   styles: [
     `
     .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; background: var(--brand-50); color: var(--brand-700); } .note.bad { background: var(--rose-50); color: var(--rose); }
+    .acts { gap: var(--s-2); align-items: center; } .acts .btn { flex: 1 1 12rem; justify-content: center; }
+    .plain.reqs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--s-1) var(--s-6); }
     .plain { margin: 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
   `,
   ],

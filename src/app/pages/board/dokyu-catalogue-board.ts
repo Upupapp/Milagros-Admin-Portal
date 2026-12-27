@@ -143,27 +143,6 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
           </table></div>
           <p class="bnote">{{ inApp().length }} of {{ inAppTotal() }} in the app@if (counting()) { · most open first }</p>
         }
-        @if (switchedOffRows().length) {
-          <section class="offs" aria-labelledby="sc-off-h">
-            <details [open]="offOpen()" (toggle)="offOpen.set($any($event.target).open)">
-              <summary><h2 id="sc-off-h">Switched off</h2><span class="bnote">{{ switchedOffRows().length }} {{ switchedOffRows().length === 1 ? 'service' : 'services' }} residents cannot see</span>
-                <span class="show" aria-hidden="true">{{ offOpen() ? 'Hide' : 'Show' }}<app-icon name="down" [size]="14" /></span></summary>
-              <div class="offbar"><p class="bnote">Not in the app and closed to new requests. Each keeps its history, and requests already filed stay in the queue.</p>
-                <app-pager [total]="switchedOffRows().length" [size]="5" [(page)]="offAt" label="Pages of switched-off services" /></div>
-              <div class="scroll-x"><table class="blist plain" style="min-width: 480px"><caption class="sr-only">Switched off</caption>
-                <thead><tr><th>Service</th><th>Group</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
-                <tbody>@for (s of offPage().rows; track s.key) {
-                  <tr>
-                    <td><span class="t">{{ s.name }}</span><span class="s">{{ s.office }}</span></td>
-                    <td>{{ s.group }}</td>
-                    <td><span class="tag tone-slate">Switched off</span></td>
-                    <td style="text-align: right"><a class="btn small" [routerLink]="['/services', s.key]">View</a></td>
-                  </tr>
-                }</tbody>
-              </table></div>
-            </details>
-          </section>
-        }
       </section>
       <aside class="bcard bpanel rise d3" aria-label="Selected service">
         @if (picked(); as s) {
@@ -270,6 +249,28 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
         }
       </aside>
     </div>
+    <!-- No dead space (Ella, 27 Dec 2026): under the two halves, so opening it never makes the list taller than the service beside it. -->
+    @if (switchedOffRows().length) {
+      <section class="bcard offs" aria-labelledby="sc-off-h">
+        <details [open]="offOpen()" (toggle)="offOpen.set($any($event.target).open)">
+          <summary><h2 id="sc-off-h">Switched off</h2><span class="bnote">{{ switchedOffRows().length }} {{ switchedOffRows().length === 1 ? 'service' : 'services' }} residents cannot see</span>
+            <span class="show" aria-hidden="true">{{ offOpen() ? 'Hide' : 'Show' }}<app-icon name="down" [size]="14" /></span></summary>
+          <div class="offbar"><p class="bnote">Not in the app and closed to new requests. Each keeps its history, and requests already filed stay in the queue.</p>
+            <app-pager [total]="switchedOffRows().length" [size]="5" [(page)]="offAt" label="Pages of switched-off services" /></div>
+          <div class="scroll-x"><table class="blist plain" style="min-width: 480px"><caption class="sr-only">Switched off</caption>
+            <thead><tr><th>Service</th><th>Group</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>@for (s of offPage().rows; track s.key) {
+              <tr>
+                <td><span class="t">{{ s.name }}</span><span class="s">{{ s.office }}</span></td>
+                <td>{{ s.group }}</td>
+                <td><span class="tag tone-slate">Switched off</span></td>
+                <td style="text-align: right"><a class="btn small" [routerLink]="['/services', s.key]">View</a></td>
+              </tr>
+            }</tbody>
+          </table></div>
+        </details>
+      </section>
+    }
     @if (ask(); as m) {
       <app-confirm-dialog [title]="moves[m].title" [confirmLabel]="moves[m].label" [busy]="busy()" (confirm)="run(m)" (cancel)="ask.set(null)"><p>{{ moves[m].body }}</p></app-confirm-dialog>
     }
@@ -287,8 +288,8 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
     .meter { display: inline-flex; align-items: center; gap: var(--s-2); font-variant-numeric: tabular-nums; }
     .bar { width: 48px; height: 6px; border-radius: var(--r-pill); background: var(--slate-50); overflow: hidden; display: inline-block; }
     .bar > span { display: block; height: 100%; min-width: 2px; border-radius: var(--r-pill); background: var(--brand-300); }
-    .offs { margin-top: auto; border-radius: var(--r-md); background: var(--paper); }
-    .offs details { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2) var(--s-3); }
+    .bcard.offs { padding: 0; }
+    .offs details { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2) var(--s-4); }
     .offs summary { display: flex; align-items: center; gap: var(--s-3); min-height: var(--ctl); cursor: pointer; list-style: none; }
     .offs summary::-webkit-details-marker { display: none; }
     .offs summary h2 { font-size: var(--fs-md); font-weight: 500; }

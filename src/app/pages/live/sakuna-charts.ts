@@ -34,8 +34,10 @@ import { num } from '../../core/money';
     </figure>
   `,
   styles: `
+    /* No dead space (Ella, 27 Dec 2026): beside a taller neighbour the rows or columns share the height. */
+    :host { display: flex; flex-direction: column; min-width: 0; } figure { flex: 1 1 auto; }
     .cap { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
-    .bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
+    .bars { flex: 1 1 auto; justify-content: space-evenly; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
     .bars li { display: grid; grid-template-columns: minmax(96px, 34%) 1fr minmax(32px, max-content); align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
     .lab { color: var(--text); overflow-wrap: anywhere; }
     .val { font-weight: 500; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
@@ -112,8 +114,10 @@ export class BarList {
     </figure>
   `,
   styles: `
+    /* No dead space (Ella, 27 Dec 2026): beside a taller neighbour the rows or columns share the height. */
+    :host { display: flex; flex-direction: column; min-width: 0; } figure { flex: 1 1 auto; }
     .cap { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
-    .trend { width: 100%; height: 96px; display: block; }
+    .trend { flex: 1 0 96px; width: 100%; min-height: 96px; display: block; }
     .trend .base { stroke: var(--line); stroke-width: 1; }
     .trend .col { fill: var(--brand); }
     .trend .hit { fill: transparent; }

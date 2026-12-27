@@ -75,7 +75,8 @@ export function revealActiveChip(row: HTMLElement) {
  */
 export const ROW_FILTER_CSS = `
   .filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); min-width: 0; }
-  .srch { flex: 0 1 16rem; min-width: 10rem; display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--muted); }
+  /* The search box takes what the other boxes leave, so the row has no blank end (Ella, 27 Dec 2026). */
+  .srch { flex: 1 1 16rem; min-width: 10rem; display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--muted); }
   .srch input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: var(--fs-sm); color: var(--ink); }
   .srch input:focus { outline: none; }
   .srch:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }

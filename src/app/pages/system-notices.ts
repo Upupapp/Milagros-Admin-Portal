@@ -92,6 +92,8 @@ type Range = '7d' | 'today' | '30d' | 'all';
     .day{margin:0;padding:var(--s-2) var(--s-4);background:var(--brand-wash);font-size:var(--fs-xs);font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
     ul{list-style:none;margin:0;padding:0}
     .notice{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-3) var(--s-4);border-bottom:1px solid var(--line)}
+    /* No dead space (Ella, 27 Dec 2026): on a wide window the notices stand two in a row; the last of an odd number takes the whole row. */
+    @media(min-width:1101px){.list ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.notice:nth-child(odd):not(:last-child){border-right:1px solid var(--line)}.notice:nth-child(odd):last-child{grid-column:1/-1}}
     .notice.unread{background:var(--brand-wash)}
     .ic{flex:none;width:var(--ctl-sm);height:var(--ctl-sm);border-radius:50%;display:flex;align-items:center;justify-content:center}
     .txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--s-0)}

@@ -471,7 +471,7 @@ describe('DB-33 Payments overview', () => {
       'Household members added by staff · recorded since 11 Nov 2026: too many household records to count here, so they are not shown',
     );
     expect(b).not.toContain('Walk-in 0');
-    expect(b).not.toContain('lower bounds');
+    expect(b).not.toContain('may be higher');
     expect(b).not.toMatch(/10,6dd/);
   });
   it('QA3-P02: contract-allowed nulls read "Not recorded" and fail nothing else', async () => {

@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../../core/ui';
 import { KpiChart } from '../kpi-card';
@@ -62,7 +62,7 @@ export interface SectionCard {
     <section class="sc" aria-labelledby="ov-links-h">
       <h2 id="ov-links-h" [class.sr-only]="!heading()">Open a section</h2>
       @if (look() === 'kpi') {
-        <div class="kcards">
+        <div class="kcards" [style.--per]="per()">
           @for (c of cards(); track c.key) {
             <a class="card-s kc" [routerLink]="c.path" [queryParams]="c.query ?? null" [style.--kpi-tone]="c.tone ?? 'var(--brand)'">
               <span class="kt">
@@ -91,7 +91,7 @@ export interface SectionCard {
           }
         </div>
       } @else {
-      <div class="cards">
+      <div class="cards" [style.--per]="per()">
         @for (c of cards(); track c.key) {
           <a class="card-s" [routerLink]="c.path" [queryParams]="c.query ?? null">
             <span class="hd"><span class="ico" aria-hidden="true"><app-icon [name]="c.icon" [size]="15" /></span><b class="t">{{ c.title }}</b>@for (x of c.chips ?? []; track x) { <span class="pill plain tone-slate">{{ x }}</span> }<span class="go" aria-hidden="true"><app-icon name="chevron" [size]="14" /></span></span>
@@ -123,7 +123,7 @@ export interface SectionCard {
     .cards { display: flex; flex-wrap: wrap; gap: var(--s-3); }
     /* Owner, 23 Nov 2026: the section cards are white like the key-figure cards (styles.css): a brand line along the
        top edge, the lifted shadow, the icon on a solid brand tile, dark words and a brand-green "Open …" link. */
-    .card-s { flex: 1 1 14rem; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--s-2) + var(--s-0)); padding: calc(var(--s-3) + var(--s-0)) var(--s-4); border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--white); color: var(--ink); text-decoration: none; box-shadow: inset 0 3px 0 var(--brand), var(--shadow); transition: transform .18s ease, border-color .18s ease; }
+    .card-s { flex: 1 1 max(14rem, calc((100% - (var(--per) - 1) * var(--s-3)) / var(--per) - 1px)); min-width: 0; display: flex; flex-direction: column; gap: calc(var(--s-2) + var(--s-0)); padding: calc(var(--s-3) + var(--s-0)) var(--s-4); border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--white); color: var(--ink); text-decoration: none; box-shadow: inset 0 3px 0 var(--brand), var(--shadow); transition: transform .18s ease, border-color .18s ease; }
     @media (hover: hover) { .card-s:hover { transform: translateY(-2px); border-color: var(--brand-200); } }
     .hd { display: flex; align-items: center; gap: var(--s-2); }
     .ico { flex: none; width: 30px; height: 30px; border-radius: var(--r-sm); background: var(--brand); color: var(--white); display: flex; align-items: center; justify-content: center; }
@@ -137,7 +137,7 @@ export interface SectionCard {
     .open { margin-top: auto; padding-top: var(--s-2); border-top: 1px solid var(--slate-50); font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); }
     /* The key-figure look (Residents board, owner 24 Nov 2026): Option B's card, its text compressed at the top and the
        chart edge to edge along the bottom; the "Open …" words sit over the chart's bottom right corner. */
-    .kcards { display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+    .kcards { display: flex; flex-wrap: wrap; gap: var(--s-3); } .kcards > * { flex: 1 1 max(min(100%, 16rem), calc((100% - (var(--per) - 1) * var(--s-3)) / var(--per) - 1px)); min-width: 0; }
     .kc { position: relative; height: 214px; padding: 0; gap: 0; overflow: hidden; box-shadow: inset 0 3px 0 var(--kpi-tone), var(--shadow); }
     .kt { display: flex; flex-direction: column; gap: var(--s-1); padding: calc(var(--s-3) + var(--s-0)) var(--s-4) 0; min-width: 0; }
     .kico { flex: none; width: var(--s-6); height: var(--s-6); border-radius: var(--r-sm); background: var(--kpi-tone); color: var(--white); display: flex; align-items: center; justify-content: center; }
@@ -166,6 +166,11 @@ export interface SectionCard {
 })
 export class SectionCards {
   readonly cards = input<SectionCard[]>([]);
+  /** Ella (27 Dec 2026): how many stand in a row, so that the last row never holds one card alone (nine are three rows of three). */
+  protected readonly per = computed(() => {
+    const n = this.cards().length;
+    return n <= 4 ? Math.max(1, n) : n === 5 || n === 6 || n === 9 ? 3 : 4;
+  });
   /** `kpi`: the key-figure look with the chart along the bottom (Residents); `mini`: the figure beside a small chart. */
   readonly look = input<'mini' | 'kpi'>('mini');
   /** The visible "Open a section" heading; off when a disclosure's summary already says it (the h2 stays for screen readers). */

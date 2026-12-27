@@ -366,6 +366,12 @@ export const AUDIT_ROWS = `
   @container log (max-width: 52rem) {
     .log > li { grid-template: 'at what go' auto 'at who go' auto / 4rem minmax(0, 1fr) 1rem; padding: var(--s-2) 0; }
   }
+  /* No dead space (Ella, 27 Dec 2026): on a wide window two lines stand side by side, each with the name under what happened; not where a line shows its details. */
+  @container log (min-width: 60rem) {
+    .log:not(:has(.told)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-6); }
+    .log:not(:has(.told)) > li { grid-template: 'at what go' auto 'at who go' auto / 4rem minmax(0, 1fr) 1rem; padding: var(--s-2) 0; }
+    .log:not(:has(.told)) > li:last-child:nth-child(odd) { grid-column: 1 / -1; grid-template: 'at what who go' auto / 4rem minmax(0, 1fr) minmax(0, 1fr) 1rem; column-gap: var(--s-4); }
+  }
   @container log (max-width: 34rem) {
     .log > li { grid-template: 'what what go' auto 'at who go' auto / max-content minmax(0, 1fr) auto; gap: var(--s-1) var(--s-2); }
   }

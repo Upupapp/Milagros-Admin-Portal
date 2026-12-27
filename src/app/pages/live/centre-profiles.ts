@@ -296,7 +296,7 @@ const NEVER_READ = { profile: '', inside: '', setup: '', team: '', teams: '' };
     .pfoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); padding: var(--s-2) var(--s-4) var(--s-3); }
     .pfoot:empty { display: none; }
     .pfoot .fine { margin-right: auto; font-size: var(--fs-xs); color: var(--muted); }
-    .ptitle { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+    .ptitle { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-4); min-width: 0; }
     .trow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .ptitle .sub { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
     .ptitle .sub:empty { display: none; }

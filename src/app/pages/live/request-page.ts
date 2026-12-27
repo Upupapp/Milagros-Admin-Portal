@@ -156,7 +156,37 @@ export function requestError(e: unknown): string {
       @if (d.request?.cleared_at; as at) {
         <p class="note" role="status">The answers and papers were deleted on {{ day(at) }}, as the data retention rule says. Who got this help, and when, stays on record.</p>
       }
-      <div class="body">
+      <!-- No dead space (Ella, 27 Dec 2026): the next step on top, over the whole width; beside a long request it left a blank corner. -->
+      <div class="body wide">
+        <section class="card stack next" aria-labelledby="n-h" aria-live="polite">
+          <h2 id="n-h" tabindex="-1">Next step</h2>
+          @if (canWork() && !CLOSED.has(d.status)) {
+            <div class="claim">
+              @if (d.claimed_by_name) {
+                <span class="muted">{{ mineClaim() ? 'You are working on this.' : d.claimed_by_name + ' is working on this.' }}</span>
+                @if (mineClaim()) { <button type="button" class="btn small" [disabled]="busy() || uncertain()" (click)="claim(false)">Stop working on this</button> }
+              } @else {
+                <span class="muted">Nobody is working on this yet.</span>
+                <button type="button" class="btn small" [disabled]="busy() || uncertain()" (click)="claim(true)">Claim it</button>
+              }
+            </div>
+          }
+          <!-- Kim, 25 Dec 2026: a step this account can't take is not shown; one line below says who takes it. -->
+          @for (s of openSteps(); track s.to + s.label) {
+            <button type="button" class="btn step" [class.primary]="$first && !s.blocked && !s.danger" [class.danger]="s.danger" [class.off]="!!s.blocked" [disabled]="!!s.blocked || busy() || uncertain()" [attr.title]="s.blocked || null" (click)="choose(s)">@if (s.blocked) { <app-icon name="lock" [size]="14" /> }{{ s.label }}</button>
+            @if (s.blocked) { <span class="muted">{{ s.blocked }}</span> }
+          }
+          @if (!d.steps.length && d.source === 'Imported') { <p class="muted">Imported history: a past record kept as it was in the file. There are no steps to take on it.</p> }
+          @else if (!d.steps.length) { <p class="muted">{{ d.appeal?.state === 'denied' ? 'The appeal was denied, so the rejection is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
+          @if (d.wrong_level) { <p class="muted">The municipal office handles this service for the whole LGU. People with a barangay role can follow it but not act on it.</p> }
+          @else if (lockedLine()) { <p class="muted">{{ lockedLine() }}</p> }
+          @if (d.status === 'Mark to Release' && canWork()) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy() || uncertain()" (click)="confirmReissue.set(true)">Send the resident a new claim code</button> }
+          @if (confirmReissue()) {
+            <app-confirm-dialog title="Send a new claim code?" confirmLabel="Send new code" [busy]="busy()" (confirm)="reissue()" (cancel)="confirmReissue.set(false)">
+              <p>The resident's current claim code stops working, and they get a notice with the new one. Send it only if they lost the code or it expired.</p>
+            </app-confirm-dialog>
+          }
+        </section>
         <section class="card stack main">
           <div class="tabs" role="tablist" [attr.aria-label]="d.kind === 'tulong' ? 'Application' : 'Request'">
             @for (p of panels(); track p.key) { <button type="button" role="tab" [attr.aria-selected]="panel() === p.key" [class.on]="panel() === p.key" (click)="panel.set(p.key)">{{ p.label }} @if (p.count) { <span class="count">{{ p.count }}</span> }</button> }
@@ -260,36 +290,6 @@ export function requestError(e: unknown): string {
             }
           }
         </section>
-
-        <section class="card stack next" aria-labelledby="n-h" aria-live="polite">
-          <h2 id="n-h" tabindex="-1">Next step</h2>
-          @if (canWork() && !CLOSED.has(d.status)) {
-            <div class="claim">
-              @if (d.claimed_by_name) {
-                <span class="muted">{{ mineClaim() ? 'You are working on this.' : d.claimed_by_name + ' is working on this.' }}</span>
-                @if (mineClaim()) { <button type="button" class="btn small" [disabled]="busy() || uncertain()" (click)="claim(false)">Stop working on this</button> }
-              } @else {
-                <span class="muted">Nobody is working on this yet.</span>
-                <button type="button" class="btn small" [disabled]="busy() || uncertain()" (click)="claim(true)">Claim it</button>
-              }
-            </div>
-          }
-          <!-- Kim, 25 Dec 2026: a step this account can't take is not shown; one line below says who takes it. -->
-          @for (s of openSteps(); track s.to + s.label) {
-            <button type="button" class="btn step" [class.primary]="$first && !s.blocked && !s.danger" [class.danger]="s.danger" [class.off]="!!s.blocked" [disabled]="!!s.blocked || busy() || uncertain()" [attr.title]="s.blocked || null" (click)="choose(s)">@if (s.blocked) { <app-icon name="lock" [size]="14" /> }{{ s.label }}</button>
-            @if (s.blocked) { <span class="muted">{{ s.blocked }}</span> }
-          }
-          @if (!d.steps.length && d.source === 'Imported') { <p class="muted">Imported history: a past record kept as it was in the file. There are no steps to take on it.</p> }
-          @else if (!d.steps.length) { <p class="muted">{{ d.appeal?.state === 'denied' ? 'The appeal was denied, so the rejection is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
-          @if (d.wrong_level) { <p class="muted">The municipal office handles this service for the whole LGU. People with a barangay role can follow it but not act on it.</p> }
-          @else if (lockedLine()) { <p class="muted">{{ lockedLine() }}</p> }
-          @if (d.status === 'Mark to Release' && canWork()) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy() || uncertain()" (click)="confirmReissue.set(true)">Send the resident a new claim code</button> }
-          @if (confirmReissue()) {
-            <app-confirm-dialog title="Send a new claim code?" confirmLabel="Send new code" [busy]="busy()" (confirm)="reissue()" (cancel)="confirmReissue.set(false)">
-              <p>The resident's current claim code stops working, and they get a notice with the new one. Send it only if they lost the code or it expired.</p>
-            </app-confirm-dialog>
-          }
-        </section>
       </div>
     }
     <!-- Kim, 26 Dec 2026: a step asks in a pop-up at the first click; it used to open a form here with the same button again. -->
@@ -351,6 +351,9 @@ export function requestError(e: unknown): string {
     input[type='radio'] { width: 18px; height: 18px; accent-color: var(--brand); }
     .refund { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--slate); }
     .note { background: var(--brand-50); color: var(--brand-700); } .note.warn, .note.bad { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); }
+    .body.wide > .main, .body.wide > .next { flex: 1 1 100%; }
+    .body.wide > .next { flex-direction: row; flex-wrap: wrap; align-items: center; } .body.wide > .next h2 { flex: 0 0 auto; margin-right: var(--s-2); }
+    .body.wide > .next .claim, .body.wide > .next > .muted { flex: 1 1 18rem; margin: 0; }
     .btn.step { display: inline-flex; align-items: center; gap: var(--s-1); } .btn.step.off { background: var(--slate-50); color: var(--muted); border-color: var(--line); cursor: not-allowed; opacity: 1; }
     .how { display: flex; flex-direction: column; gap: var(--s-2); border: 0; padding: 0; margin: 0; } .how legend { font-size: var(--fs-sm); font-weight: 500; margin-bottom: var(--s-1); } .opt { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); cursor: pointer; }
   `,

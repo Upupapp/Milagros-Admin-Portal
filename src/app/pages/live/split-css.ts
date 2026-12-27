@@ -4,7 +4,7 @@
  * The page's own gradient background shows around them; only the cards and the panel are white.
  */
 export const SPLIT_CSS = `
-  .split { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: var(--s-4); align-items: start; }
+  .split { display: grid; grid-template-columns: min(400px, 40%) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
   .split-list { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
   .split-list ul { display: flex; flex-direction: column; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
   .split-card { position: relative; display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); box-shadow: var(--shadow-sm); }

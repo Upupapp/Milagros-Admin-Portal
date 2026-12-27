@@ -250,7 +250,9 @@ export const RELIEF_STYLES = `
   .rlink:hover { text-decoration: underline; }
   /* A sub-page's head (New empty batch, Correct a count, New operation): the way back on its own line, then the title. */
   .rhead h2 { margin: 0; font-size: var(--fs-xl); font-weight: 600; color: var(--ink); }
-  .rhead > .rlink:first-child { flex: 1 1 100%; }
+  /* Ella (27 Dec 2026): the way back stands on the title's own line, so the top of a page is one line and not three. */
+  .rhead > .rlink:first-child { flex: none; padding-right: var(--s-3); border-right: 1px solid var(--line); }
+  @media (max-width: 700px) { .rhead > .rlink:first-child { flex: 1 1 100%; padding-right: 0; border-right: 0; } }
   .rcard { padding: var(--s-4); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
   .rcard h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
   .rcard h3 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }

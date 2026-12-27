@@ -316,6 +316,8 @@ class ReportLeft {
     /* A short list goes on top, across the page; the map and the details share the row under it, one height. */
     .mapsplit.few > .bcard { order: -1; }
     .few > .mapside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px); position: static; max-height: none; } .few > .mapside > .bpanel { order: 1; }
+    /* No dead space (Ella, 27 Dec 2026): with no map, the list is as tall as the details beside it and its rows scroll inside. */
+    @media (min-width: 1101px) { .bsplit:not(.few) > .solo > .bcard > .table-wrap { flex: 1 1 0px; min-height: 22rem; overflow: auto; } }
     .px { position: absolute; top: var(--s-2); right: var(--s-2); width: var(--ctl-sm); height: var(--ctl-sm); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); cursor: pointer; } .px:hover { background: var(--paper); color: var(--ink); }
     @media (max-width: 1300px) { .mapsplit { grid-template-columns: minmax(0, 1fr); } .mapside, .opened > .mapside { position: static; max-height: none; min-height: 0; } }
     @media (max-width: 1100px) {

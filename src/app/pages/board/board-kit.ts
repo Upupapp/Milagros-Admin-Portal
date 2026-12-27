@@ -102,6 +102,14 @@ export const BOARD_STYLES = `
   /* A list too short to stand beside its panel without a blank inside its card (.few): the panel goes under it, at the page's width. */
   .bsplit.few { grid-template-columns: minmax(0, 1fr); } .bsplit.few > .bpanel { position: static; align-self: stretch; }
   @media (max-width: 1100px) { .bsplit { grid-template-columns: minmax(0, 1fr); } }
+  /* Ella (27 Dec 2026): a long list never runs past the panel beside it, which left a blank corner under the panel. The two cards are
+     one height: the list's rows scroll inside their card, their headings stay in view, and a shorter list spreads its rows over it. */
+  @media (min-width: 1101px) {
+    .bsplit:not(.few):has(> .bpanel) > .bcard:first-child > .scroll-x:has(> .blist) { flex: 1 1 0px; min-height: 22rem; overflow: auto; display: grid; }
+    .bsplit:not(.few) > .bcard:first-child > .scroll-x > .blist thead th { position: sticky; top: 0; z-index: 1; background: var(--white); }
+    .bsplit:not(.few) > .bpanel { position: static; align-self: stretch; } .bsplit:not(.few) > .bpanel > .bfoot:last-child { margin-top: auto; }
+    .bsplit:not(.few) > .bpanel > .kvs { flex: 1 1 auto; } .bsplit:not(.few) > .bpanel > .kvs > div { justify-content: center; }
+  }
   .bcard { padding: var(--s-4); border-radius: var(--r-xl); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
   .bcard h2 { font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
   .bhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }

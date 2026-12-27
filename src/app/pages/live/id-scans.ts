@@ -241,7 +241,8 @@ export const plainReason = (reason: string | null) => (reason ? (PLAIN_REASON[re
     .lead { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
     .legend { flex: 1 1 auto; display: grid; grid-auto-rows: 1fr; margin: 0; padding: 0; list-style: none; }
     .legend li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: center; gap: var(--s-3); padding: var(--s-2) 0; font-size: var(--fs-sm); color: var(--text); }
-    .legend li + li { border-top: 1px solid var(--line); }
+    .legend li { border-top: 1px solid var(--line); }
+    @media (min-width: 1200px) { .legend { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-5); } }
     .legend .pill { justify-self: start; }
     .bad { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; text-align: center; padding: var(--s-3); border-radius: var(--r-md); background: var(--rose-50); color: var(--rose); font-size: var(--fs-sm); }
     /* After a check the result tile takes the card's spare height (no empty band above Check another, 15 Dec 2026). */

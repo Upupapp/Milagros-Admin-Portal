@@ -79,6 +79,7 @@ export function statusStepStates(statuses: readonly string[], status: string | n
         <li [class]="s.state" [attr.aria-current]="s.state === 'now' ? 'step' : null">
           <span class="mk" aria-hidden="true">@if (s.state === 'done') {<app-icon name="tick" [size]="compact() ? 8 : 14" />} @else if (s.state === 'skipped') {<app-icon name="minus" [size]="compact() ? 8 : 14" />} @else if (!compact()) { {{ s.n }} }</span>
           <span class="sr-only">Step {{ s.n }}: {{ s.label }} {{ words[s.state] }}</span>
+          @if (!compact()) { <span class="lb" aria-hidden="true">{{ s.label }}</span> }
         </li>
       }
     </ol>
@@ -116,6 +117,17 @@ export function statusStepStates(statuses: readonly string[], status: string | n
     :host(.compact) .line { width: calc(var(--s-6) * 4); }
     :host(.compact) li:not(:last-child)::after { margin: 0; height: 2px; }
     :host(.compact) .mk { width: var(--s-3); height: var(--s-3); border-width: 2px; }
+    /* No dead space (Ella, 27 Dec 2026): with room, each step has its name under its circle and the words below stand on one line. */
+    .lb { display: none; }
+    :host(:not(.compact)) { container-type: inline-size; }
+    @container (min-width: 44rem) {
+      li { flex-wrap: wrap; row-gap: var(--s-1); }
+      li:last-child { flex: 0 1 auto; }
+      .lb { display: block; flex: 0 0 100%; padding-right: var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
+      .now .lb { font-weight: 500; color: var(--ink); } .done .lb { color: var(--text); }
+      .txt { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-3); }
+      .app { margin: 0 0 0 auto; padding: 0; border: 0; }
+    }
     .cl { font-size: var(--fs-sm); color: var(--ink); }
     .capp { margin-top: calc(-1 * var(--s-1)); font-size: var(--fs-xs); color: var(--muted); }
   `,

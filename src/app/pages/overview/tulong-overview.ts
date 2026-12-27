@@ -101,11 +101,11 @@ function ageShape(d: ServiceAnalytics): Shape {
       <!-- GF-08 (T-5), Kim-approved substitute 6: references and the decided day pills (Q-68). The amount the approver entered shows when the server sends it; the payout itself is recorded at release. -->
       <app-overview-block heading="Approved, waiting for release" subject="Applications waiting for release" [state]="waitState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
         caption="Approved or Ready for pickup, oldest approval first · reference numbers only" emptyText="Nothing approved is waiting for release." [link]="payoutsLink()">
-        @if (q()?.awaiting_release; as a) { <p class="big"><b>{{ formatCount(a.total) }}</b> {{ a.total === 1 ? 'application' : 'applications' }} · the payout is recorded at release</p> }
+        <div class="wgrid">@if (q()?.awaiting_release; as a) { <p class="big"><b>{{ formatCount(a.total) }}</b> {{ a.total === 1 ? 'application' : 'applications' }} · the payout is recorded at release</p> }
         <ul class="wl">@for (w of waitRows(); track w.id) {
           <li><span class="who"><span class="ref">{{ w.reference_no }}</span><span class="muted">{{ w.type_name }} · {{ w.barangay }} · {{ statusText(w.status) }}</span></span>
             <span class="amt">@if (w.amount_approved_centavos !== undefined) { <span class="muted">{{ w.amount_approved_centavos === null ? 'Amount: not recorded' : 'Amount approved: ' + peso(w.amount_approved_centavos) }}</span> }<span [class]="'pill ' + band(w.days_waiting).pill" [attr.title]="band(w.days_waiting).word">{{ d(w.days_waiting, w.hours_waiting) }}</span></span></li>
-        }</ul>
+        }</ul></div>
         @if (waitMore()) { <p class="muted">{{ waitMore() }} more {{ waitMore() === 1 ? 'is' : 'are' }} waiting.</p> }
       </app-overview-block>
       } @else if (rows().applications[2].note) { <p class="muted rowfold">{{ rows().applications[2].note }}</p> }
@@ -149,7 +149,7 @@ function ageShape(d: ServiceAnalytics): Shape {
       <!-- GF-08 (T-2): the board's 10 × 10 waffle; squares rounded to 100 by largest remainder, the legend prints the real counts. -->
       <app-overview-block heading="Out of every 100 applications" span="half" subject="Application figures" [state]="decisionState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()"
         [caption]="statusCaption()" [emptyText]="statusEmpty()">
-        <app-waffle name="Applications by status, out of every 100" [parts]="outcome()" [cell]="phone() ? 22 : 18" />
+        <app-waffle name="Applications by status, out of every 100" [parts]="outcome()" [cell]="phone() ? 22 : 24" />
         @if (decided(); as dd) { <p class="muted">Decided in this range: {{ dd.approved }} Approved · {{ dd.rejected }} Rejected.</p> }
         @if (decideLine()) { <p class="muted">{{ decideLine() }}</p> }
       </app-overview-block>
@@ -168,7 +168,8 @@ function ageShape(d: ServiceAnalytics): Shape {
     .rtiles > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: var(--s-0); padding: calc(var(--s-2) + var(--s-0)) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--line); }
     .rtiles dt { font-size: var(--fs-xs); color: var(--muted); } .rtiles dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
     .big { margin: 0; font-size: var(--fs-sm); color: var(--text); } .big b { font-size: var(--fs-3xl); font-weight: 600; color: var(--ink); margin-right: var(--s-1); }
-    .wl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; } .wl li { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); padding: var(--s-2) 0; border-top: 1px solid var(--slate-50); font-size: var(--fs-sm); }
+    .wgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2) var(--s-5); align-items: center; } @media (min-width: 1000px) { .wgrid { grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr); } }
+    .wl { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--s-2); } .wl li { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); font-size: var(--fs-sm); }
     .who { display: flex; flex-direction: column; min-width: 0; } .who .muted { font-size: var(--fs-xs); } .amt { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--s-1) var(--s-3); font-size: var(--fs-xs); } .rowfold { grid-column: 1 / -1; } .ref { white-space: nowrap; } .meter { display: block; min-width: calc(var(--s-8) * 2); } .line { font-size: var(--fs-sm); } .line b { font-weight: 500; }
     .bar { display: flex; height: var(--s-4); border-radius: var(--r-pill); overflow: hidden; background: var(--slate-50); }
     .sw { display: inline-block; width: var(--s-3); height: var(--s-3); border-radius: var(--r-sm); vertical-align: middle; }

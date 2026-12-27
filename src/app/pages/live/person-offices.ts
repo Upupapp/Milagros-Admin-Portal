@@ -553,7 +553,7 @@ export class PersonOffices {
     h3 { margin: 0; padding: var(--s-3) 0 var(--s-1); border-top: 1px solid var(--line); font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
     .sec { padding: var(--s-2) 0; border-top: 1px solid var(--line); scroll-margin: calc(var(--ctl-xl) + var(--s-6)) 0; }
     h3 + .sec { border-top: 0; }
-    .row { display: grid; grid-template-columns: minmax(9rem, 13rem) minmax(0, 15rem) minmax(0, 1fr); align-items: center; gap: var(--s-1) var(--s-3); min-height: var(--ctl); }
+    .row { display: grid; grid-template-columns: minmax(9rem, 13rem) repeat(2, minmax(0, 1fr)); align-items: center; gap: var(--s-1) var(--s-3); min-height: var(--ctl); }
     .lbl { font-weight: 500; }
     .sub .lbl { padding-left: var(--s-4); font-size: var(--fs-sm); font-weight: 400; color: var(--slate); }
     select { min-height: var(--ctl); font-size: var(--fs-md); }

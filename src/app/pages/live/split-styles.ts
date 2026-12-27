@@ -19,7 +19,7 @@ export const SPLIT_STYLES = `
   .seg button { padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--slate); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
   .seg button[aria-pressed='true'] { background: var(--brand); color: var(--white); }
   .seg button:disabled { cursor: default; opacity: 0.6; }
-  .split { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: var(--s-4); align-items: start; }
+  .split { display: grid; grid-template-columns: min(400px, 40%) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
   .split > * { min-width: 0; }
   .side-list { display: flex; flex-direction: column; gap: var(--s-2); }
   .cards { display: flex; flex-direction: column; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }

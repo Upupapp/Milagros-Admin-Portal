@@ -319,6 +319,7 @@ import { printSheet } from '../../core/print';
          get, beside it, has no empty band above its button. */
       .opgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--s-3); align-items: stretch; }
       .fams { container-type: inline-size; }
+      .fams .figs { flex: 1 1 auto; }
       @container (min-width: 22rem) { .fams .figs { grid-template-columns: repeat(4, minmax(0, 1fr)); } .fams .figs > div { padding: var(--s-2); } }
       .about { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: var(--s-5); }
       .about h3 { flex: 0 0 100%; }
@@ -326,7 +327,7 @@ import { printSheet } from '../../core/print';
       .about .rrows { flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--s-2) var(--s-5); }
       .about .rrows > div { display: flex; flex-direction: column; gap: var(--s-0); padding: 0; border-top: 0; }
       @media (max-width: 1000px) { .opgrid { grid-template-columns: minmax(0, 1fr); } }
-      .gets { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-2); }
+      .gets { flex: 1 1 auto; margin: 0; padding: 0; list-style: none; display: grid; align-content: space-evenly; gap: var(--s-2); }
       .gets li { display: grid; gap: var(--s-0); padding-top: var(--s-2); border-top: 1px solid var(--line); }
       .gets li:first-child { padding-top: 0; border-top: 0; }
       .gets .gh { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }

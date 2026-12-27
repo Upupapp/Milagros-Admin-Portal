@@ -1095,7 +1095,7 @@ describe('DB-13 Sakuna overview', () => {
     expect(Array.from(el.querySelectorAll('.banner .pill')).map((p) => p.textContent?.trim())).toContain('Test data');
     expect(block('Relief and stock')).toContain('Test stock');
     // GF-06 (S-11): the board's low-stock list: item, on hand, its line.
-    expect(block('Relief and stock')).toContain('Sample rice (test only) · Sample warehouse 3.750 on hand · line 4.000 kg');
+    expect(block('Relief and stock')).toContain('Sample rice (test only) · Sample warehouse 3.750 on hand · level 4.000 kg');
   });
 });
 describe('Sakuna review (23 Dec 2026): the open disasters lead the overview', () => {

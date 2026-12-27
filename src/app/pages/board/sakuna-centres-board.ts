@@ -255,9 +255,8 @@ type View = 'grid' | 'list' | 'map';
                 <span [class]="'tag tone-' + tone(c.status)">{{ c.status }}</span>
               </div>
               <div class="cfull">
-                <div class="cnum">@if (c.counts) { <b>{{ inside(c) }}</b> }<span>{{ ofText(c) }}</span></div>
+                <div class="cnum">@if (c.counts) { <b>{{ inside(c) }}</b> }<span>{{ ofText(c) }}</span><span class="bnote csub">{{ sub(c) }}</span></div>
                 <span class="cbar" aria-hidden="true"><i [class]="'used tone-' + bandTone(c)" [style.width.%]="usedPct(c)"></i><i class="held" [style.width.%]="heldPct(c)"></i></span>
-                <span class="bnote">{{ sub(c) }}</span>
                 @if (insideLink(c)) { <a class="inlink" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" fragment="inside">People inside ({{ fmt(c.counts!.present) }})</a> }
               </div>
               <div class="cmeta">@if (setup(c); as s) { <span [class]="'tag tone-' + (c.setupDone === 4 ? 'green' : 'slate')">{{ s }}</span> }<span class="bnote">{{ counted(c) }}</span></div>
@@ -343,7 +342,7 @@ type View = 'grid' | 'list' | 'map';
     .cname h2 { font-size: var(--fs-lg); font-weight: 500; }
     .cname a { color: var(--ink); text-decoration: none; } .cname a:hover { color: var(--brand-700); text-decoration: underline; }
     .cfull { display: flex; flex-direction: column; gap: var(--s-1); }
-    .cnum { display: flex; align-items: baseline; gap: var(--s-1); } .cnum b { font-size: var(--fs-2xl); font-weight: 600; font-variant-numeric: tabular-nums; } .cnum span { font-size: var(--fs-sm); color: var(--muted); }
+    .cnum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-1); } .cnum .csub { margin-left: auto; font-size: var(--fs-xs); } .cnum b { font-size: var(--fs-2xl); font-weight: 600; font-variant-numeric: tabular-nums; } .cnum span { font-size: var(--fs-sm); color: var(--muted); }
     .cmeta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .cacts { display: flex; gap: var(--s-2); margin-top: auto; } .cacts .btn { flex: 1; justify-content: center; }
     .btn.soft { background: var(--brand-50); border-color: var(--brand-200); color: var(--brand-700); }

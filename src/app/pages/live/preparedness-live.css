@@ -994,13 +994,11 @@ tr.open th {
 }
 
 /*
- * Owner (13 Dec 2026): a barangay's profile is one centred, vertical column. The steps sit on top with each step's state
+ * Owner (13 Dec 2026): a barangay's profile is one vertical column. No dead space (Ella, 27 Dec 2026): it takes the page's whole width. The steps sit on top with each step's state
  * under its name, the step's name sits at the top left of its content, and the side panels stack under the main card.
  */
 :host(.one) {
   width: 100%;
-  max-width: 48rem;
-  margin-inline: auto;
 }
 :host(.one) .phead {
   flex-direction: column;

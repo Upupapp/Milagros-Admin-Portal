@@ -126,6 +126,8 @@ function chatTypesFor(p: Person, live: boolean): (typeof CHAT_TYPES)[number][] {
     .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-2); } .top b { font-weight: 500; }
     .what { font-size: var(--fs-sm); color: var(--slate); }
     .preview { font-size: var(--fs-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* On a wide screen the message stands beside who wrote it, not under it, so a row uses its whole width. */
+    @media (min-width: 1000px) { .main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s-0) var(--s-5); } .preview { grid-column: 2; grid-row: 1 / span 2; align-self: center; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } }
     .unread .preview { color: var(--ink); font-weight: 500; }
     .side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--s-1); }
     .badge { min-width: var(--s-6); height: var(--s-6); padding: 0 var(--s-2); border-radius: var(--r-pill); background: var(--gold); color: var(--ink); font-size: var(--fs-xs); font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }

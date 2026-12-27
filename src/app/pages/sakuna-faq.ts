@@ -130,15 +130,16 @@ import { PageFrame } from './page-frame';
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
-    .layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: var(--s-3); align-items: start; }
+    /* Ella (27 Dec 2026): the topics are a row above the answers. As a column beside them they left the page's left side blank. */
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
     .col { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
 
-    /* The topics, like a table of contents; the open one (or, while searching, the one narrowed to) is green. */
-    .topics { position: sticky; top: var(--s-4); align-self: start; display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-3); }
-    .eyebrow { margin: 0 0 var(--s-2); padding: 0 var(--s-2); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-    .topic { min-height: var(--ctl); padding: var(--s-2) var(--s-3); border: 0; border-radius: var(--r-sm); background: transparent; font: inherit; font-size: var(--fs-md); color: var(--ink); text-align: left; cursor: pointer; }
+    /* The open topic (or, while searching, the one narrowed to) is green. */
+    .topics { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--s-1); padding: var(--s-2) var(--s-3); }
+    .eyebrow { margin: 0; padding: 0 var(--s-2); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+    .topic { flex: 1 1 auto; min-height: var(--ctl); padding: var(--s-1) var(--s-3); border: 0; border-radius: var(--r-sm); background: transparent; font: inherit; font-size: var(--fs-md); color: var(--ink); text-align: center; cursor: pointer; }
     .topic:hover:not(:disabled, .on) { background: var(--paper); }
-    .topic.on { background: var(--brand-50); color: var(--brand-700); font-weight: 600; box-shadow: inset 3px 0 0 var(--brand); }
+    .topic.on { background: var(--brand-50); color: var(--brand-700); font-weight: 600; box-shadow: inset 0 -3px 0 var(--brand); }
     .topic:disabled { color: var(--muted); opacity: .6; cursor: default; }
 
     .find { display: flex; flex-direction: column; gap: var(--s-3); }
@@ -171,7 +172,7 @@ import { PageFrame } from './page-frame';
     .tag { flex: none; padding: 0 var(--s-2); border-radius: var(--r-pill); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-xs); font-weight: 500; }
     .snip { font-size: var(--fs-sm); font-weight: 400; color: var(--muted); max-width: 72ch; }
     .q[open] { background: var(--white); }
-    .q p { margin: var(--s-2) 0 0; font-size: var(--fs-md); line-height: 1.5; max-width: 72ch; }
+    .q p { margin: var(--s-2) 0 0; font-size: var(--fs-md); line-height: 1.5; }
     .q p.muted { font-size: var(--fs-xs); }
     .q p a { color: var(--brand-700); text-decoration: underline; text-underline-offset: var(--s-0); }
     mark { padding: 0 var(--s-0); border-radius: 3px; background: var(--gold-50); color: inherit; font-weight: 600; }

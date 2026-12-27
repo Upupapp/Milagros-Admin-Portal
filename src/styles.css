@@ -952,6 +952,44 @@ label.field > .req-mark {
   display: flex;
   flex-direction: column;
 }
+/* The rows of a list or table in an overview card share the height the card has beside a taller one (Ella, 27 Dec 2026). */
+main app-overview-block .body > ul:not(.tiles, .levels, .chips, .budgets) {
+  flex: 1 1 auto;
+}
+main app-overview-block .body > ul:not(.tiles, .levels, .chips, .budgets) > li {
+  flex: 1 1 auto;
+}
+main app-overview-block .body > .scroll-x {
+  flex: 1 1 auto;
+  display: grid;
+}
+/* A list beside the record chosen in it (Ella, 27 Dec 2026: no dead space). Without a record, or with only a few rows, the rows
+   stand side by side over the whole width and the record comes under them. A longer list is as tall as the record beside it and
+   scrolls inside, so neither of the two leaves a blank corner. Pages mark it with `.split`, the list's rows are a `ul`. */
+main .split:has(> .split-list):not(:has(> .panel, > .split-panel)),
+main .split:has(> * > ul):not(:has(> .panel, > .split-panel)),
+main .split:has(> * > ul):not(:has(> * > ul > li:nth-child(5))) {
+  grid-template-columns: minmax(0, 1fr);
+}
+main .split:not(:has(> .panel, > .split-panel)) > * > ul,
+main .split:not(:has(> * > ul > li:nth-child(5))) > * > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+@media (min-width: 1001px) {
+  main .split:has(> .panel, > .split-panel):has(> * > ul) {
+    align-items: stretch;
+  }
+  main .split:has(> * > ul) > :is(.panel, .split-panel) {
+    position: static;
+    max-height: none;
+  }
+  main .split:has(> .panel, > .split-panel):has(> * > ul > li:nth-child(5)) > * > ul {
+    flex: 1 1 0px;
+    min-height: min(22rem, 100vh - 18rem);
+    overflow-y: auto;
+  }
+}
 /* QA (10 Dec 2026): a button in a stacked column keeps its own width. Stretched across the card, a white button with
    its words at the left read as a text box ("Load latest…", "Read saved location", "Retry"). */
 .stack > .btn {

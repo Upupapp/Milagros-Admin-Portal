@@ -113,6 +113,9 @@ interface Tile {
     .pic { display: block; margin-bottom: var(--s-1); } .pic app-content-thumb { border: 0; border-radius: 0; }
     .words { display: flex; align-items: center; aspect-ratio: 4 / 3; padding: var(--s-3); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-sm); overflow: hidden; }
     .tt { font-weight: 600; font-size: var(--fs-sm); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+    /* Ella (27 Dec 2026): with only a few posts each one is a wide row, its picture at the left, so the card has no blank side. */
+    .grid:not(:has(> li:nth-child(4))) { grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); }
+    .grid:not(:has(> li:nth-child(4))) .tile { display: grid; grid-template-columns: minmax(8rem, 13rem) minmax(0, 1fr); align-content: center; padding: 0; } .grid:not(:has(> li:nth-child(4))) .pic { grid-row: 1 / span 4; margin: 0; } .grid:not(:has(> li:nth-child(4))) .tt { align-self: end; } .grid:not(:has(> li:nth-child(4))) .nums { margin-top: 0; }
     .sub { font-size: var(--fs-xs); }
     .nums { display: flex; gap: var(--s-4); margin-top: auto; padding-top: var(--s-1) !important; font-size: var(--fs-sm); color: var(--slate); } .nums > span { display: inline-flex; align-items: center; gap: var(--s-1); }
     .more { align-self: center; } .say { font-size: var(--fs-sm); color: var(--text); }

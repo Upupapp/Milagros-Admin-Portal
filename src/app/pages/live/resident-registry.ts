@@ -207,11 +207,12 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
      .cs select { appearance: none; -webkit-appearance: none; min-height: var(--ctl-sm); padding: 0 var(--s-6) 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
      .cs.on select { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); }
      .cs .chev { position: absolute; right: var(--s-2); pointer-events: none; display: inline-flex; color: var(--slate); }
-     .split { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: var(--s-4); align-items: start; }
+     /* Ella (27 Dec 2026): the facts share the wide side in columns; the list beside them scrolls inside, so neither leaves a blank corner. */
+     .split { display: grid; grid-template-columns: min(400px, 40%) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
      .listcol { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
      .lhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-1) var(--s-2); }
      .cnt { display: flex; flex-direction: column; min-width: 0; } .cnt h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
-     .cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--s-1) + var(--s-0)); }
+     .cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); align-content: start; gap: calc(var(--s-1) + var(--s-0)); }
      .pc { width: 100%; display: flex; align-items: center; gap: calc(var(--s-2) + var(--s-0)); padding: calc(var(--s-1) + var(--s-0)) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s ease; }
      .pc:hover { border-color: var(--brand-200); }
      .pc.sel { border-color: var(--brand); box-shadow: inset 3px 0 0 var(--brand); }
@@ -231,7 +232,7 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
      .go:hover { color: var(--brand-800); text-decoration: underline; } .go:disabled { color: var(--muted); cursor: progress; }
      .pb { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4) var(--s-4); font-size: var(--fs-xs); }
      .ptags { display: flex; flex-wrap: wrap; gap: var(--s-1); } .ptags:empty { display: none; }
-     .facts { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+     .facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: var(--s-2) var(--s-5); }
      /* UI review FE-15 (3 Dec 2026): label and value side by side, the value starting 11rem in, as on the resident page's Details. */
      .facts div { display: grid; grid-template-columns: 11rem 1fr; column-gap: var(--s-3); }
      .facts dt { color: var(--muted); } .facts dd { margin: 0; text-align: left; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }

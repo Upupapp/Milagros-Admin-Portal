@@ -60,7 +60,10 @@ export function blockNote(b: RegisterSource<unknown> | null | undefined, what: s
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
-    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--s-4); }
+    /* Two rows without an empty place: the trend beside where the reports came from, then the three lists. */
+    .grid2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
+    @media (min-width: 700px) { .grid2 { grid-template-columns: repeat(6, minmax(0, 1fr)); } .grid2 > * { grid-column: span 3; } .grid2 > :last-child { grid-column: 1 / -1; } }
+    @media (min-width: 1000px) { .grid2 > * { grid-column: span 2; } .grid2 > :first-child { grid-column: span 4; } .grid2 > :last-child { grid-column: span 2; } }
     .cap { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     /* UI review FE-14: figures only; labels keep normal hyphens. */
@@ -87,7 +90,7 @@ export class IncidentSummary {
   readonly partialNote = computed(() => {
     const a = this.data();
     return a && [a.command, a.legacy].some((b) => b.status === 'partial')
-      ? 'some records could not be read, so these are lower bounds'
+      ? 'some records couldn’t be read, so the real numbers may be higher'
       : '';
   });
   readonly allClosed = computed(() => (!this.cmd() && !this.leg() ? 'Nothing here is in your access.' : ''));

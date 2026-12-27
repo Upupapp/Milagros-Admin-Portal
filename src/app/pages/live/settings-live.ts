@@ -66,7 +66,7 @@ const sameDays = (a: HoursDay[] | undefined, b: HoursDay[] | undefined) =>
                 <button type="button" class="btn" [disabled]="busy()" (click)="editing.set(null)">Cancel</button>
               </div>
             } @else {
-              <dl class="kv">
+              <dl class="kv week">
                 @for (d of h[s.key]; track d.day) { <div><dt>{{ d.day }}</dt><dd>{{ label(d) }}@if (updated().has(s.key + ':' + d.day)) { <span class="pill tone-gold upd">Updated</span> }</dd></div> }
               </dl>
               @if (canEdit()) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy()" (click)="open(s.key)">Change hours</button> }
@@ -81,9 +81,13 @@ const sameDays = (a: HoursDay[] | undefined, b: HoursDay[] | undefined) =>
     LIST_STYLES +
     FIELD_STYLES +
     `
-    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: var(--s-3); }
+    .cards { display: flex; flex-wrap: wrap; gap: var(--s-3); } .cards > * { flex: 1 1 min(100%, 22rem); min-width: 0; }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
     .note.warn { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); line-height: 1.5; }
+    /* No dead space (Ella, 27 Dec 2026): the days as small boxes that share the card's width. */
+    .week { margin: 0; flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: var(--s-2); }
+    .week > div { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); font-size: var(--fs-sm); }
+    .week dt { color: var(--muted); } .week dd { margin: 0; color: var(--ink); }
     .upd { margin-left: var(--s-1); }
     .edit { display: flex; flex-direction: column; gap: var(--s-2); border: 0; padding: 0; margin: 0; }
     .day { display: grid; grid-template-columns: 116px minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2); align-items: center; }

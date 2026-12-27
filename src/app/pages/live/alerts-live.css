@@ -965,13 +965,18 @@ input.auto {
   font-weight: 600;
   color: var(--ink);
 }
+/* No dead space (Ella, 27 Dec 2026): the channels stand side by side, each switch beside its name. */
 .chans {
   margin: 0;
   padding: 0;
   border: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  column-gap: var(--s-6);
   min-width: 0;
+}
+.chans > :not(.chan) {
+  grid-column: 1 / -1;
 }
 .chan,
 .drow {

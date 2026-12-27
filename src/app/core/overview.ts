@@ -250,7 +250,7 @@ export function reasonText(code: string): string {
     NOT_BY_METHOD: 'reconciliation covers every payment method together, so it is not shown for one method',
     DIGITAL_ID_SCOPE_NARROWER: 'your Resident ID access covers fewer barangays than this overview',
     SOME_PROGRAMMES_UNAVAILABLE: 'some programs have too many records to count',
-    SOME_LOTS_UNKNOWN: 'some stock lots have no opening count, so their low-stock state is unknown',
+    SOME_LOTS_UNKNOWN: 'some batches have no opening count yet, so we can’t tell whether they are running low',
     RELIEF_OFFICE_UNASSIGNED: 'no relief office is assigned to you; ask the person who manages Access control',
     AGES_NEED_SERVER: 'ages need the latest server',
     NEEDS_LATEST_SERVER: 'this needs the latest server',
@@ -272,7 +272,7 @@ export function blockSentence(state: BlockState, subject: string, src?: Source<u
     case 'unavailable':
       return subject + ' are not available: ' + (reasons(r) || 'the server could not read them') + '.';
     case 'partial':
-      return 'Some records could not be read, so these are lower bounds: ' + (reasons(r) || 'the server did not say which') + '.';
+      return 'Some records couldn’t be read, so the real numbers may be higher' + (r.length ? ': ' + reasons(r) : '') + '.';
     case 'error':
       return (
         'Could not load ' +

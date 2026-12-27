@@ -155,8 +155,8 @@ const rowsOf = (days: OpenDay[]): DayRow[] =>
                 </div>
               }
             </fieldset>
-            <p class="muted">{{ hoursText() }}</p>
-            <div class="wrap" style="gap: var(--s-2)">
+            <div class="wrap" style="gap: var(--s-2) var(--s-4); align-items: center">
+              <p class="muted" style="flex: 1 1 20rem; margin: 0">{{ hoursText() }}</p>
               <button type="button" class="btn primary" [disabled]="busy() || !autoReady()" (click)="saveAuto()">{{ busy() ? 'Saving…' : 'Save the automatic reply' }}</button>
               @if (!autoReady()) { <span class="muted">Write a message, and give each open day a closing time after its opening time.</span> }
             </div>
@@ -177,7 +177,7 @@ const rowsOf = (days: OpenDay[]): DayRow[] =>
     .reply { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-3); align-items: flex-start; } .reply b { font-weight: 500; }
     .reply .body { font-size: var(--fs-sm); color: var(--slate); white-space: pre-wrap; overflow-wrap: anywhere; }
     .add { padding-top: var(--s-3); border-top: 1px solid var(--line); } .add h2 { font-size: var(--fs-md); }
-    .hours { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
+    .hours { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr)); gap: var(--s-1) var(--s-6); min-width: 0; }
     .hours legend { font-size: var(--fs-sm); font-weight: 500; color: var(--slate); margin-bottom: var(--s-1); }
     .day { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); min-height: var(--ctl-lg); border-top: 1px solid var(--slate-50); }
     .day .tick { flex: 0 0 140px; }

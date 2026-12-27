@@ -899,7 +899,7 @@ describe('family identity registry: the selected family’s next step', () => {
       () => names().length === 2,
       () => fixture.detectChanges(),
     );
-    const box = el.querySelector<HTMLInputElement>('.bhead input[type="search"]')!;
+    const box = el.querySelector<HTMLInputElement>('.evf input[type="search"]')!;
     box.value = 'marites';
     box.dispatchEvent(new Event('input'));
     fixture.detectChanges();
@@ -1059,7 +1059,7 @@ describe('FI-51 (24 Dec 2026): the families list narrows by center, barangay, gr
   it('Edge matrix O10 (25 Dec 2026): an older link’s name search works once and leaves the address; what is typed never goes there', async () => {
     const go = vi.spyOn(Router.prototype, 'navigate').mockResolvedValue(true);
     const x = await mount({ q: 'f2' });
-    expect(x.el.querySelector<HTMLInputElement>('.bhead input[type="search"]')!.value).toBe('f2');
+    expect(x.el.querySelector<HTMLInputElement>('.evf input[type="search"]')!.value).toBe('f2');
     expect(x.page.shownRows().map((r) => r.aggregate.id)).toEqual(['f2']);
     await until(
       () => go.mock.calls.length > 0,
@@ -1192,7 +1192,7 @@ describe('FI-51 (24 Dec 2026): the families list narrows by center, barangay, gr
     expect(fig('Checked in now').query).toEqual({ status: 'inside' });
     // A choice is written to the address (replacing it), merged with the others.
     const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    const centre = el.querySelector<HTMLSelectElement>('.evf label:first-child select')!;
+    const centre = el.querySelector<HTMLSelectElement>('.evf label select')!;
     centre.value = 'c1';
     centre.dispatchEvent(new Event('change'));
     expect(nav).toHaveBeenCalledWith(
@@ -1210,7 +1210,7 @@ describe('FI-51 (24 Dec 2026): the families list narrows by center, barangay, gr
     fixture.detectChanges();
     expect(names()).toEqual([]);
     expect(el.textContent).toContain('No family matches these filters among the 4 loaded.');
-    Array.from(el.querySelectorAll<HTMLButtonElement>('.evf button'))
+    Array.from(el.querySelectorAll<HTMLButtonElement>('.bhead .evb button'))
       .find((b) => b.textContent!.includes('Clear filters'))!
       .click();
     expect(nav).toHaveBeenLastCalledWith(
@@ -1468,7 +1468,7 @@ describe('A4 (25 Dec 2026): a dropped line or a failed read never empties a fami
     const { page, fixture, api } = await setup('registry'),
       el = fixture.nativeElement as HTMLElement,
       settle = (ready: () => boolean) => until(ready, () => fixture.detectChanges()),
-      refresh = () => el.querySelector<HTMLButtonElement>('.bhead > button')!;
+      refresh = () => el.querySelector<HTMLButtonElement>('.bhead .evb button:last-child')!;
     await settle(() => page.listed() && !page.busy());
     const figures = page.figures();
     api.list.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));

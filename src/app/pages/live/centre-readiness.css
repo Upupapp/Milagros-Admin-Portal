@@ -38,19 +38,16 @@ a {
 .rhead h1 {
   margin: 0;
 }
+/* Ella (27 Dec 2026): the summary stands above the sections. Beside them it ended early and left the page's left side blank. */
 .rgrid {
   display: grid;
-  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-4);
   align-items: start;
 }
 .rgrid > .card {
   margin-block: 0;
   min-width: 0;
-}
-.rsum {
-  position: sticky;
-  top: var(--s-4);
 }
 .rsum h2 {
   margin: 0;
@@ -267,9 +264,6 @@ textarea.short {
   min-width: 0;
   container-type: inline-size;
 }
-.backlist {
-  display: none;
-}
 .rlist {
   display: flex;
   flex-direction: column;
@@ -277,20 +271,17 @@ textarea.short {
   min-height: 24rem;
 }
 /* Beside an open declaration the list keeps its own height and stays in view while the declaration scrolls. */
-.rlay.chosen > .rlist {
-  position: sticky;
-  top: var(--s-4);
-  align-self: start;
-  min-height: 0;
+.rlay.chosen {
+  grid-template-columns: minmax(0, 1fr);
 }
-.rlay.chosen > .rlist > .grow {
+.rlay.chosen > .rlist {
   display: none;
 }
 .rsum > .tiles {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
 }
-.rsum > .tiles > :last-child:nth-child(odd) {
-  grid-column: 1 / -1;
+.rsum > .btn {
+  align-self: flex-start;
 }
 .lab {
   margin: 0;
@@ -501,18 +492,6 @@ textarea.short {
   }
   .rsteps {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-/* An open declaration takes the whole page until its facts table fits beside the list (25 Dec 2026). */
-@media (max-width: 1300px) {
-  .rlay.chosen {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .rlay.chosen .rlist {
-    display: none;
-  }
-  .backlist {
-    display: inline-flex;
   }
 }
 /* Readiness checklist (owner, 15 Dec 2026): each room fact is a tick box; ticked is yes, unticked is no, untouched stays unknown. */

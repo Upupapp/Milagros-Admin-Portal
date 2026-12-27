@@ -922,29 +922,34 @@ export class StackedColumns {
   selector: 'app-diverging-columns',
   imports: [ChartTable, ChartTip],
   template: `
-    <svg [attr.width]="g().W" [attr.height]="height()" [attr.viewBox]="'0 0 ' + g().W + ' ' + height()" role="img" [attr.aria-label]="sentence()" tabindex="0" [class.hov]="hv.active() !== null"
+    <svg [attr.width]="g().W" [attr.height]="g().H" [attr.viewBox]="'0 0 ' + g().W + ' ' + g().H" role="img" [attr.aria-label]="sentence()" tabindex="0" [class.hov]="hv.active() !== null"
       (mouseleave)="hv.hide()" (blur)="hv.hide()" (focus)="hover(columns().length - 1)" (keydown)="onKey($event)">
-      @if (hv.active() !== null) { @if (g().cols[hv.active()!]; as a) { <rect class="band" [attr.x]="a.hx + 2" y="4" [attr.width]="a.hw - 4" [attr.height]="height() - 28" rx="6" /> } }
+      @if (hv.active() !== null) { @if (g().cols[hv.active()!]; as a) { <rect class="band" [attr.x]="a.hx + 2" y="4" [attr.width]="a.hw - 4" [attr.height]="g().H - 28" rx="6" /> } }
       @for (t of g().ticks; track t.label) { <text [attr.x]="g().padL - 8" [attr.y]="t.y + 4" text-anchor="end" class="yl">{{ t.label }}</text> }
       @for (c of g().cols; track $index; let i = $index) {
         <g class="mk" [class.on]="hv.active() === i">
           @for (r of c.rects; track $index) { @if (r.h > 0) { <rect [attr.x]="c.x" [attr.y]="r.y" [attr.width]="c.w" [attr.height]="r.h" [style.fill]="r.tone" /> } }
           @if (c.showValue) { <text [attr.x]="c.x + c.w / 2" [attr.y]="c.top - 6" text-anchor="middle" class="vl" [style.fill]="c.netTone">{{ c.net }}</text> }
         </g>
-        @if (c.showLabel || hv.active() === i) { <text [attr.x]="c.x + c.w / 2" [attr.y]="height() - 6" text-anchor="middle" class="xl">{{ c.label }}</text> }
+        @if (c.showLabel || hv.active() === i) { <text [attr.x]="c.x + c.w / 2" [attr.y]="g().H - 6" text-anchor="middle" class="xl">{{ c.label }}</text> }
       }
       <line [attr.x1]="g().padL" [attr.x2]="g().W" [attr.y1]="g().zero" [attr.y2]="g().zero" class="zero" />
-      @for (c of g().cols; track $index; let i = $index) { <rect class="hit" [attr.x]="c.hx" y="0" [attr.width]="c.hw" [attr.height]="height() - 24" (mouseenter)="hover(i)" /> }
+      @for (c of g().cols; track $index; let i = $index) { <rect class="hit" [attr.x]="c.hx" y="0" [attr.width]="c.hw" [attr.height]="g().H - 24" (mouseenter)="hover(i)" /> }
     </svg>
     <app-chart-tip [hover]="hv" />
     <app-chart-table [caption]="name()" [head]="['Day'].concat(upLayers().map(nameOf), downLayers().map(nameOf), ['Net'])" [rows]="tableRows()" />
   `,
   styles:
     HOVER_STYLES +
-    `:host { display: block; min-width: 0; } svg { display: block; overflow: visible; } .zero { stroke: var(--slate); stroke-width: 1; } .yl { font-size: var(--fs-xs); fill: var(--muted); } .xl { font-size: var(--fs-xs); fill: var(--muted); } .vl { font-size: var(--fs-xs); font-weight: 600; }`,
+    `:host { display: block; min-width: 0; } svg { display: block; overflow: visible; } .zero { stroke: var(--slate); stroke-width: 1; } .yl { font-size: var(--fs-xs); fill: var(--muted); } .xl { font-size: var(--fs-xs); fill: var(--muted); } .vl { font-size: var(--fs-xs); font-weight: 600; }
+    :host(.fill) { flex: 1 1 auto; } :host(.fill) svg { position: absolute; top: 0; left: 0; }`,
+  host: { '[class.fill]': 'fill()', '[style.min-height.px]': 'fill() ? height() : null' },
 })
 export class DivergingColumns {
   private readonly width = hostWidth(600);
+  /** No dead space (Ella, 27 Dec 2026): the chart grows to the height its card leaves it, never below `height`. */
+  readonly fill = input(true);
+  private readonly room = hostHeight(0);
   protected readonly hv = new ChartHover();
   protected onKey(ev: KeyboardEvent) {
     const i = this.hv.key(ev, this.columns().length);
@@ -971,7 +976,7 @@ export class DivergingColumns {
   private sum = (v: number[]) => v.reduce((n, x) => n + x, 0);
   protected readonly g = computed(() => {
     const W = Math.max(120, this.width()),
-      H = this.height(),
+      H = this.fill() ? Math.max(this.height(), this.room()) : this.height(),
       padL = 40,
       padT = 22,
       padB = 24,
@@ -990,6 +995,7 @@ export class DivergingColumns {
       roomy = step >= 24;
     return {
       W,
+      H,
       padL,
       zero,
       ticks: [
@@ -1078,7 +1084,7 @@ export interface LineSeries {
   selector: 'app-line-chart',
   imports: [ChartTable, ChartTip],
   template: `
-    <svg [attr.width]="g().W" [attr.height]="height()" [attr.viewBox]="'0 0 ' + g().W + ' ' + height()" role="img" [attr.aria-label]="sentence()" tabindex="0"
+    <svg [attr.width]="g().W" [attr.height]="g().H" [attr.viewBox]="'0 0 ' + g().W + ' ' + g().H" role="img" [attr.aria-label]="sentence()" tabindex="0"
       (mousemove)="move($event)" (mouseleave)="hv.hide()" (blur)="hv.hide()" (focus)="hover(lastIndex())" (keydown)="onKey($event)">
       @for (t of g().ticks; track t.v) { <line [attr.x1]="g().padL" [attr.x2]="g().W - g().padR" [attr.y1]="t.y" [attr.y2]="t.y" class="gl" /><text [attr.x]="g().padL - 8" [attr.y]="t.y + 4" text-anchor="end" class="yl">{{ t.label }}</text> }
       <defs>
@@ -1094,7 +1100,7 @@ export interface LineSeries {
           @if (e.label) { <text [attr.x]="e.x - 8" [attr.y]="e.y - 12" text-anchor="end" class="el">{{ e.label }}</text> }
         }
       }
-      @for (x of g().xs; track $index; let i = $index) { @if (x.show || hv.active() === i) { <text [attr.x]="x.x" [attr.y]="height() - 6" text-anchor="middle" class="xl" [class.on]="hv.active() === i">{{ x.label }}</text> } }
+      @for (x of g().xs; track $index; let i = $index) { @if (x.show || hv.active() === i) { <text [attr.x]="x.x" [attr.y]="g().H - 6" text-anchor="middle" class="xl" [class.on]="hv.active() === i">{{ x.label }}</text> } }
       @if (hv.active() !== null) { @if (g().xs[hv.active()!]; as x) {
         <line [attr.x1]="x.x" [attr.x2]="x.x" [attr.y1]="g().padT" [attr.y2]="g().base" class="guide" />
         @for (s of g().series; track s.name) { @if (s.pts[hv.active()!] !== null) { <circle [attr.cx]="x.x" [attr.cy]="s.pts[hv.active()!]" r="4.5" class="pt" [style.stroke]="s.tone" /> } }
@@ -1106,10 +1112,15 @@ export interface LineSeries {
   styles:
     HOVER_STYLES +
     `.guide { stroke: var(--slate); stroke-width: 1; stroke-dasharray: 3 3; } .pt { fill: var(--white); stroke-width: 2.5; } .xl.on { fill: var(--ink); font-weight: 500; }
-    :host { display: block; min-width: 0; } svg { display: block; overflow: visible; } .gl { stroke: var(--line); stroke-width: 1; } .yl { font-size: var(--fs-xs); fill: var(--muted); } .xl { font-size: var(--fs-xs); fill: var(--muted); } .el { font-size: var(--fs-md); font-weight: 600; fill: var(--ink); } .ring { fill: var(--white); stroke-width: 2.5; } .ft { stop-opacity: 0.3; } .fe { stop-opacity: 0; }`,
+    :host { display: block; min-width: 0; } svg { display: block; overflow: visible; } .gl { stroke: var(--line); stroke-width: 1; } .yl { font-size: var(--fs-xs); fill: var(--muted); } .xl { font-size: var(--fs-xs); fill: var(--muted); } .el { font-size: var(--fs-md); font-weight: 600; fill: var(--ink); } .ring { fill: var(--white); stroke-width: 2.5; } .ft { stop-opacity: 0.3; } .fe { stop-opacity: 0; }
+    :host(.fill) { flex: 1 1 auto; } :host(.fill) svg { position: absolute; top: 0; left: 0; }`,
+  host: { '[class.fill]': 'fill()', '[style.min-height.px]': 'fill() ? height() : null' },
 })
 export class LineChart {
   private readonly width = hostWidth(600);
+  /** No dead space (Ella, 27 Dec 2026): the chart grows to the height its card leaves it, never below `height`. */
+  readonly fill = input(true);
+  private readonly room = hostHeight(0);
   protected readonly fillId = 'line-fill-' + ++lineChartIds;
   protected readonly hv = new ChartHover();
   private readonly count = computed(() => Math.max(this.labels().length, ...this.series().map((s) => s.values.length)));
@@ -1165,7 +1176,7 @@ export class LineChart {
   protected readonly seriesNames = computed(() => this.series().map((s) => s.name));
   protected readonly g = computed(() => {
     const W = Math.max(120, this.width()),
-      H = this.height(),
+      H = this.fill() ? Math.max(this.height(), this.room()) : this.height(),
       padL = 44,
       padR = 12,
       padT = 16,
@@ -1186,6 +1197,7 @@ export class LineChart {
       show = labelEvery(n, n > 1 ? plotW / (n - 1) : plotW, 52);
     return {
       W,
+      H,
       padL,
       padR,
       padT,
@@ -1854,7 +1866,7 @@ export class PairedBars {
   styles:
     ROW_HOVER_STYLES +
     `
-    :host { display: block; min-width: 0; position: relative; }
+    :host { display: block; min-width: 0; position: relative; container-type: inline-size; }
     :host(.spread) { flex: 1 1 auto; display: flex; flex-direction: column; } :host(.spread) .db { flex: 1 1 auto; justify-content: space-around; }
     .db { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
     .db li { padding: 0 var(--s-2); margin: 0 calc(-1 * var(--s-2)); }
@@ -1863,7 +1875,7 @@ export class PairedBars {
     .dot, .ring { position: absolute; top: 1px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; box-sizing: border-box; }
     .dot { background: var(--brand); } .ring { border: 2px solid var(--gold-600); background: var(--white); }
     .t { white-space: nowrap; } .t b { font-weight: 600; } .few { grid-column: 2 / 4; font-size: var(--fs-sm); } .n { text-align: right; font-size: var(--fs-xs); }
-    @media (max-width: 480px) { .db li { grid-template-columns: 1fr auto; row-gap: var(--s-1); padding: var(--s-1) 0; } .tr { grid-column: 1 / -1; order: 3; } .t { order: 2; } .few { grid-column: 1 / -1; order: 3; } .n { order: 4; text-align: left; } }
+    @container (max-width: 26rem) { .db li { grid-template-columns: 1fr auto; row-gap: var(--s-1); padding: var(--s-1) 0; } .tr { grid-column: 1 / -1; order: 3; } .t { order: 2; } .few { grid-column: 1 / -1; order: 3; } .n { order: 4; text-align: left; } }
   `,
 })
 export class Dumbbell {

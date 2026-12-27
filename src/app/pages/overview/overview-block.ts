@@ -32,13 +32,13 @@ let nextId = 0;
           <p class="note bad" role="alert">{{ sentence() }}</p>
           <button type="button" class="btn small" (click)="retry.emit()">Try again</button>
         }
-        @case ('denied') { <p class="say" role="status">{{ sentence() }}</p> }
-        @case ('unavailable') { <p class="say" role="status">{{ sentence() }}</p> }
+        @case ('denied') { <p class="say none" role="status">{{ sentence() }}</p> }
+        @case ('unavailable') { <p class="say none" role="status">{{ sentence() }}</p> }
       }
       <!-- GF-12 (§8, decided 11 Nov 2026): an empty block draws the board's chart frame (axes, gridlines, zero marks) with its sentence inside it. -->
       <!-- UI review FE-10 (3 Dec 2026): a bare empty card says its empty sentence once, with its link, and no zero tiles or bars. -->
       @if (state() === 'empty' && bareEmpty()) {
-        <p class="say" role="status">{{ filteredOut() ? 'Your filters leave these out.' : emptyText() }}</p>
+        <p class="say none" role="status">{{ filteredOut() ? 'Your filters leave these out.' : emptyText() }}</p>
       } @else if (state() === 'ok' || state() === 'partial' || state() === 'empty') {
         <div class="body" [class.empty]="state() === 'empty'"><ng-content />
           @if (state() === 'empty') { <p class="say over" role="status">{{ filteredOut() ? 'Your filters leave these out.' : emptyText() }}</p> }
@@ -61,8 +61,11 @@ let nextId = 0;
     .hname { display: inline-flex; align-items: center; gap: var(--s-1); margin-right: auto; }
     .head h2 { font-size: var(--fs-lg); font-weight: 600; }
     .aside { font-size: var(--fs-xs); color: var(--muted); }
-    .body { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    /* No dead space (Ella, 27 Dec 2026): the figures take the height the card has, so a chart in them grows to its last line. */
+    .body { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .say { font-size: var(--fs-sm); color: var(--text); }
+    /* A card with nothing to show says so in the middle of a quiet box as tall as the card, not in a corner of a blank one. */
+    .say.none { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; margin: 0; padding: var(--s-4); border-radius: var(--r-md); background: var(--paper); text-align: center; }
     .body.empty { position: relative; min-height: calc(var(--s-8) * 2); }
     /* The sentence sits over the chart's plot when the block draws one; over lists and tiles it leads the frame instead, so nothing is hidden. */
     .over { order: -1; align-self: center; width: fit-content; max-width: calc(100% - var(--s-6)); margin: 0; padding: var(--s-2) var(--s-4); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); box-shadow: var(--shadow-sm); text-align: center; pointer-events: none; }

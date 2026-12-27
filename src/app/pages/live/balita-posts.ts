@@ -243,7 +243,9 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
     .figs { --kpi-h: 161.6px; display: grid; gap: var(--s-3); grid-template-columns: repeat(4, minmax(0, 1fr)); }
     @media (max-width: 1100px) { .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 480px) { .figs { grid-template-columns: minmax(0, 1fr); } }
-    .cols { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr); align-items: start; }
+    /* An empty list says so in the middle of its card. */
+    .posts > .say { margin: auto auto 0; text-align: center; } .posts > .say + .btn { align-self: center; margin-bottom: auto; } .posts > .say:last-child { margin-bottom: auto; }
+    .cols { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr); align-items: stretch; }
     @media (min-width: 1000px) { .cols { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
     .side-col { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .card { padding: var(--s-4) calc(var(--s-4) + var(--s-0)); min-width: 0; }

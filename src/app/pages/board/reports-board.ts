@@ -160,22 +160,19 @@ export function periodRange(v: string, today: string): { from: string; to: strin
         </section>
 
         <section class="c w6" aria-labelledby="rb-d">
-          <header><h2 id="rb-d">@if (open('damage-and-needs'); as to) { <a [routerLink]="to" [queryParams]="eventId() ? { event: eventId() } : {}">Damage reports</a> } @else { Damage reports }</h2><span class="ico"><app-icon name="home" [size]="20" /></span></header>
-          <p class="big">@if (damage(); as d) { <b>{{ d.barangays_assessed }}</b> of {{ d.barangays_in_scope }} {{ d.barangays_in_scope === 1 ? 'barangay' : 'barangays' }} } @else { <b class="words">{{ state(sum()?.damage, 'sum') }}</b> }</p>
+          <header><h2 id="rb-d">@if (open('damage-and-needs'); as to) { <a [routerLink]="to" [queryParams]="eventId() ? { event: eventId() } : {}">Damage reports</a> } @else { Damage reports }</h2><p class="big pn">@if (damage(); as d) { <b>{{ d.barangays_assessed }}</b> of {{ d.barangays_in_scope }} {{ d.barangays_in_scope === 1 ? 'barangay' : 'barangays' }} } @else { <b class="words">{{ state(sum()?.damage, 'sum') }}</b> }</p><span class="ico"><app-icon name="home" [size]="20" /></span></header>
           <app-squares [cells]="damageCells()" />
           <div class="lgd"><span><i></i>Reported</span><span><i class="none"></i>No report</span></div>
         </section>
 
         <section class="c w6" aria-labelledby="rb-p">
-          <header><h2 id="rb-p">@if (open('barangay-preparedness'); as to) { <a [routerLink]="to">Barangay preparedness</a> } @else { Barangay preparedness }</h2><span class="ico"><app-icon name="shield" [size]="20" /></span></header>
-          <p class="big">@if (ready(); as p) { <b>{{ p.on }}</b> of {{ p.all }} ready } @else { <b class="words">{{ state(preparedness()) }}</b> }</p>
+          <header><h2 id="rb-p">@if (open('barangay-preparedness'); as to) { <a [routerLink]="to">Barangay preparedness</a> } @else { Barangay preparedness }</h2><p class="big pn">@if (ready(); as p) { <b>{{ p.on }}</b> of {{ p.all }} ready } @else { <b class="words">{{ state(preparedness()) }}</b> }</p><span class="ico"><app-icon name="shield" [size]="20" /></span></header>
           <app-squares [cells]="readyCells()" />
           <div class="lgd"><span><i></i>Ready</span><span><i class="half"></i>In review</span>@if (ready()?.old) { <span><i class="gold"></i>Review expired</span> }<span><i class="none"></i>Not assessed</span></div>
         </section>
 
         <section class="c w6" aria-labelledby="rb-s">
-          <header><h2 id="rb-s">@if (open('relief-and-logistics'); as to) { <a [routerLink]="to">Low relief stock</a> } @else { Low relief stock }</h2><span class="ico"><app-icon name="layers" [size]="20" /></span></header>
-          <p class="big">@if (stock(); as s) { <b>{{ s.low_stock_lots }}</b> of {{ s.lots }} {{ s.lots === 1 ? 'batch' : 'batches' }} } @else { <b class="words">{{ state(sum()?.stock, 'sum') }}</b> }</p>
+          <header><h2 id="rb-s">@if (open('relief-and-logistics'); as to) { <a [routerLink]="to">Low relief stock</a> } @else { Low relief stock }</h2><p class="big pn">@if (stock(); as s) { <b>{{ s.low_stock_lots }}</b> of {{ s.lots }} {{ s.lots === 1 ? 'batch' : 'batches' }} } @else { <b class="words">{{ state(sum()?.stock, 'sum') }}</b> }</p><span class="ico"><app-icon name="layers" [size]="20" /></span></header>
           <div class="stock" [class.many]="low().length > 1">
             @for (x of low(); track x.key) {
               <p>{{ x.name }}@if (low().length > 1) { <small>{{ x.left }}</small> }</p>

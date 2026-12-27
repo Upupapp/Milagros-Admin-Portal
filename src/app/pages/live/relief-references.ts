@@ -359,8 +359,9 @@ export function lockMessage(kind: ReliefReferenceKind, lock: ReferenceLock) {
     .rnote h3{margin:0 0 var(--s-1);font-size:var(--fs-sm);font-weight:600}.rnote{display:flex;flex-direction:column;gap:var(--s-2)}.rnote p{margin:0}
     .ibtn{width:var(--ctl-sm);height:var(--ctl-sm);flex:none;border-radius:50%;border:1px solid var(--line);background:var(--white);color:var(--brand-700);display:grid;place-items:center;cursor:pointer}
     .ibtn:disabled{opacity:.5;cursor:not-allowed}
-    ul.records{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
-    ul.records li{display:flex;gap:var(--s-2);justify-content:space-between;align-items:center;padding:var(--s-2) 0;border-bottom:1px solid var(--line)}
+    /* No dead space (Ella, 27 Dec 2026): the records stand side by side, so a name and its buttons are never a page's width apart. */
+    ul.records{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:var(--s-2)}
+    ul.records li{display:flex;gap:var(--s-2);justify-content:space-between;align-items:center;padding:var(--s-2) var(--s-3);border:1px solid var(--line);border-radius:var(--r-md)}
     ul.records li>span{display:flex;flex-direction:column;min-width:0}ul.records b{font-size:var(--fs-sm);font-weight:500;color:var(--ink)}ul.records small{font-size:var(--fs-xs);color:var(--muted)}
     ul.records .recname{color:inherit;text-decoration:none}ul.records .recname:hover{color:var(--brand-700);text-decoration:underline}
     ul.records .btn{display:inline-flex;align-items:center;gap:var(--s-1);flex:none}ul.records li>.racts{flex:none;flex-wrap:nowrap}

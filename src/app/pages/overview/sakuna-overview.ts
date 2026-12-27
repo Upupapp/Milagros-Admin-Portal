@@ -276,7 +276,7 @@ const SECTION_ICON: Record<string, string> = {
       @if (evRows()[1].show) {
       <app-overview-block heading="Relief releases by barangay" span="two" subject="Relief release figures" [state]="reliefBrgyState()" [source]="reliefBrgySrc()" [error]="sum.error()" (retry)="sum.retry()"
         [aside]="reliefBrgyAside()" [emptyText]="ownRelief() ? 'No relief was released from your warehouses in this range.' : 'No relief was released in this range.'" [link]="reliefLink()">
-        <app-label-bars name="Relief releases by barangay" [rows]="reliefBars()" [height]="8" />
+        <app-label-bars name="Relief releases by barangay" [rows]="reliefBars()" [height]="8" [spread]="reliefBars().length < 5" />
       </app-overview-block>
 
       <app-overview-block heading="Operational reports" span="one" subject="Operational reports" [state]="reportsState()" emptyText="None of these reports is in your access.">
@@ -296,18 +296,18 @@ const SECTION_ICON: Record<string, string> = {
         }
       </app-overview-block>
 
-      <app-overview-block heading="Relief and stock" span="one" subject="Relief figures" [state]="reliefState()" [source]="relief() ?? stock()" [error]="sum.error()" [notes]="reliefNotes()" (retry)="sum.retry()"
+      <app-overview-block heading="Relief and stock" span="one" subject="Relief figures" [state]="reliefState()" [source]="reliefSrc()" [error]="sum.error()" [notes]="reliefNotes()" (retry)="sum.retry()"
         [caption]="ownRelief() ? 'Releases and low stock of your warehouses, and relief requests waiting for review' : 'Releases, low stock and relief requests waiting for review'"
         [emptyText]="ownRelief() ? 'No relief requests are waiting for review. Your warehouses have no releases in this range and no stock below its low-stock level.' : 'No relief requests are waiting for review, no releases in this range and no stock below its low-stock level.'" [chips]="stockChips()" [link]="reliefLink()">
         <dl class="kv stats">
           @if (rel(); as r) { <div><dt>Waiting for review</dt><dd>{{ pendingReview(r) }}</dd></div> }
-          @if (stk(); as s) { <div><dt>Batches below the low-stock level</dt><dd>{{ s.low_stock_lots }} of {{ s.lots }}</dd></div> }
+          @if (stk(); as s) { <div><dt>Batches running low</dt><dd>{{ s.low_stock_lots }} of {{ s.lots }}</dd></div> }
           @if (rel(); as r) { <div><dt>Releases in range</dt><dd>{{ r.releases_in_range }}</dd></div> }
         </dl>
         @if (stk(); as s) {
           @if (s.items_low.length) {
             <p class="cap">Below the low-stock level</p>
-            <ul class="low">@for (i of s.items_low.slice(0, listMax()); track i.lot_id) { <li><span>{{ i.item }} <span class="muted">· {{ i.warehouse }}</span></span><span class="oh"><b>{{ i.available ?? 'Not recorded' }}</b> on hand · line {{ i.line }} {{ i.unit_code }}</span></li> }</ul>
+            <ul class="low">@for (i of s.items_low.slice(0, listMax()); track i.lot_id) { <li><span>{{ i.item }} <span class="muted">· {{ i.warehouse }}</span></span><span class="oh"><b>{{ i.available ?? 'Not recorded' }}</b> on hand · level {{ i.line }} {{ i.unit_code }}</span></li> }</ul>
             @if (s.items_low.length > listMax()) { <p class="muted">{{ s.items_low.length - listMax() }} more on the stock page.</p> }
           }
         }
@@ -354,11 +354,12 @@ const SECTION_ICON: Record<string, string> = {
     .big { margin: 0; font-size: var(--fs-sm); color: var(--text); } .big b { font-size: var(--fs-3xl); font-weight: 600; color: var(--ink); margin-right: var(--s-1); }
     .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1); }
     .net { font-size: var(--fs-sm); font-weight: 600; } .net.up { color: var(--green); } .net.down { color: var(--rose); }
-    .levels { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr)); gap: var(--s-2); }
+    .levels { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-2); } .levels > * { flex: 1 1 6.5rem; }
     .lv { display: flex; flex-direction: column; gap: var(--s-0); padding: calc(var(--s-2) + var(--s-0)) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-xs); }
     .lv b { font-size: var(--fs-2xl); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
-    .kv.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: var(--s-2); margin: 0; }
-    .kv.stats > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: var(--s-0); padding: calc(var(--s-2) + var(--s-0)) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--line); }
+    /* Ella (27 Dec 2026): the figures share the card's width; one that goes to the next line takes that whole line, so no cell stays empty. */
+    .kv.stats { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; }
+    .kv.stats > div { flex: 1 1 6.5rem; min-width: 0; display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: var(--s-0); padding: calc(var(--s-2) + var(--s-0)) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--line); }
     .kv.stats dt { font-size: var(--fs-xs); color: var(--muted); } .kv.stats dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
     /* Designer (9 Dec 2026): "Too few cases" is a note, not a figure: it reads quietly, so the measured figures stand out. */
     .kv.stats dd.few { font-size: var(--fs-md); font-weight: 500; color: var(--muted); }
@@ -476,6 +477,10 @@ export class SakunaOverview {
   );
   private readonly stkState = computed(() => stateFrom(this.sum, this.stock(), (d) => d.low_stock_lots === 0));
   readonly reliefState = computed(() => combineStates([this.relState(), this.stkState()]));
+  /** The half that is only partly read explains the card, or it would say that nobody knows why. */
+  protected readonly reliefSrc = computed(() =>
+    this.stkState() === 'partial' && this.relState() !== 'partial' ? this.stock() : (this.relief() ?? this.stock()),
+  );
 
   /** A store the person can't read, named in the block (never counted). */
   readonly storeNotes = computed(() =>

@@ -73,7 +73,7 @@ const RECORD = '/residents/verification/';
           </dl>
           <!-- E2E 11 Dec 2026: an approved verification still said "Check the sectors…"; the hint is for the review only. -->
           @if (reviewing()) { <p class="muted">Check the sectors against the ID and papers.</p> }
-          <div class="wrap" style="gap: var(--s-3)">
+          <div class="photos">
             @for (ph of photos(); track ph.label) {
               <figure class="photo"><figcaption class="muted">{{ ph.label }}</figcaption>
                 @if (ph.url) { <img [src]="ph.url" [alt]="ph.label + ' of ' + d.resident.name" (error)="photoFailed(ph.id)" /> } @else { <span class="muted">{{ ph.id ? 'Loading…' : 'Not uploaded' }}</span> }
@@ -143,7 +143,7 @@ const RECORD = '/residents/verification/';
       </div>
     }
   `,
-  styles: `fieldset.off { opacity: 0.5; } .btn.danger.solid { background: var(--rose); border-color: var(--rose); color: var(--white); } .btn.danger.solid:disabled { opacity: 0.5; } .photo { margin: 0; display: flex; flex-direction: column; gap: var(--s-1); width: 220px; min-height: 140px; padding: var(--s-2); border-radius: var(--r-md); background: var(--paper); } .photo img { width: 100%; border-radius: var(--r-sm); }`,
+  styles: `fieldset.off { opacity: 0.5; } .btn.danger.solid { background: var(--rose); border-color: var(--rose); color: var(--white); } .btn.danger.solid:disabled { opacity: 0.5; } .photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--s-3); } .photo { align-items: center; text-align: center; margin: 0; display: flex; flex-direction: column; gap: var(--s-1); min-height: 140px; padding: var(--s-3); border-radius: var(--r-md); background: var(--paper); } .photo img { max-width: 100%; max-height: 420px; border-radius: var(--r-sm); }`,
 })
 export class LiveVerifyReview {
   private readonly route = inject(ActivatedRoute);

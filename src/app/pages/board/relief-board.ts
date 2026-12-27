@@ -243,7 +243,7 @@ const day = (d: Date) => manilaDay(d);
     .rb td.w, .ri td.w { width: 45%; } .rb .r, .ri .r { font-variant-numeric: tabular-nums; } .rb tbody tr, .ri tbody tr { cursor: default; } .rb b, .ri b { font-weight: 500; color: var(--ink); }
     .rb .bar, .ri .bar { display: block; height: 10px; }
     .ri td.w { width: 35%; } .ri td.r { white-space: nowrap; } .ri small { color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
-    .bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+    .bars { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr)); gap: var(--s-3) var(--s-6); }
     .bars li { display: grid; grid-template-columns: minmax(0, 16rem) minmax(80px, 1fr) auto auto; align-items: center; gap: var(--s-3); }
     .bars .bv.nc { grid-column: 2 / 4; color: var(--muted); white-space: normal; }
     .bn .t { display: block; color: var(--ink); font-size: var(--fs-sm); } .bn .s { display: block; color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; } .bn .code { white-space: nowrap; }

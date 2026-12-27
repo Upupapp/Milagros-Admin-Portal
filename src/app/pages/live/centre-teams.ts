@@ -46,7 +46,7 @@ function savedSlots(c: Row | null | undefined): string[] {
     <app-list-state [loading]="busy()" [error]="error()" [count]="data()?.centres?.length ?? 0" what="centers" empty="No evacuation centers in your barangays." (retry)="load()" />
     @if (data(); as d) {
       @if (d.centres.length) {
-        <div class="bsplit">
+        <div class="bsplit" [class.few]="d.centres.length < 5">
           <section class="bcard rise d1" aria-labelledby="ct-list-h">
             <div class="bhead"><h2 id="ct-list-h">Centers</h2><span class="bnote">{{ withTeam() }} of {{ d.centres.length }} have a team</span></div>
             <ul class="clist">@for (c of d.centres; track c.centre.id) {
@@ -102,6 +102,7 @@ function savedSlots(c: Row | null | undefined): string[] {
     BOARD_STYLES +
     `
     .clist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+    .few .clist { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
     .clist button { width: 100%; text-align: left; border: 1px solid var(--line); background: var(--white); border-radius: var(--r-md); padding: var(--s-2) var(--s-3);
       display: grid; grid-template-columns: 1fr auto; gap: var(--s-0) var(--s-2); font: inherit; color: var(--ink); cursor: pointer; }
     .clist button.on { border-color: var(--brand); background: var(--brand-wash); }

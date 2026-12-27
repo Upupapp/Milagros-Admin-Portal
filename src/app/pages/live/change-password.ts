@@ -1,4 +1,4 @@
-import { Component, ElementRef, inject, signal } from '@angular/core';
+import { Component, ElementRef, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { ApiError, describeError, fieldProblems } from '../../core/api-client';
@@ -39,8 +39,12 @@ const SAY = {
       } @else if (offered() === null) {
         <p class="note" role="status">Loading…</p>
       } @else {
+        <!-- Ella (27 Dec 2026): what the password needs stands beside the boxes, ticked off while it is typed, so no half of the page is blank. -->
+        <div class="two"><div class="needs">
         <p id="cp-rule">Your new password needs 8 to 128 characters, with at least one capital letter, one small letter, one number and one special character such as ! or #.</p>
+        <ul class="rules" aria-hidden="true">@for (n of needs(); track n.label) { <li [class.ok]="n.ok"><app-icon [name]="n.ok ? 'check' : 'minus'" [size]="16" />{{ n.label }}</li> }</ul>
         <p class="muted">Other places where you are signed in will be signed out. You stay signed in here.</p>
+        </div><div class="stack fill">
         @if (done()) { <p class="note ok" role="status">{{ done() }}</p> }
         <form class="stack" (submit)="submit($event)" novalidate>
           @for (f of fields; track f.key) {
@@ -57,12 +61,18 @@ const SAY = {
           }
           @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
           <button type="submit" class="btn primary" [disabled]="busy()">{{ busy() ? 'Changing…' : 'Change password' }}</button>
-        </form>
+        </form></div></div>
       }
     </section>
   `,
   styles: `
-    .box { max-width: 560px; gap: var(--s-3); } h1 { font-size: var(--fs-xl); font-weight: 600; } p { font-size: var(--fs-md); line-height: 1.55; }
+    .box { gap: var(--s-3); } .fill { gap: var(--s-3); min-width: 0; }
+    .two { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); } @media (min-width: 900px) { .two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+    .needs { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-md); background: var(--brand-wash); } .needs p { margin: 0; }
+    .rules { flex: 1 1 auto; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; justify-content: space-evenly; gap: var(--s-2); }
+    .rules li { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-md); color: var(--text); } .rules li.ok { color: var(--green); font-weight: 500; }
+    .box form { flex: 1 1 auto; justify-content: space-between; }
+    h1 { font-size: var(--fs-xl); font-weight: 600; } p { font-size: var(--fs-md); line-height: 1.55; }
     form { gap: var(--s-3); } form .btn.primary { align-self: flex-start; }
     .control { position: relative; display: flex; align-items: center; }
     .control input { width: 100%; padding-right: calc(var(--s-8) + var(--s-7)); }
@@ -86,6 +96,17 @@ export class ChangePasswordPage {
   protected readonly problem = signal('');
   protected readonly typed = signal<Record<Field, string>>({ current: '', next: '', again: '' });
   protected readonly shown = signal<Partial<Record<Field, boolean>>>({});
+  /** What a new password needs, each ticked off as it is typed (the server checks the same). */
+  protected readonly needs = computed(() => {
+    const v = this.typed().next;
+    return [
+      { label: '8 to 128 characters', ok: v.length >= 8 && v.length <= 128 },
+      { label: 'A capital letter', ok: /[A-Z]/.test(v) },
+      { label: 'A small letter', ok: /[a-z]/.test(v) },
+      { label: 'A number', ok: /\d/.test(v) },
+      { label: 'A special character, such as ! or #', ok: /[^A-Za-z0-9]/.test(v) },
+    ];
+  });
   /** What is wrong with each box, shown under it. */
   protected readonly wrong = signal<Partial<Record<Field, string>>>({});
   protected readonly error = signal('');

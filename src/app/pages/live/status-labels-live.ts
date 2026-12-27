@@ -79,9 +79,9 @@ import { FoundStatus, STATUS_KINDS, StatusKind, StatusRow, findStatuses } from '
     .duo h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
     .duo p { margin: 0; }
     .duo .btn { margin-top: auto; align-self: flex-start; }
-    .duo ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s-2); }
+    .duo ul { flex: 1 1 auto; justify-content: space-evenly; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s-2); }
     .duo ul li { padding-left: var(--s-3); border-left: 2px solid var(--brand-200); }
-    dl { margin: 0; display: flex; flex-direction: column; }
+    dl { flex: 1 1 auto; margin: 0; display: flex; flex-direction: column; } dl > div { flex: 1 1 auto; }
     dl > div { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); align-items: center; gap: var(--s-1) var(--s-3); padding: var(--s-2) 0; border-top: 1px solid var(--line); }
     dt, dd { margin: 0; }
     .way { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0; padding: 0; list-style: none; }

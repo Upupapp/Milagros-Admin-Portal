@@ -424,8 +424,11 @@ function verificationChanges(attempts: Submission[]): Change[] {
             @if (tab() === 'history') {
               <section class="card stack" style="gap: var(--s-2)" role="tabpanel" id="p-hi" aria-labelledby="t-hi">
                 <h2 class="sr-only">History</h2>
+                <!-- No dead space (Ella, 27 Dec 2026): the changes stand side by side on a wide window. -->
+                <div class="hist">
                 @for (h of historyPage().rows; track $index) { <div class="line"><span><b>{{ label(h) }}</b><small>{{ h.by ?? '' }} {{ date($any(h.at)) }}</small></span></div> }
                 @empty { <p class="muted">No changes yet.</p> }
+                </div>
               </section>
             }
           }
@@ -458,6 +461,7 @@ function verificationChanges(attempts: Submission[]): Change[] {
     .go::after { content: '\\203A'; margin-left: var(--s-1); }
     .go:hover { text-decoration: underline; }
     .none { color: var(--muted); }
+    .hist { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--s-2) var(--s-5); align-items: start; }
 
     /* Resident record B: overview cards. */
     .ov { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); align-items: stretch; }
@@ -499,7 +503,7 @@ function verificationChanges(attempts: Submission[]): Change[] {
     .sheet .gh { margin: 0; padding: var(--s-2) var(--s-4); background: var(--paper); border-bottom: 1px solid var(--slate-50); font-size: var(--fs-xs); font-weight: 500;
       color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
     .sheet .gh:not(:first-child) { border-top: 1px solid var(--line); }
-    .sheet dl { margin: 0; }
+    .sheet dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
     .srow { display: grid; grid-template-columns: minmax(0, 170px) minmax(0, 1fr); gap: var(--s-4); align-items: center; padding: var(--s-2) var(--s-4); min-height: var(--ctl);
       border-top: 1px solid var(--slate-50); font-size: var(--fs-md); }
     .srow:first-child { border-top: 0; }

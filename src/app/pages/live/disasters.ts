@@ -270,7 +270,7 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
         </section>
       }
       @if (schedule(); as sc) {
-        <section class="bcard rise" aria-labelledby="dz-sched-h">
+        <section class="bcard rise schedc" aria-labelledby="dz-sched-h">
           <div class="bhead"><div><h2 id="dz-sched-h">SitRep schedule</h2><p class="bnote">How often a situation report is due while a disaster is open</p></div></div>
           <form class="sched" (submit)="$event.preventDefault(); saveSchedule()">
             @for (t of tiers; track t) {
@@ -321,6 +321,7 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
                   }</ul>
                   @if (incMore()) { <p class="bnote">Counted from the newest {{ rows.length }} linked reports.</p> }
                 } @else if (!canIncidents()) { <p class="bempty">Incident figures need Incident reports access.</p> }
+                @else if (!incError() && !incRefused()) { <p class="bempty" role="status">Loading the reports…</p> }
               </section>
             </div>
             <div class="rgrid">
@@ -590,6 +591,8 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
       /* A completed disaster has neither: its SitReps take the whole width, not the right half beside nothing. */
       .srs:not(:has(> .due)):not(:has(> .bnote)) > .timeline, .srs:not(:has(> .due)):not(:has(> .bnote)) > .bempty { grid-column: 1 / -1; }
     }
+    /* Ella (27 Dec 2026): the title stands beside its fields, so the card has no blank half. */
+    .schedc { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-6); } .schedc > * { flex: 1 1 100%; } .schedc > .bhead { flex: 1 1 15rem; } .schedc > .sched { flex: 3 1 34rem; }
     .sched { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-3); }
     .sched .field { flex: 1 1 12rem; align-self: flex-start; }
     .hrs { display: flex; align-items: center; gap: var(--s-2); } .hrs input { max-width: 6rem; } .hrs span { font-weight: 400; color: var(--muted); }

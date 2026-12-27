@@ -157,8 +157,8 @@ export function postTime(v: string | null | undefined, now: number = Date.now())
     </div>
   `,
   styles: `
-    :host { display: block; }
-    .stage { display: flex; justify-content: center; padding: var(--s-5) var(--s-3); border-radius: var(--r-lg); background: radial-gradient(60% 50% at 50% 30%, var(--brand-100) 0%, var(--brand-100-clear) 100%), linear-gradient(180deg, var(--brand-wash), var(--brand-50)); }
+    :host { display: flex; flex-direction: column; }
+    .stage { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; padding: var(--s-5) var(--s-3); border-radius: var(--r-lg); background: radial-gradient(60% 50% at 50% 30%, var(--brand-100) 0%, var(--brand-100-clear) 100%), linear-gradient(180deg, var(--brand-wash), var(--brand-50)); }
     /* min-height: 0 keeps the phone's proportions however long the post is; its page scrolls inside. */
     .phone { display: flex; flex-direction: column; width: min(100%, var(--phone-w)); min-height: 0; aspect-ratio: var(--phone-ratio); padding: var(--s-2); border-radius: var(--r-phone); box-shadow: var(--shadow-card-on-brand); background: var(--ink); }
     .screen { position: relative; flex: 1 1 0; min-height: 0; border-radius: var(--r-phone-in); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--text); }
