@@ -2237,7 +2237,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     next.detectChanges();
     // Live run (23 Dec 2026): with the team out, the step reads as done, and the note is on that card.
     expect(el.querySelector('section.stepdone .did-note[role="status"]')!.textContent).toBe(
-      'Incident report IR-2026-0010 dispatched. The portal doesn’t message the team: call or radio the team lead now. Its updates are posted under Response.',
+      'Incident report IR-2026-0010 dispatched. The portal doesn’t message the team: call or radio the team lead now. Post its updates under “Team on the way and on site”.',
     );
     expect(el.textContent).not.toContain(said);
     // CMD-3: the note asks for the call, so the card doesn't ask a second time.
@@ -4272,7 +4272,7 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     expect(savedText('review', i('closed'), 'closure_review')).toBe('Closure approved. Incident report IR-2026-0004 is closed.');
     // E2E (11 Dec 2026): a dispatch and a posted update say what was done.
     expect(savedText('dispatch', i('dispatched', 'validate'), 'validated')).toBe(
-      'Incident report IR-2026-0004 dispatched. The portal doesn’t message the team: call or radio the team lead now. Its updates are posted under Response.',
+      'Incident report IR-2026-0004 dispatched. The portal doesn’t message the team: call or radio the team lead now. Post its updates under “Team on the way and on site”.',
     );
     expect(savedText('response', i('responding'), 'dispatched')).toBe('Update for IR-2026-0004 posted. It moved to Responding.');
     expect(savedText('response', i('responding'), 'responding')).toBe('Update for IR-2026-0004 posted.');

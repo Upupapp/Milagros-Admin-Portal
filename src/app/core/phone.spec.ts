@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { localPhone, phoneHas } from './phone';
+import { localPhone, phoneHas, storedPhone } from './phone';
 
 describe('localPhone (FE-05)', () => {
   it('shows Philippine mobiles and landlines in their local form', () => {
@@ -29,5 +29,22 @@ describe('phoneHas: a list’s search box holds a number (26 Dec 2026)', () => {
     for (const typed of ['', ' ', '+', '(', 'Tawad', '0917 captain', '0918']) expect(phoneHas('0917 000 0025', typed), typed).toBe(false);
     expect(phoneHas('', '0917')).toBe(false);
     expect(phoneHas(null, '0917')).toBe(false);
+  });
+});
+
+describe('storedPhone: the way a contact’s number is sent (27 Dec 2026)', () => {
+  it('turns a Philippine number, however it is typed, into +63', () => {
+    for (const typed of ['09170000001', '0917 000 0001', '0917-000-0001', '639170000001'])
+      expect(storedPhone(typed), typed).toBe('+639170000001');
+    expect(storedPhone('(056) 578-2035')).toBe('+63565782035');
+    expect(storedPhone('(02) 8123-4567')).toBe('+63281234567');
+  });
+  it('leaves hotlines, other countries and anything unclear as typed', () => {
+    for (const typed of ['911', '143', '+63 917 000 0001', '+14155550100', '578-2035', '0917 000 000', '0917 000 0001 local 5', ''])
+      expect(storedPhone(typed), typed).toBe(typed);
+    expect(storedPhone(null)).toBe(null);
+  });
+  it('reads back as it was typed', () => {
+    for (const typed of ['0917 000 0001', '(056) 578-2035', '(02) 8123-4567']) expect(localPhone(storedPhone(typed)), typed).toBe(typed);
   });
 });

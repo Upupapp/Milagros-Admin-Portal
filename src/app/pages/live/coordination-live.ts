@@ -50,7 +50,7 @@ import { revealRefusals } from '../reveal-alert';
 import { NotHere } from '../not-here';
 import { ContactTimeline } from './contact-timeline';
 import { printSheet } from '../../core/print';
-import { localPhone } from '../../core/phone';
+import { localPhone, storedPhone } from '../../core/phone';
 import { Clock } from '../../core/clock';
 import { dateTime, dayTime, fmtDate, fromManilaInput, manilaDay, shownFrom } from '../../core/dates';
 import { Toasts } from '../../core/toast';
@@ -1347,6 +1347,7 @@ export class LiveCoordinationPage {
       this.refuseBox('source_checked_at', CHECKED_LATER);
       return Promise.resolve();
     }
+    data.phone = storedPhone(data.phone);
     return this.write('save', data, (key) =>
       c ? this.api.edit(c.id, { ...key, data }) : this.api.create({ client_uuid: key.client_uuid, data }),
     );

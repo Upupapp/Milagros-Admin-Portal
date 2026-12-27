@@ -369,7 +369,8 @@ export function savedText(
     // CMD-3 (25 Dec 2026): the family reads that a team is coming, but nothing tells the team, so it asks for a call.
     case 'dispatch':
       return (
-        ref + ' dispatched. The portal doesn’t message the team: call or radio the team lead now. Its updates are posted under Response.'
+        ref +
+        ' dispatched. The portal doesn’t message the team: call or radio the team lead now. Post its updates under “Team on the way and on site”.'
       );
     // CMD-6 (25 Dec 2026): it names the kind that was posted, as the form chooses the usual next one beforehand.
     case 'response': {
@@ -923,7 +924,7 @@ export class LiveCommandPage {
         };
       case 'response':
         return i.phase === 'responding'
-          ? { text: 'Keep posting what the team does. When the work is done, go to Closure.', go: go('closure') }
+          ? { text: 'Keep posting what the team does. When the work is done, go to “Close the incident”.', go: go('closure') }
           : { text: 'Post En route when the team leaves, then Arrived when it gets there.' + then('responding') };
       case 'closure':
         return this.noTeam()
@@ -2998,7 +2999,7 @@ export class LiveCommandPage {
     if (i.receiving_status === 'acknowledged')
       return `Handed over to ${office}. They confirmed${h?.acknowledged_at ? ' ' + this.time(h.acknowledged_at) : ''}, so you can propose closure.`;
     if (i.receiving_status === 'review_needed')
-      return `${office} confirmed an earlier handover, but updates were posted after it. Hand it over again under Response, then wait for them to confirm.`;
+      return `${office} confirmed an earlier handover, but updates were posted after it. Hand it over again under “Team on the way and on site”, then wait for them to confirm.`;
     // R6 (25 Dec 2026): only the person it was sent to can confirm it, so the wait names them and says since when.
     const who = h ? this.receiverName(h.receiver_person_id, h.destination_office_id) : '';
     return `Handed over to ${who ? who + ', ' : ''}${office}${h?.created_at ? ' on ' + this.time(h.created_at) : ''}. Closure can be proposed once they confirm it in their Receiving inbox.`;

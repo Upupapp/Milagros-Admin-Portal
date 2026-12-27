@@ -20,6 +20,16 @@ export function localPhone(value: string | null | undefined): string {
 }
 
 /**
+ * The other way round, before a number is sent: staff write "0917 123 4567", "639171234567" or "(056) 578-2035", and
+ * the contact list keeps +63…. A short hotline, another country's number and anything unclear stay as they were typed.
+ */
+export function storedPhone(value: string | null): string | null {
+  const d = (value ?? '').replace(/[\s().-]/g, '');
+  const n = /^(?:0|63)(9\d{9}|2\d{8}|[3-8]\d{8})$/.exec(d)?.[1];
+  return n ? '+63' + n : value;
+}
+
+/**
  * The link that calls the number written in a line of text: "0917 123 4567", "+63 56 578 2035", "(056) 578-2035, captain".
  * None when the text holds no number, or more than one: then the person reads the line and picks.
  */

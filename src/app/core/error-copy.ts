@@ -224,7 +224,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
     "This contact's barangays, disasters or evacuation centers are outside your access. Choose only ones you are assigned to, or ask the Super Admin.",
   DIRECTORY_OFFICE_SCOPE: 'This contact belongs to an office outside your access.',
   DIRECTORY_PHONE_UNSAFE:
-    'Check the phone number. Write it with the country code, like +63 9XX XXX XXXX, or as a 3- to 6-digit hotline such as 911.',
+    'Check the phone number. Write it like 0917 123 4567 or (056) 578-2035, or as a 3- to 6-digit hotline such as 911.',
   DIRECTORY_SOURCE_NOT_CURRENT:
     'Check the dates. The source must still be current, and this check must start after the source was checked and end no later than the source expires.',
   DIRECTORY_SOURCE_WINDOW: "The source's expiry must be after the date it was checked. Check both dates.",

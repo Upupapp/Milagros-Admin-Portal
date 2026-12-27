@@ -398,6 +398,8 @@ describe('Section 33: the contact on one page', () => {
     await settle(() => api.edit.mock.calls.length === 1);
     expect(api.edit.mock.calls[0][1].data).toEqual(
       data({
+        // As the server keeps it: the form sends 0917… as +63 917… (27 Dec 2026).
+        phone: '+639170000000',
         organization: 'Sample office',
         barangay_ids: [],
         visibility: 'public',

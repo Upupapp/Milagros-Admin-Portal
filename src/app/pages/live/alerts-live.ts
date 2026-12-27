@@ -1492,9 +1492,16 @@ export class LiveAlertsPage {
         .map((c) => c.id);
     if (ids.length) this.draft.update((d) => ({ ...d, audience: 'communities', community_ids: ids }));
   }
-  /** In use, and its check has not run out: the server approves no advisory for any other (25 Dec 2026). */
+  /** In use, its check has not run out, and of the advisory's own office: the server takes no other (25 and 27 Dec 2026). */
   usable(c: AlertCommunity) {
-    return c.active !== false && this.now() < this.parseTime(c.provenance?.expires_at);
+    return c.active !== false && this.now() < this.parseTime(c.provenance?.expires_at) && !this.otherOffice(c);
+  }
+  /** The office an audience belongs to, when it isn't the one that writes the advisory; '' otherwise. */
+  otherOffice(c: AlertCommunity) {
+    const mine = this.draft().office_id;
+    return mine && c.office_id && c.office_id !== mine
+      ? (this.context()?.offices.find((o) => o.id === c.office_id)?.name ?? 'another office')
+      : '';
   }
   /** How many of the communities read can't be used now. */
   readonly notUsable = computed(() => this.communities().filter((c) => !this.usable(c)).length);
@@ -1514,8 +1521,14 @@ export class LiveAlertsPage {
   }
   /** The ticked communities no advisory can be approved with, said while it is written; '' when there are none. */
   offWords(ids: string[]) {
-    const off = this.communities().filter((c) => ids.includes(c.id) && !this.usable(c)),
+    const chosen = this.communities().filter((c) => ids.includes(c.id)),
+      others = chosen.filter((c) => this.otherOffice(c)),
+      off = chosen.filter((c) => !this.usable(c) && !this.otherOffice(c)),
       them = off.length === 1 ? 'it' : 'them';
+    if (others.length) {
+      const offices = [...new Set(others.map((c) => this.otherOffice(c)))];
+      return `${others.map((c) => c.name).join(', ')} ${others.length === 1 ? 'belongs' : 'belong'} to ${offices.join(' and ')}. An advisory can only go to audiences of its own office: change the Advisory office, or untick ${others.length === 1 ? 'it' : 'them'}.`;
+    }
     if (!off.length) return '';
     const list = off.map((c) => `${c.name} (${this.communityCheck(c)})`).join(', ');
     return `The advisory can’t be approved with ${list}. Untick ${them}, or put ${them} right under Audiences first.`;

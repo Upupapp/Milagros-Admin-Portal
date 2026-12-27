@@ -167,7 +167,7 @@ describe('S10 connected screen boundaries', () => {
     api.edit.mockResolvedValue({ entity_id: 'contact', version: 4, command_uuid: 'r', recorded_at: 'now', content_revision: 3 });
     page.save();
     await until(() => api.edit.mock.calls.length === 2 && !page.busy());
-    expect(api.edit.mock.calls[1][1]).toMatchObject({ expected_version: 3, data: { name: 'Front desk', phone: '09180000000' } });
+    expect(api.edit.mock.calls[1][1]).toMatchObject({ expected_version: 3, data: { name: 'Front desk', phone: '+639180000000' } });
   });
   it('a phone another contact has marks Phone and keeps a new contact open to correct (X1, 25 Dec 2026)', async () => {
     const create = vi.fn();
@@ -207,7 +207,7 @@ describe('S10 connected screen boundaries', () => {
     create.mockResolvedValue({ entity_id: 'contact', version: 1, command_uuid: 'r', recorded_at: 'now', content_revision: 1 });
     page.save();
     await until(() => create.mock.calls.length === 2 && !page.busy());
-    expect(create.mock.calls[1][0].data).toMatchObject({ name: 'Second desk', phone: '09180000000' });
+    expect(create.mock.calls[1][0].data).toMatchObject({ name: 'Second desk', phone: '+639180000000' });
     expect(api.edit).not.toHaveBeenCalled();
   });
   it('a check that has run out, or is dated after today, marks Checked on and never says someone changed it (I18, 25 Dec 2026)', async () => {

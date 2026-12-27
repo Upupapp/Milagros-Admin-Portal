@@ -691,6 +691,31 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
       'The advisory can’t be approved with Sample old list (switched off), Sample coast (check ran out). Untick them, or put them right under Audiences first.',
     );
   });
+  it('27 Dec 2026: an audience of another office is said while it is ticked, and "All communities" leaves it out', async () => {
+    const { el, page, fixture } = await render();
+    const office = page.draft().office_id;
+    page.context.update((c) => ({ ...c!, offices: [...c!.offices, { id: 'other', name: 'Sample Health Office' } as never] }));
+    page.communities.update((list) => [
+      ...list,
+      { ...community('c5', 'Sample ridge', 3), office_id: 'other' } as unknown as (typeof list)[0],
+    ]);
+    expect(office).toBeTruthy();
+    page.toggleAudience();
+    page.chooseAll(true);
+    fixture.detectChanges();
+    expect(page.draft().community_ids).toEqual(['c1', 'c2']);
+    expect(el.querySelector('#cf-off')).toBeNull();
+    expect(el.querySelector('#cf-communities')!.textContent).toContain('· of Sample Health Office');
+    page.chooseCommunity('c5', true);
+    fixture.detectChanges();
+    expect(el.querySelector('#cf-off')!.textContent).toBe(
+      'Sample ridge belongs to Sample Health Office. An advisory can only go to audiences of its own office: change the Advisory office, or untick it.',
+    );
+    page.setField('office_id', 'other');
+    page.setField('community_ids', ['c5']);
+    fixture.detectChanges();
+    expect(el.querySelector('#cf-off')).toBeNull();
+  });
   it('owner, 14 Dec 2026: the issue and expiry are one field whose card picks the range, its times and a quick length', async () => {
     const { el, page, fixture } = await render();
     page.setField('issued_at', '2026-12-18T02:00:00.000Z'); // 10:00 AM in Manila
