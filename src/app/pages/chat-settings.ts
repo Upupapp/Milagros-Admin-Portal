@@ -138,7 +138,7 @@ const rowsOf = (days: OpenDay[]): DayRow[] =>
             <p class="muted" role="status">Loading the automatic reply…</p>
           } @else {
             @if (settings()!.auto_reply.sample) {
-              <div class="note warn" role="note"><b>Sample hours.</b> These are the default hours, not this office's confirmed hours. Put in the hours the LGU has confirmed for the office and save them; until someone saves, they stay a sample.</div>
+              <div class="note warn" role="note"><b>These hours are not confirmed yet.</b> They are the usual office hours, used until someone saves this office's own. Check them, change what is different, and save.</div>
             }
             <label class="tick"><input type="checkbox" [checked]="enabled()" (change)="enabled.set($any($event.target).checked)" />Send an automatic reply when a resident writes outside office hours</label>
             <label class="field">Automatic reply<span class="req-mark" aria-hidden="true">*</span><textarea rows="3" aria-required="true" [value]="message()" (input)="message.set($any($event.target).value)" maxlength="500"></textarea></label>

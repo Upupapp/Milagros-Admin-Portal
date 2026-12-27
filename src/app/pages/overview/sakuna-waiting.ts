@@ -468,24 +468,26 @@ export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
    * to validate and the ones to correct.
    */
   private async readDamage(s: AbortSignal): Promise<DamageRead> {
-    const open = await this.damageDisasters();
-    const reports: DamageRead['reports'] = [];
+    const open = await this.damageDisasters(),
+      want = open.slice(0, WAITING_MAX_READS);
     let unread = 0,
       why: unknown;
-    for (const d of open.slice(0, 5)) {
+    const read = await inBatches(want, 5, async (d) => {
       try {
         // A completed disaster takes no corrected report any more, so only the ones to validate are listed for it.
-        for (const a of await allDamageAssessments(this.damageApi, d.id, s))
-          if (d.state !== 'completed' || a.status === 'submitted') reports.push({ a, disaster: d.name });
+        const all = await allDamageAssessments(this.damageApi, d.id, s);
+        return all.filter((a) => d.state !== 'completed' || a.status === 'submitted').map((a) => ({ a, disaster: d.name }));
       } catch (e) {
         unread++;
         why = e;
+        return [];
       }
-    }
+    });
+    const reports: DamageRead['reports'] = read.flat();
     // None could be read: the lists didn't answer. As an empty answer it took away the reports already on the screen.
-    if (unread && unread === Math.min(open.length, 5)) throw why;
+    if (unread && unread === want.length) throw why;
     const note = [
-      open.length > 5 ? 'only the first 5 disasters were read' : '',
+      open.length > want.length ? 'only the first ' + want.length + ' disasters were read' : '',
       unread ? plural(unread, 'disaster’s reports', 'disasters’ reports') + ' could not be read' : '',
     ]
       .filter(Boolean)

@@ -670,6 +670,21 @@ describe('FI-29 Waiting for me', () => {
       ]);
       expect(r.hrefs()).toContain('/sakuna/damage-and-needs/review/r-d0');
     });
+    it('the damage reports of every disaster are read, not only of the first five', async () => {
+      const a = apis();
+      const done = { state: 'completed', updated_at: ago(1), completed_at: ago(48) };
+      a.pinned.every.set(Array.from({ length: 8 }, (_, i) => ({ ...done, id: 'd-' + i, name: 'Sample Flood ' + (i + 1) })));
+      const list = vi.fn(async (event: string) => ({
+        // The oldest report belongs to the last disaster, so it has to stand on top.
+        items: [{ id: 'r-' + event, barangay: 'Tawad', status: 'submitted', updated_at: ago(event === 'd-7' ? 900 : 8) }],
+        next_cursor: null,
+      }));
+      Object.assign(a.damage, { list });
+      const r = await renderList(ADMIN, a);
+      expect(r.hrefs()).toContain('/sakuna/damage-and-needs/review/r-d-7');
+      expect(list.mock.calls.filter(([event]) => event.startsWith('d-')).length).toBe(8);
+      expect(r.el.textContent).not.toContain('disasters were read');
+    });
     it('a line that drops later leaves the damage reports of the last read, and says since when', async () => {
       const a = apis(),
         r = await renderList(ADMIN, a),

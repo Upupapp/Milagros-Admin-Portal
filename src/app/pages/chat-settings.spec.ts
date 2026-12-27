@@ -41,7 +41,7 @@ describe('chat settings (sample-data build)', () => {
     return { harness, body, tick, button, fill, router: TestBed.inject(Router) };
   }
 
-  it('adds a quick reply to an office and says the default hours are a sample until saved', async () => {
+  it('adds a quick reply to an office and says the default hours are not confirmed until saved', async () => {
     const t = await open('sa', '/chats/settings?office=' + encodeURIComponent(MSWDO));
     await until(() => text(t.body.querySelector('main')).includes('Bring the original'), t.tick);
     expect((t.body.querySelector('main select') as HTMLSelectElement).value).toBe(MSWDO);
@@ -55,7 +55,7 @@ describe('chat settings (sample-data build)', () => {
 
     t.button('After-hours reply')!.click();
     await until(() => !!t.body.querySelector('main fieldset.hours'), t.tick);
-    expect(text(t.body.querySelector('main .note.warn'))).toContain('Sample hours.');
+    expect(text(t.body.querySelector('main .note.warn'))).toContain('These hours are not confirmed yet.');
     expect(text(t.body.querySelector('main'))).toContain('Open: Mon to Fri, 8:00 AM to 5:00 PM.');
     // Saturday morning too, then save: the hours are the office's own from then on.
     const sat = t.body.querySelectorAll<HTMLInputElement>('main fieldset.hours .day input[type=checkbox]')[5];
@@ -69,7 +69,7 @@ describe('chat settings (sample-data build)', () => {
     t.fill(closes, '12:00');
     t.button('Save the automatic reply')!.click();
     await until(() => text(t.body.querySelector('main .did-note')).includes('Automatic reply saved.'), t.tick);
-    expect(text(t.body.querySelector('main'))).not.toContain('Sample hours.');
+    expect(text(t.body.querySelector('main'))).not.toContain('These hours are not confirmed yet.');
     const saved = JSON.parse(localStorage.getItem('milagros-admin.request-chats.v1')!);
     expect(saved.settings[MSWDO].auto_reply.sample).toBe(false);
     expect(saved.settings[MSWDO].auto_reply.hours.days).toContainEqual({ day: 6, open: '08:00', close: '12:00' });
@@ -233,7 +233,7 @@ describe('chat settings against the API', () => {
     });
     await until(() => !!t.button('After-hours reply'), t.tick);
     t.button('After-hours reply')!.click();
-    await until(() => text(t.el).includes('Sample hours.'), t.tick);
+    await until(() => text(t.el).includes('These hours are not confirmed yet.'), t.tick);
     t.fill(t.el.querySelector<HTMLTextAreaElement>('textarea')!, 'The MSWDO is closed now. Staff will answer on the next working day.');
     t.button('Save the automatic reply')!.click();
     await until(() => text(t.el).includes('Automatic reply saved.'), t.tick);
@@ -247,7 +247,7 @@ describe('chat settings against the API', () => {
       },
       expected_version: 0,
     });
-    expect(text(t.el)).not.toContain('Sample hours.');
+    expect(text(t.el)).not.toContain('These hours are not confirmed yet.');
   });
 
   it('reloads the automatic reply after a version conflict and names a refused field by its label', async () => {
@@ -272,7 +272,7 @@ describe('chat settings against the API', () => {
     t.button('Save the automatic reply')!.click();
     await until(() => text(t.el.querySelector('.note.warn[role=alert]')).includes('Someone else changed this'), t.tick);
     expect(t.el.querySelector<HTMLTextAreaElement>('textarea')!.value).toBe('Saved by someone else.');
-    expect(text(t.el)).not.toContain('Sample hours.');
+    expect(text(t.el)).not.toContain('These hours are not confirmed yet.');
     t.button('Save the automatic reply')!.click();
     await until(() => text(t.el.querySelector('.note.bad')).includes('Closing time, row 1: close must be after open.'), t.tick);
     expect((t.client.put.mock.calls[1] as unknown[])[1]).toMatchObject({ expected_version: 4 });
