@@ -1664,12 +1664,14 @@ export const iconScale = (max: number) => [1, 10, 100, 1000].find((s) => max / s
     <app-chart-table [caption]="name()" [head]="['Class', 'People']" [rows]="tableRows()" />
   `,
   styles: `
-    :host { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+    :host { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--s-2); min-width: 0; container-type: inline-size; }
     .key { display: flex; align-items: center; gap: var(--s-1); margin: 0; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; } .ink { fill: var(--ink); }
-    .pr { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+    .pr { list-style: none; margin: 0; padding: 0; flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-between; }
     .pr li { display: flex; flex-direction: column; gap: calc(var(--s-1) + var(--s-0)); padding: calc(var(--s-2) + var(--s-0)) 0; border-top: 1px solid var(--slate-50); }
     .top { display: flex; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm); } .v { flex: none; } .v b { font-weight: 600; font-variant-numeric: tabular-nums; }
     .icons { display: flex; flex-wrap: wrap; gap: var(--s-1); min-height: 16px; } .ghost { fill: var(--line); } .none { font-size: var(--fs-xs); }
+    /* No dead space (Ella, 27 Dec 2026): in a wide card the people stand between the class and its count, on one line. */
+    @container (min-width: 26rem) { .pr li { display: grid; grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr) max-content; align-items: center; column-gap: var(--s-3); } .top { display: contents; } .icons { grid-column: 2; grid-row: 1; align-items: center; padding: var(--s-1) var(--s-2); border-radius: var(--r-sm); background: var(--paper); } .v { grid-column: 3; } }
   `,
 })
 export class Pictogram {
