@@ -209,6 +209,33 @@ describe('FE-15 request page, API build', () => {
     ).toEqual([['success', 'Application TUL-2026-0099 moved to Approved.']]);
   });
 
+  it('27 Dec 2026: a waiting appeal opens on why the resident asks again; a re-read stays on the tab in use, a decided one opens on Details', async () => {
+    const appeal = (state: string) => ({
+      state,
+      grounds: 'The bill is in the name of my mother, whom I take care of.',
+      filed_at: '2026-11-12T02:00:00Z',
+      filed_by: 'Synthetic Resident',
+      rejected_by: 'Sample Officer',
+      rejected_by_user_id: 'u-9',
+      decided_at: null,
+      decided_by: null,
+      decision: null,
+    });
+    const chosen = (el: HTMLElement) => el.querySelector('[role=tab][aria-selected=true]')?.textContent?.trim();
+    const t = setup(detail('Under Review', 5, { appeal_state: 'open', appeal: appeal('open') }));
+    await until(() => !!t.el.querySelector('h1'), t.tick);
+    expect(chosen(t.el)).toBe('Appeal');
+    expect(t.norm(t.el)).toContain('The bill is in the name of my mother, whom I take care of.');
+    t.press(t.tabButton('Details')!);
+    await t.fixture.componentInstance.load();
+    t.tick();
+    expect(chosen(t.el)).toBe('Details');
+    TestBed.resetTestingModule();
+    t.el.remove();
+    const done = setup(detail('Under Verification', 6, { appeal_state: 'granted', appeal: appeal('granted') }));
+    await until(() => !!done.el.querySelector('h1'), done.tick);
+    expect(chosen(done.el)).toBe('Details');
+  });
   it('Kim, 26 Dec 2026: a step asks in a pop-up at the first click; Cancel sends nothing, its button sends once', async () => {
     const waiting = detail('Submitted', 2, { steps: [step('Start verification', 'Process', 'Under Verification')] });
     const t = setup(waiting);

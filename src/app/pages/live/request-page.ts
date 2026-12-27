@@ -417,6 +417,8 @@ export class LiveRequestPage {
     }
   }
   protected readonly panel = signal<Panel>('details');
+  /** True from opening a request until it was read once. */
+  private firstRead = true;
   protected readonly step = signal<Step | null>(null);
   protected readonly text = signal('');
   protected readonly releasedTo = signal('');
@@ -538,6 +540,7 @@ export class LiveRequestPage {
         this.orNumber.set('');
         this.orProblem.set('');
         this.panel.set(this.askedPanel() === 'chat' ? 'chat' : 'details');
+        this.firstRead = true;
         this.cashierRefused.set(false);
         this.conflict.set('');
         this.changed.set([]);
@@ -586,6 +589,9 @@ export class LiveRequestPage {
         return null;
       }
       this.r.set(d);
+      // 27 Dec 2026: Decide leads here, so why the resident asks again is open beside Grant and Deny. Only on opening, never on a re-read.
+      if (this.firstRead && d.appeal?.state === 'open' && this.panel() === 'details') this.panel.set('appeal');
+      this.firstRead = false;
       if (this.uncertain()) this.uncertainRead.set(true);
       return d;
     } catch (e) {
