@@ -69,11 +69,11 @@ import {
   RView,
   approvalCounts,
   approvalEndsNote,
+  basisNow,
   factsInForce,
   keepsApproval,
   sentByThisPerson,
   sentChanged,
-  setupWaitsNote,
 } from '../../core/centre-readiness-api';
 import { CentreConfigurationApi, OHistory, OView, SETUP_PART_COUNT, resultOf, setupParts } from '../../core/centre-configuration-api';
 import { LiveCentreConfiguration } from './centre-configuration';
@@ -843,13 +843,16 @@ export class LiveCentreProfiles {
       blank = blankCentreProfile();
     return !!d.contact.trim() || d.reported_status !== blank.reported_status || d.latitude !== null || !!d.reported_services;
   }
-  /** What a new center still needs before it takes anyone in, said beside the form. */
-  readonly afterSaving = [
+  /** What a new center still needs before it takes anyone in, said beside the form. It is saved as Standby unless they chose another. */
+  readonly afterSaving = computed<(readonly [string, string])[]>(() => [
     ['Set up the rooms', 'How many people each room takes.'],
     ['Choose the manager and approver', 'Two staff accounts: one sends for approval, the other approves.'],
     ['Send it for approval', 'Check-in opens once it is approved.'],
+    ...(this.draft().reported_status === 'Standby'
+      ? ([['Set it to Open when its doors open', 'Until then it is on Standby, and check-in lists it after the open centers.']] as const)
+      : []),
     ['Share it with residents', 'Only then the app shows it.'],
-  ] as const;
+  ]);
   private reset() {
     this.generation++;
     this.controller?.abort();
@@ -1181,8 +1184,6 @@ export class LiveCentreProfiles {
   }
   /** Test matrix D2.11, D4.2: a profile or setup change ends an approval in force; said before the save. */
   readonly approvalEnds = computed(() => approvalEndsNote(this.readiness()));
-  /** The same beside each Save in Setup. A newer server goes on with the approval there (28 Dec 2026), and says what waits. */
-  readonly setupEnds = computed(() => approvalEndsNote(this.readiness(), 'setup') || setupWaitsNote(this.readiness()));
   /** What was changed in the form ends that approval; a corrected name, manager, phone number or map pin doesn't (26 Dec 2026). */
   readonly profileEndsApproval = computed(() => {
     const c = this.record();
@@ -1680,10 +1681,23 @@ export class LiveCentreProfiles {
   }
   /**
    * 28 Dec 2026: what this center needs first, as one button at the top of its page. After Add a center nothing said what
-   * comes next, and the manager typed there looked like the one who sends for approval. Only for someone who can do it.
+   * comes next, and the manager typed there looked like the one who sends for approval. Only for someone who can do it. The last
+   * one is its status: a new center is saved as Standby, and nothing said that it still has to be set to Open.
    */
-  readonly nextStep = computed<{ key: 'rooms' | 'team'; title: string; text: string; button: string } | null>(() => {
-    if (!this.record() || !this.setupKnown() || approvalCounts(this.readiness()) || this.profileChanged()) return null;
+  readonly nextStep = computed<{ key: 'rooms' | 'team' | 'open'; title: string; text: string; button: string } | null>(() => {
+    const c = this.record(),
+      r = this.readiness();
+    if (!c || this.profileChanged()) return null;
+    if (approvalCounts(r))
+      return c.state.profile.reported_status === 'Standby' && !shutReasons(r).length && this.canEdit()
+        ? {
+            key: 'open',
+            title: 'Next: set it to Open when its doors open',
+            text: 'It is approved and still on Standby: check-in lists it after the open centers, and the app doesn’t say that it is open.',
+            button: 'Set it to Open',
+          }
+        : null;
+    if (!this.setupKnown()) return null;
     if (!setupParts(this.setupView())[0])
       return this.canLinkSetup()
         ? {
@@ -1703,8 +1717,9 @@ export class LiveCentreProfiles {
         }
       : null;
   });
-  goNext(key: 'rooms' | 'team') {
-    if (key === 'rooms') this.openSetup('rooms');
+  goNext(key: 'rooms' | 'team' | 'open') {
+    if (key === 'open') this.pickStatus('Open');
+    else if (key === 'rooms') this.openSetup('rooms');
     else this.teamCard()?.open();
   }
   closeDialog() {
@@ -2099,7 +2114,7 @@ export class LiveCentreProfiles {
     const r = this.readiness(),
       m = r?.declaration?.material;
     if (!r || !m) return false;
-    if (this.profileChanged() || (r.in_force?.setup_changed && r.declaration?.state === 'approved')) return true;
+    if (this.profileChanged()) return true;
     if (r.applicability.reasons.some((x) => ['APPROVED_MATERIAL_CHANGED', 'EVIDENCE_NOT_CURRENT', 'ROOM_SET_CHANGED'].includes(x)))
       return true;
     if (this.staleEvidence().length) return true;
@@ -2149,6 +2164,7 @@ export class LiveCentreProfiles {
       case 'changed':
         return (this.profileChanged() ? 'Profile' : 'Setup') + ' changed since the last approval';
       case 'stopped':
+        if (!approvalCounts(this.readiness())) return 'Check-in is stopped';
         return 'Approved ' + this.dateOnly(d?.decision?.recorded_at) + ', but check-in is stopped';
       case 'submitted':
         return 'Sent for approval ' + this.dateOnly(d?.submission?.recorded_at);
@@ -2259,7 +2275,10 @@ export class LiveCentreProfiles {
     const r = this.readiness();
     if (!r?.applicability?.available) return null;
     if (keepsApproval(r))
-      return { stops: false, text: 'Check-in goes on with the last approval until this one is approved. A lower limit counts at once.' };
+      return {
+        stops: false,
+        text: 'Check-in goes on with the last approval until this one is approved. Lower limits, and help a room no longer gives, count at once.',
+      };
     const team = this.teamCard()?.team(),
       names = (team?.approvers ?? []).map((p) => p.name),
       inside = this.readyCounts()?.present ?? 0;
@@ -2326,7 +2345,7 @@ export class LiveCentreProfiles {
     this.sendReasons.set([]);
     const g = this.generation;
     try {
-      const now = await this.stillThat(r, c.id);
+      const now = await basisNow(this.readinessApi, c.id, r, this.controller?.signal);
       if (g !== this.generation) return;
       const d = r.declaration;
       const saved = await this.readinessApi.save(c.id, {
@@ -2354,21 +2373,6 @@ export class LiveCentreProfiles {
       if (g === this.generation) this.sending.set(false);
     }
   }
-  /**
-   * 28 Dec 2026: families keep arriving while a box is open, since the last approval stays in force, and each of them made the
-   * press answer "changed, tick again". Read once more right before it: with the same setup and the same version, only who is
-   * inside is newer, and the server checks them against the limits itself. An older server closes the door, so nobody comes.
-   */
-  private async stillThat(r: RView, id: string): Promise<string> {
-    const old = r.basis!.basis_hash;
-    if (!keepsApproval(r)) return old;
-    const f = await this.readinessApi.get(id, this.controller?.signal);
-    return f.basis?.source_hash === r.basis!.source_hash &&
-      f.declaration?.version === r.declaration?.version &&
-      f.declaration?.submission?.id === r.declaration?.submission?.id
-      ? f.basis!.basis_hash
-      : old;
-  }
   openReview() {
     this.reviewChecked.set(false);
     this.reviewReason.set('');
@@ -2395,7 +2399,7 @@ export class LiveCentreProfiles {
       return (
         (profile
           ? 'The center’s profile changed after this was sent'
-          : 'The center changed after this was sent (someone left, or a need or its setup was saved)') +
+          : 'The center changed after this was sent (someone was checked in or out, or a need or its setup was saved)') +
         ', so it can’t be approved as sent. ' +
         (this.sendBlockers().length ? 'Fix these, then send it again:' : 'Send it again.')
       );
@@ -2457,7 +2461,7 @@ export class LiveCentreProfiles {
     this.sendReasons.set([]);
     const g = this.generation;
     try {
-      const now = await this.stillThat(r, c.id);
+      const now = await basisNow(this.readinessApi, c.id, r, this.controller?.signal);
       if (g !== this.generation) return;
       const out = await this.readinessApi.decide(c.id, {
         client_uuid: crypto.randomUUID(),

@@ -33,6 +33,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError, noSuchRecord } from '../../core/api-client';
 import {
   CentreReadinessApi,
+  basisNow,
   isReadinessPhysicalExecution,
   keepsApproval,
   sentByThisPerson,
@@ -276,7 +277,8 @@ export class LiveCentreReadiness {
   readonly attention = computed(() => centreAttentionText(this.detail()));
   /**
    * 28 Dec 2026: what a newer version does to check-in at a center that takes people in now. An older server ends the approval
-   * with the first draft saved; a newer one goes on with it until the next one is approved.
+   * with the first draft saved; a newer one goes on with it until the next one is approved, unless a version says that the
+   * center isn't ready.
    */
   readonly newerNote = computed(() => {
     const d = this.detail();
@@ -285,6 +287,8 @@ export class LiveCentreReadiness {
       return this.canPrepare()
         ? 'Check-in is open now. Saving a draft here ends this approval: check-in stops until the new one is approved.'
         : '';
+    if (this.canPrepare() && this.dirty() && this.draft().ready === 'no')
+      return 'Check-in is open now. Saving the whole center as not ready stops it until a new version is approved.';
     return d.in_force && d.declaration?.state !== 'approved'
       ? 'Check-in goes on with what was approved ' + dateTime(d.in_force.approved_at) + ', until the newer one is approved.'
       : '';
@@ -806,16 +810,36 @@ export class LiveCentreReadiness {
   planLabel(intent: string): string {
     return OPENING_PLANS[intent as Draft['intent']] ?? this.w(intent);
   }
+  /** The count as it is at this press, for facts that still stand (`basisNow`); '' when nothing may be sent. */
+  private async countNow(d: RView): Promise<string> {
+    const epoch = this.epoch;
+    this.writing.set(true);
+    this.error.set('');
+    try {
+      const now = await basisNow(this.api, d.centre.id, d);
+      return epoch === this.epoch ? now : '';
+    } catch (e) {
+      if (epoch === this.epoch) {
+        this.fail(e);
+        this.notice.set('Nothing was saved.');
+      }
+      return '';
+    } finally {
+      if (epoch === this.epoch) this.writing.set(false);
+    }
+  }
   async save() {
     const d = this.detail(),
       r = this.reviewed();
     if (!d || !r || !this.canPrepare() || this.locked()) return;
+    const now = keepsApproval(d) && r.basis === d.basis?.basis_hash ? await this.countNow(d) : r.basis;
+    if (!now) return;
     await this.command('material', (p) =>
       this.api.save(d.centre.id, {
         client_uuid: p.uuid,
         expected_version: r.version,
         expected_material_version: r.materialVersion,
-        expected_basis_hash: r.basis,
+        expected_basis_hash: now,
         material: structuredClone(r.material),
       }),
     );
@@ -834,12 +858,14 @@ export class LiveCentreReadiness {
       !!this.submitBlock(d)
     )
       return;
+    const now = keepsApproval(d) ? await this.countNow(d) : r.basis;
+    if (!now) return;
     await this.command('submit', (p) =>
       this.api.submit(d.centre.id, {
         client_uuid: p.uuid,
         expected_version: r.version,
         expected_material_version: r.materialVersion,
-        expected_basis_hash: keepsApproval(d) ? d.basis!.basis_hash : r.basis,
+        expected_basis_hash: now,
       }),
     );
   }
@@ -858,12 +884,15 @@ export class LiveCentreReadiness {
       (decision === 'approved' && (!this.currentSubmission() || !!this.approveBlock(d)))
     )
       return;
+    // 28 Dec 2026: whoever was checked in while the approver read made the press fail, and on a busy night the next one too.
+    const now = keepsApproval(d) ? await this.countNow(d) : d.basis.basis_hash;
+    if (!now) return;
     await this.command('decision', (p) =>
       this.api.decide(d.centre.id, {
         client_uuid: p.uuid,
         expected_version: r.version,
         expected_material_version: r.material_version,
-        expected_basis_hash: d.basis!.basis_hash,
+        expected_basis_hash: now,
         submission_id: r.submission!.id,
         decision,
         reason: this.reason().trim(),

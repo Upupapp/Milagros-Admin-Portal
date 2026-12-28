@@ -1539,6 +1539,18 @@ describe('center page: Readiness sends what Setup holds', () => {
     expect(p.readyState()).toBe('approved');
     expect(el.querySelector('.ciwait')).toBeNull();
     expect(el.querySelector('.statusbar a')!.textContent).toBe('Check in a family');
+    // 28 Dec 2026: a newer server tells them that the approval has ended, without saying why.
+    p.readiness.set(
+      readiness({
+        basis: null,
+        declaration: { id: 'd', version: 3, material_version: 2, state: 'approved', decision: null, material: null },
+        in_force: null,
+        applicability: applies('READINESS_PRIVATE_REQUIRED', 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED'),
+      }),
+    );
+    expect(p.checkInShut()).toBe('approval');
+    expect(p.readyHead()).toBe('Check-in is stopped');
+    expect(p.readySub()).toBe('The approval no longer applies. The center has to be approved again.');
   });
   it('EC-3: a newer server that says what was sent still holds is believed, and so is one that says it doesn’t', async () => {
     const { page: p, box, button } = await reviewing(sentFor('a'.repeat(64), { submission_current: true, capabilities: approver }));
@@ -1552,7 +1564,6 @@ describe('center page: Readiness sends what Setup holds', () => {
     approved_at: '2026-12-12T01:00:00.000Z',
     expires: null,
     centre_limit: 120,
-    setup_changed: false,
     rooms: material.rooms.map((r) => ({ ...r, name: r.room_id, usable: true })),
   };
   const openOne = (over: object = {}) =>
@@ -1683,6 +1694,40 @@ describe('center page: Readiness sends what Setup holds', () => {
       expect(p.nextStep()!.key).toBe('team');
       fixture.detectChanges();
       expect(el.querySelector('[role="dialog"]')!.getAttribute('aria-labelledby')).toBe('ct-t');
+    });
+    it('once it is approved: still on Standby, so it asks for Open, which is confirmed first; only from someone who may', async () => {
+      const { page: p, fixture, el } = await opened(openOne());
+      expect(bar(el)!.textContent).toContain('Next: set it to Open when its doors open');
+      bar(el)!.querySelector('button')!.click();
+      expect(p.dialog()).toBe('open');
+      p.closeDialog();
+      // Nothing is asked before the approval, at a center that is stopped, or once it is open.
+      p.readiness.set(sentFor(basis.basis_hash));
+      expect(p.nextStep()?.key).not.toBe('open');
+      p.readiness.set(openOne({ applicability: applies('SOURCE_ENDED') }));
+      expect(p.nextStep()).toBeNull();
+      p.readiness.set(openOne());
+      const c = centre();
+      p.record.set({ ...c, state: { ...c.state, profile: { ...c.state.profile, reported_status: 'Open' } } } as any);
+      expect(p.nextStep()).toBeNull();
+      p.record.set(c as any);
+      expect(p.nextStep()!.key).toBe('open');
+      p.context.set({ person_id: 'p', actions: ['View', 'View centre private'], operational_authority: 'unavailable', server_time: '' });
+      fixture.detectChanges();
+      expect(bar(el)).toBeNull();
+    });
+    it('the list beside Add a center says so too, after the approval, unless Open was chosen in the form', async () => {
+      const { page: p } = await opened(readiness());
+      const steps = () => p.afterSaving().map((s) => s[0]);
+      expect(steps()).toEqual([
+        'Set up the rooms',
+        'Choose the manager and approver',
+        'Send it for approval',
+        'Set it to Open when its doors open',
+        'Share it with residents',
+      ]);
+      p.setStatus('Open');
+      expect(steps()).not.toContain('Set it to Open when its doors open');
     });
     it('no button for someone who can’t choose the two', async () => {
       await nobodyChosen(false);

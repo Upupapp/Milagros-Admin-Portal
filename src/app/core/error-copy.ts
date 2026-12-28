@@ -511,7 +511,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
     'You are not assigned to this evacuation center for this step. Your role alone is not enough. Ask the Super Admin to assign you.',
   // EC-3 (25 Dec 2026): a family left while the center was sent or approved ("Material/source/opening changed since submission").
   READINESS_BASIS_CHANGED:
-    'The center changed since you opened this: someone left, a need was saved or its setup changed. Nothing was sent or approved. It was read again: check it, then try once more.',
+    'The center changed since you opened this: someone was checked in or out, a need was saved or its setup changed. Nothing was sent or approved. It was read again: check it, then try once more.',
   READINESS_CENTRE_UNASSIGNED:
     'No evacuation center is assigned to you, so there is nothing to show. Ask the Super Admin to assign you one.',
   READINESS_COMMAND_NOT_FOUND: 'The result is not known yet. It may still have been recorded; check the list before you send it again.',

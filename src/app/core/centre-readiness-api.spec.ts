@@ -7,14 +7,13 @@ import {
   RSave,
   RSubmit,
   RView,
-  SETUP_WAITS,
   approvalCounts,
   approvalEndsNote,
+  basisNow,
   factsInForce,
   isReadinessPhysicalExecution,
   keepsApproval,
   sentByThisPerson,
-  setupWaitsNote,
 } from './centre-readiness-api';
 
 function setup() {
@@ -178,7 +177,6 @@ describe('28 Dec 2026: the last approval stays in force while a newer version wa
     approved_at: '2026-12-15T01:00:00.000Z',
     expires: null,
     centre_limit: 80,
-    setup_changed: false,
     rooms: [{ room_id: 'r1', name: 'Hall', limit: 80, usable: true, accessible: 'yes', medical: 'no', assisted: 'no' }],
   };
   /** A center as a server answers it: today's one sends no `in_force`. */
@@ -210,16 +208,35 @@ describe('28 Dec 2026: the last approval stays in force while a newer version wa
     // Someone who isn't shown the private details still learns that an approval counts.
     expect(approvalCounts(view('submitted', ['READINESS_PRIVATE_REQUIRED'], { in_force: null }))).toBe(true);
     expect(approvalCounts(view('submitted', ['READINESS_PRIVATE_REQUIRED', APPROVE], { in_force: null }))).toBe(false);
+    // Also of an approved version whose setup or date ended it since: that reason is all they are told.
+    expect(approvalCounts(view('approved', ['READINESS_PRIVATE_REQUIRED', APPROVE], { in_force: null }))).toBe(false);
   });
-  it('a setup change ends the approval with today’s server only; a profile change ends it with both', () => {
-    const today = view('approved'),
-      newer = view('approved', [], { in_force: inForce });
-    expect(approvalEndsNote(today, 'setup')).toContain('check-in stops');
-    expect(setupWaitsNote(today)).toBe('');
-    expect(approvalEndsNote(newer, 'setup')).toBe('');
-    expect(setupWaitsNote(newer)).toBe(SETUP_WAITS);
-    expect(approvalEndsNote(newer)).toContain('check-in stops');
-    // Nothing goes on at a center where check-in isn't open.
-    expect(setupWaitsNote(view('submitted', [APPROVE], { in_force: null }))).toBe('');
+  it('a changed profile or setup ends the approval with both servers, also behind a version that waits', () => {
+    expect(approvalEndsNote(view('approved'))).toContain('check-in stops');
+    expect(approvalEndsNote(view('approved', [], { in_force: inForce }))).toContain('check-in stops');
+    expect(approvalEndsNote(view('submitted', [], { in_force: inForce }))).toContain('check-in stops');
+    // Nothing is left to end once the approval itself has ended.
+    expect(approvalEndsNote(view('submitted', [APPROVE], { in_force: inForce }))).toBe('');
+  });
+  it('a press uses the count as it is now while the setup and the version are the same; else what was read', async () => {
+    const read = (hash: string, over: { source?: string; version?: number } = {}) =>
+      ({
+        ...view('submitted', [], { in_force: inForce }),
+        declaration: { state: 'submitted', version: over.version ?? 3, submission: { id: 's' } },
+        basis: { basis_hash: hash, source_hash: over.source ?? 'setup' },
+      }) as unknown as RView;
+    const get = vi.fn();
+    const pressed = async (now: RView, before = read('before')) => {
+      get.mockResolvedValue(now);
+      return basisNow({ get }, 'c1', before);
+    };
+    expect(await pressed(read('now'))).toBe('now');
+    expect(await pressed(read('now', { source: 'another' }))).toBe('before');
+    expect(await pressed(read('now', { version: 4 }))).toBe('before');
+    // An older server closes the door meanwhile: nothing is read again.
+    get.mockClear();
+    const { in_force: _, ...older } = read('before');
+    expect(await pressed(read('now'), older)).toBe('before');
+    expect(get).not.toHaveBeenCalled();
   });
 });

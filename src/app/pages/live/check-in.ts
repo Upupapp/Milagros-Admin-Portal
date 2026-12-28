@@ -45,6 +45,7 @@ import {
   Desk,
   NeedKind,
   OPENS_WITH_APPROVAL,
+  OPEN_FOR_PLACES,
   blockingReasons,
   canLeave,
   centreTrouble,
@@ -330,20 +331,31 @@ export class CheckInPage {
   // ---- The centers as cards, before one is chosen (28 Dec 2026) ----
   private readonly desks = signal<ReadonlyMap<string, Desk>>(new Map());
   private readonly desksBusy = signal(false);
+  /** The centers asked for their places and not answered yet. With more than `DESKS_READ` of them the last ones aren't asked. */
+  private readonly deskReads = signal<ReadonlyMap<string, 'reading' | 'failed'>>(new Map());
   readonly allDesks = signal(false);
   /** The open centers, then the others. They stand by name, so no card moves under a finger while the places are read. */
   readonly deskCards = computed(() => {
     const names = this.barangayNames(),
       cards = this.centres().map((c): DeskCard => {
         const at = c.barangay ? (names.get(c.barangay) ?? (c.named ? c.barangay : '')) : '',
-          desk = this.desks().get(c.id) ?? null;
+          desk = this.desks().get(c.id) ?? null,
+          read = this.deskReads().get(c.id);
         return {
           id: c.id,
           name: c.name,
           where: at ? barangayShort(at) : '',
           status: c.status ?? '',
           desk,
-          say: desk?.text ?? (this.desksBusy() ? 'Reading its places…' : this.canOpenReadiness() ? 'Its places couldn’t be read.' : ''),
+          say:
+            desk?.text ??
+            (read === 'reading'
+              ? 'Reading its places…'
+              : read === 'failed'
+                ? 'Its places couldn’t be read.'
+                : this.canOpenReadiness()
+                  ? OPEN_FOR_PLACES
+                  : ''),
         };
       }),
       open = cards.filter((c) => !c.status || c.status === 'Open');
@@ -360,14 +372,26 @@ export class CheckInPage {
       isOpen = (c: { status?: string }) => !c.status || c.status === 'Open',
       want = [...this.centres()].sort((a, b) => Number(isOpen(b)) - Number(isOpen(a))).slice(0, DESKS_READ);
     this.desksBusy.set(true);
+    this.deskReads.set(new Map(want.map((c) => [c.id, 'reading' as const])));
+    const answered = (cid: string, failed = false) =>
+      this.deskReads.update((m) => {
+        const next = new Map(m);
+        if (failed) next.set(cid, 'failed');
+        else next.delete(cid);
+        return next;
+      });
     for (let i = 0; i < want.length && epoch === this.epoch; i += DESKS_AT_ONCE)
       await Promise.all(
         want.slice(i, i + DESKS_AT_ONCE).map((c) =>
           api.get(c.id).then(
             (v) => {
-              if (epoch === this.epoch) this.desks.update((m) => new Map(m).set(c.id, deskOf(v)));
+              if (epoch !== this.epoch) return;
+              this.desks.update((m) => new Map(m).set(c.id, deskOf(v)));
+              answered(c.id);
             },
-            () => undefined,
+            () => {
+              if (epoch === this.epoch) answered(c.id, true);
+            },
           ),
         ),
       );
@@ -712,6 +736,7 @@ export class CheckInPage {
     this.centres.set([]);
     this.desks.set(new Map());
     this.desksBusy.set(false);
+    this.deskReads.set(new Map());
     this.allDesks.set(false);
     this.centresRead.set(false);
     this.choosing.set(false);

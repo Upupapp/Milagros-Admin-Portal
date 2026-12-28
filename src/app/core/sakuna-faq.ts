@@ -268,6 +268,7 @@ const FAQ_GROUPS: FaqGroup[] = [
           'Only what an administrator reported. Declared status and capacity do not confirm safe admission, current occupancy, usable space or navigation: reported capacity is a claim. A supplied location or map point is not a reviewed destination: it does not confirm safety, open admissions, available space or a safe route, and does not authorize navigation or admission.',
           'Uploading or sharing a profile does not verify its coordinates, confirm safe admission, establish usable capacity, or approve admission, safety or navigation. Facilities and services are reported by staff, not independently verified or certified: "not confirmed" stays unknown, and a service reported unavailable is a gap, not a measure of capacity.',
           'The manager written in the profile is the contact person at the center. Who sends the center for approval, and who approves it, are staff accounts chosen under Manager and approver on the center’s page.',
+          'A new center is saved as Standby. Once it is approved and its doors open, set it to Open on its page: check-in then lists it with the open centers.',
         ],
         where: 'Center profiles, Upload center profiles, Centers, Center configuration',
       },

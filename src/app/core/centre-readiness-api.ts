@@ -197,14 +197,14 @@ export interface FamilyInside {
 }
 /**
  * 28 Dec 2026: the approval check-in goes by, with its numbers as they count now. It stays in force while a newer version is
- * prepared, waits or was returned, and while the setup changes; whatever changed since can only have made it stricter.
+ * prepared, waits or was returned, and that version can only make it stricter. A changed profile or setup ends it, and so does
+ * a version that said the center isn't ready.
  */
 export interface RInForce {
   approved_at: string;
+  /** The earlier of its own end and the newest version's. */
   expires: string | null;
   centre_limit: number | null;
-  /** The setup is no longer the one that was approved: new rooms and higher limits count once they are approved too. */
-  setup_changed: boolean;
   rooms: { room_id: string; name: string; limit: number | null; usable: boolean; accessible: RFact; medical: RFact; assisted: RFact }[];
 }
 export interface RView {
@@ -396,11 +396,14 @@ type Approvable = Partial<Pick<RView, 'declaration' | 'applicability' | 'in_forc
 export function keepsApproval(v: Approvable): boolean {
   return v?.in_force !== undefined;
 }
-/** Whether a center goes by an approval, also while a newer version waits. `applicability.available` says if check-in is open. */
+/**
+ * Whether a center goes by an approval, also while a newer version waits. `applicability.available` says if check-in is open. A
+ * newer server gives the approval reason of an approved version too, once that approval has ended: it is all that someone who
+ * isn't shown the private details learns about it.
+ */
 export function approvalCounts(v: Approvable): boolean {
-  if (!v?.declaration) return false;
-  if (v.declaration.state === 'approved') return true;
-  return keepsApproval(v) && !v.applicability?.reasons.includes('EXPLICIT_MDRRMO_APPROVAL_REQUIRED');
+  if (!v?.declaration || v.applicability?.reasons?.includes('EXPLICIT_MDRRMO_APPROVAL_REQUIRED')) return false;
+  return v.declaration.state === 'approved' || keepsApproval(v);
 }
 /** The limits and rooms check-in goes by now; null when none are approved or this person isn't shown them. */
 export function factsInForce(
@@ -411,25 +414,33 @@ export function factsInForce(
   return m ? { centre_limit: m.centre_limit, rooms: (m.rooms ?? []).map((r) => ({ ...r, usable: r.ready === 'yes' })) } : null;
 }
 /**
- * Test matrix D2.11 and D4.2: the MDRRMO approves a center's profile and setup as they were, so a change to either ends the
- * approval and stops check-in. The line said before such a save, with how many people are inside; empty when no approval is
- * in force (none yet, or it already lapsed). 28 Dec 2026: a newer server goes on with the approval when only the setup
- * changes, so nothing ends there; `setupWaitsNote` says what waits.
+ * Test matrix D2.11 and D4.2: the MDRRMO approves a center's profile and setup as they were (the server hashes both into
+ * the approved source), so saving a change to either ends the approval and stops check-in, with every server. The line said
+ * before such a save, with how many people are inside; empty when no approval is in force (none yet, or it already lapsed).
  */
-export function approvalEndsNote(r: RView | null | undefined, what: 'profile' | 'setup' = 'profile'): string {
+export function approvalEndsNote(r: RView | null | undefined): string {
   const d = r?.declaration;
   if (!r || !approvalCounts(r) || (d?.state === 'approved' && d.decision?.kind === 'changes_requested')) return '';
-  if (what === 'setup' && keepsApproval(r)) return '';
-  if (r.applicability.reasons.some((x) => x === 'APPROVED_MATERIAL_CHANGED' || x === 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED')) return '';
+  if (r.applicability.reasons.includes('APPROVED_MATERIAL_CHANGED')) return '';
   const inside = (r.basis?.counts ?? r.counter?.counts)?.present ?? 0;
   return (
     'Saving this change ends its readiness approval: check-in stops until it is approved again.' +
     (inside > 0 ? ' ' + inside + (inside === 1 ? ' person is' : ' people are') + ' inside now.' : '')
   );
 }
-/** A setup change at a center that takes people in: what counts at once, and what waits for the approval. */
-export const SETUP_WAITS =
-  'Check-in goes on. A lower limit or a room taken out of use counts at once; a new room or a higher limit counts once it is approved.';
-export function setupWaitsNote(r: RView | null | undefined): string {
-  return r && keepsApproval(r) && r.applicability.available ? SETUP_WAITS : '';
+/**
+ * 28 Dec 2026: families keep arriving while a version is written, sent or approved, since the last approval stays in force, and
+ * each of them made the press answer "changed, check again". The center is read once more right before it: with the same setup
+ * and the same version only who is inside is newer, and the server checks them against the limits itself. With an older server
+ * nobody comes in meanwhile, so what is on screen is used.
+ */
+export async function basisNow(api: Pick<CentreReadinessApi, 'get'>, centreId: string, r: RView, signal?: AbortSignal): Promise<string> {
+  const old = r.basis!.basis_hash;
+  if (!keepsApproval(r)) return old;
+  const f = await api.get(centreId, signal);
+  return f.basis?.source_hash === r.basis!.source_hash &&
+    f.declaration?.version === r.declaration?.version &&
+    f.declaration?.submission?.id === r.declaration?.submission?.id
+    ? f.basis!.basis_hash
+    : old;
 }

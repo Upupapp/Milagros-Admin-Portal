@@ -450,7 +450,7 @@ describe('FI-49 upkeep list', () => {
         waits = (expires: string) => ({
           applicability: { available: true, reasons: [] },
           declaration: { state: 'submitted', material: { expires: '2027-06-30T00:00:00Z', evidence: [] } },
-          in_force: { approved_at: '2026-12-01T00:00:00Z', expires, centre_limit: 80, setup_changed: false, rooms: [] },
+          in_force: { approved_at: '2026-12-01T00:00:00Z', expires, centre_limit: 80, rooms: [] },
           basis: null,
         });
       a.readiness.get = vi.fn(async (id: string) => waits(id === 'c1' ? '2026-12-28T13:00:00Z' : '2027-03-31T00:00:00Z')) as never;
