@@ -1100,6 +1100,26 @@ describe('Test matrix E and flow improvements on Command & response', () => {
         'About this team',
       ]);
     });
+    it('28 Dec 2026: one tick chooses all barangays or none, and says how many are chosen', async () => {
+      const s = await loaded(setup('resource-edit'));
+      expect(s.page.barangaysServed()).toBe(0);
+      s.page.toggleResourceBarangay('b2', true);
+      expect(s.page.barangaysServed()).toBe(1);
+      s.page.setAllBarangays(true);
+      expect(s.page.resourceFields().barangay_ids).toEqual(['b1', 'b2']);
+      expect(s.page.barangaysServed()).toBe(2);
+      s.page.setAllBarangays(false);
+      expect(s.page.resourceFields().barangay_ids).toEqual([]);
+      expect(s.page.resourceMissing().map((m) => m.key)).toContain('barangays');
+    });
+    it('28 Dec 2026: the staff list says who is on it; when the server can’t give it, a staff ID can still be typed', async () => {
+      const s = await loaded(setup('resource-edit'));
+      await until(() => s.page.staffListed());
+      expect(s.page.staffWhy()).toContain('Municipal Disaster Risk Reduction and Management Office for Command & response are listed.');
+      s.api.responders.mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'x'));
+      await s.page.loadStaffChoices();
+      expect(s.page.staffListed()).toBe(false);
+    });
     it('someone who covers one barangay gets it filled in', async () => {
       const s = await loaded(setup('resource-edit', ALL, { barangays: [BARANGAYS[1]] }));
       expect(s.page.resourceFields().barangay_ids).toEqual(['b2']);

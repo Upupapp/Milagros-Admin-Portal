@@ -2043,7 +2043,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
         fixture.detectChanges();
       },
     );
-    expect(el.querySelector<HTMLInputElement>('#tc-member')!.placeholder).toBe('Add a member: search by name or enter a staff ID');
+    expect(el.querySelector<HTMLInputElement>('#tc-member')!.placeholder).toBe('Add a member: search by name');
     expect(responders).toHaveBeenCalledWith('office', expect.anything());
     // The lead is already a member, so only the others are offered, with the person using the page as "You"; two with
     // one name are told apart by staff ID.

@@ -2274,6 +2274,18 @@ textarea.growing {
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   gap: var(--s-1) var(--s-3);
 }
+/* "All barangays" stands on its own line above the barangays. */
+.tbgrid .tball {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding-bottom: var(--s-2);
+  border-bottom: 1px solid var(--line);
+}
+.tball b {
+  font-weight: 500;
+}
 .tform {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

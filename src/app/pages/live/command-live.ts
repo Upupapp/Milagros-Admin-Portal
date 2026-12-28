@@ -6860,6 +6860,17 @@ export class LiveCommandPage {
     this.readiness.update((r) => ({ ...r, roster_checked: false, equipment_checked: false, comms_checked: false }));
     this.resetChecks('resource-check-');
   }
+  /** How many of the listed barangays a team serves: "27 of 27" beside "All barangays". */
+  barangaysServed(): number {
+    const ids = this.resourceFields().barangay_ids;
+    return (this.context()?.barangays ?? []).filter((b) => ids.includes(b.id)).length;
+  }
+  /** "All barangays": one tick for a team that goes anywhere, instead of one for each. */
+  setAllBarangays(value: boolean) {
+    const listed = (this.context()?.barangays ?? []).map((b) => b.id),
+      others = this.resourceFields().barangay_ids.filter((id) => !listed.includes(id));
+    this.setResource('barangay_ids', value ? [...others, ...listed] : others);
+  }
   toggleResourceBarangay(id: string, value: boolean) {
     const ids = this.resourceFields().barangay_ids;
     this.setResource('barangay_ids', value ? [...new Set([...ids, id])] : ids.filter((old) => old !== id));
@@ -6996,6 +7007,13 @@ export class LiveCommandPage {
   private readonly adminUsers = inject(AdminPermissionsApi);
   private readonly staffList = signal<PersonChoice[]>([]);
   readonly staffLoading = signal(false);
+  /** The server gave everyone who can be on a team of this office (its check takes nobody else), so no ID is typed. */
+  readonly staffListed = signal(false);
+  /** Why a name may be missing from that list, and who can change it. */
+  readonly staffWhy = computed(
+    () =>
+      `Only staff whose account has ${this.officeName(this.resourceFields().office_id) || 'this office'} for Command & response are listed. Someone missing? Ask the Super Admin to add this office on their page.`,
+  );
   /** What the People pickers offer: the staff found for this office, the person using the page, and anyone already on the team. */
   readonly staffChoices = computed<PersonChoice[]>(() => {
     const f = this.resourceFields(),
@@ -7021,11 +7039,14 @@ export class LiveCommandPage {
     const office = this.resourceFields().office_id;
     if (!office) return;
     this.staffLoading.set(true);
+    this.staffListed.set(false);
     // The server's own list of the office's responders, for everyone who may open the team page. A server from before
     // 17 Dec 2026 does not have it yet; then the list is put together from Admin users and the teams, as before.
     try {
       const r = await this.api.responders(office, this.controller?.signal);
-      if (epoch !== this.epoch) return;
+      // The office was changed again meanwhile: its own names are on their way.
+      if (epoch !== this.epoch || office !== this.resourceFields().office_id) return;
+      this.staffListed.set(true);
       this.staffList.set(r.items.map((p) => ({ id: p.person_id, name: p.name, ...(p.role ? { note: p.role } : {}) })));
       this.people.update((all) => ({ ...all, ...Object.fromEntries(r.items.map((p) => [office + '|' + p.person_id, p.name])) }));
       this.staffLoading.set(false);
