@@ -356,11 +356,11 @@ describe('S05-A1 connected center screens', () => {
     const { page, api } = await setup();
     page.setNumber('reported_capacity', 999999999);
     page.save();
-    expect(page.error()).toBe('Capacity: enter a whole number of people, up to 100,000. Nothing was saved.');
+    expect(page.error()).toBe('Number of places: enter a whole number, up to 100,000. Nothing was saved.');
     expect(page.saveBad().has('capacity')).toBe(true);
     page.setNumber('reported_capacity', 2.5);
     page.save();
-    expect(page.error()).toContain('Capacity: enter a whole number');
+    expect(page.error()).toContain('Number of places: enter a whole number');
     expect(api.edit).not.toHaveBeenCalled();
     const saved = centre() as any;
     saved.state.profile.reported_capacity = 999999999;
@@ -1638,6 +1638,62 @@ describe('center page: Readiness sends what Setup holds', () => {
     const { page: p } = await opened(readiness({ basis: null, applicability: applies('READINESS_CONFIGURATION_REQUIRED') }));
     expect(p.sendBlockers()).toEqual([{ text: 'No rooms yet. Set up the rooms first.', part: 'rooms' }]);
   });
+  describe('28 Dec 2026: what a new center needs next is one button', () => {
+    /** The center's two people as the server names them: nobody yet, and this person may choose them. */
+    async function nobodyChosen(canAssign = true) {
+      const { CentreReadinessApi } = await import('../../core/centre-readiness-api');
+      vi.spyOn(CentreReadinessApi.prototype, 'team').mockResolvedValue({
+        managers: [],
+        approvers: [],
+        candidates: [],
+        can_assign: canAssign,
+        revision: 'r1',
+      } as any);
+    }
+    const noRooms = () => ({ ...setupOf({ people: 50, accessible: 'No' }), inventory: { zones: [], rooms: [] } });
+    const bar = (el: HTMLElement) => el.querySelector<HTMLElement>('.nextbar');
+
+    it('first the rooms: the button opens Setup on them', async () => {
+      await nobodyChosen();
+      const {
+        page: p,
+        fixture,
+        el,
+      } = await opened(readiness({ basis: null, applicability: applies('READINESS_CONFIGURATION_REQUIRED') }), noRooms());
+      fixture.detectChanges();
+      expect(bar(el)!.textContent).toContain('Next: set up the rooms');
+      const buttons = bar(el)!.querySelectorAll('button');
+      expect(Array.from(buttons).map((b) => b.textContent!.trim())).toEqual(['Set up the rooms']);
+      buttons[0].click();
+      expect(p.dialog()).toBe('setup');
+      expect(p.setupPart()).toBe('rooms');
+    });
+    it('then the manager and approver: the typed manager is only the contact person, and the button opens the choice', async () => {
+      await nobodyChosen();
+      const { page: p, fixture, el } = await opened(readiness());
+      await until(
+        () => !!bar(el),
+        () => fixture.detectChanges(),
+      );
+      expect(bar(el)!.textContent).toContain('Next: choose the manager and approver');
+      expect(el.querySelector('app-centre-team')!.textContent).toContain(
+        'Sample manager is the contact person written in the profile. Who sends for approval is a staff account, chosen here.',
+      );
+      bar(el)!.querySelector('button')!.click();
+      expect(p.nextStep()!.key).toBe('team');
+      fixture.detectChanges();
+      expect(el.querySelector('[role="dialog"]')!.getAttribute('aria-labelledby')).toBe('ct-t');
+    });
+    it('no button for someone who can’t choose the two', async () => {
+      await nobodyChosen(false);
+      const { fixture, el } = await opened(readiness());
+      await until(
+        () => !!el.querySelector('app-centre-team ul'),
+        () => fixture.detectChanges(),
+      );
+      expect(bar(el)).toBeNull();
+    });
+  });
 
   describe('P3-7 (26 Dec 2026): Refresh', () => {
     const down = () => new ApiError(503, 'UNAVAILABLE', 'x');
@@ -2105,5 +2161,92 @@ describe('Edge case N28 (25 Dec 2026): the profile box asks before typed changes
     expect(page.draft().name).toBe('Sample center B');
     expect(page.dialog()).toBe('profile');
     expect(page.notice()).toBe('What you typed before is back. Check it, then save it.');
+  });
+});
+describe('28 Dec 2026: Add a center on a typhoon night', () => {
+  afterEach(() => vi.restoreAllMocks());
+  async function adding() {
+    const s = await setup(),
+      el = s.fixture.nativeElement as HTMLElement,
+      create = vi.fn();
+    Object.assign(s.api, { create, list: vi.fn().mockResolvedValue({ items: [], next_cursor: null }) });
+    s.params.next(new Map([['id', 'new']]));
+    await until(
+      () => !s.page.record() && !!s.page.context() && !s.page.busy() && !!el.querySelector('.cform'),
+      () => s.fixture.detectChanges(),
+    );
+    const boxes = () => Array.from(el.querySelectorAll('.cform label.field')).map((l) => l.childNodes[0].textContent!.trim());
+    const radios = () => el.querySelectorAll('.cform input[type="radio"]').length;
+    const fill = () => {
+      s.page.setText('name', 'Sample hall');
+      s.page.setText('barangay_id', 'barangay');
+      s.page.setText('address', 'Beside the sample chapel');
+      s.page.setText('manager', 'Sample manager');
+      s.page.setText('source_evidence', 'Sample call');
+    };
+    return { ...s, el, create, boxes, radios, fill };
+  }
+  it('asks for six boxes; the rest opens under More details', async () => {
+    const { page, fixture, el, boxes, radios } = await adding();
+    expect(boxes()).toEqual([
+      'Center name',
+      'Barangay',
+      'Address or landmark',
+      'Number of places',
+      'Manager',
+      'Where the information comes from',
+    ]);
+    expect(radios()).toBe(0);
+    expect(el.querySelector('app-location-picker')).toBeNull();
+    expect(el.querySelector('#cp-manager-h')!.textContent).toBe(
+      'The contact person at the center. Who sends it for approval is chosen after saving.',
+    );
+    const more = el.querySelector<HTMLDetailsElement>('details.cmore')!;
+    expect(more.open).toBe(false);
+    more.open = true;
+    more.dispatchEvent(new Event('toggle'));
+    fixture.detectChanges();
+    expect(page.more()).toBe(true);
+    expect(boxes().slice(-2)).toEqual(['Contact', 'Status']);
+    expect(radios()).toBe(27);
+    expect(el.querySelector('app-location-picker')).not.toBeNull();
+  });
+  it('Save with nothing typed names the five boxes the server needs, as the form does', async () => {
+    const { page, create } = await adding();
+    page.save();
+    expect(create).not.toHaveBeenCalled();
+    expect(page.error()).toBe(
+      'Fill in the boxes in red: Center name, Address or landmark, Barangay, Manager, Where the information comes from. Nothing was saved.',
+    );
+  });
+  it('a box refused under More details opens that part', async () => {
+    const { page, create, fill } = await adding();
+    create.mockRejectedValue(new ApiError(400, 'VALIDATION_FAILED', 'Invalid', [{ path: '/profile/contact', message: 'Too long' }]));
+    fill();
+    page.save();
+    await until(() => !!page.error() && !page.busy());
+    expect(page.error()).toContain('Contact');
+    expect(page.more()).toBe(true);
+    expect(page.draft().name).toBe('Sample hall');
+  });
+  it('the six boxes alone are saved, and the page goes to the new center', async () => {
+    const { page, api, create, fill } = await adding();
+    const go = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    create.mockResolvedValue({ entity_id: 'fresh', version: 1 });
+    api.get.mockResolvedValue({ ...centre(), id: 'fresh' });
+    fill();
+    page.setNumber('reported_capacity', 80);
+    page.save();
+    await until(() => go.mock.calls.length === 1);
+    expect(create.mock.calls[0][0]).toEqual({
+      ...blankCentreProfile(),
+      name: 'Sample hall',
+      barangay_id: 'barangay',
+      address: 'Beside the sample chapel',
+      manager: 'Sample manager',
+      source_evidence: 'Sample call',
+      reported_capacity: 80,
+    });
+    expect(go.mock.calls[0][0]).toEqual(['/sakuna/centre-profiles/profile', 'fresh']);
   });
 });

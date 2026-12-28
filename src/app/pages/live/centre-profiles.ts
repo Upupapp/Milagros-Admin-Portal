@@ -107,20 +107,20 @@ import { AsOf, ConfirmDialog } from './live-bits';
 const PROFILE_LABELS: FieldLabels = {
   '/profile/name': 'Center name',
   '/profile/barangay_id': 'Barangay',
-  '/profile/address': 'Address',
-  '/profile/reported_capacity': 'Capacity',
+  '/profile/address': 'Address or landmark',
+  '/profile/reported_capacity': 'Number of places',
   '/profile/reported_status': 'Status',
   '/profile/manager': 'Manager',
   '/profile/contact': 'Contact',
-  '/profile/source_evidence': 'Source evidence',
+  '/profile/source_evidence': 'Where the information comes from',
   '/profile/location_source': 'Location source',
   '/name': 'Center name',
   '/barangay_id': 'Barangay',
-  '/address': 'Address',
-  '/reported_capacity': 'Capacity',
+  '/address': 'Address or landmark',
+  '/reported_capacity': 'Number of places',
   '/manager': 'Manager',
   '/contact': 'Contact',
-  '/source_evidence': 'Source evidence',
+  '/source_evidence': 'Where the information comes from',
   // Test matrix D2.5, D2.6: the Share with residents dialog, as it labels its fields.
   '/checked_at': 'Details checked on',
   '/expires_at': 'Share until',
@@ -311,7 +311,7 @@ const NEVER_READ = { profile: '', inside: '', setup: '', team: '', teams: '' };
     .f2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .f3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .f2b { grid-template-columns: minmax(0, 1fr) minmax(6rem, 8rem); }
-    .f3a { grid-template-columns: minmax(0, 1fr) minmax(6rem, 8rem) minmax(7rem, 9rem); }
+    .f2p { grid-template-columns: minmax(0, 1fr) minmax(8rem, 11rem); }
     .hint { font-size: var(--fs-xs); color: var(--muted); }
     .cfields .hint { margin-top: calc(-1 * var(--s-2)); }
     .priv { border: 1px solid var(--gold-50); background: var(--gold-50); border-radius: var(--r-md); padding: var(--s-3); }
@@ -371,7 +371,22 @@ const NEVER_READ = { profile: '', inside: '', setup: '', team: '', teams: '' };
     @media (max-width: 900px) { .pgrid { grid-template-columns: minmax(0, 1fr); } }
     /* Beside the menu on a small laptop the facilities go under the fields: next to that long column their card stood half empty. */
     @media (max-width: 1180px) { .cset { grid-template-columns: minmax(0, 1fr); } }
-    @media (max-width: 600px) { .f2, .f2b, .f3, .f3a { grid-template-columns: minmax(0, 1fr); } }`,
+    @media (max-width: 600px) { .f2, .f2b, .f3, .f2p { grid-template-columns: minmax(0, 1fr); } }`,
+    `/* 28 Dec 2026: Add a center asks for six boxes, beside what comes after saving; the other thirty wait under "More details".
+       On a small laptop and a phone what comes after stands below Save, so the button stays near the boxes. */
+    .fw { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+    .cnext { margin: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+    .cnext h3 { margin: 0; font-size: var(--fs-lg); }
+    .cnext .slist { flex: 1; justify-content: space-between; }
+    .cnext .sl b { font-weight: 500; }
+    .cmore { grid-column: 1 / -1; margin: 0; }
+    .cmore > summary { cursor: pointer; font-weight: 500; color: var(--brand-700); }
+    .cmgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 26rem); gap: var(--s-5); margin-top: var(--s-3); }
+    .cmgrid > .stack { min-width: 0; gap: var(--s-3); }
+    @media (max-width: 1180px) { .cnext { order: 1; } .cmgrid { grid-template-columns: minmax(0, 1fr); } }
+    /* What a center still needs first, across the top of its page. */
+    .nextbar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-4); padding: var(--s-3) var(--s-4); background: var(--brand-50); }
+    .nextbar .stext b { font-weight: 600; }`,
     `/* One center (owner-approved design, 15 Dec 2026): Summary and History; the sharing switch, Profile, Readiness, Setup
        and Services cards on Summary, each changed through its Update button. */
     .phead .pctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); align-self: flex-end; }
@@ -820,11 +835,27 @@ export class LiveCentreProfiles {
   }
   /** N14: the address leads to no center: `app-not-here` in place of the page, with the way back to the list. */
   readonly missing = signal(false);
+  /** Add a center: "More details" is open. Closed at first (28 Dec 2026): on a typhoon night six boxes are enough. */
+  readonly more = signal(false);
+  /** Something was typed or chosen under "More details". */
+  private moreTyped() {
+    const d = this.draft(),
+      blank = blankCentreProfile();
+    return !!d.contact.trim() || d.reported_status !== blank.reported_status || d.latitude !== null || !!d.reported_services;
+  }
+  /** What a new center still needs before it takes anyone in, said beside the form. */
+  readonly afterSaving = [
+    ['Set up the rooms', 'How many people each room takes.'],
+    ['Choose the manager and approver', 'Two staff accounts: one sends for approval, the other approves.'],
+    ['Send it for approval', 'Check-in opens once it is approved.'],
+    ['Share it with residents', 'Only then the app shows it.'],
+  ] as const;
   private reset() {
     this.generation++;
     this.controller?.abort();
     this.controller = new AbortController();
     this.missing.set(false);
+    this.more.set(false);
     this.clearProtected();
     this.barangays.set([]);
     this.receipt.set(null);
@@ -856,6 +887,8 @@ export class LiveCentreProfiles {
           this.error.set('');
         }
         if (e instanceof ApiError && e.code === 'CENTRE_DUPLICATE') this.refuseName();
+        // The box the message names can be one under "More details": it is opened, not looked for.
+        if (this.id === 'new' && e instanceof ApiError && e.code === 'VALIDATION_FAILED') this.more.set(true);
         if (e instanceof ApiError && [401, 403].includes(e.status)) this.clearProtected();
       }
     } finally {
@@ -940,6 +973,7 @@ export class LiveCentreProfiles {
   private bringBack() {
     if (!this.canEdit() && !this.canShare()) return;
     if (!this.typed.bringBack()) return;
+    if (this.id === 'new') this.more.set(this.moreTyped());
     if (this.dirty()) this.dialog.set('profile');
     else if (this.record() && this.shareEvidence()) this.dialog.set('share');
     const said = 'What you typed before is back. Check it, then save it.';
@@ -1370,10 +1404,10 @@ export class LiveCentreProfiles {
     const d = this.draft();
     const all: [string, string, boolean][] = [
       ['name', 'Center name', !d.name.trim()],
-      ['address', 'Address', !d.address.trim()],
+      ['address', 'Address or landmark', !d.address.trim()],
       ['barangay', 'Barangay', !d.barangay_id],
       ['manager', 'Manager', !d.manager.trim()],
-      ['source', 'Source evidence', !d.source_evidence.trim()],
+      ['source', 'Where the information comes from', !d.source_evidence.trim()],
     ];
     return all.filter((m) => m[2]);
   });
@@ -1413,7 +1447,7 @@ export class LiveCentreProfiles {
     }
     if (this.capacityBad()) {
       this.saveTried.set(true);
-      this.error.set('Capacity: enter a whole number of people, up to 100,000. Nothing was saved.');
+      this.error.set('Number of places: enter a whole number, up to 100,000. Nothing was saved.');
       return;
     }
     this.saveTried.set(false);
@@ -1643,6 +1677,35 @@ export class LiveCentreProfiles {
   canLinkSetup() {
     const p = this.access.current();
     return this.actual() && this.canOpenSetup() && can(p, 'sakuna', 'Centre configuration', 'Edit configuration inventory');
+  }
+  /**
+   * 28 Dec 2026: what this center needs first, as one button at the top of its page. After Add a center nothing said what
+   * comes next, and the manager typed there looked like the one who sends for approval. Only for someone who can do it.
+   */
+  readonly nextStep = computed<{ key: 'rooms' | 'team'; title: string; text: string; button: string } | null>(() => {
+    if (!this.record() || !this.setupKnown() || approvalCounts(this.readiness()) || this.profileChanged()) return null;
+    if (!setupParts(this.setupView())[0])
+      return this.canLinkSetup()
+        ? {
+            key: 'rooms',
+            title: 'Next: set up the rooms',
+            text: 'Say how many people each room takes. No one can be checked in before the rooms are set up and approved.',
+            button: 'Set up the rooms',
+          }
+        : null;
+    const card = this.teamCard();
+    return card?.team()?.can_assign && !card.assigned()
+      ? {
+          key: 'team',
+          title: 'Next: choose the manager and approver',
+          text: 'One staff account sends the center for approval, another one approves it. The manager written in the profile is only the contact person.',
+          button: 'Choose them',
+        }
+      : null;
+  });
+  goNext(key: 'rooms' | 'team') {
+    if (key === 'rooms') this.openSetup('rooms');
+    else this.teamCard()?.open();
   }
   closeDialog() {
     if (this.dialog() === 'setup' && this.setupForm()?.unsaved() && !confirm('Close and discard unsaved setup changes?')) return;
