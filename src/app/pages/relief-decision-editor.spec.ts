@@ -392,6 +392,17 @@ describe('relief plan 4.3 and 4.5: the allowance and the waiting list', () => {
     expect(el.querySelector('.allowance')!.textContent).toContain(
       'For this family it is every 3 days, because it is in an evacuation center.',
     );
+    // 28 Dec 2026: the newer server says the 3 days itself, so the page doesn't say it twice; "1 packs" reads "1 pack".
+    const own =
+      'This family gets 1 packs of Sample family food pack every 3 days while it stays in an evacuation center (every 7 days elsewhere)';
+    fixture.componentRef.setInput('context', {
+      ...shown,
+      allowance: { ...shown.allowance!, in_evacuation_centre: true, period_days: 3, allowance_text: own },
+    });
+    fixture.detectChanges();
+    const line = el.querySelector('.allowance')!.textContent!;
+    expect(line).toContain('This family gets 1 pack of Sample family food pack every 3 days while it stays in an evacuation center');
+    expect(line).not.toContain('because it is in an evacuation center');
   });
 });
 

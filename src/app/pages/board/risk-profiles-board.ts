@@ -54,7 +54,7 @@ const DAY_MS = 86_400_000;
         <app-kpi-card class="rise d1" label="High risk · validated" icon="alert" tone="tone-rose" [value]="'' + highValidated()" note="Validated and still current" [chart]="false" [side]="true">
           <span kpiSide class="kb" role="img" [attr.aria-label]="mixWords(riskMix())"><span class="kseg">@for (m of riskMix(); track m.label) { <i [class]="m.tone" [style.flex-grow]="m.n"></i> }</span>@for (m of riskMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
-        <app-kpi-card class="rise d1" label="Open planning checks" icon="check" tone="tone-gold" [value]="'' + openChecks()" [note]="acrossWords()" [chart]="false" [side]="true">
+        <app-kpi-card class="rise d1" label="Open checks" icon="check" tone="tone-gold" [value]="'' + openChecks()" [note]="acrossWords()" [chart]="false" [side]="true">
           <span kpiSide class="kb" role="img" [attr.aria-label]="mixWords(checkMix())"><span class="kseg">@for (m of checkMix(); track m.label) { <i [class]="m.tone" [style.flex-grow]="m.n"></i> }</span>@for (m of checkMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
         <app-kpi-card class="rise d1" label="Exposed households" icon="home" tone="tone-brand-soft" [value]="exposed().total.toLocaleString('en-PH')" [note]="'In ' + exposed().n + ' of ' + rows().length + ' assessments'" [chart]="false" [side]="true">

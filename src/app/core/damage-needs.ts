@@ -61,13 +61,18 @@ export interface NeedGroup {
 export function needGroups(
   needs: (Pick<DamageNeed, 'description' | 'quantity' | 'unit'> & { id: string; barangay: string })[],
 ): NeedGroup[] {
-  const groups = new Map<string, { group: NeedGroup; sum: number; known: number }>();
+  const groups = new Map<string, { group: NeedGroup; counted: string; sum: number; known: number }>();
   for (const n of needs) {
     const what = n.description.trim() || 'Need not described',
       key = what.toLowerCase() + '|' + n.unit;
     let g = groups.get(key);
     if (!g) {
-      g = { group: { what, unit: unitWord(n.unit), total: '–', office: needOffice(what)?.short ?? '', parts: [] }, sum: 0, known: 0 };
+      g = {
+        group: { what, unit: unitWord(n.unit), total: '–', office: needOffice(what)?.short ?? '', parts: [] },
+        counted: n.unit,
+        sum: 0,
+        known: 0,
+      };
       groups.set(key, g);
     }
     g.group.parts.push({ id: n.id, barangay: n.barangay, quantity: n.quantity });
@@ -78,6 +83,9 @@ export function needGroups(
     }
   }
   const all = [...groups.values()];
-  for (const g of all) g.group.total = g.known ? num(g.sum, Number.isInteger(g.sum) ? 0 : 2) : '–';
+  for (const g of all) {
+    g.group.total = g.known ? num(g.sum, Number.isInteger(g.sum) ? 0 : 2) : '–';
+    if (g.known) g.group.unit = unitWord(g.counted, g.sum);
+  }
   return all.sort((a, b) => b.sum - a.sum || a.group.what.localeCompare(b.group.what)).map((g) => g.group);
 }

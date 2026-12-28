@@ -148,7 +148,7 @@
           [facts]="[
             { label: 'Counted in', value: cur.unit_code },
             { label: 'Expiry', value: expiryText(cur.expiry_kind, cur.expires_on) },
-            { label: 'On hand', value: (b.balance.on_hand === null ? 'Not counted yet' : b.balance.on_hand + ' ' + b.unit.unit_code), highlight: true }
+            { label: 'On hand', value: (b.balance.on_hand === null ? 'Not counted yet' : amount(b.balance.on_hand, b.unit.unit_code)), highlight: true }
           ]"
           note="The batch starts empty. Add the stock that arrives with Receive stock."
         >

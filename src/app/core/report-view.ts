@@ -1,6 +1,7 @@
 import { ExecutiveComparison, ExecutiveKind, ExecutiveMetric, ExecutiveReport } from './executive-api';
 import { num } from './money';
 import { plainKey } from './plain-words';
+import { unitFor } from './relief-qty';
 
 /**
  * A saved disaster report as the cards of Reports & executive (owner, 18 Dec 2026). Everything comes from the report's
@@ -139,11 +140,11 @@ const UNITS: Record<string, [string, string]> = {
   set: ['set', 'sets'],
   roll: ['roll', 'rolls'],
 };
-/** A stock unit in words: "sample_can" is "cans", "kg" stays "kg". */
+/** A stock unit in words: "sample_can" is "cans", "kg" stays "kg", and a unit an office wrote as "packs" is "pack" beside 1. */
 export function stockUnit(code: string, quantity?: string | number | null): string {
   const plain = code.replace(/^sample_/, '').replace(/_/g, ' '),
     known = UNITS[plain];
-  return known ? known[Number(quantity) === 1 ? 0 : 1] : plain;
+  return known ? known[Number(quantity) === 1 ? 0 : 1] : unitFor(quantity, plain);
 }
 /** An exact stock quantity without the zeros at its end: "500.000" is "500". */
 export const stockAmount = (v: string | null | undefined): string => (v === null || v === undefined ? DASH : amount(v));

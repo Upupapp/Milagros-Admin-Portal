@@ -146,6 +146,34 @@ describe('Reports & executive: Overview (API mode)', () => {
     expect(Array.from(relief.querySelectorAll('app-action-menu .list button')).map(words)).toEqual(['Print', 'Excel', 'PDF']);
   });
 
+  it('28 Dec 2026: Details explains the figures in plain words and leaves out how the records are stored', async () => {
+    api.on((c) =>
+      c.path === '/staff/sakuna-analytics/evacuation-centres'
+        ? {
+            status: 200,
+            body: {
+              contract: 'c',
+              not_available: [
+                { metric: 'historical_capacity_series', reason: 'Approved capacity and reservations are not kept day by day' },
+                { metric: 'legacy_occupancy_as_admissions', reason: 'Occupancy in the sample centers is typed in by hand' },
+                { metric: 'people_served', reason: 'people reached per release are not summed here' },
+                { metric: 'a_later_metric', reason: 'A sentence a later server sends' },
+              ],
+            },
+          }
+        : undefined,
+    );
+    const t = await open();
+    await t.settle(() => words(t.card('rb-r')).includes('Bacolod Sample food pack') && button(t.main(), 'Print all')?.disabled === false);
+    button(t.main(), 'Details')!.click();
+    await t.settle(() => !!t.main().querySelector('app-report-pop'));
+    const details = words(t.main().querySelector('app-report-pop'));
+    expect(details).toContain('How to read these figures');
+    expect(details).toContain('Relief given: counted by release and by family, not by person.');
+    expect(details).toContain('A sentence a later server sends.');
+    expect(details).not.toMatch(/capacity series|legacy|as admissions|sample centers|later metric|not summed/i);
+  });
+
   it('Sakuna review (23 Dec 2026): two low batches of one item are told apart by their place', async () => {
     const lot = (id: string, warehouse: string) => ({
       lot_id: id,

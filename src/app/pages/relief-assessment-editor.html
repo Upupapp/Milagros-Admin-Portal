@@ -35,7 +35,7 @@
  
  <p>Past relief: {{coverageLabel(c.coverage.status)}} · {{c.coverage.includes_family_and_centre?'Family and evacuation center lists included':'Family and evacuation center lists not all checked'}}</p>@if(c.coverage.checked_at){<p class="muted">Checked {{c.coverage.checked_at|manila}}</p>}
  @for(reason of c.coverage.reasons;track $index){<p class="notice">{{reason}}</p>}
- @for(entry of c.coverage.entries;track entry.id){<article class="entry"><h3>{{entry.target_label}}</h3><p>{{entry.target_kind==='family'?'Family':entry.target_kind==='person'?'Person':'Evacuation center'}} · {{entry.quantity}} {{entry.unit_code}} · {{entry.stage==='issued'?'Handed over':entry.stage==='received'?'Received':entry.stage}}</p></article>}@empty{<p>No past relief loaded.</p>}
+ @for(entry of c.coverage.entries;track entry.id){<article class="entry"><h3>{{entry.target_label}}</h3><p>{{entry.target_kind==='family'?'Family':entry.target_kind==='person'?'Person':'Evacuation center'}} · {{qu(entry.quantity,entry.unit_code)}} · {{entry.stage==='issued'?'Handed over':entry.stage==='received'?'Received':entry.stage}}</p></article>}@empty{<p>No past relief loaded.</p>}
  <p class="notice">A QR code or an identity check does not approve relief or prove it was handed out.</p>
 </section>}
 @if(c.separate_coverage_review){@if(!embedded()){<section class="card nextcard"><div><h2>Next: check past relief</h2><p>{{c.mapped?'Check whether the family already received relief in this relief operation. Then decide.':'Save what to give above first.'}}</p></div><button type="button" class="btn primary" [disabled]="locked()||dirty()||!c.mapped" (click)="coverage()">Check past relief<app-icon name="arrow" [size]="16"/></button></section>}}@else{

@@ -58,6 +58,17 @@ export function unitFor(amount: string | number | null | undefined, unit: string
 }
 
 /**
+ * An amount inside a sentence the server wrote ("Each family gets 1 packs of ..."), with the unit in the singular beside
+ * 1 (28 Dec 2026). A server that already writes "1 pack" is left as it is.
+ */
+export function plainAllowance(text: string): string {
+  return text.replace(
+    /\b(gets (?:up to )?)(\d+(?:\.\d+)?) ([A-Za-z][A-Za-z ]*?)(?= of )/,
+    (_, before: string, amount: string, unit: string) => before + qtyUnit(amount, unit),
+  );
+}
+
+/**
  * Matrix G G3.2 (24 Dec 2026): a unit's code as people read it on its own, in a pick-list: "test_unit" reads
  * "test unit", "pack" stays "pack". Display only.
  */

@@ -1,4 +1,4 @@
-import { plainQty, qtyUnit } from '../core/relief-qty';
+import { plainAllowance, plainQty, qtyUnit } from '../core/relief-qty';
 import { familyTitle } from '../core/relief-family';
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { ManilaPipe, fmtDate } from '../core/dates';
@@ -64,6 +64,9 @@ export class ReliefDecisionEditor {
   protected readonly plainQty = plainQty;
   /** Review run 3 (19 Dec 2026): "100 packs", "1 pack". */
   protected readonly qu = qtyUnit;
+  protected readonly allowanceLine = plainAllowance;
+  /** The newer server says itself how often a family in a center gets it; the page then doesn't say it a second time. */
+  protected readonly saysCenter = (text: string) => /evacuation cent(er|re)/i.test(text);
   protected readonly familyTitle = familyTitle;
   readonly noteAllowed = input(false);
   readonly busy = input(false);
@@ -396,7 +399,7 @@ export class ReliefDecisionEditor {
     if (f.decision === 'approve' && !this.quantityValid()) {
       const m = this.context().mapping;
       return m
-        ? `The amount must be ${plainQty(m.line.quantity)} ${m.line.item.unit.unit_code}, as on the Program step. Reload the request.`
+        ? `The amount must be ${qtyUnit(m.line.quantity, m.line.item.unit.unit_code)}, as on the Program step. Reload the request.`
         : 'Choose a program first.';
     }
     if (f.decision === 'make_up' && !this.mayMakeUp()) return 'A make-up pack is not open for this request.';
