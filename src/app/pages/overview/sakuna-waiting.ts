@@ -80,6 +80,9 @@ export const WAITING_MAX_READS = 40;
 const HANDOVER_PAGES = 20,
   REQUEST_PAGES = 25,
   HELP_PAGES = 20;
+/** The receiving inbox gives at most 20 families a page, and refuses a call that asks for more. */
+const INBOX_PAGE = 20,
+  INBOX_PAGES = 10;
 /** A disaster completed this recently still has its damage reports to validate. */
 const DAMAGE_AFTER_DAYS = 30;
 const DAY = 86_400_000;
@@ -555,20 +558,32 @@ export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
     if (!ctx.capabilities.receive.allowed || !ctx.receiving_centre_ids.length) return { rows: [] };
     const label = new Map(ctx.receiving_centres.map((c) => [c.id, c.label]));
     let unread = 0,
-      more = false;
+      more = false,
+      why: unknown;
     // Every one of them, at most a hundred: the Super Admin receives at all centers (core/super-admin-receiving.ts).
-    const pages = await inBatches(ctx.receiving_centre_ids, 5, (id) =>
-      this.transfersApi.inbox({ contract: NORMAL_TRANSFER_CONTRACT, centre_id: id, state: 'in_transit', limit: 50 }, s).then(
-        (p) => {
-          more ||= !!p.next_cursor;
-          return { id, items: p.items };
-        },
-        () => {
-          unread++;
-          return { id, items: [] };
-        },
-      ),
-    );
+    const pages = await inBatches(ctx.receiving_centre_ids, 5, async (id) => {
+      const items: Awaited<ReturnType<NormalTransferApi['inbox']>>['items'] = [];
+      let cursor: string | undefined;
+      try {
+        // 28 Dec 2026: this asked for 50 a page, the server refuses more than 20, and no family on its way was ever listed.
+        for (let page = 0; page < INBOX_PAGES; page++) {
+          const p = await this.transfersApi.inbox(
+            { contract: NORMAL_TRANSFER_CONTRACT, centre_id: id, state: 'in_transit', limit: INBOX_PAGE, ...(cursor ? { cursor } : {}) },
+            s,
+          );
+          items.push(...p.items);
+          if (!p.next_cursor) break;
+          cursor = p.next_cursor;
+          more ||= page === INBOX_PAGES - 1;
+        }
+      } catch (e) {
+        unread++;
+        why = e;
+      }
+      return { id, items };
+    });
+    // No center answered: the list didn't answer, so the families already on the screen stay on it.
+    if (unread && unread === ctx.receiving_centre_ids.length) throw why;
     const rows: WaitingRow[] = pages.flatMap(({ id, items }) =>
       items
         .filter((r) => r.transfer.state === 'in_transit' && r.transfer.capabilities.receive.allowed)

@@ -18,6 +18,7 @@ import { PreparednessApi } from '../../core/preparedness-api';
 import { ReliefCoverageApi } from '../../core/relief-coverage-api';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { SakunaOverviewApi } from '../../core/sakuna-analytics-api';
+import { overLimit } from '../../../testing/server-limits';
 import { until } from '../../../testing/until';
 import { SakunaOverview } from './sakuna-overview';
 import { SakunaWaitingList, WaitingReader, waitingAccess, waitingShown } from './sakuna-waiting';
@@ -28,6 +29,28 @@ import { SakunaWaitingList, WaitingReader, waitingAccess, waitingShown } from '.
  */
 const HOUR = 3_600_000;
 const ago = (h: number) => new Date(Date.now() - h * HOUR).toISOString();
+
+interface InboxAsked {
+  centre_id: string;
+  limit?: number;
+  cursor?: string;
+}
+/** A family on its way to a center, as the receiving inbox gives it. */
+const onItsWay = (n: string, family_name: string) => ({
+  aggregate_id: 'agg' + n,
+  display: { family_name },
+  transfer: {
+    id: 't' + n,
+    state: 'in_transit',
+    member_ids: ['m1', 'm2'],
+    capabilities: { receive: { allowed: true, reasons: [] } },
+  },
+});
+/** As the server: a page of the receiving inbox larger than it gives is refused. */
+const refuseTooMany = (q?: InboxAsked) => {
+  if (overLimit('/staff/normal-transfer/receiving-inbox', q?.limit))
+    throw new ApiError(400, 'VALIDATION_FAILED', 'Too many rows asked for');
+};
 
 function apis() {
   return {
@@ -195,21 +218,10 @@ function apis() {
         receiving_centres: [{ id: 'c1', label: 'Sample Center A' }],
         capabilities: { receive: { allowed: true, reasons: [] } },
       })),
-      inbox: vi.fn(async () => ({
-        items: [
-          {
-            aggregate_id: 'agg1',
-            display: { family_name: 'Sample Cruz family' },
-            transfer: {
-              id: 't1',
-              state: 'in_transit',
-              member_ids: ['m1', 'm2'],
-              capabilities: { receive: { allowed: true, reasons: [] } },
-            },
-          },
-        ],
-        next_cursor: null,
-      })),
+      inbox: vi.fn(async (q?: InboxAsked): Promise<{ items: ReturnType<typeof onItsWay>[]; next_cursor: string | null }> => {
+        refuseTooMany(q);
+        return { items: [onItsWay('1', 'Sample Cruz family')], next_cursor: null };
+      }),
     },
     // No family asked for help unless a test says so.
     evacuation: {
@@ -352,12 +364,40 @@ describe('FI-29 Waiting for me', () => {
       receiving_centres: ids.map((id) => ({ id, label: 'Sample receiving ' + id })),
       capabilities: { receive: { allowed: true, reasons: [] } },
     });
-    a.transfers.inbox.mockImplementation((async (q: { centre_id: string }) =>
-      q.centre_id === 'c30' ? coming : { items: [], next_cursor: null }) as never);
+    a.transfers.inbox.mockImplementation(async (q) => {
+      refuseTooMany(q);
+      return q?.centre_id === 'c30' ? coming : { items: [], next_cursor: null };
+    });
     const { items, el } = await renderList(ADMIN, a);
     expect(items()).toContain('Sample Cruz family');
     expect(el.textContent).toContain('Sample receiving c30');
     expect(el.textContent).not.toContain('more are coming');
+  });
+
+  it('28 Dec 2026: the receiving inbox gives 20 families a page and refuses a call for more; every page of it is read', async () => {
+    const a = apis();
+    a.transfers.inbox.mockImplementation(async (q) => {
+      refuseTooMany(q);
+      const page = Number(q?.cursor ?? 0),
+        size = q?.limit ?? 10,
+        all = Array.from({ length: 45 }, (_, i) => onItsWay(String(i + 1), 'Sample family ' + (i + 1)));
+      return { items: all.slice(page * size, (page + 1) * size), next_cursor: (page + 1) * size < all.length ? String(page + 1) : null };
+    });
+    const { f, el } = await renderList(ADMIN, a),
+      families = f.componentInstance.reader.rows().filter((r) => r.kind === 'transfers');
+    expect(families).toHaveLength(45);
+    expect(new Set(families.map((r) => r.key)).size).toBe(45);
+    expect(el.textContent).not.toContain('could not be read');
+    expect(el.textContent).not.toContain('more are coming');
+  });
+
+  it('28 Dec 2026: no center’s inbox answers a later read: the families on the screen stay, and since when is said', async () => {
+    const r = await renderList();
+    r.a.transfers.inbox.mockRejectedValue(new ApiError(500, 'SERVER_ERROR', 'x'));
+    await r.f.componentInstance.reader.again();
+    r.f.detectChanges();
+    expect(r.items()).toContain('Sample Cruz family');
+    expect(r.f.componentInstance.reader.notes().join(' ')).toMatch(/Could not update since .*families on their way to your center/);
   });
 
   it('DMG-4 (25 Dec 2026): a damage report returned for correction waits for the staff who edit it, apart from the approvals', async () => {
