@@ -108,7 +108,7 @@ const refused = (start: string, e: ApiError) =>
           }
         </div>
         @if (!centreId()) {
-          <div class="empty"><span class="ring"><app-icon name="building" [size]="40" /></span>@if (noCentres()) { <div class="ewords"><h3>Nothing to fill in yet</h3><p role="status">No one is checked in at a center in your scope yet. The form fills from the families checked in at a center.</p></div>@if (checkIn(); as to) { <a class="btn small" [routerLink]="to">Check in a family</a> } } @else { <div class="ewords"><h3>Choose a center</h3><p>The people in its file will show here.</p></div> }</div>
+          <div class="empty"><span class="ring"><app-icon name="building" [size]="40" /></span>@if (noCentres()) { <div class="ewords"><h3>Nothing to fill in yet</h3><p role="status">No one is checked in at a center in your barangays yet. The form fills from the families checked in at a center.</p></div>@if (checkIn(); as to) { <a class="btn small" [routerLink]="to">Check in a family</a> } } @else { <div class="ewords"><h3>Choose a center</h3><p>The people in its file will show here.</p></div> }</div>
         } @else if (summaryError()) {
           <p class="note bad" role="alert">{{ summaryError() }}</p>
         } @else if (loadingSummary() && !summary()) {
@@ -120,13 +120,13 @@ const refused = (start: string, e: ApiError) =>
           @if (s.people && (s.rooms.length || s.withheld_families)) {
             <ul class="rooms" aria-label="People by room">
               @for (r of s.rooms; track $index) { <li>{{ r.label || 'Room not recorded' }}: {{ r.people }}</li> }
-              @if (s.withheld_families) { <li>{{ s.withheld_families }} {{ s.withheld_families === 1 ? 'family' : 'families' }} ({{ s.withheld_people }} {{ s.withheld_people === 1 ? 'person' : 'people' }}) outside your scope left out</li> }
+              @if (s.withheld_families) { <li>{{ s.withheld_families }} {{ s.withheld_families === 1 ? 'family' : 'families' }} ({{ s.withheld_people }} {{ s.withheld_people === 1 ? 'person' : 'people' }}) outside your barangays left out</li> }
             </ul>
           }
           <div class="foot">
             @if (nothingInScope()) {
               <!-- Nobody the person may see is present: no file can be made, so no tick and no button (QA follow-up). -->
-              <p class="note warn" role="status">No one in your scope is recorded present here@if (s.withheld_families) {; the {{ s.withheld_families }} {{ s.withheld_families === 1 ? 'family' : 'families' }} there {{ s.withheld_families === 1 ? 'is' : 'are' }} outside your scope}. There is nothing to export.</p>
+              <p class="note warn" role="status">No one from your barangays is recorded present here@if (s.withheld_families) {; the {{ s.withheld_families }} {{ s.withheld_families === 1 ? 'family' : 'families' }} there {{ s.withheld_families === 1 ? 'is' : 'are' }} from outside your barangays}. There is nothing to export.</p>
             } @else if (!canExport()) {
               <app-who-can tab="sakuna" item="Evacuee monitoring" action="Export reports" lead="You can see this list, but not download or print it, because it has personal details." verb="download it for you" orElse="the MDRRMO" />
             } @else if (!s.export.allowed && !s.export.needs_partial_confirmation) {
@@ -134,7 +134,7 @@ const refused = (start: string, e: ApiError) =>
             } @else {
               @if (needsPartial()) {
                 <label class="tick"><input type="checkbox" [checked]="partialOk()" (change)="partialOk.set($any($event.target).checked)" />
-                  I understand the file leaves out {{ s.withheld_families || withheld().families }} {{ (s.withheld_families || withheld().families) === 1 ? 'family' : 'families' }} outside my scope, and its name will end in "-PARTIAL".</label>
+                  I understand the file leaves out {{ s.withheld_families || withheld().families }} {{ (s.withheld_families || withheld().families) === 1 ? 'family' : 'families' }} outside my barangays, and its name will end in "-PARTIAL".</label>
               }
               <p class="priv"><app-icon name="lock" [size]="18" />Personal data. Keep on LGU devices, share only as needed, destroy printed copies after use. Every download is logged.</p>
             }
@@ -459,7 +459,7 @@ export class FamilyProfiling {
         lines.push(
           s.withheld_families +
             (s.withheld_families === 1 ? ' family' : ' families') +
-            ' outside your scope ' +
+            ' outside your barangays ' +
             (s.withheld_families === 1 ? 'is' : 'are') +
             ' not listed.',
         );
@@ -467,7 +467,7 @@ export class FamilyProfiling {
         title: 'Evacuee roster',
         by: this.access.current().role,
         confidential: true,
-        empty: 'No family in your scope is recorded present here.',
+        empty: 'No family from your barangays is recorded present here.',
         lines,
         heads: ['Family', 'Members present', 'People', 'Barangay', 'Room', 'Family record reference'],
         codes: [5],
@@ -500,7 +500,7 @@ export class FamilyProfiling {
           name +
           (people !== null ? ': ' + people + (people === '1' ? ' person' : ' people') : '') +
           (families !== null ? ' in ' + families + (families === '1' ? ' family' : ' families') : '') +
-          (isPartial ? ', partial (families outside your scope are left out)' : '') +
+          (isPartial ? ', partial (families outside your barangays are left out)' : '') +
           '.',
       );
       this.toasts.success(this.done());
@@ -511,7 +511,7 @@ export class FamilyProfiling {
         this.partialAsked.set(true);
         this.partialOk.set(false);
         this.downloadError.set(
-          'Some families there are outside your scope. Tick the box to download a partial file, or ask for wider access.',
+          'Some families there are outside your barangays. Tick the box to download a partial file, or ask for wider access.',
         );
       } else {
         this.downloadError.set(

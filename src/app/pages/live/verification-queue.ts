@@ -219,7 +219,7 @@ export class LiveVerificationQueue {
     () =>
       noBarangayYet(this.access.current()) ||
       (this.status() === 'Open' && !this.query() && !this.sector()
-        ? 'Nobody is waiting for verification in your barangays.'
+        ? 'Nobody is waiting for verification in your barangays. Residents show here once they send their ID and selfie in the app.'
         : 'No verification matches these filters.'),
   );
 

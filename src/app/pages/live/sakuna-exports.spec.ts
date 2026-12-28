@@ -261,7 +261,7 @@ describe('Sakuna v2 §5 Evacuee family profiling', () => {
         b.textContent!.includes('Download Excel'),
       )!;
     expect(btn().disabled).toBe(true);
-    expect(words(f.nativeElement)).toContain('leaves out 1 family outside my scope');
+    expect(words(f.nativeElement)).toContain('leaves out 1 family outside my barangays');
     const box = f.nativeElement.querySelector('.tick input') as HTMLInputElement;
     box.checked = true;
     box.dispatchEvent(new Event('change'));
@@ -272,7 +272,7 @@ describe('Sakuna v2 §5 Evacuee family profiling', () => {
       () => f.detectChanges(),
     );
     expect(exp).toHaveBeenCalledWith('c1', null, true);
-    expect(words(f.nativeElement)).toContain('partial (families outside your scope are left out)');
+    expect(words(f.nativeElement)).toContain('partial (families outside your barangays are left out)');
   });
 
   it('without Export reports the summary is shown but there is no download, and the page says who can', async () => {
@@ -327,7 +327,7 @@ describe('Sakuna v2 §5 Evacuee family profiling', () => {
     );
     const note = f.nativeElement.querySelector('section[aria-labelledby="fp-s"] .note')!.textContent!.replace(/\s+/g, ' ').trim();
     expect(note).toBe(
-      'No one in your scope is recorded present here; the 1 family there is outside your scope. There is nothing to export.',
+      'No one from your barangays is recorded present here; the 1 family there is from outside your barangays. There is nothing to export.',
     );
     expect(f.nativeElement.querySelector('.ages')).toBeNull();
     expect(f.nativeElement.querySelector('.tick')).toBeNull();

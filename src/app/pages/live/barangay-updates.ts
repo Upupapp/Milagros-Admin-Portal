@@ -321,7 +321,11 @@ export class LiveBarangayUpdates {
     return k ? c[k] : c.all;
   }
   protected readonly emptyText = computed(() =>
-    this.kind() || this.status() || this.access.scopeFilter() !== 'ALL' ? 'No update matches these filters.' : 'No barangay updates yet.',
+    !this.kind() && this.status() === 'Pending Review'
+      ? 'No update is waiting for approval.'
+      : this.kind() || this.status() || this.access.scopeFilter() !== 'ALL'
+        ? 'No update matches these filters.'
+        : 'No barangay updates yet.',
   );
   sent(u: BarangayUpdate) {
     this.sending.set(false);
