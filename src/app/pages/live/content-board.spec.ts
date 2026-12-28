@@ -232,7 +232,11 @@ describe('A4 content pages from the server (API mode)', () => {
     expect(dialog()).toContain('Write at least 10 characters.');
     ui.type('Reply to the resident', 'Long enough now.');
     expect(dialog()).not.toContain('Write at least');
+    // Typed words are asked about before the box closes.
+    const discard = vi.spyOn(window, 'confirm').mockReturnValue(true);
     ui.click('Cancel', '[role=alertdialog] button');
+    expect(discard).toHaveBeenCalledWith('Close and discard what you typed?');
+    discard.mockRestore();
     ui.click('Close report');
     ui.type('Closing note for the resident', 'Fixed in the latest app update.');
     ui.click('Close report', '[role=alertdialog] button');
