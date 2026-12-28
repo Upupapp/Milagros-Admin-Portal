@@ -20,6 +20,7 @@ interface Place {
 const DOING: Readonly<Record<string, string>> = {
   Approve: 'approving',
   Reject: 'rejecting',
+  'Withdraw approval': 'withdrawing an approval',
   'Start verification': 'starting verification',
   'Flag a requirement': 'flagging a requirement',
   'Resident resubmitted': 'recording the resubmission',

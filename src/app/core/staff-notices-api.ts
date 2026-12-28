@@ -14,7 +14,7 @@ import { textHas } from './text-match';
  * person; the server returns only the caller's own. Shown in the bell's System view and on My work queue › System
  * notices. Local mode (sample data) keeps a few sample notices in this browser instead.
  */
-export type NoticeCategory = 'imports' | 'exports' | 'advisories' | 'access' | 'sakuna' | 'system';
+export type NoticeCategory = 'imports' | 'exports' | 'advisories' | 'access' | 'sakuna' | 'requests' | 'system';
 export type NoticeLevel = 'info' | 'success' | 'warning';
 
 export interface StaffNotice {
@@ -55,13 +55,14 @@ export interface NewNotice {
   client_uuid?: string;
 }
 
-export const NOTICE_CATEGORIES: readonly NoticeCategory[] = ['imports', 'exports', 'advisories', 'access', 'sakuna', 'system'];
+export const NOTICE_CATEGORIES: readonly NoticeCategory[] = ['imports', 'exports', 'advisories', 'access', 'sakuna', 'requests', 'system'];
 /** The categories as the dropdowns offer them (owner's boards): imports and exports are one choice. */
 export const NOTICE_GROUPS: readonly { key: string; label: string; cats: readonly NoticeCategory[] }[] = [
   { key: 'files', label: 'Imports and exports', cats: ['imports', 'exports'] },
   { key: 'advisories', label: 'Advisories and broadcasts', cats: ['advisories'] },
   { key: 'access', label: 'Access and accounts', cats: ['access'] },
   { key: 'sakuna', label: 'Sakuna reports', cats: ['sakuna'] },
+  { key: 'requests', label: 'Requests and applications', cats: ['requests'] },
   { key: 'system', label: 'System updates', cats: ['system'] },
 ];
 export const CATEGORY_LABEL: Record<NoticeCategory, string> = {
@@ -70,6 +71,7 @@ export const CATEGORY_LABEL: Record<NoticeCategory, string> = {
   advisories: 'Advisories',
   access: 'Access',
   sakuna: 'Sakuna reports',
+  requests: 'Requests',
   system: 'System updates',
 };
 export const CATEGORY_ICON: Record<NoticeCategory, string> = {
@@ -78,9 +80,10 @@ export const CATEGORY_ICON: Record<NoticeCategory, string> = {
   advisories: 'megaphone',
   access: 'key',
   sakuna: 'alert',
+  requests: 'doc',
   system: 'info',
 };
-const NO_COUNTS: NoticeCounts = { imports: 0, exports: 0, advisories: 0, access: 0, sakuna: 0, system: 0 };
+const NO_COUNTS: NoticeCounts = { imports: 0, exports: 0, advisories: 0, access: 0, sakuna: 0, requests: 0, system: 0 };
 
 /** What the System parts say when the server has no notices feed yet. */
 export const MISSING_FEED = 'System notices need the latest server.';

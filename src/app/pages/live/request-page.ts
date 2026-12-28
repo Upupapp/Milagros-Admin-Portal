@@ -37,6 +37,7 @@ import { ImportedRecord } from './imported-record';
 import { RequestChat } from '../request-chat';
 import { ActionDialog, DecisionValues, FieldErrors, decisionErrors } from '../action-dialog';
 import { DecisionContext, DecisionKind } from '../../core/action-remarks';
+import { isWithdrawal, wasWithdrawn, WITHDRAW_LABEL } from '../../core/withdrawn';
 import { APPEAL_DAYS } from '../../core/request-store';
 import { Toasts } from '../../core/toast';
 import { peso } from '../../core/money';
@@ -177,7 +178,7 @@ export function requestError(e: unknown): string {
             @if (s.blocked) { <span class="muted">{{ s.blocked }}</span> }
           }
           @if (!d.steps.length && d.source === 'Imported') { <p class="muted">Imported history: a past record kept as it was in the file. There are no steps to take on it.</p> }
-          @else if (!d.steps.length) { <p class="muted">{{ d.appeal?.state === 'denied' ? 'The appeal was denied, so the rejection is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
+          @else if (!d.steps.length) { <p class="muted">{{ d.appeal?.state === 'denied' ? 'The appeal was denied, so the ' + (withdrawn() ? 'withdrawal' : 'rejection') + ' is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
           @if (d.wrong_level) { <p class="muted">The municipal office handles this service for the whole LGU. People with a barangay role can follow it but not act on it.</p> }
           @else if (lockedLine()) { <p class="muted">{{ lockedLine() }}</p> }
           @if (d.status === 'Mark to Release' && canWork()) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy() || uncertain()" (click)="confirmReissue.set(true)">Send the resident a new claim code</button> }
@@ -206,7 +207,7 @@ export function requestError(e: unknown): string {
               </dl>
               @if (d.imported) { <app-imported-record [d]="d" (linked)="r.set($event)" /> }
               @if (d.rejection; as j) {
-                <div class="note warn"><b>Reason given to the resident:</b> {{ j.reason }}@if (j.guidance) { <br /><b>What they can do:</b> {{ j.guidance }} }</div>
+                <div class="note warn"><b>{{ withdrawn() ? 'Approval withdrawn. ' : '' }}Reason given to the resident:</b> {{ j.reason }}@if (j.guidance) { <br /><b>What they can do:</b> {{ j.guidance }} }</div>
               }
               @if (d.release; as rel) {
                 @if (rel.released_at) { <div class="note ok">Released to {{ rel.released_to }} on {{ date(rel.released_at) }} by {{ rel.released_by }}{{ rel.id_check ? ' after checking their ' + rel.id_check.label : rel.method === 'id_checked' ? ' after an ID check' : ' with the claim code' }}.</div> }
@@ -268,10 +269,10 @@ export function requestError(e: unknown): string {
                 <dl class="facts">
                   <div><dt>Grounds given by the resident</dt><dd>{{ a.grounds }}</dd></div>
                   <div><dt>Recorded</dt><dd>{{ date(a.filed_at) }} · by {{ a.filed_by }}</dd></div>
-                  <div><dt>Rejected by</dt><dd>{{ a.rejected_by || 'Not recorded' }}</dd></div>
+                  <div><dt>{{ withdrawn() ? 'Approval withdrawn by' : 'Rejected by' }}</dt><dd>{{ a.rejected_by || 'Not recorded' }}</dd></div>
                   <div><dt>Outcome</dt><dd>{{ a.state === 'open' ? 'Waiting for a decision' : (a.state === 'granted' ? 'Granted' : 'Denied') + ' by ' + a.decided_by + ' on ' + date(a.decided_at) + ': ' + a.decision }}</dd></div>
                 </dl>
-                <p class="muted" style="line-height: 1.5">One appeal per request. Someone other than the person who rejected it decides, or a Super Admin. Granted, the request goes back to verification; denied, the rejection is final and the resident may file a new request.</p>
+                <p class="muted" style="line-height: 1.5">One appeal per request. Someone other than the person who {{ withdrawn() ? 'withdrew the approval' : 'rejected it' }} decides, or a Super Admin. Granted, the request goes back to verification; denied, the {{ withdrawn() ? 'withdrawal' : 'rejection' }} is final and the resident may file a new request.</p>
               }
             }
             @case ('chat') {
@@ -283,7 +284,7 @@ export function requestError(e: unknown): string {
                   @if (h.kind === 'note') {
                     <li class="note-row"><span class="pill plain tone-slate">Note</span><span><b>{{ h.actor }}</b>@if (h.remarks) { · {{ statusText(human(h.remarks)) }} }</span><span class="muted">{{ when(h.at) }}</span></li>
                   } @else {
-                    <li><span [class]="'pill tone-' + tone(h.status)">{{ statusText(h.status) }}</span><span><b>{{ h.actor }}</b>@if (h.remarks) { · {{ statusText(human(h.remarks)) }} }@if (releasedLine(h); as amt) { · {{ amt }} }</span><span class="muted">{{ when(h.at) }}</span></li>
+                    <li><span [class]="'pill tone-' + tone(h.status)">{{ statusText(h.status) }}</span><span><b>{{ h.actor }}</b>@if (isWithdrawal(d.history, $index)) { · Approval withdrawn }@if (h.remarks) { · {{ statusText(human(h.remarks)) }} }@if (releasedLine(h); as amt) { · {{ amt }} }</span><span class="muted">{{ when(h.at) }}</span></li>
                   }
                 }
               </ol>
@@ -299,7 +300,7 @@ export function requestError(e: unknown): string {
         @if (problem()) { <p class="note bad" role="alert">{{ problem() }}</p> }
         @switch (form()) {
           @case ('appeal') {
-            <label class="field">Why the resident says the rejection was wrong<span class="req-mark" aria-hidden="true">*</span><textarea class="remarks" rows="4" aria-required="true" [value]="text()" (input)="text.set($any($event.target).value)" placeholder="The enrollment certificate was for the current term; a clearer copy is attached."></textarea></label>
+            <label class="field">Why the resident says the {{ withdrawn() ? 'withdrawal' : 'rejection' }} was wrong<span class="req-mark" aria-hidden="true">*</span><textarea class="remarks" rows="4" aria-required="true" [value]="text()" (input)="text.set($any($event.target).value)" placeholder="The enrollment certificate was for the current term; a clearer copy is attached."></textarea></label>
             <span class="muted">Use the resident's own words (at least 10 characters). The request waits as Under Review until the appeal is decided.</span>
           }
           @case ('release') {
@@ -1042,13 +1043,18 @@ export class LiveRequestPage {
     () => this.r()?.steps.find((s) => this.decisionOf(s) === 'flag' && s.allowed && !s.blocked) ?? null,
   );
 
+  /** The latest rejection took an approval back (Kim, 28 Dec 2026). */
+  protected readonly withdrawn = computed(() => wasWithdrawn(this.r()?.history ?? []));
+  protected readonly isWithdrawal = isWithdrawal;
+
   /** Which decision a server step is, or null for a step without one (verification, release, recording an appeal). */
   protected decisionOf(s: Step): DecisionKind | null {
     const d = this.r();
     if (!d) return null;
     if (d.appeal?.state === 'open') return s.to === 'Under Verification' ? 'grant' : s.to === 'Rejected' ? 'deny' : null;
     if (s.to === 'Approved') return 'approve';
-    if (s.to === 'Rejected') return 'reject';
+    // By the request's status, so an older server's "Reject" on an approved request still withdraws.
+    if (s.to === 'Rejected') return ['Approved', 'Mark to Release'].includes(d.status) ? 'withdraw' : 'reject';
     if (s.to === 'Under Review' && d.status !== 'Rejected') return 'flag';
     return null;
   }
@@ -1103,6 +1109,7 @@ export class LiveRequestPage {
         if (d.kind === 'tulong' && v.amountCentavos) body.amount_approved_centavos = v.amountCentavos;
         break;
       case 'reject':
+      case 'withdraw':
         body.reason = v.text;
         if (v.guidance) body.guidance = v.guidance;
         break;
@@ -1116,7 +1123,12 @@ export class LiveRequestPage {
     this.decisionError.set('');
     this.decisionFields.set({});
     const current = this.currentContext();
-    const res = await this.write(() => this.api.transition(d.id, body, current), stepDone(s.label, s.to), true, true);
+    const res = await this.write(
+      () => this.api.transition(d.id, body, current),
+      stepDone(c.kind === 'withdraw' ? WITHDRAW_LABEL : s.label, s.to),
+      true,
+      true,
+    );
     if (!res || !current() || this.decision() !== c) return;
     if (res.ok) return this.closeDecision();
     // Lost session, an unknown outcome, or a step that is gone: the page says why, as before.

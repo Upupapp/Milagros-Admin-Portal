@@ -48,7 +48,8 @@ const FILE_TYPES: Record<string, 'video' | 'document'> = {
 };
 const ACCEPT = [...PHOTO_TYPES, ...Object.keys(FILE_TYPES), '.docx'].join(',');
 const TYPE_SAY = 'Use a JPG, PNG or WebP picture, an MP4 video, or a PDF or Word (.docx) document.';
-const FILE_MB = 50;
+/** Per kind, in MB (Kim, 28 Dec 2026); the server's own limits (its `files/purposes.ts`). */
+const FILE_MB: Record<'video' | 'document', number> = { video: 25, document: 50 };
 const attachmentsOf = (x: ContentItem) => (Array.isArray(x['media']) ? (x['media'] as PostAttachment[]) : []);
 /** FE-41: a saved post's photos in order (videos and documents left out, as the app leaves them out of the grid). */
 const photoIds = (x: ContentItem) =>
@@ -132,7 +133,7 @@ interface Form {
         </section>
 
         <section class="card" aria-labelledby="c-ph">
-          <div class="named"><h2 id="c-ph">Photos, videos and documents</h2><app-info about="Photos, videos and documents"><p>Up to {{ photoMax }} files in one post: pictures (JPG, PNG, WebP), MP4 videos, and PDF or Word documents. A video or document can be up to {{ fileMb }} MB. With more than one photo, the app shows them as a grid with the first photo large; residents tap a photo to see them all full screen. Videos and documents come after the photos. Use only files the LGU has approved for the app.</p></app-info></div>
+          <div class="named"><h2 id="c-ph">Photos, videos and documents</h2><app-info about="Photos, videos and documents"><p>Up to {{ photoMax }} files in one post: pictures (JPG, PNG, WebP), MP4 videos, and PDF or Word documents. A picture can be up to 10 MB, a video up to {{ fileMb.video }} MB, and a PDF or Word document up to {{ fileMb.document }} MB. With more than one photo, the app shows them as a grid with the first photo large; residents tap a photo to see them all full screen. Videos and documents come after the photos. Use only files the LGU has approved for the app.</p></app-info></div>
           @for (ph of f().photos; track ph; let i = $index) {
             <div class="file"><span class="fthumb" aria-hidden="true"><app-content-thumb [fileId]="ph" ratio="16 / 9" /></span>
               <span class="fname"><b>{{ meta()[ph]?.name || 'Photo ' + (i + 1) }}</b><span class="muted">{{ i === 0 ? 'First photo · ' : '' }}{{ meta()[ph]?.size ? meta()[ph]!.size + ' · ' : '' }}cropped to 16:9 in the app</span></span>
@@ -849,8 +850,8 @@ export class BalitaCompose {
         const named = (say: string) => problems.push(files.length > 1 ? file.name + ': ' + say : say);
         const type = FILE_TYPES[file.type];
         if (type) {
-          if (file.size > FILE_MB * 1024 * 1024) {
-            named('That file is over ' + FILE_MB + ' MB. Choose a smaller one.');
+          if (file.size > FILE_MB[type] * 1024 * 1024) {
+            named('That ' + type + ' is over ' + FILE_MB[type] + ' MB. Choose a smaller one.');
             continue;
           }
           try {
@@ -862,7 +863,7 @@ export class BalitaCompose {
               e instanceof ApiError && e.code === 'FILE_TYPE_NOT_ALLOWED'
                 ? TYPE_SAY
                 : e instanceof ApiError && e.code === 'FILE_TOO_LARGE'
-                  ? 'That file is over ' + FILE_MB + ' MB. Choose a smaller one.'
+                  ? 'That ' + type + ' is over ' + FILE_MB[type] + ' MB. Choose a smaller one.'
                   : describeError(e),
             );
           }

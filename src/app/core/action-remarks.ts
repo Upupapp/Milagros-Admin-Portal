@@ -17,7 +17,7 @@
  * at most 1000 for remarks, reason and guidance. Remarks on an approval may be left empty.
  */
 
-export type DecisionKind = 'approve' | 'reject' | 'flag' | 'grant' | 'deny';
+export type DecisionKind = 'approve' | 'reject' | 'withdraw' | 'flag' | 'grant' | 'deny';
 
 /** A suggested text: the short name on its chip, and the text that replaces the field when it is chosen. */
 export interface Suggestion {
@@ -36,7 +36,7 @@ export interface DecisionCopy {
   happens: string;
   /** The main text field. */
   text: { label: string; min: number; max: number; hint: string; suggestions: Suggestion[] };
-  /** Reject only: "What they can do next". Optional; the server writes its own line when it is left empty. */
+  /** Reject and withdraw only: "What they can do next". Optional; the server writes its own line when it is left empty. */
   guidance?: { label: string; max: number; hint: string; suggestions: Suggestion[] };
 }
 
@@ -100,6 +100,40 @@ export const DECISION_COPY: Record<DecisionKind, DecisionCopy> = {
           text: 'Prepare a clear copy of [name the requirement], then submit a new {program} {noun}.',
         },
         { name: 'Apply when complete', text: 'Submit a new {program} {noun} when you have all the requirements.' },
+      ],
+    },
+  },
+  // Kim, 28 Dec 2026: after an approval the office withdraws it; Reject is for a request that was never approved.
+  withdraw: {
+    title: 'Withdraw the approval of this {noun}',
+    confirm: 'Withdraw approval',
+    danger: true,
+    happens:
+      'The {noun} moves to Rejected, and the resident is told the approval was withdrawn. They read the reason and what to do next, and can appeal once within {days} days.',
+    text: {
+      label: 'Reason the resident will read',
+      min: 10,
+      max: REMARK_MAX,
+      hint: 'Required, at least 10 characters. Say what changed after the approval.',
+      suggestions: [
+        { name: 'Approved by mistake', text: 'Your {noun} for {program} was approved by mistake because [say what was missed].' },
+        { name: 'Not paid or claimed', text: 'Your {noun} for {program} was approved, but it was not [paid or claimed] by [date].' },
+        {
+          name: 'New information',
+          text: 'After the approval we found that [say what was found], so your {noun} for {program} cannot go on.',
+        },
+      ],
+    },
+    guidance: {
+      label: 'What they can do next',
+      max: REMARK_MAX,
+      hint: 'Optional. Left empty, the resident reads: Submit a new {program} {noun}.',
+      suggestions: [
+        {
+          name: 'Appeal or apply again',
+          text: 'If you think this decision is wrong, you can appeal it once in the app within {days} days. You can also submit a new {program} {noun}.',
+        },
+        { name: 'Apply again', text: 'You can submit a new {program} {noun} when you are ready.' },
       ],
     },
   },
@@ -184,8 +218,12 @@ const TEXT_FLAG: Pick<DecisionCopy, 'happens'> & { suggestions: Suggestion[] } =
 };
 /** One appeal per request: a second rejection never offers another (T05). */
 const REJECT_AFTER_APPEAL = {
-  happens:
-    'The {noun} moves to Rejected. The resident reads the reason and what to do next. Their one appeal was already used, so they can only submit a new {noun}.',
+  happens: {
+    reject:
+      'The {noun} moves to Rejected. The resident reads the reason and what to do next. Their one appeal was already used, so they can only submit a new {noun}.',
+    withdraw:
+      'The {noun} moves to Rejected, and the resident is told the approval was withdrawn. Their one appeal was already used, so they can only submit a new {noun}.',
+  },
   suggestion: {
     name: 'Apply again',
     text: 'The one appeal for this {noun} was already used. You can submit a new {program} {noun}.',
@@ -196,10 +234,10 @@ const REJECT_AFTER_APPEAL = {
 export function decisionCopy(kind: DecisionKind, on: { appealUsed?: boolean; typed?: boolean } = {}): DecisionCopy {
   const c = DECISION_COPY[kind];
   if (kind === 'flag' && on.typed) return { ...c, happens: TEXT_FLAG.happens, text: { ...c.text, suggestions: TEXT_FLAG.suggestions } };
-  if (kind === 'reject' && on.appealUsed && c.guidance)
+  if ((kind === 'reject' || kind === 'withdraw') && on.appealUsed && c.guidance)
     return {
       ...c,
-      happens: REJECT_AFTER_APPEAL.happens,
+      happens: REJECT_AFTER_APPEAL.happens[kind],
       guidance: { ...c.guidance, suggestions: [REJECT_AFTER_APPEAL.suggestion, ...c.guidance.suggestions.slice(1)] },
     };
   return c;
@@ -213,7 +251,7 @@ export interface DecisionContext {
   /** The requirement being flagged; empty for the other decisions. */
   requirement?: string;
   days: number;
-  /** Reject: the request already had its one appeal. */
+  /** Reject or withdraw: the request already had its one appeal. */
   appealUsed?: boolean;
 }
 

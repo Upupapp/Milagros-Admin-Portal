@@ -216,10 +216,14 @@ export interface CommandPage<T> {
 export interface CommandPolicy {
   citizen: { count: number; per_file_bytes: number; total_bytes: number; mimes: string[] };
   staff: { count: number; per_file_bytes: number; total_bytes: number; mimes: string[] };
-  video: { max_seconds: number; max_pixels: number; codec: string; decoder: string };
+  /** `per_file_bytes`: a video's own size limit (Kim, 28 Dec 2026); an older server has one limit for every file. */
+  video: { per_file_bytes?: number; max_seconds: number; max_pixels: number; codec: string; decoder: string };
   originals: string;
   malware_scan: string;
 }
+/** The most bytes staff proof of this type can have. */
+export const proofLimit = (p: CommandPolicy, type: string): number =>
+  (type.startsWith('video/') ? p.video?.per_file_bytes : undefined) ?? p.staff.per_file_bytes;
 export interface CommandContext {
   person_id: string;
   offices: { id: string; name: string }[];

@@ -317,6 +317,7 @@ describe('the notification bell', () => {
       'Advisories and broadcasts',
       'Access and accounts (1)',
       'Sakuna reports',
+      'Requests and applications',
       'System updates',
     ]);
     choose(f, el, 'files');

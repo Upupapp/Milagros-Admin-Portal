@@ -186,6 +186,7 @@ describe('My work queue › System notices', () => {
       'Advisories and broadcasts (1)',
       'Access and accounts (1)',
       'Sakuna reports',
+      'Requests and applications',
       'System updates',
     ]);
     t.choose('Category', 'files');
