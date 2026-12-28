@@ -919,6 +919,8 @@ describe('A4 content pages from the server (API mode)', () => {
   it('suspends a Resident ID with a reason (sa); an ID changed meanwhile is reloaded instead', async () => {
     const { settle, text, click, type } = await open('sa', '/digital-id/resident-ids');
     await settle(() => text().includes('MM-RES-2024-9101'));
+    // Tester, 28 Dec 2026: Reissue was hard to find.
+    expect(text()).toContain('Click an ID to suspend, reinstate or reissue it.');
     click('MM-RES-2024-9101');
     click('Suspend');
     type('Why is it suspended?', 'Reported lost by the holder.');
@@ -934,6 +936,7 @@ describe('A4 content pages from the server (API mode)', () => {
     type('Why is it suspended?', 'Reported lost by the holder.');
     click('Suspend', '[role=alertdialog] button');
     await settle(() => text().includes('The ID is suspended.'));
+    expect(text()).toContain('To reissue this ID, reinstate it first.');
     expect(calls('/staff/resident-ids/r1/suspend', 'POST')[1].body).toEqual({
       reason: 'Reported lost by the holder.',
       expected_version: 2,

@@ -1396,6 +1396,13 @@ describe('Edge cases N25 and N29 (25 Dec 2026): an incident’s step asks before
     s.page['handle'](new ApiError(403, 'NO_ACCESS', 'x'));
     expect(s.page.shiftOpen()).toBe(false);
     expect(s.page.shiftSource()).toBe('');
+    // 28 Dec 2026: "Available" never stands under "Needs a check".
+    const said = (state: string | null, current: boolean) =>
+      s.page.checkedAs(team('a', { readiness: state && { state } }, { readiness_current: current }));
+    expect(said('available', true)).toBe('Available');
+    expect(said('available', false)).toBe('Last check no longer counts');
+    expect(said('maintenance', false)).toBe('Maintenance');
+    expect(said(null, false)).toBe('Not checked');
     await s.page.load();
     // Only what was entered: team B was not touched, so it is not ticked.
     expect(s.page.shiftOpen()).toBe(true);

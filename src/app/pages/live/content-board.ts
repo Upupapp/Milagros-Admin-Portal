@@ -88,6 +88,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
         </div>
         }
         @if (area.note) { <p class="muted">{{ area.note }}</p> }
+        @if (area.opens && mayAct()) { <p class="muted">{{ area.opens }}</p> }
         <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" [what]="area.title.toLowerCase()" [empty]="filtered() ? 'Nothing matches these filters.' : area.empty" (retry)="load()" />
         @if (rows().length) {
           <div class="scroll-x fit"><table class="as-cards" [style.--thumb]="thumbWidth()"><caption class="sr-only">{{ area.title }}</caption>
@@ -151,6 +152,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
             @for (a of actionsFor(x); track a.label) {
               <button type="button" class="btn" [class.primary]="!!a.primary?.(x) && allowed(a) && !a.danger" [class.danger]="a.danger && !a.primary?.(x)" [class.off]="!allowed(a)" [disabled]="busy() || !allowed(a)" [attr.title]="allowed(a) ? null : 'Your access does not include ' + a.need" (click)="choose(x, a)">@if (!allowed(a)) { <app-icon name="lock" [size]="14" /> }{{ a.label }}</button>
             }
+            @if (mayAct() && area.missing?.(x); as why) { <p class="muted">{{ why }}</p> }
             @if (locked(x).length) { <p class="muted">You can view this, but your access does not include: {{ locked(x).join(', ') }}.</p> }
             @if (!canEdit(x) && !actionsFor(x).length) { <p class="muted">{{ nothingToDo() }}</p> }
           </div>
@@ -907,6 +909,10 @@ export class LiveContentBoard {
   }
   protected allowed(a: Action) {
     return this.may(a.need);
+  }
+  /** This person may do every action of the list, so what it says about them is true for them. */
+  protected mayAct() {
+    return !!this.area.actions?.length && this.area.actions.every((a) => this.allowed(a));
   }
   /** Balita posts: hiding or restoring a resident's comment needs Publish (the backend checks it too). */
   protected mayPublish() {

@@ -50,11 +50,11 @@ const AGE_COLUMNS = 'Age group|Male|Female|Sex not recorded|Total';
         <label>{{ psBrgy() ? 'Approved by (Punong Barangay)' : 'Approved by (Municipal Mayor)' }}<input type="text" maxlength="80" [value]="approved()" (input)="approved.set($any($event.target).value)" placeholder="Name, or leave blank to sign by hand" /></label>
       </div>
       <div class="wrap" style="gap: var(--s-2)">
-        <button type="button" class="btn" [disabled]="!!busy()" (click)="previewPopulation()">{{ busy() === 'ps-view' ? 'Loading…' : 'Preview' }}</button>
-        <button type="button" class="btn primary" [disabled]="!!busy()" (click)="download('population-summary', 'pdf')"><app-icon name="download" [size]="16" />{{ busy() === 'population-summary-pdf' ? 'Preparing…' : 'Download PDF' }}</button>
-        <button type="button" class="btn" [disabled]="!!busy()" (click)="download('population-summary', 'xlsx')"><app-icon name="download" [size]="16" />{{ busy() === 'population-summary-xlsx' ? 'Preparing…' : 'Download Excel' }}</button>
+        <button type="button" class="btn" [disabled]="!!psBusy()" (click)="previewPopulation()">{{ psBusy() === 'ps-view' ? 'Loading…' : 'Preview' }}</button>
+        <button type="button" class="btn primary" [disabled]="!!psBusy()" (click)="download('population-summary', 'pdf')"><app-icon name="download" [size]="16" />{{ psBusy() === 'population-summary-pdf' ? 'Preparing…' : 'Download PDF' }}</button>
+        <button type="button" class="btn" [disabled]="!!psBusy()" (click)="download('population-summary', 'xlsx')"><app-icon name="download" [size]="16" />{{ psBusy() === 'population-summary-xlsx' ? 'Preparing…' : 'Download Excel' }}</button>
       </div>
-      @if (psNote()) { <p class="note" [class.err]="noteErr()" role="status">{{ psNote() }}</p> }
+      @if (psNote()) { <p class="note" [class.err]="psErr()" role="status">{{ psNote() }}</p> }
       @if (psPreview(); as r) {
         <article class="paper" aria-label="Population Summary preview">
           <header class="lh"><img src="img/seal.png" alt="" width="64" height="64" /><div><p>Republic of the Philippines</p><p>Province of Masbate</p><p class="b">Municipality of Milagros</p>@if (r.office) { <p class="b up">{{ r.office }}</p> }@if (r.subOffice) { <p class="i">{{ r.subOffice }}</p> }</div></header>
@@ -82,11 +82,11 @@ const AGE_COLUMNS = 'Age group|Male|Female|Sex not recorded|Total';
           <option value="">All barangays you cover</option>@for (b of barangays; track b) { <option [value]="b">{{ b }}</option> }</select></label>
       </div>
       <div class="wrap" style="gap: var(--s-2)">
-        <button type="button" class="btn" [disabled]="!!busy()" (click)="previewCoverage()">{{ busy() === 'pc-view' ? 'Loading…' : 'Preview' }}</button>
-        <button type="button" class="btn primary" [disabled]="!!busy()" (click)="download('profiling-coverage', 'pdf')"><app-icon name="download" [size]="16" />{{ busy() === 'profiling-coverage-pdf' ? 'Preparing…' : 'Download PDF' }}</button>
-        <button type="button" class="btn" [disabled]="!!busy()" (click)="download('profiling-coverage', 'csv')"><app-icon name="download" [size]="16" />{{ busy() === 'profiling-coverage-csv' ? 'Preparing…' : 'Download CSV' }}</button>
+        <button type="button" class="btn" [disabled]="!!pcBusy()" (click)="previewCoverage()">{{ pcBusy() === 'pc-view' ? 'Loading…' : 'Preview' }}</button>
+        <button type="button" class="btn primary" [disabled]="!!pcBusy()" (click)="download('profiling-coverage', 'pdf')"><app-icon name="download" [size]="16" />{{ pcBusy() === 'profiling-coverage-pdf' ? 'Preparing…' : 'Download PDF' }}</button>
+        <button type="button" class="btn" [disabled]="!!pcBusy()" (click)="download('profiling-coverage', 'csv')"><app-icon name="download" [size]="16" />{{ pcBusy() === 'profiling-coverage-csv' ? 'Preparing…' : 'Download CSV' }}</button>
       </div>
-      @if (pcNote()) { <p class="note" [class.err]="noteErr()" role="status">{{ pcNote() }}</p> }
+      @if (pcNote()) { <p class="note" [class.err]="pcErr()" role="status">{{ pcNote() }}</p> }
       @if (pcPreview(); as c) {
         <div class="stack" style="gap: var(--s-2)">
           @for (p of c.summary; track $index) { <p>{{ p }}</p> }
@@ -135,10 +135,13 @@ export class RegistryReports {
   protected readonly prepared = signal(this.access.signedIn()?.name ?? '');
   protected readonly noted = signal('');
   protected readonly approved = signal('');
-  protected readonly busy = signal('');
+  /** Tester, 28 Dec 2026: each report keeps its own buttons; one download turned the other report's buttons grey too. */
+  protected readonly psBusy = signal('');
+  protected readonly pcBusy = signal('');
   protected readonly psNote = signal('');
   protected readonly pcNote = signal('');
-  protected readonly noteErr = signal(false);
+  protected readonly psErr = signal(false);
+  protected readonly pcErr = signal(false);
   protected readonly psPreview = signal<PopulationPreview | null>(null);
   protected readonly pcPreview = signal<CoveragePreview | null>(null);
 
@@ -186,45 +189,48 @@ export class RegistryReports {
     };
   }
   protected async previewPopulation() {
-    this.busy.set('ps-view');
+    this.psBusy.set('ps-view');
     this.psNote.set('');
     try {
       this.psPreview.set(await this.api.population(this.params('population-summary')));
     } catch (e) {
-      this.noteErr.set(true);
+      this.psErr.set(true);
       this.psNote.set(exportError(e));
     } finally {
-      this.busy.set('');
+      this.psBusy.set('');
     }
   }
   protected async previewCoverage() {
-    this.busy.set('pc-view');
+    this.pcBusy.set('pc-view');
     this.pcNote.set('');
     try {
       this.pcPreview.set(await this.api.coverage(this.params('profiling-coverage')));
     } catch (e) {
-      this.noteErr.set(true);
+      this.pcErr.set(true);
       this.pcNote.set(exportError(e));
     } finally {
-      this.busy.set('');
+      this.pcBusy.set('');
     }
   }
   protected async download(key: 'population-summary' | 'profiling-coverage', format: 'pdf' | 'xlsx' | 'csv') {
-    const note = key === 'population-summary' ? this.psNote : this.pcNote;
-    this.busy.set(`${key}-${format}`);
+    const summary = key === 'population-summary',
+      note = summary ? this.psNote : this.pcNote,
+      busy = summary ? this.psBusy : this.pcBusy,
+      failed = summary ? this.psErr : this.pcErr;
+    busy.set(`${key}-${format}`);
     note.set('');
     try {
       const r = await this.api.reportFile(key, format, this.params(key));
       const name = fileNameOf(r.headers, exportFileName(key, format));
       saveBlob(r.blob, name);
-      this.noteErr.set(false);
+      failed.set(false);
       note.set(`Downloaded ${name}.`);
       this.toasts.success('Downloaded ' + name + '.');
     } catch (e) {
-      this.noteErr.set(true);
+      failed.set(true);
       note.set(exportError(e));
     } finally {
-      this.busy.set('');
+      busy.set('');
     }
   }
   protected isNum = (v: unknown) => typeof v === 'number';

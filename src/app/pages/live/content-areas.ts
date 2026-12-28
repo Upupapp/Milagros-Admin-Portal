@@ -115,6 +115,10 @@ export interface Area {
   allMade?: { title: string; body: string };
   /** Shown above the list (the server's own note, e.g. "fixed reference data"). */
   note?: string;
+  /** Shown above the list to those who may do one of the actions: which ones open with a record. */
+  opens?: string;
+  /** Under the buttons of an open record: why one that people look for isn't there now. */
+  missing?: (x: ContentItem) => string;
   /** Barangay-scoped on the server: a barangay filter is offered within the person's scope. */
   scoped?: boolean;
   search?: boolean;
@@ -1082,6 +1086,9 @@ export const AREAS: Record<string, Area> = {
     path: '/staff/resident-ids',
     title: 'Resident IDs',
     noun: 'Resident ID',
+    // Tester, 28 Dec 2026: Reissue was hard to find. It opens with an ID, and a suspended ID has none until it is reinstated.
+    opens: 'Click an ID to suspend, reinstate or reissue it.',
+    missing: (x) => (x.status === 'Suspended' ? 'To reissue this ID, reinstate it first.' : ''),
     hasOne: true,
     scoped: true,
     search: true,

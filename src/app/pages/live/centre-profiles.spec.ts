@@ -995,6 +995,12 @@ describe('center page: Readiness sends what Setup holds', () => {
     p.setupView.set(setupOf({ people: 50, accessible: 'No' }));
     expect(p.sendBlockers()).toEqual([{ text: '“Fire safety” ' + words, part: 'assessment', evidence: 'ass' }]);
   });
+  it('28 Dec 2026: rooms are listed 1, 2, 10, not as they were saved', async () => {
+    const { page: p } = await page();
+    const room = (name: string) => ({ ...basis.rooms[0], room_id: name, name });
+    p.readiness.set(readiness({ basis: { ...basis, rooms: ['Room 10', 'Room 2', 'Room 1'].map(room) } }));
+    expect(p.readyRooms().map((r) => r.name)).toEqual(['Room 1', 'Room 2', 'Room 10']);
+  });
   it('never says both that readiness is approved and that no center can be (owner, 16 Dec 2026)', async () => {
     const { page: p } = await page();
     p.setupView.set(setupOf({ people: 50, accessible: 'No' }));

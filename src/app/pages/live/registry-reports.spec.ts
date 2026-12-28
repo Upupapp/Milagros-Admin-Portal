@@ -87,6 +87,19 @@ describe('Registry reports (Esperanza)', () => {
     expect(el.querySelector('.paper table')!.textContent).toContain('0-9');
   });
 
+  it('a download of one report leaves the buttons of the other alone (tester, 28 Dec 2026)', async () => {
+    const reportFile = vi.fn().mockReturnValue(new Promise(() => {}));
+    const f = setup(RegistryReports, exporter, { reportFile } as unknown as Partial<RegistryApi>);
+    const el = f.nativeElement as HTMLElement;
+    const grey = (id: string) =>
+      Array.from(el.querySelectorAll<HTMLButtonElement>(`section[aria-labelledby="${id}"] .wrap button`)).map((b) => b.disabled);
+    button(el, 'Download Excel').click();
+    await settle(f);
+    expect(reportFile).toHaveBeenCalledTimes(1);
+    expect(grey('ps-h')).toEqual([true, true, true]);
+    expect(grey('pc-h')).toEqual([false, false, false]);
+  });
+
   it('previews the Population Summary with the signature names and downloads the PDF', async () => {
     const population = vi.fn().mockResolvedValue({
       title: 'POPULATION SUMMARY',

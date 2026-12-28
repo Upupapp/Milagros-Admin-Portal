@@ -1813,7 +1813,9 @@ export class LiveCentreProfiles {
       counts = new Map((r.basis.counts.rooms ?? []).map((x) => [x.room_id, x])),
       limits = new Map(facts.map((x) => [x.room_id, x.limit])),
       setup = new Map((this.setupView()?.inventory.rooms ?? []).map((x) => [x.id, x.people]));
-    return r.basis.rooms.map((room) => {
+    // Room 1, 2, 3, as people count them, not in the order they were saved.
+    const inOrder = [...r.basis.rooms].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+    return inOrder.map((room) => {
       const k = counts.get(room.room_id),
         limit = limits.get(room.room_id) ?? setup.get(room.room_id) ?? null,
         present = k?.present ?? 0,

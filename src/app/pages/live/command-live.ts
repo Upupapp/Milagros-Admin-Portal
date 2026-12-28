@@ -1289,6 +1289,12 @@ export class LiveCommandPage {
       refs = at.map((a) => a.reference).filter(Boolean);
     return (at.length && !at.some((a) => a.unit_reserved) ? 'Its people are out on ' : 'Out on ') + (refs.join(', ') || 'an incident');
   }
+  /** What the last check said. "Available" under "Needs a check" read as the opposite, once that check had run out. */
+  checkedAs(r: CommandResourceBundle): string {
+    const state = r.resource.readiness?.state;
+    if (!state) return 'Not checked';
+    return state === 'available' && !r.readiness_current ? 'Last check no longer counts' : this.w(state);
+  }
   /** What is left to do for a team. One that comes back from an incident needs a new check; the server asks for it. */
   teamToDo(r: CommandResourceBundle): string {
     if (this.outOn(r)) return r.resource.reserved_quantity ? 'Check it when it is back' : 'Wait until its people are back';
