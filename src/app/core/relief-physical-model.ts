@@ -338,7 +338,8 @@ export class ReliefPhysicalModel {
     if (this.busy() || this.pending() || !c || (more && !cursor)) return;
     const epoch = this.epoch;
     this.busy.set(true);
-    this.error.set('');
+    // The further pages are read by themselves (28 Dec 2026): why the last step was not sent stays on screen meanwhile.
+    if (!more) this.error.set('');
     try {
       const page = await this.api.stock(
         this.id,

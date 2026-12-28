@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ReliefPhysicalEditor } from './relief-physical-editor';
 import { physicalClone, physicalFixture, physicalFixtureTime, physicalId, physicalStockFixture } from '../core/relief-physical-fixtures';
+import { keepWarehouse } from '../core/handout-desk';
 import { reliefLocalTime } from '../core/relief-time';
 import { By } from '@angular/platform-browser';
 import { ReliefStockSelector } from './relief-stock-selector';
@@ -14,6 +15,15 @@ async function setup(c = physicalFixture()) {
   await fixture.whenStable();
   return { fixture, page: fixture.componentInstance };
 }
+// The proof and the warehouse of the last hand-out are kept for the next one; each test starts without them.
+beforeEach(() => {
+  sessionStorage.clear();
+  localStorage.clear();
+});
+afterEach(() => {
+  sessionStorage.clear();
+  localStorage.clear();
+});
 function receiptFields(page: ReliefPhysicalEditor) {
   page.choose('receive');
   page.update('source', 'SYNTHETIC observed recipient receipt');
@@ -493,9 +503,6 @@ describe('normal physical action presentation boundaries', () => {
 });
 
 describe('Improvements (14 Dec 2026): Hand over now card', () => {
-  // FI-13: the desk keeps the proof for the session; each test starts and ends without one.
-  beforeEach(() => sessionStorage.clear());
-  afterEach(() => sessionStorage.clear());
   it('appears for a family at the counter and emits one hand-over with the batch, the person and the proof', async () => {
     const c = physicalFixture();
     c.approved.policy.actors.separate_issuer_receiver = false;
@@ -584,10 +591,9 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
     );
     expect(options[1]).toContain('expires 15 Jan 2099');
     expect(options[3]).toContain('does not expire');
-    const sections = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('section'));
-    expect(sections.findIndex((x) => x.classList.contains('handover'))).toBeLessThan(
-      sections.findIndex((x) => x.id === 'handout-progress'),
-    );
+    // 28 Dec 2026: the card stands alone; the step-by-step list is behind its link.
+    expect((fixture.nativeElement as HTMLElement).querySelector('section.handover')).not.toBeNull();
+    expect((fixture.nativeElement as HTMLElement).querySelector('#handout-progress')).toBeNull();
     page.setHand('lot', key(physicalId(20)));
     expect(page.handLot()).toBe(key(physicalId(20)));
   });
@@ -673,8 +679,6 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
 });
 
 describe('FI-13 (24 Dec 2026): the hand-out counter keeps moving', () => {
-  beforeEach(() => sessionStorage.clear());
-  afterEach(() => sessionStorage.clear());
   const counter = () => {
     const c = physicalFixture();
     c.approved.policy.actors.separate_issuer_receiver = false;
@@ -715,6 +719,126 @@ describe('FI-13 (24 Dec 2026): the hand-out counter keeps moving', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(page.handRecipient()).toBe(physicalId(40));
+  });
+
+  it('28 Dec 2026: one form at a time; holding it for later or recording damage is behind one link, and back', async () => {
+    const c = counter();
+    c.recipients = [c.recipients[0]];
+    const { fixture, page } = await setup(c),
+      host = fixture.nativeElement as HTMLElement,
+      show = async () => {
+        fixture.detectChanges();
+        await fixture.whenStable();
+      },
+      press = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent!.trim() === label)!;
+    fixture.componentRef.setInput('options', physicalStockFixture(c));
+    fixture.componentRef.setInput('embedded', true);
+    page.setHand('source', 'SYNTHETIC logbook page 12');
+    await show();
+    // Everything is filled in: what is left is one tick and one press.
+    expect(host.querySelectorAll('input[type=checkbox]')).toHaveLength(1);
+    expect(host.querySelectorAll('select')).toHaveLength(2);
+    expect(page.handWaits()).toBe('Tick the box to say the family is here and you checked who receives it.');
+    for (const id of ['handout-progress', 'handout-stock', 'handout-form']) expect(host.querySelector('#' + id)).toBeNull();
+    expect(host.textContent).not.toContain('Show history');
+    press('Hold it for later, or record damaged items').click();
+    await show();
+    expect(host.querySelector('section.handover')).toBeNull();
+    expect(host.querySelector('#handout-progress')).not.toBeNull();
+    expect(press('Cancel approved relief')).toBeTruthy();
+    // The hold starts with the same batch and the same proof.
+    const hold = fixture.debugElement.query(By.directive(ReliefStockSelector)).componentInstance as ReliefStockSelector;
+    expect([hold.lot(), hold.reference()]).toEqual([page.handRows()[0].lot_id, 'SYNTHETIC logbook page 12']);
+    press('Back to Hand out now, in one press').click();
+    await show();
+    expect(host.querySelector('section.handover')).not.toBeNull();
+    expect(page.canHandOver()).toBe(false);
+  });
+
+  it('28 Dec 2026: a step that happened needs one tick, which names all that was checked', async () => {
+    const { fixture, page } = await setup(physicalFixture('released')),
+      host = fixture.nativeElement as HTMLElement;
+    receiptFields(page);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const ticks = host.querySelectorAll<HTMLInputElement>('#handout-form input[type=checkbox]');
+    expect(ticks).toHaveLength(1);
+    expect(page.stepBlocker()).toBe('Tick the box to say you saw it happen and checked the records.');
+    ticks[0].click();
+    fixture.detectChanges();
+    expect([page.physical(), page.reviewed(), page.canSubmit()]).toEqual([true, true, true]);
+    ticks[0].click();
+    expect([page.physical(), page.reviewed(), page.canSubmit()]).toEqual([false, false, false]);
+  });
+
+  it('28 Dec 2026: starts from the warehouse this person used last, and says when it has nothing left', async () => {
+    const c = counter(),
+      p = physicalStockFixture(c),
+      base = p.items[0],
+      other = {
+        ...physicalClone(base),
+        lot_id: physicalId(50),
+        lot_label: 'SYNTHETIC lot 50',
+        expiry_kind: 'known' as const,
+        expires_on: '2099-01-15',
+        selection_binding: 'SYNTHETIC selection 50',
+        warehouse: { ...base.warehouse, id: physicalId(51), label: 'SYNTHETIC store 51' },
+      };
+    p.items = [other, base];
+    keepWarehouse(c.actor.person_id, base.warehouse.id, null);
+    const { fixture, page } = await setup(c),
+      show = async () => {
+        fixture.detectChanges();
+        await fixture.whenStable();
+      };
+    fixture.componentRef.setInput('options', p);
+    await show();
+    // Another warehouse's batch expires first, but the packs on this table are the ones to hand out.
+    expect(page.handLot()).toBe(base.lot_id + '|' + base.warehouse.id);
+    expect(page.handNote()).toBe('');
+    page.setHand('recipient', c.recipients[0].member_id);
+    page.setHand('source', 'SYNTHETIC logbook page 12');
+    page.handSeen.set(true);
+    await show();
+    expect(page.canHandOver()).toBe(true);
+    // Another desk took the last of it: the next batch is chosen, said, and has to be ticked again.
+    fixture.componentRef.setInput('options', { ...p, items: [other, { ...base, recorded_available: '0.000' }] });
+    await show();
+    expect(page.handLot()).toBe(physicalId(50) + '|' + physicalId(51));
+    expect(page.handSeen()).toBe(false);
+    expect(page.canHandOver()).toBe(false);
+    const said = (fixture.nativeElement as HTMLElement).querySelector('section.handover')!.textContent!;
+    expect(said).toContain('The stock changed:');
+    expect(said).toContain('can’t be given to this family any more. Chosen now: SYNTHETIC lot 50 from SYNTHETIC store 51.');
+    // The person's own choice stays while it can be given, and the message goes with it.
+    fixture.componentRef.setInput('options', p);
+    page.setHand('lot', physicalId(50) + '|' + physicalId(51));
+    await show();
+    expect([page.handLot(), page.handNote()]).toEqual([physicalId(50) + '|' + physicalId(51), '']);
+  });
+
+  it('28 Dec 2026: reads every page of batches by itself, so the first to expire is not missed', async () => {
+    const c = counter(),
+      p = physicalStockFixture(c),
+      sooner = {
+        ...physicalClone(p.items[0]),
+        lot_id: physicalId(50),
+        lot_label: 'SYNTHETIC lot 50',
+        expiry_kind: 'known' as const,
+        expires_on: '2099-01-15',
+      },
+      { fixture, page } = await setup(c),
+      emitted: string[] = [];
+    page.action.subscribe((x) => emitted.push(x.kind));
+    fixture.componentRef.setInput('options', { ...p, next_cursor: 'SYNTHETIC cursor' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(emitted).toEqual(['stock_more']);
+    fixture.componentRef.setInput('options', { ...p, items: [p.items[0], sooner] });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(emitted).toEqual(['stock_more']);
+    expect(page.handLot()).toBe(physicalId(50) + '|' + sooner.warehouse.id);
   });
 
   it('without a scan, two family members are left for staff to choose', async () => {

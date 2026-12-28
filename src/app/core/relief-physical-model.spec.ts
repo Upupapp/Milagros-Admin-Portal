@@ -437,6 +437,23 @@ describe('normal physical transport and recovery boundaries', () => {
     expect(f.m.options()?.binding).toBe(first.binding);
     expect(f.api.command).not.toHaveBeenCalled();
   });
+  it('28 Dec 2026: the next page of batches keeps why the last step was not sent; reading the list anew clears it', async () => {
+    const c = physicalFixture(),
+      f = fixture(c),
+      first = physicalStockFixture(c),
+      second = physicalStockFixture(c);
+    first.next_cursor = 'SYNTHETIC scoped cursor';
+    second.items[0].lot_id = id(70);
+    f.api.stock.mockResolvedValueOnce(first).mockResolvedValueOnce(second).mockResolvedValueOnce(first);
+    await f.m.initialize(actor.person_id, c.intake.id);
+    await f.m.loadStock();
+    f.m.error.set('Nothing was sent. SYNTHETIC reason');
+    await f.m.loadStock(true);
+    expect(f.m.options()?.items).toHaveLength(2);
+    expect(f.m.error()).toBe('Nothing was sent. SYNTHETIC reason');
+    await f.m.loadStock();
+    expect(f.m.error()).toBe('');
+  });
   it('blocks physical actions behind the same request unconfirmed manual decision', async () => {
     const c = physicalFixture(),
       f = fixture(c);

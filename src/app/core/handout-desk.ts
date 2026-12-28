@@ -58,3 +58,29 @@ export function keepProof(personId: string, text: string) {
     // Without storage the proof is typed for each family, as before.
   }
 }
+
+const WAREHOUSE_KEY = 'relief-handout-warehouse';
+/** `site`: the warehouse the operation's plan named for the family it was used for, or null. */
+type Last = { warehouse: string; site: string | null };
+
+function lasts(): Record<string, Last> {
+  const all = load<Record<string, Last> | null>(WAREHOUSE_KEY, {});
+  return all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+}
+
+/**
+ * 28 Dec 2026: the warehouse a hand-out starts from: the one this person last used on this device, or the one the
+ * operation's plan names. A plan for another barangay comes first; the same plan gives way to what the person used instead
+ * of it, so a desk that takes its packs elsewhere doesn't change it for every family. '' when neither is known.
+ */
+export function deskWarehouse(personId: string, site: string | null | undefined): string {
+  const last = personId ? lasts()[personId] : undefined,
+    used = last && typeof last.warehouse === 'string' ? last : null;
+  return used && (!site || used.site === site) ? used.warehouse : (site ?? '');
+}
+
+/** Keeps the warehouse of a hand-out that was saved, for the next family. */
+export function keepWarehouse(personId: string, warehouseId: string, site: string | null | undefined) {
+  if (!personId || !warehouseId) return;
+  save(WAREHOUSE_KEY, { ...lasts(), [personId]: { warehouse: warehouseId, site: site ?? null } });
+}

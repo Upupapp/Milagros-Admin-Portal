@@ -423,7 +423,8 @@ const FAQ_GROUPS: FaqGroup[] = [
         q: 'When has a family really got its relief?',
         a: [
           'Only when the receipt is recorded, on the request’s step 5, Hand out. Approving, holding the stock and releasing it from the warehouse come before.',
-          'With the family at the counter, Hand out now does all of it at once.',
+          'With the family at the counter, Hand out now does all of it at once: check the batch it chose, tick once and press Hand over now.',
+          'To hold the pack for later, or to record damaged items, use the link under that button.',
         ],
         where: 'A request’s step 5, Hand out',
       },
@@ -431,7 +432,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         id: 'coverage',
         q: 'No past relief shows for a family. Have they had none?',
         a: [
-          'Not always. Step 3, Past relief, looks in this system and in other lists. If a paper list shows relief that is not there, add it on that step.',
+          'Not always. Past relief is checked when you save what to give, in this system and in other lists. If a paper list shows relief that is not there, open step 3, Past relief, and add it before you decide.',
         ],
         where: 'A request’s step 3, Past relief',
       },

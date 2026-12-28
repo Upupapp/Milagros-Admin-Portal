@@ -30,7 +30,7 @@ import { typedPart } from '../core/typed-work';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../core/ui';
 import { reliefAppWord, reliefStageTone } from './relief-steps';
-import { keepProof, keptProof } from '../core/handout-desk';
+import { deskWarehouse, keepProof, keptProof } from '../core/handout-desk';
 
 type CommandIntent = { [K in T.B2Kind]: { kind: K; fields: PhysicalFields<K> } }[T.B2Kind];
 export type PhysicalEditorIntent =
@@ -57,6 +57,10 @@ export const physicalRecordLabels: Record<T.B2Kind, string> = {
 };
 const textValid = (value: string, required = true) => value.length <= 2000 && (!required || !!value.trim());
 const ref = (value: { id: string; version: number }) => ({ id: value.id, version: value.version });
+/** One batch in one warehouse, as the batch list names it. */
+const batchKey = (r: { lot_id: string; warehouse: { id: string } }) => r.lot_id + '|' + r.warehouse.id;
+/** Batches read before the first one to use is settled; an item with more keeps its Show more batches. */
+const BATCHES = 200;
 
 /** Coded normal B2 presentation. Emitted intents require the separately guarded transport/model. */
 @Component({
@@ -271,9 +275,15 @@ export class ReliefPhysicalEditor {
     if (k === 'receive' && this.receiptProblem()) return '';
     if (k !== 'cancel' && !this.source().trim()) return 'Write the proof, such as a logbook page or form.';
     if (k === 'cancel' && !this.citizenReason().trim()) return 'Write the reason the resident will see.';
-    if (this.physicalEvent() && !this.physical()) return 'Tick the box to say you saw it happen.';
+    if (this.physical() && this.reviewed()) return '';
+    if (this.physicalEvent()) return 'Tick the box to say you saw it happen and checked the records.';
     return this.reviewed() ? '' : 'Tick the box to say you checked the records.';
   });
+  /** 28 Dec 2026: one tick for a step that happened; its words name all that was checked, and the server is sent both. */
+  setChecked(on: boolean) {
+    this.reviewed.set(on);
+    this.physical.set(on && this.physicalEvent());
+  }
   /** The person typed or chose something here; what the form opens with (times, amounts, the only member) is not theirs. */
   private mine = false;
   private entered(): unknown[] | null {
@@ -372,28 +382,69 @@ export class ReliefPhysicalEditor {
     const s = this.stock();
     return s ? firstExpiryFirst(s.options.filter((r) => stockChoiceReservable(r, s.claim, s.checked_at))) : [];
   });
-  private readonly handRow = computed(() => {
-    const key = (r: { lot_id: string; warehouse: { id: string } }) => r.lot_id + '|' + r.warehouse.id;
-    return this.handRows().some((r) => key(r) === this.handLot())
-      ? (this.options()?.items.find((r) => key(r) === this.handLot()) ?? null)
-      : null;
-  });
+  private readonly handRow = computed(() =>
+    this.handRows().some((r) => batchKey(r) === this.handLot())
+      ? (this.options()?.items.find((r) => batchKey(r) === this.handLot()) ?? null)
+      : null,
+  );
+  /** Where the hand-out starts: the warehouse this person last used on this device, or the one the operation's plan names. */
+  readonly startWarehouse = computed(() => deskWarehouse(this.context().actor.person_id, this.options()?.site_warehouse_id));
+  /** Why another batch is chosen than before, in words, so nobody takes the packs from the wrong shelf (28 Dec 2026). */
+  readonly handNote = signal('');
+  /** The request the card was filled in for, and whether the batch is the person's own choice. */
+  private handFor = '';
+  private ownBatch = false;
+  private handName = '';
+  /**
+   * The batch to use first: from the start warehouse when it has one, otherwise the one that expires first anywhere. A batch
+   * the person chose stays while it can still be given. When the chosen one can't any more, the next is chosen, said, and
+   * ticked again. Only batches that can be given today and cover the amount are in `rows`.
+   */
+  private chooseBatch(rows: readonly PhysicalStockSelectionView['options'][number][]) {
+    const now = this.handLot(),
+      still = rows.some((r) => batchKey(r) === now);
+    if (now && still && this.ownBatch) return;
+    const start = this.startWarehouse(),
+      first = rows.find((r) => r.warehouse.id === start) ?? rows[0],
+      next = first ? batchKey(first) : '';
+    if (next === now) return;
+    const gone = !!now && !still,
+      empty = first && first.warehouse.id !== start ? this.options()?.items.find((r) => r.warehouse.id === start)?.warehouse.label : '',
+      name = first ? `${batchName(first.lot_label)} from ${first.warehouse.label}` : '';
+    this.handNote.set(
+      !first
+        ? ''
+        : gone
+          ? `The stock changed: ${this.handName || 'the batch chosen before'} can’t be given to this family any more. Chosen now: ${name}. Check it, then tick the box.`
+          : empty
+            ? `${empty} has no batch with enough left. Chosen now: ${name}.`
+            : '',
+    );
+    if (now) this.handSeen.set(false);
+    this.ownBatch = false;
+    this.handName = name;
+    this.handLot.set(next);
+  }
   /**
    * Hand over now starts with the batch that expires first and the only family member chosen (owner, 17 Dec 2026;
    * relief plan, 19 Dec 2026: first expiry, first out). Staff can still choose another batch. Relief stage C: from the
-   * warehouse the operation's plan names for the family's barangay, when it has a batch to give.
+   * warehouse the operation's plan names for the family's barangay, when it has a batch to give; and since 28 Dec 2026
+   * from the one this person last used here (`startWarehouse`).
    */
   private readonly handDefaults = effect(() => {
     const rows = this.handRows(),
+      read = !!this.stock(),
+      id = this.context().intake.id,
       people = this.context().recipients,
-      site = this.options()?.site_warehouse_id,
       prefer = this.preferRecipient(),
       person = this.context().actor.person_id;
     untracked(() => {
-      if (!this.handLot() && rows.length) {
-        const first = rows.find((r) => r.warehouse.id === site) ?? rows[0]!;
-        this.handLot.set(first.lot_id + '|' + first.warehouse.id);
+      if (id !== this.handFor) {
+        // Another family on the same page: nothing chosen for the last one stays.
+        if (this.handFor) this.clearHand();
+        this.handFor = id;
       }
+      if (read) this.chooseBatch(rows);
       // FI-13: the person the relief QR names comes first, so staff don't pick them again after a scan.
       if (!this.handRecipient()) {
         const pick = people.find((r) => r.member_id === prefer) ?? (people.length === 1 ? people[0] : undefined);
@@ -417,6 +468,18 @@ export class ReliefPhysicalEditor {
       if (!offered || have || locked || this.stockAskedFor === id) return;
       this.stockAskedFor = id;
       this.action.emit({ kind: 'stock_load' });
+    });
+  });
+  /**
+   * 28 Dec 2026: the server lists the batches 20 at a time and not by their date, so the one that expires first can be on a
+   * later page. The rest are read by themselves, before anyone relies on the choice.
+   */
+  private readonly restOfStock = effect(() => {
+    const p = this.stock() ? this.options() : null,
+      more = !!p?.next_cursor && p.items.length < BATCHES && this.context().capabilities.reserve.allowed,
+      locked = this.locked();
+    untracked(() => {
+      if (more && !locked) this.action.emit({ kind: 'stock_more' });
     });
   });
   readonly canHandOver = computed(
@@ -447,7 +510,23 @@ export class ReliefPhysicalEditor {
     if (field === 'source') keepProof(this.context().actor.person_id, value);
     // The proof is kept for this session (FI-13), so leaving doesn't lose it.
     else this.mine = true;
+    if (field === 'lot') {
+      const row = this.handRow();
+      this.ownBatch = true;
+      this.handName = row ? `${batchName(row.lot_label)} from ${row.warehouse.label}` : '';
+      this.handNote.set('');
+    }
     this.handSeen.set(false);
+  }
+  private clearHand() {
+    this.handLot.set('');
+    this.handRecipient.set('');
+    this.handSource.set(keptProof(this.context().actor.person_id));
+    this.handSeen.set(false);
+    this.handNote.set('');
+    this.ownBatch = false;
+    this.handName = '';
+    this.stepwise.set(false);
   }
   handOverNow() {
     if (!this.canHandOver()) return;
@@ -476,10 +555,10 @@ export class ReliefPhysicalEditor {
     });
   }
   acknowledgeRecorded() {
-    this.handLot.set('');
-    this.handRecipient.set('');
-    this.handSource.set(keptProof(this.context().actor.person_id));
-    this.handSeen.set(false);
+    const steps = this.stepwise();
+    this.clearHand();
+    // A step saved in the step-by-step list stays in that list.
+    this.stepwise.set(steps);
     this.clear();
     this.baseline = this.stamp();
     this.reviewedContext.set(this.context());
@@ -490,7 +569,10 @@ export class ReliefPhysicalEditor {
   protected readonly qu = qtyUnit;
   protected readonly familyTitle = familyTitle;
   protected readonly unitFor = unitFor;
-  /** Set once the person chose Reserve stock: the page then shows only the step-by-step forms, not the all-at-once card. */
+  /**
+   * Set once the person chose “Hold it for later, or record damaged items”: the page then shows only the step-by-step list,
+   * not the all-at-once card. 28 Dec 2026: before that both stood on one page, and testers filled in two forms for one pack.
+   */
   readonly stepwise = signal(false);
   /**
    * Review run 3 (19 Dec 2026): while "Do all three steps at once" is offered, it holds the one green button; the
@@ -527,6 +609,18 @@ export class ReliefPhysicalEditor {
     const reasons = c.capabilities[k].reasons.map((r) => reasonText(r.code, physicalPermissions[k]));
     return anotherPersonFor(c, k) || [...new Set(reasons)].join(' ') || reasonText('PHYSICAL_ACTION_UNAVAILABLE');
   });
+  /** The step-by-step list instead of the one press, and back. */
+  openSteps() {
+    if (this.locked()) return;
+    this.stepwise.set(true);
+    if (!this.stock()) this.action.emit({ kind: 'stock' });
+    this.reveal('handout-progress');
+  }
+  closeSteps() {
+    if (this.locked()) return;
+    this.stepwise.set(false);
+    this.reveal('handout-now');
+  }
   /** Reserve stock: show the batches that can cover the approved amount, under "Stock held for this family". */
   goReserve() {
     if (this.locked()) return;
@@ -548,8 +642,11 @@ export class ReliefPhysicalEditor {
     this.kind.set(kind);
     // Owner (17 Dec 2026, "fill in what can be"): the time starts at now, the only family member is chosen, and a
     // receipt starts as everything released, usable. Staff change only what differs, then tick the checks.
-    if (['release', 'deliver', 'receive'].includes(kind))
+    if (['release', 'deliver', 'receive'].includes(kind)) {
       this.occurredAt.set(reliefLocalTime(new Date(stepStart(this.context(), this.now())).toISOString()));
+      // The proof typed for the last family, as on Hand over now.
+      this.source.set(keptProof(this.context().actor.person_id));
+    }
     const people = this.context().recipients,
       prefer = people.find((r) => r.member_id === this.preferRecipient());
     if (prefer) this.recipient.set(prefer.member_id);
@@ -621,6 +718,7 @@ export class ReliefPhysicalEditor {
       !row.selection_binding
     )
       return;
+    keepProof(c.actor.person_id, f.reference.trim());
     this.action.emit({
       kind: 'reserve',
       fields: {

@@ -26,6 +26,7 @@ import { leaveTyped } from '../../core/typed-work';
 import { ReliefAssessmentEditor, type ReliefAssessmentContext } from '../relief-assessment-editor';
 import { ReliefPhysicalEditor, type PhysicalEditorIntent } from '../relief-physical-editor';
 import { ReliefPhysicalPage } from './relief-physical';
+import { ReliefCoveragePage } from './relief-coverage';
 import { ReliefDecisionPage } from './relief-decision';
 import { ReliefOperationPage } from './relief-operation';
 import { ReliefDecisionModel } from '../../core/relief-decision-model';
@@ -766,7 +767,7 @@ describe('ReliefIntakesPage', () => {
     expect(Object.keys(links())).toEqual(['Back to Hand out']);
   });
 
-  it('FI-13: opened from the review queue, a finished request still offers the next request only', async () => {
+  it('FI-13: opened from the review queue, a finished request offers the next request, and the next QR code', async () => {
     const x = await setup({ url: '/sakuna/relief-and-logistics/needs/i2' });
     expect(x.page.fromHandout()).toBe(false);
     x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
@@ -781,6 +782,68 @@ describe('ReliefIntakesPage', () => {
     const text = x.render();
     expect(text).toContain('Open the next request');
     expect(text).not.toContain('Back to Hand out');
+    // 28 Dec 2026: at the counter the next family is a scan away, not a walk back through the menu.
+    expect(
+      [...(x.harness.routeNativeElement as HTMLElement).querySelectorAll('.alldone a')].map((a) => [
+        a.textContent!.trim(),
+        a.getAttribute('href'),
+      ])[0],
+    ).toEqual(['Scan the next family’s QR', '/sakuna/relief-and-logistics/distribution-lookup']);
+  });
+
+  it('28 Dec 2026: saving what to give checks past relief with it, for a verified family only', async () => {
+    for (const type of [ReliefDecisionPage, ReliefOperationPage, ReliefCoveragePage])
+      TestBed.overrideComponent(type as Type<unknown>, { set: { template: '' } });
+    vi.spyOn(ReliefDecisionModel.prototype, 'initialize').mockResolvedValue(undefined as never);
+    vi.spyOn(ReliefOperationModel.prototype, 'initialize').mockResolvedValue(undefined as never);
+    vi.spyOn(ReliefCoverageModel.prototype, 'initialize').mockResolvedValue(undefined as never);
+    const x = await setup({ url: '/sakuna/relief-and-logistics/needs/i2' }),
+      read = (identity: string, status = 'needs_verification') =>
+        ({
+          intake: { id: 'i2' },
+          mapping: {
+            program: { key: 'food', label: 'Sample food packs' },
+            cycle: { id: 'c1', label: 'Sample operation' },
+            line: { item: { label: 'Sample pack', unit: { unit_code: 'pack' } }, quantity: '1' },
+          },
+          identity: { status: identity, reasons: [] },
+          coverage: { status, gaps: [] },
+          evaluation: null,
+          manual_decision: null,
+        }) as unknown as DecisionDetailR2,
+      decision = vi.mocked(TestBed.inject(ReliefCoverageApi).decision),
+      // Each read of the request brings a new copy, and the decision is read for it.
+      open = async (answer: DecisionDetailR2) => {
+        decision.mockResolvedValue(answer);
+        x.page.model.detail.set({
+          intake: { id: 'i2', stage: 'under_review', history: [], need: 'Sample need', dependency: { reasons: [], status: 'available' } },
+          family: { family_name: 'Sample family', members: [] },
+          assessment: null,
+          capabilities: { start_assessment: { allowed: false, reasons: [] } },
+        } as never);
+        await until(
+          () => x.page.decisionFor() === 'i2' && x.page.decision() === answer,
+          () => x.harness.fixture.detectChanges(),
+        );
+        x.render();
+      },
+      step = () => x.harness.routeDebugElement!.query(By.directive(ReliefCoveragePage))?.componentInstance as ReliefCoveragePage;
+    x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+    // A request found at this step: the person confirms.
+    await open(read('current'));
+    expect(step().autoConfirm()).toBe(false);
+    await x.page.moved('program');
+    await open(read('current'));
+    expect(step().autoConfirm()).toBe(true);
+    await x.page.moved('program');
+    await open(read('needs_verification'));
+    expect(step().autoConfirm()).toBe(false);
+    // The check found nothing: step 3 says so beside the decision.
+    step().foundNone.emit();
+    await x.page.moved();
+    await open(read('current', 'current'));
+    expect(x.page.open()).toBe('decision');
+    expect(x.page.steps().find((s) => s.key === 'coverage')?.line).toBe('Checked: no relief found for this family in this operation.');
   });
 
   describe('live run H1.3 and H1.4 (25 Dec 2026): a finished step reads as a record', () => {

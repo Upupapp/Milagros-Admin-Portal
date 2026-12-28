@@ -1,4 +1,4 @@
-import { countHandout, handoutsToday, keepProof, keptProof } from './handout-desk';
+import { countHandout, deskWarehouse, handoutsToday, keepProof, keepWarehouse, keptProof } from './handout-desk';
 
 describe('FI-13: the hand-out desk’s count for the day and its proof', () => {
   beforeEach(() => {
@@ -38,5 +38,22 @@ describe('FI-13: the hand-out desk’s count for the day and its proof', () => {
     expect(localStorage.length).toBe(0);
     keepProof('staff-a', '  ');
     expect(keptProof('staff-a')).toBe('');
+  });
+
+  it('28 Dec 2026: starts from the warehouse this person last used here, and from the plan’s for another barangay', () => {
+    expect(deskWarehouse('staff-a', null)).toBe('');
+    expect(deskWarehouse('staff-a', 'plan-1')).toBe('plan-1');
+    keepWarehouse('staff-a', 'store-1', null);
+    expect(deskWarehouse('staff-a', null)).toBe('store-1');
+    expect(deskWarehouse('staff-b', null)).toBe('');
+    // A plan names its own warehouse, until this person hands out from another one instead of it.
+    expect(deskWarehouse('staff-a', 'plan-1')).toBe('plan-1');
+    keepWarehouse('staff-a', 'store-2', 'plan-1');
+    expect(deskWarehouse('staff-a', 'plan-1')).toBe('store-2');
+    expect(deskWarehouse('staff-a', 'plan-2')).toBe('plan-2');
+    expect(deskWarehouse('staff-a', undefined)).toBe('store-2');
+    keepWarehouse('staff-a', '', null);
+    keepWarehouse('', 'store-3', null);
+    expect(deskWarehouse('staff-a', null)).toBe('store-2');
   });
 });

@@ -23,6 +23,17 @@ describe('review run 3 (19 Dec 2026): a count noun takes its plural', () => {
     expect(qtyUnit('5', 'PACK')).toBe('5 PACKS');
     expect(qtyUnit('1.5', 'bottle')).toBe('1.5 bottles');
   });
+  it('28 Dec 2026: a unit an office wrote in the plural loses its ending beside 1, and only there', () => {
+    expect(qtyUnit('1.000', 'packs')).toBe('1 pack');
+    expect(qtyUnit(1, 'boxes')).toBe('1 box');
+    expect(qtyUnit('1', 'pouches')).toBe('1 pouch');
+    expect(qtyUnit('1', 'food packs')).toBe('1 food pack');
+    expect(qtyUnit('1', 'PACKS')).toBe('1 PACK');
+    expect(qtyUnit('0', 'packs')).toBe('0 packs');
+    expect(qtyUnit('15', 'packs')).toBe('15 packs');
+    expect(unitFor('1', 'glass')).toBe('glass');
+    expect(unitFor(null, 'packs')).toBe('packs');
+  });
   it('leaves measures, unknown units and unknown amounts as they are', () => {
     for (const unit of ['kg', 'g', 'L', 'ml', 'litre', 'gallon', 'packs', 'pc']) expect(qtyUnit('25', unit)).toBe('25 ' + unit);
     expect(unitFor(null, 'pack')).toBe('pack');
