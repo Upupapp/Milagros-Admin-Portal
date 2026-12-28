@@ -68,6 +68,10 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
 import { textHas } from '../../core/text-match';
 import { BackLink } from '../back-link';
 
+/** "Still needed: full name and relationship to the head." */
+const stillNeeded = (list: string[]) =>
+  'Still needed: ' + (list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1] : list.join('')) + '.';
+
 /**
  * One household from the server (API mode): its page, or (with `panel`) the side panel of the households list, which
  * puts Add a member, Edit the household and Open the head of household at its top, then the members.
@@ -79,10 +83,6 @@ import { BackLink } from '../back-link';
  * details as a strip of tiles. Each chart carries a text alternative (an aria-label sentence and a hidden table, from the chart
  * kit). The edit forms are the panel's, shown in place.
  */
-/** "Still needed: full name and relationship to the head." */
-const stillNeeded = (list: string[]) =>
-  'Still needed: ' + (list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1] : list.join('')) + '.';
-
 @Component({
   selector: 'app-live-household-page',
   imports: [
