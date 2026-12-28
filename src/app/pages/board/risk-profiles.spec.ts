@@ -408,7 +408,8 @@ describe('Edge matrix Q7 (25 Dec 2026): whose planning checks the figure counts'
     const f = TestBed.createComponent(RiskProfilesBoard);
     const card = () =>
       Array.from((f.nativeElement as HTMLElement).querySelectorAll('app-kpi-card')).find((c) =>
-        c.textContent!.includes('Open planning checks'),
+        // 28 Dec 2026: "Open planning checks" was cut off after its second word; two short words fit every card width.
+        c.textContent!.includes('Open checks'),
       )?.textContent ?? '';
     const shows = (words: string) =>
       until(

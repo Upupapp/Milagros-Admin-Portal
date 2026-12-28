@@ -224,6 +224,8 @@ describe('A saved report as cards', () => {
   });
   it('writes units and squares plainly', () => {
     expect([stockUnit('sample_pack', '1.000'), stockUnit('sample_pack', 3), stockUnit('kg', 2)]).toEqual(['pack', 'packs', 'kg']);
+    // 28 Dec 2026: an office that wrote its unit as "packs" read "1 packs" in the report and its export.
+    expect([stockUnit('packs', '1.000'), stockUnit('packs', 3), stockUnit('packs')]).toEqual(['pack', 'packs', 'packs']);
     expect([stockAmount('500.000'), stockAmount('3.625'), stockAmount(null)]).toEqual(['500', '3.625', '–']);
     expect(cellsOf([{ state: 'on', names: ['B'] }], ['A', 'B'])).toEqual([
       { name: 'B', state: 'on' },

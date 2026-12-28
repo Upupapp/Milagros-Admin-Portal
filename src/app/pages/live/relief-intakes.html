@@ -83,13 +83,13 @@
        }
       }
       @case('program'){<app-live-relief-operation [intake]="id()" [embedded]="true" [again]="lapsed()" (changed)="moved('program')"/>}
-      @case('coverage'){<app-live-relief-coverage [intake]="id()" [embedded]="true" (changed)="moved()"/>}
+      @case('coverage'){<app-live-relief-coverage [intake]="id()" [embedded]="true" [autoConfirm]="pastAtOnce()" (foundNone)="foundNone.set(id())" (changed)="moved()"/>}
       @case('decision'){<app-live-relief-decision [intake]="id()" [embedded]="true" [waitsUntil]="detail.intake.eligible_from" (backInReview)="backInReview()" (changed)="moved()"/>}
       @case('handout'){<app-live-relief-physical [intake]="id()" [embedded]="true" (changed)="moved()"/>}
      }}</div>}
     </li>}</ol>
     @if(decidedCard();as card){<section class="card nextcard alldone"><div><h2>{{card.title}}</h2><p>{{card.line}}</p>@if(!nextRequest()){<p class="muted">No other request in this list.</p>}</div>@if(nextRequest();as next){<a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/needs',next]" [queryParams]="listQuery()">Next request<app-icon name="arrow" [size]="16"/></a>}</section>}
-    @if(finished()){<section class="card nextcard alldone"><div><h2>{{detail.intake.stage==='declined'?'This request was declined':detail.intake.stage==='cancelled'?'This relief was cancelled':'All done for this family'}}</h2><p>The resident's app shows {{appWord(detail.intake.stage)}}.</p>@if(fromHandout()&&!nextRequest()){<p class="muted">No other family is ready to hand out.</p>}</div><div class="nextacts">@if(fromHandout()){<a class="btn" [class.primary]="!nextRequest()" routerLink="/sakuna/relief-and-logistics/distribution-lookup"><app-icon name="qr" [size]="16"/>Back to Hand out</a>}@if(nextRequest();as next){<a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/needs',next]" [queryParams]="listQuery()">{{fromHandout()?'Next ready family':'Open the next request'}}<app-icon name="arrow" [size]="16"/></a>}</div></section>}
+    @if(finished()){<section class="card nextcard alldone"><div><h2>{{detail.intake.stage==='declined'?'This request was declined':detail.intake.stage==='cancelled'?'This relief was cancelled':'All done for this family'}}</h2><p>The resident's app shows {{appWord(detail.intake.stage)}}.</p>@if(fromHandout()&&!nextRequest()){<p class="muted">No other family is ready to hand out.</p>}</div><div class="nextacts">@if(fromHandout()){<a class="btn" [class.primary]="!nextRequest()" routerLink="/sakuna/relief-and-logistics/distribution-lookup"><app-icon name="qr" [size]="16"/>Back to Hand out</a>}@else if(detail.intake.stage==='received'){<a class="btn" [class.primary]="!nextRequest()" routerLink="/sakuna/relief-and-logistics/distribution-lookup"><app-icon name="qr" [size]="16"/>Scan the next family’s QR</a>}@if(nextRequest();as next){<a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/needs',next]" [queryParams]="listQuery()">{{fromHandout()?'Next ready family':'Open the next request'}}<app-icon name="arrow" [size]="16"/></a>}</div></section>}
    }
    }
   </div>}

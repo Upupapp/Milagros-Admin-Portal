@@ -29,9 +29,15 @@ const COUNT_NOUNS = new Set([
   'pair',
 ]);
 
+/** The plural ending of a counted noun: "boxes", "pouches", "packs". */
+const ending = (noun: string) => (noun === 'box' || noun === 'pouch' ? 'es' : 's');
+/** Every counted noun by its plural, for the units an office wrote in the plural ("packs"). */
+const PLURALS = new Map([...COUNT_NOUNS].map((noun) => [noun + ending(noun), noun]));
+
 /**
  * Review run 3 (19 Dec 2026): a unit as people read it beside an amount: "1 pack", "0 packs", "100 packs", "2.5 kg".
- * Only a common count noun (the last word of the unit) takes a plural, and only when the amount is known and not 1.
+ * Only a common count noun (the last word of the unit) changes, and only when the amount is known. A unit an office wrote
+ * in the plural loses its ending beside 1 (28 Dec 2026: every relief page said "1 packs").
  * Display only: what is sent to the server keeps the unit code as it is.
  */
 export function unitFor(amount: string | number | null | undefined, unit: string | null | undefined): string {
@@ -41,9 +47,25 @@ export function unitFor(amount: string | number | null | undefined, unit: string
   const word = parts[2]!,
     lower = word.toLowerCase(),
     n = Number(amount);
-  if (!COUNT_NOUNS.has(lower) || !Number.isFinite(n) || Math.abs(n) === 1) return text;
-  const end = lower === 'box' || lower === 'pouch' ? 'es' : 's';
+  if (!Number.isFinite(n)) return text;
+  if (Math.abs(n) === 1) {
+    const one = PLURALS.get(lower);
+    return one ? parts[1] + word.slice(0, one.length) : text;
+  }
+  if (!COUNT_NOUNS.has(lower)) return text;
+  const end = ending(lower);
   return parts[1] + word + (word === word.toUpperCase() ? end.toUpperCase() : end);
+}
+
+/**
+ * An amount inside a sentence the server wrote ("Each family gets 1 packs of ..."), with the unit in the singular beside
+ * 1 (28 Dec 2026). A server that already writes "1 pack" is left as it is.
+ */
+export function plainAllowance(text: string): string {
+  return text.replace(
+    /\b(gets (?:up to )?)(\d+(?:\.\d+)?) ([A-Za-z][A-Za-z ]*?)(?= of )/,
+    (_, before: string, amount: string, unit: string) => before + qtyUnit(amount, unit),
+  );
 }
 
 /**

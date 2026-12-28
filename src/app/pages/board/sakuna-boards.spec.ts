@@ -790,6 +790,55 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(t.hrefs()).toContain('/sakuna/advisories-and-alerts/coverage/w1?step=Follow-up');
   });
 
+  it('28 Dec 2026: an advisory that went out first waits under Needs follow-up until somebody creates it', async () => {
+    const now = Date.now();
+    const row = (id: string, title: string, expires: number) => ({
+      id,
+      version: 2,
+      state: 'Published',
+      office_id: 'o1',
+      content_revision: 1,
+      published_at: iso(now - HOUR),
+      publication: {
+        audience_fingerprint: 'f',
+        recipient_count: 3,
+        captured_at: iso(now - HOUR),
+        source: 'publish',
+        followup_needed: [{ community_id: 'c1', residents: 14 }],
+      },
+      content: {
+        office_id: 'o1',
+        title,
+        authority: 'MDRRMO',
+        level: 'warning',
+        audience: 'communities',
+        community_ids: ['c1'],
+        body: 'Synthetic.',
+        issued_at: iso(now - 2 * HOUR),
+        expires_at: iso(expires),
+      },
+    });
+    const t = await open('/sakuna/advisories-and-alerts?view=followups', (c) => {
+      if (c.path === '/staff/alert-advisories')
+        return {
+          status: 200,
+          body: {
+            items: [row('a1', 'TEST synthetic went out first', now + HOUR), row('a2', 'TEST synthetic over', now - HOUR)],
+            next_cursor: null,
+          },
+        };
+      if (/^\/staff\/alert-advisories\/\w+\/followups$/.test(c.path)) return { status: 200, body: { items: [], next_cursor: null } };
+      return undefined;
+    });
+    await t.settle(() => t.text().includes('TEST synthetic went out first'));
+    expect(t.text()).toContain('1 to create');
+    // One that is over has nobody left to tell.
+    expect(t.text()).not.toContain('TEST synthetic over');
+    const fig = Array.from(t.body.querySelectorAll('.bfigs .bfig')).find((x) => x.textContent!.includes('Open follow-ups'))!;
+    expect(fig.textContent!.replace(/\s+/g, ' ').trim()).toBe('Open follow-ups, 1 to create1');
+    expect(t.hrefs()).toContain('/sakuna/advisories-and-alerts/coverage/a1?step=Follow-up&for=c1');
+  });
+
   it('WA3 (25 Dec 2026): To approve lists the advisory I reviewed and leaves out only the ones I wrote', async () => {
     const now = Date.now(),
       me = STAFF_ME.sa.person.id;

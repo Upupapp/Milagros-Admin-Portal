@@ -294,6 +294,27 @@ describe('FI-49 upkeep list', () => {
       expect(text).not.toContain(gone);
   });
 
+  it('28 Dec 2026: a follow-up still to create after publishing is listed today, with the form of its community', async () => {
+    const a = apis();
+    const out = (id: string, title: string, ends: number) => ({
+      id,
+      state: 'Published',
+      published_at: iso(-1),
+      content: { title, audience: 'communities', expires_at: iso(ends) },
+      publication: { followup_needed: [{ community_id: 'm1', residents: 14 }] },
+    });
+    a.alerts.list = vi.fn(async () => ({
+      items: [out('n1', 'Sample surge warning', 1), out('n2', 'Sample past warning', -1)],
+      next_cursor: null,
+    })) as never;
+    a.alerts.tasks = vi.fn(async () => ({ items: [], next_cursor: null })) as never;
+    const { el, items, hrefs } = await renderList(ADMIN, a);
+    expect(items()).toContain('Sample surge warning');
+    expect(items()).not.toContain('Sample past warning');
+    expect(el.textContent).toContain('Follow-up to create: 14 residents not reached');
+    expect(hrefs()).toContain('/sakuna/advisories-and-alerts/coverage/n1?step=Follow-up&for=m1');
+  });
+
   it('WA1 (25 Dec 2026): a contact changed since its check says so, and that residents don’t see it now', async () => {
     const a = apis();
     const [k1] = (await a.coordination.list()).items;

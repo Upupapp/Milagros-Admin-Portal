@@ -4,7 +4,7 @@ import { Component, computed, effect, input, output, signal, untracked } from '@
 import { ManilaPipe, fmtDate } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { reasonDetailTexts, reasonText } from '../core/relief-reason-text';
-import { batchExpired, stockChoiceReservable } from '../core/relief-stock-selection';
+import { batchExpired, firstExpiryFirst, stockChoiceReservable } from '../core/relief-stock-selection';
 import type { PhysicalStockChoice, PhysicalStockSelectionView } from '../core/relief-stock-selection';
 export type StockSelectionIntent =
   | { kind: 'load_more' | 'refresh' | 'compare' }
@@ -43,6 +43,10 @@ export class ReliefStockSelector {
   readonly blocked = input(false);
   readonly conflict = input(false);
   readonly error = input('');
+  /** The warehouse to start from: the one this person last used here, or the plan's (28 Dec 2026). '' for the plan's alone. */
+  readonly startWarehouse = input('');
+  /** The proof typed for the last family, filled in as the note. */
+  readonly note = input('');
   readonly action = output<StockSelectionIntent>();
   readonly warehouse = signal('');
   readonly lot = signal('');
@@ -128,8 +132,8 @@ export class ReliefStockSelector {
           this.changed.set(true);
           return;
         }
-        this.baseline = stamp;
         this.clear();
+        this.baseline = this.stamp();
       });
     });
     effect(() => {
@@ -140,16 +144,25 @@ export class ReliefStockSelector {
       untracked(() => this.reviewed.set(false));
     });
   }
+  /**
+   * The warehouse and the batch to use first, as Hand over now chooses them (28 Dec 2026): from `start` when it has a batch
+   * that can cover the amount, otherwise the one that expires first anywhere. An expired or empty batch is never chosen.
+   */
+  private pick(start: string) {
+    const c = this.context(),
+      usable = firstExpiryFirst(c.options.filter((r) => stockChoiceReservable(r, c.claim, c.checked_at))),
+      row = usable.find((r) => r.warehouse.id === start) ?? usable[0];
+    this.warehouse.set(row?.warehouse.id ?? (this.warehouses().some((w) => w.id === start) ? start : ''));
+    this.lot.set(row?.lot_id ?? '');
+    this.previousSelection.set(row ? row.warehouse.label + ' / ' + row.lot_label : '');
+  }
   private clear() {
     // Typhoon Ada run (21 Dec 2026): the plan's warehouse for this barangay is chosen first, as Hand over now does.
-    const site = this.context().site_warehouse_id;
-    this.warehouse.set(site && this.warehouses().some((w) => w.id === site) ? site : '');
-    this.lot.set('');
-    this.reference.set('');
+    this.pick(this.startWarehouse() || this.context().site_warehouse_id || '');
+    this.reference.set(this.note());
     this.reviewed.set(false);
     this.changed.set(false);
     this.dirty.set(false);
-    this.previousSelection.set('');
   }
   protected readonly q = plainQty;
   /** Review run 3 (19 Dec 2026): "100 packs", "1 pack". */
@@ -157,9 +170,14 @@ export class ReliefStockSelector {
   protected readonly unitFor = unitFor;
   chooseWarehouse(value: string) {
     if (this.locked()) return;
-    this.warehouse.set(value);
-    this.lot.set('');
-    this.previousSelection.set('');
+    // Its batch that expires first comes with it, when it has one that can cover the amount.
+    this.pick(value);
+    if (this.warehouse() !== value) {
+      this.warehouse.set(value);
+      this.lot.set('');
+      this.previousSelection.set('');
+    }
+    this.dropped.set('');
     this.reviewed.set(false);
     this.dirty.set(true);
     this.baseline = this.stamp();
@@ -193,12 +211,18 @@ export class ReliefStockSelector {
       options = this.context().options;
     this.clear();
     const row = options.find((x) => x.warehouse.id === w && x.lot_id === l);
-    if (options.some((x) => x.warehouse.id === w)) this.warehouse.set(w);
     if (row) {
+      this.warehouse.set(w);
       this.lot.set(l);
       this.previousSelection.set(row.warehouse.label + ' / ' + row.lot_label);
-    }
-    this.dropped.set(l && !row ? (before || 'The batch you chose') + ' is no longer offered; choose a batch again.' : '');
+    } else if (w) this.pick(w);
+    this.dropped.set(
+      l && !row
+        ? (before || 'The batch you chose') +
+            ' is no longer offered. ' +
+            (this.lot() ? 'The batch to use first is chosen instead: check it.' : 'Choose a batch again.')
+        : '',
+    );
     this.reference.set(ref);
     this.dirty.set(!!(w || l || ref));
     this.baseline = this.stamp();

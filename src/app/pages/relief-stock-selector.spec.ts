@@ -49,29 +49,71 @@ async function setup(c = context()) {
   return { fixture, page: fixture.componentInstance };
 }
 describe('explicit physical stock selection presentation', () => {
+  /** Two warehouses: the first has a batch that expires later and one that doesn't expire, the second the one that expires first. */
+  const stores = () => {
+    const c = context(),
+      base = c.options[0],
+      dated = (n: number, warehouse: number, expires_on: string, free = '2.000') => ({
+        ...base,
+        lot_id: id(n),
+        lot_label: 'SYNTHETIC lot ' + n,
+        warehouse: { id: id(warehouse), label: 'SYNTHETIC warehouse ' + warehouse },
+        expiry_kind: 'known' as const,
+        expires_on,
+        recorded_available: free,
+      });
+    c.options = [base, dated(20, 6, '2099-03-01'), dated(21, 30, '2099-01-15'), dated(22, 30, '2098-01-01', '0.500')];
+    return c;
+  };
+
   it('starts from the warehouse the operation plan names for the barangay, and only when it is listed (Typhoon Ada run)', async () => {
-    TestBed.configureTestingModule({ imports: [ReliefStockSelector] });
-    const fixture = TestBed.createComponent(ReliefStockSelector);
-    fixture.componentRef.setInput('context', { ...context(), site_warehouse_id: id(6) });
-    fixture.detectChanges();
-    await fixture.whenStable();
-    expect(fixture.componentInstance.warehouse()).toBe(id(6));
-    expect(fixture.componentInstance.lot()).toBe('');
+    const planned = await setup({ ...stores(), site_warehouse_id: id(6) });
+    expect(planned.page.warehouse()).toBe(id(6));
+    // Its batch that expires first; the one that doesn't expire comes last.
+    expect(planned.page.lot()).toBe(id(20));
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ imports: [ReliefStockSelector] });
-    const other = TestBed.createComponent(ReliefStockSelector);
-    other.componentRef.setInput('context', { ...context(), site_warehouse_id: id(99) });
-    other.detectChanges();
-    await other.whenStable();
-    expect(other.componentInstance.warehouse()).toBe('');
+    const other = await setup({ ...stores(), site_warehouse_id: id(99) });
+    expect([other.page.warehouse(), other.page.lot()]).toEqual([id(30), id(21)]);
     TestBed.resetTestingModule();
+    // The planned warehouse has nothing left that covers the amount: the first batch to use anywhere is chosen.
+    const c = stores();
+    c.options = c.options.map((r) => (r.warehouse.id === id(6) ? { ...r, recorded_available: '0.000' } : r));
+    const empty = await setup({ ...c, site_warehouse_id: id(6) });
+    expect([empty.page.warehouse(), empty.page.lot()]).toEqual([id(30), id(21)]);
   });
 
-  it('starts unselected and emits the exact reviewed claim/lot intent without mutating balances', async () => {
+  it('28 Dec 2026: starts from the warehouse used last, with the last proof as the note, and never on an expired or empty batch', async () => {
+    TestBed.configureTestingModule({ imports: [ReliefStockSelector] });
+    const fixture = TestBed.createComponent(ReliefStockSelector),
+      page = fixture.componentInstance;
+    fixture.componentRef.setInput('context', { ...stores(), site_warehouse_id: id(30) });
+    fixture.componentRef.setInput('startWarehouse', id(6));
+    fixture.componentRef.setInput('note', 'SYNTHETIC logbook page 12');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect([page.warehouse(), page.lot(), page.reference()]).toEqual([id(6), id(20), 'SYNTHETIC logbook page 12']);
+    expect(page.dirty()).toBe(false);
+    page.reviewed.set(true);
+    expect(page.valid()).toBe(true);
+    // Another warehouse brings its own first batch, not the one that expired earlier with too little left.
+    page.chooseWarehouse(id(30));
+    expect([page.warehouse(), page.lot(), page.reviewed()]).toEqual([id(30), id(21), false]);
+    // Only an expired and an empty batch: nothing is chosen for them.
+    TestBed.resetTestingModule();
+    const c = stores();
+    c.options = [
+      { ...c.options[1], expires_on: '2020-01-01' },
+      { ...c.options[1], lot_id: id(23), recorded_available: '0.000' },
+    ];
+    const none = await setup(c);
+    expect([none.page.warehouse(), none.page.lot()]).toEqual(['', '']);
+  });
+
+  it('emits the exact reviewed claim/lot intent without mutating balances', async () => {
     const { page } = await setup(),
       emit = vi.spyOn(page.action, 'emit');
-    expect(page.lot()).toBe('');
-    page.reviewed.set(true);
+    // The only batch is chosen, but nothing is sent until the person ticks that they checked it.
+    expect(page.lot()).toBe(id(5));
     page.reserve();
     expect(emit).not.toHaveBeenCalled();
     page.chooseWarehouse(id(6));
@@ -184,9 +226,12 @@ describe('explicit physical stock selection presentation', () => {
     await fixture.whenStable();
     expect(page.reference()).toBe('SYNTHETIC unsent observation');
     expect(page.warehouse()).toBe(id(6));
-    expect(page.lot()).toBe('');
-    expect(page.dropped()).toBe('SYNTHETIC warehouse / SYNTHETIC lot is no longer offered; choose a batch again.');
-    expect(fixture.nativeElement.textContent).toContain('is no longer offered; choose a batch again.');
+    expect(page.lot()).toBe(id(9));
+    expect(page.reviewed()).toBe(false);
+    expect(page.dropped()).toBe(
+      'SYNTHETIC warehouse / SYNTHETIC lot is no longer offered. The batch to use first is chosen instead: check it.',
+    );
+    expect(fixture.nativeElement.textContent).toContain('The batch to use first is chosen instead: check it.');
     page.chooseLot(id(9));
     expect(page.dropped()).toBe('');
   });
@@ -220,8 +265,11 @@ describe('explicit physical stock selection presentation', () => {
     it('names it beside the button, in the order of the form, and goes away once the amount can be held', async () => {
       const { fixture, page } = await setup({ ...context(), reference_required: true }),
         now = reader(fixture);
+      // The batch to use first is chosen already (28 Dec 2026); the two boxes can still be emptied.
+      page.chooseWarehouse('');
       expect(await now()).toEqual({ grey: true, says: 'Not ready to save: Choose a warehouse.' });
       page.chooseWarehouse(id(6));
+      page.chooseLot('');
       expect(await now()).toEqual({ grey: true, says: 'Not ready to save: Choose a batch.' });
       page.chooseLot(id(5));
       page.reviewed.set(true);
@@ -282,8 +330,8 @@ describe('explicit physical stock selection presentation', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(page.reference()).toBe('');
-    expect(page.lot()).toBe('');
     expect(page.dirty()).toBe(false);
+    expect(page.reviewed()).toBe(false);
   });
   it('blocks another reservation while a prior outcome is uncertain and preserves the unsent reference', async () => {
     const { fixture, page } = await setup();

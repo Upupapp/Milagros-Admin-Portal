@@ -2,6 +2,7 @@ import { SavedCard } from '../saved-card';
 import { DidNote } from '../../core/did-note';
 import { nextBatchCode } from '../../core/relief-cycle-code';
 import { batchName } from '../../core/relief-batch-name';
+import { qtyUnit } from '../../core/relief-qty';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -84,6 +85,7 @@ export function validBatchPending(value: unknown, actor: string): value is Pendi
 export class StockBatchCreatePage {
   /** A batch's name as staff say it: `core/relief-batch-name.ts`. */
   protected readonly batchName = batchName;
+  protected readonly amount = qtyUnit;
   readonly api = inject(StockBatchApi);
   private readonly toasts = inject(Toasts);
   readonly stock = inject(ReliefStockApi);

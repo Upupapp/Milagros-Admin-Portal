@@ -165,7 +165,7 @@ export class DamageReport {
         .filter(Boolean)
         .join(' · '),
       quantity: x.quantity === null ? '–' : num(Number(x.quantity), 2),
-      unit: x.quantity === null ? 'not set' : unitWord(x.unit),
+      unit: x.quantity === null ? 'not set' : unitWord(x.unit, x.quantity),
     })),
   );
 }

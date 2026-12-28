@@ -161,8 +161,25 @@ export interface DamageFact {
   /** Which block of the check step it belongs to: where it came from, the four counts, or everything else. */
   part: 'where' | 'counts' | 'rest';
 }
-/** The unit as it is read: the server's "litres" is spelled the way the portal spells it. */
-export const unitWord = (unit: string) => (unit === 'litres' ? 'liters' : unit);
+/** One of each unit a need is counted in. */
+const ONE_UNIT: Record<string, string> = {
+  families: 'family',
+  households: 'household',
+  persons: 'person',
+  litres: 'liter',
+  units: 'unit',
+  packs: 'pack',
+};
+/**
+ * The unit as it is read: the server's "litres" is spelled the way the portal spells it, and beside an amount of 1 it is
+ * the singular ("1 pack", "1 family"; 28 Dec 2026).
+ */
+export const unitWord = (unit: string, quantity?: string | number | null) =>
+  quantity !== null && quantity !== undefined && String(quantity).trim() !== '' && Number(quantity) === 1
+    ? (ONE_UNIT[unit] ?? unit)
+    : unit === 'litres'
+      ? 'liters'
+      : unit;
 /** The amounts of every kind added up, exact to the centavo; null when no amount was given. */
 export function damageTotal(kinds: { known_sum_php: string | null }[]): string | null {
   const known = kinds.map((k) => /^(\d+)(?:\.(\d{1,2}))?$/.exec(k.known_sum_php ?? '')).filter((m) => m !== null);
@@ -196,7 +213,7 @@ export function damageFacts(
       ? d.needs.map((n) => ({
           label: 'Need: ' + (n.description || 'Not described'),
           value: [
-            n.quantity === null ? 'Quantity not recorded' : n.quantity + ' ' + unitWord(n.unit),
+            n.quantity === null ? 'Quantity not recorded' : n.quantity + ' ' + unitWord(n.unit, n.quantity),
             'follow-up by ' + (names.owner(n.owner_person_id) || 'a staff member not in your list'),
             n.proposed_resource_ref ? 'reference ' + n.proposed_resource_ref : '',
           ]

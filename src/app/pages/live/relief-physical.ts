@@ -18,6 +18,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
+import { keepWarehouse } from '../../core/handout-desk';
 import { ReliefPhysicalApi } from '../../core/relief-physical-api';
 import { ReliefPhysicalModel } from '../../core/relief-physical-model';
 import { ReliefPhysicalEditor, physicalRecordLabels } from '../relief-physical-editor';
@@ -135,8 +136,13 @@ export class ReliefPhysicalPage {
         }
         at = { ...at, reference: { ...reference } };
       }
-      const r = await this.model.handOver(intent.reserve, at);
-      if (r.saved.length) this.editor?.acknowledgeRecorded();
+      const site = this.model.options()?.site_warehouse_id,
+        r = await this.model.handOver(intent.reserve, at);
+      if (r.saved.length) {
+        // The next family starts from the same warehouse (28 Dec 2026).
+        keepWarehouse(this.access.current().id, intent.reserve.warehouse_id, site);
+        this.editor?.acknowledgeRecorded();
+      }
       // Stopped half way (25 Dec 2026): what was saved, what was not and why stay on this step, which the page around would
       // open anew without them. The next saved step brings that page up to date.
       if (r.stopped) revealAlert(this.host, this.injector);
@@ -175,8 +181,10 @@ export class ReliefPhysicalPage {
         } else revealAlert(this.host, this.injector);
         return;
       }
-      const ok = await this.model.command(intent.kind, intent.fields);
+      const site = this.model.options()?.site_warehouse_id,
+        ok = await this.model.command(intent.kind, intent.fields);
       if (ok) {
+        if (intent.kind === 'reserve') keepWarehouse(this.access.current().id, intent.fields.warehouse_id, site);
         this.editor?.acknowledgeRecorded();
         this.changed.emit();
       } else revealAlert(this.host, this.injector);

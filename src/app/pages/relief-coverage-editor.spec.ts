@@ -344,6 +344,9 @@ describe('Flow 3 walk (17 Dec 2026): relief the portal already counts', () => {
     // Owner (17 Dec 2026, "fill in what can be"): the note is written for the chosen result; only the tick is left.
     expect(page.reviewReference()).toContain('the relief recorded for this family in this operation is matched');
     expect(page.reviewBlocker()).toContain('Tick the box');
+    // 28 Dec 2026: a unit written as "packs" is "pack" beside 1.
+    const packs = { ...claim(), provenance_label: 'approved · 1.000 packs; structured normal allocation already counted' };
+    expect(page.portalAmount(packs)).toBe('1 pack · Approved');
   });
 });
 
@@ -404,6 +407,62 @@ describe('Past relief through this system, beside the other lists (Ella, 22 Dec 
     const el = fixture.nativeElement as HTMLElement;
     return { page: fixture.componentInstance, el, text: () => el.textContent ?? '' };
   }
+
+  describe('28 Dec 2026: saving what to give also checks past relief', () => {
+    async function auto(over: { sys?: SystemRelief; sources?: CoverageSource[]; change?: (c: CoverageContextR3) => void } = {}) {
+      TestBed.configureTestingModule({ imports: [ReliefCoverageEditor] });
+      const fixture = TestBed.createComponent(ReliefCoverageEditor),
+        sent: { kind: string }[] = [],
+        c = context();
+      over.change?.(c);
+      fixture.componentInstance.action.subscribe((x) => sent.push(x));
+      fixture.componentRef.setInput('context', c);
+      fixture.componentRef.setInput('sources', over.sources ?? [source()]);
+      fixture.componentRef.setInput('sourcesComplete', true);
+      fixture.componentRef.setInput('entriesComplete', true);
+      fixture.componentRef.setInput('autoConfirm', true);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      // What the system itself gave is still being read: nothing is saved before it is known.
+      expect(sent).toEqual([]);
+      fixture.componentRef.setInput('systemRelief', over.sys ?? { state: 'none' });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      return { fixture, sent };
+    }
+
+    it('saves the check by itself, once, when no list and no record shows any relief', async () => {
+      const { fixture, sent } = await auto();
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ kind: 'review', fields: { result: 'confirmed_no_records' } });
+      // The save failed: the person presses Confirm, nothing is sent again by itself.
+      fixture.componentRef.setInput('busy', true);
+      fixture.detectChanges();
+      fixture.componentRef.setInput('busy', false);
+      fixture.componentRef.setInput('error', 'SYNTHETIC refusal');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(sent).toHaveLength(1);
+      expect([...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].map((b) => b.textContent!.trim())).toContain(
+        'Confirm and continue',
+      );
+    });
+
+    it('waits for the person when relief was given before, a list can’t be read, or something about the family is unsettled', async () => {
+      const given = { state: 'given', text: 'SYNTHETIC pack', here: false, operation: null, received: true, counts: true } as const;
+      expect((await auto({ sys: given })).sent).toEqual([]);
+      TestBed.resetTestingModule();
+      expect((await auto({ sys: { state: 'unknown' } })).sent).toEqual([]);
+      TestBed.resetTestingModule();
+      expect((await auto({ sources: [{ ...source(), status: 'unavailable' }] })).sent).toEqual([]);
+      TestBed.resetTestingModule();
+      const unsettled = (c: CoverageContextR3) =>
+        (c.gaps = [
+          { id: id(40), code: 'SYNTHETIC_IDENTITY', resolution: 'correct_identity' } as unknown as CoverageContextR3['gaps'][number],
+        ]);
+      expect((await auto({ change: unsettled })).sent).toEqual([]);
+    });
+  });
 
   it('names the lists table and its purpose, with status words that say who checks each list', async () => {
     const { el, text } = await setup({ state: 'unknown' }, [source(), { ...source(), source_id: id(31), status: 'available' }]);

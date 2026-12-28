@@ -18,6 +18,7 @@ import {
   familiesOf,
   NOT_SEEN,
   notSeenYet,
+  unitWord,
 } from '../../core/damage-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
@@ -190,7 +191,7 @@ interface Tile {
               }
               <h3 class="bsub">Needs reported</h3>
               @if (r.data.needs.length) {
-                <ul class="needs">@for (n of r.data.needs; track $index) { <li><span>{{ n.description || 'Need not described' }}</span><span class="bnote">{{ n.quantity ?? 'Not recorded' }} {{ n.unit }}</span></li> }</ul>
+                <ul class="needs">@for (n of r.data.needs; track $index) { <li><span>{{ n.description || 'Need not described' }}</span><span class="bnote">{{ n.quantity ? n.quantity + ' ' + unitWord(n.unit, n.quantity) : 'Not recorded' }}</span></li> }</ul>
               } @else { <p class="bnote">No needs reported.</p> }
               <p class="bnote">{{ r.data.evidence_ids.length ? r.data.evidence_ids.length + ' original file' + (r.data.evidence_ids.length === 1 ? '' : 's') + ' attached' : 'No original files attached.' }}</p>
               <div class="bfoot pair">
@@ -316,6 +317,7 @@ export class DamageBoard {
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly base = BASE;
   protected readonly when = dateTime;
+  protected readonly unitWord = unitWord;
 
   protected readonly canView = computed(
     () => canOpenSub(this.access.current(), 'sakuna', 'damage-and-needs') && can(this.access.current(), 'sakuna', 'Damage & needs', 'View'),

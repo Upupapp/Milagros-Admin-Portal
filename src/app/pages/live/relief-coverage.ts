@@ -28,7 +28,7 @@ import { Icon } from '../../core/ui';
 @if(model.storageError()){<p role="alert">This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.</p>}
 @if(model.blockingDecision();as pending){<section class="card stack"><h2>Another step on this request is not confirmed yet</h2><p>Check it before you save anything else here.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'decision']">Open the decision</a></section>}
 @if(model.pending();as pending){@if(pendingElsewhere()){<section class="card stack"><h2>Another past relief check is not confirmed yet</h2><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'coverage']">Open that request</a></section>}@else if(!model.context()){<section class="card stack"><h2>We could not confirm your last save</h2><p>Check whether it was saved before doing anything else.</p><details><summary>Reference for support</summary><code>{{pending.uuid}}</code></details><button type="button" class="btn" [disabled]="model.busy()" (click)="model.recover()">Check if it was saved</button></section>}}
-@if(model.context();as context){<app-relief-coverage-editor [context]="context" [embedded]="embedded()" [sources]="model.sources()" [entries]="model.entries()" [sourcesComplete]="model.sourcesComplete()" [entriesComplete]="model.entriesComplete()" [busy]="model.busy()" [blocked]="model.storageError()||!!model.blockingMapping()||!!model.blockingDecision()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [error]="model.error()" [savedRef]="model.original()?.client_uuid??null" [systemRelief]="systemRelief()" (action)="dispatch($event)"/>}
+@if(model.context();as context){<app-relief-coverage-editor [context]="context" [embedded]="embedded()" [sources]="model.sources()" [entries]="model.entries()" [sourcesComplete]="model.sourcesComplete()" [entriesComplete]="model.entriesComplete()" [busy]="model.busy()" [blocked]="model.storageError()||!!model.blockingMapping()||!!model.blockingDecision()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [error]="model.error()" [savedRef]="model.original()?.client_uuid??null" [systemRelief]="systemRelief()" [autoConfirm]="autoConfirm()" (action)="dispatch($event)"/>}
 
 }`,
   styleUrl: '../relief-rule-editor.css',
@@ -44,6 +44,10 @@ export class ReliefCoveragePage {
   readonly embedded = input(false);
   /** A saved check moves the request on: the request page reloads and opens the next step. */
   readonly changed = output<void>();
+  /** 28 Dec 2026: What to give was just saved for a verified family, so a check that finds nothing saves itself. */
+  readonly autoConfirm = input(false);
+  /** The check that was saved found no relief (sent just before `changed`). */
+  readonly foundNone = output<void>();
   readonly id = computed(() => this.intake() || this.params()?.get('id') || '');
   readonly enabled = this.config.mode === 'api' && !!this.config.baseUrl;
   readonly canView = computed(
@@ -151,6 +155,9 @@ export class ReliefCoveragePage {
     }
     const context = this.model.context();
     if (ok && context) this.editor?.acknowledgeRecorded(context);
-    if (ok && intent.kind === 'review') this.changed.emit();
+    if (ok && intent.kind === 'review') {
+      if (intent.fields.result === 'confirmed_no_records') this.foundNone.emit();
+      this.changed.emit();
+    }
   }
 }

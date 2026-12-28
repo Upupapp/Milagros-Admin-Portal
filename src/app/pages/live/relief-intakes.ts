@@ -569,6 +569,22 @@ export class ReliefIntakesPage {
   });
   /** An appeal whose What to give was just saved again (its request's id), until its next step opens: see `moved`. */
   private readonly onward = signal('');
+  /** The request whose What to give was just saved here (28 Dec 2026): that press also checks past relief. */
+  private readonly justChosen = signal('');
+  /** Past relief is checked with the choice when the family is verified; one that isn't is looked at on its own step first. */
+  readonly pastAtOnce = computed(() => {
+    const d = this.detail(),
+      read = this.decision();
+    return (
+      !!d &&
+      this.justChosen() === d.intake.id &&
+      d.intake.stage === 'under_review' &&
+      read?.intake.id === d.intake.id &&
+      read.identity?.status === 'current'
+    );
+  });
+  /** The request whose past-relief check, saved in this visit, found nothing. */
+  readonly foundNone = signal('');
   readonly steps = computed(() => {
     const d = this.detail();
     if (!d || !this.ready()) return [];
@@ -576,7 +592,15 @@ export class ReliefIntakesPage {
       // Only while the hand-out goes on: once it has ended, the step stays open until this page is read again.
       at = stage && stage !== d.intake.stage && HANDING_OUT.includes(stage) ? { ...d, intake: { ...d.intake, stage } } : d;
     const read = this.decision();
-    return requestSteps(at, this.decisionNow(), this.handoutRead(), read?.intake.id === d.intake.id ? read : null, this.secondYes());
+    const all = requestSteps(at, this.decisionNow(), this.handoutRead(), read?.intake.id === d.intake.id ? read : null, this.secondYes());
+    // What the check just found, so it is on the page beside the decision without opening the step again.
+    return this.foundNone() === d.intake.id
+      ? all.map((s) =>
+          s.key === 'coverage' && s.state === 'done' && s.line === 'Checked.'
+            ? { ...s, line: 'Checked: no relief found for this family in this operation.' }
+            : s,
+        )
+      : all;
   });
   /** Why What to give is chosen again ('' while it stands): step 2 then opens on its form, with the reason above it. */
   readonly lapsed = computed(() => {
@@ -894,6 +918,8 @@ export class ReliefIntakesPage {
     const id = this.id();
     // It was saved, so opening the next step has nothing to ask about.
     this.typed.settled();
+    this.justChosen.set(from === 'program' ? id : '');
+    if (from === 'program') this.foundNone.set('');
     // Matrix G G2.5 / G1.3: the steps wait for the fresh request and its decision, so a saved step never reads as still
     // to do (the old copy said "Your turn" for a few seconds after Keep the decline or Save what to give).
     this.decisionFor.set('');

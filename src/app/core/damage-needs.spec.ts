@@ -24,4 +24,16 @@ describe('Matrix G G-DATA-3 damage needs', () => {
     ]);
     expect(groups[1].parts.map((p) => p.barangay + ' ' + p.quantity)).toEqual(['Synthetic A 6', 'Synthetic B 8']);
   });
+
+  it('28 Dec 2026: a total of 1 reads in the singular', () => {
+    const one = (description: string, unit: 'packs' | 'families' | 'persons' | 'litres' | 'kg') =>
+      needGroups([{ id: 'a', barangay: 'Synthetic A', description, quantity: '1', unit }]).map((g) => g.total + ' ' + g.unit)[0];
+    expect([
+      one('Food packs', 'packs'),
+      one('Repairs', 'families'),
+      one('Beds', 'persons'),
+      one('Water', 'litres'),
+      one('Rice', 'kg'),
+    ]).toEqual(['1 pack', '1 family', '1 person', '1 liter', '1 kg']);
+  });
 });

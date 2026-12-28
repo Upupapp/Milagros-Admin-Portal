@@ -128,6 +128,7 @@ export class ReliefAssessmentEditor {
   private readonly accessService = inject(AccessService);
   /** The Super Admin, signed in as themselves, has every relief office (super-admin-relief.ts): that is never what is missing. */
   protected readonly superAdmin = computed(() => !!this.accessService.signedIn()?.superAdmin && !this.accessService.viewingAs());
+  protected readonly qu = qtyUnit;
   readonly context = input.required<ReliefAssessmentContext>();
   /** Redesign A (16 Dec 2026): inside the request page's step card, which already names the family and the step. */
   readonly embedded = input(false);

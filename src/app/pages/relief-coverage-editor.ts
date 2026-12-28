@@ -3,6 +3,7 @@ import { ManilaPipe, fmtDate, manilaInput } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { coverageHasKnownRecords } from '../core/relief-coverage-records';
 import { centerHelpAt, coverageOpenStage, noneOfItem } from '../core/relief-coverage-checks';
+import { qtyUnit } from '../core/relief-qty';
 import { exactDecimalValid } from '../core/relief-stock-api';
 import type * as T from '../core/relief-coverage-types';
 import type { AddCoverageEntryR2, CorrectCoverageEntryR2 } from '../core/relief-coverage-extension';
@@ -106,6 +107,12 @@ export class ReliefCoverageEditor {
       ? 'No relief found for this family, in this system or in these lists.'
       : 'No relief found for this family in these lists.',
   );
+  /**
+   * 28 Dec 2026: Save what to give also checks past relief. When every list was read, none shows relief for this family and
+   * the system gave none either, the check saves itself and the decision opens. Anything else waits for the person here.
+   */
+  readonly autoConfirm = input(false);
+  private autoFor = '';
   readonly action = output<CoverageEditorIntent>();
   readonly form = signal<FactForm>(blankFact());
   readonly mode = signal<'add' | 'correct'>('add');
@@ -300,6 +307,24 @@ export class ReliefCoverageEditor {
   constructor() {
     revealRefusals(() => this.error());
     typedPart(() => this.entered());
+    effect(() => {
+      const c = this.context(),
+        clear =
+          this.autoConfirm() &&
+          c.intake_stage === 'under_review' &&
+          !c.review &&
+          !this.dirty() &&
+          !this.portalRelief().length &&
+          this.systemRelief().state === 'none' &&
+          this.result() === 'confirmed_no_records' &&
+          this.canConfirm();
+      untracked(() => {
+        // Once for each request: after a save that failed the person presses Confirm.
+        if (!clear || this.autoFor === c.intake_id) return;
+        this.autoFor = c.intake_id;
+        this.confirm();
+      });
+    });
     // Owner (17 Dec 2026, "fill in what can be"): the note says what the chosen result means, ready to save; staff can change it.
     effect(() => {
       const note = this.autoNote();
@@ -404,7 +429,7 @@ export class ReliefCoverageEditor {
   entryAmount(entry: T.CoverageEntry) {
     return entry.state === 'current' && /^0(\.0+)?$/.test(entry.quantity)
       ? 'None of it was ' + this.context().scope.item.label
-      : entry.quantity + ' ' + entry.unit.unit_code;
+      : qtyUnit(entry.quantity, entry.unit.unit_code);
   }
   /** That help is on a relief list: a current list record carries its reference. */
   matched(s: T.CoverageSource) {
@@ -551,6 +576,7 @@ export class ReliefCoverageEditor {
   });
   confirm() {
     if (this.locked() || !this.canConfirm()) return;
+    this.autoFor = this.context().intake_id;
     this.reviewedRegister.set(true);
     this.review();
   }
@@ -588,10 +614,8 @@ export class ReliefCoverageEditor {
     const claim = /^(\w+) · ([^;]+);/.exec(s.provenance_label ?? '');
     if (!claim) return '';
     const state = this.stageLabel(claim[1] as DistributionPhase);
-    const amount = claim[2]
-      .trim()
-      .replace(/^(\d+\.\d*?)0+(?= )/, '$1')
-      .replace(/\.(?= )/, '');
+    const said = /^(\d+(?:\.\d+)?) (.+)$/.exec(claim[2].trim());
+    const amount = said ? qtyUnit(said[1], said[2]) : claim[2].trim();
     return amount + ' · ' + (state ?? claim[1]);
   }
   sourceStatus(status: T.CoverageSource['status']) {

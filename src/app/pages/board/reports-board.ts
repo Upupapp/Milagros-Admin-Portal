@@ -46,6 +46,18 @@ interface Line {
   title: string;
   sub: string;
 }
+/**
+ * 28 Dec 2026: what the server cannot measure, for someone who reads the figures and not the records ("Arrival server
+ * time" and "Legacy occupancy as admissions" stood here). `null` is a note about how things are stored that explains no
+ * figure on this page: it is left out. A note this list doesn't know shows the server's own sentence.
+ */
+const FIGURE_NOTES: Record<string, Line | null> = {
+  incident_occurred_at: { title: 'Incidents', sub: 'counted from when the report came in, not from when it happened.' },
+  arrival_server_time: { title: 'Arrival of a team', sub: 'the time staff typed in, so it can differ a little from the real one.' },
+  people_served: { title: 'Relief given', sub: 'counted by release and by family, not by person.' },
+  historical_capacity_series: null,
+  legacy_occupancy_as_admissions: null,
+};
 interface Bar {
   name: string;
   value: string;
@@ -225,7 +237,7 @@ export function periodRange(v: string, today: string): { from: string; to: strin
       <app-report-pop heading="Details" (closed)="pop.set('')">
         <div class="sec"><h3>What the period covers</h3><p>{{ rangeWords() }}. Closed incidents, the slowest step, damage reports and relief follow it. The rest is as of now.</p></div>
         @if (waiting()) { <div class="sec"><h3>Waiting</h3><p>{{ waiting() }}</p></div> }
-        @if (unknowns().length) { <div class="sec"><h3>What we do not know yet</h3><ul class="notes">@for (l of unknowns(); track l.title) { <li><b>{{ l.title }}</b>: {{ l.sub }}</li> }</ul></div> }
+        @if (unknowns().length) { <div class="sec"><h3>How to read these figures</h3><ul class="notes">@for (l of unknowns(); track $index) { <li>@if (l.title) {<b>{{ l.title }}: </b>}{{ l.sub }}</li> }</ul></div> }
         <div class="sec"><h3>Relief</h3>@if (ownRelief()) { <p>{{ ownNote }}</p> }<p>{{ stockNote }}</p>@if (leftOut()) { <p>{{ leftOut() }}</p> }</div>
       </app-report-pop>
     }
@@ -585,7 +597,7 @@ export class ReportsBoard {
       out: Line[] = [];
     const blocks: [string, RegisterSource<unknown> | undefined][] = [
       ['Incidents', this.inc()?.command],
-      ['Older-app incidents', this.inc()?.legacy],
+      ['Older incident reports', this.inc()?.legacy],
       ['Center readiness', this.cen()?.managed],
       ['People in centers', this.cen()?.roster],
       ['Damage reports', this.sum()?.damage],
@@ -601,7 +613,9 @@ export class ReportsBoard {
         // The relief note already says the stock counts are not final.
         if (seen.has(x.metric) || x.metric === 'stock_authority') continue;
         seen.add(x.metric);
-        out.push({ title: plainKey(x.metric), sub: x.reason ?? 'Not recorded.' });
+        const told = FIGURE_NOTES[x.metric];
+        if (told) out.push(told);
+        else if (told === undefined && x.reason) out.push({ title: '', sub: x.reason.replace(/[.\s]*$/, '.') });
       }
     };
     add(this.inc()?.not_available);
