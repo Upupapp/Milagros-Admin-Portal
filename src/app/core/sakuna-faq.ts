@@ -217,6 +217,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         a: [
           'Not necessarily. A current readiness check does not certify that a resource is physically suitable, and a resource whose readiness is unknown is not available.',
           'Showing as available is not the same as being assigned: all resources and people are checked together when you dispatch. Resource units assigned to incidents are not a count of responders.',
+          'At the start of a shift, open Teams & assets: it lists the teams of all barangays. Press "Check teams for this shift", tick what was checked for each team, say who confirmed it and save them in one go.',
         ],
         where: 'Teams & assets, Dispatch',
       },

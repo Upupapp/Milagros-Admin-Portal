@@ -3468,7 +3468,7 @@ export class LiveCommandPage {
         this.intakeSource.set(v.intake.source);
       }
       if (v.resource) this.resourceFields.set(v.resource);
-      // Its teams have to be on the list: it opens on one barangay, and the check can't be moved to another.
+      // Its teams have to be on the list: one can be out on a dispatch by now, or taken off.
       const listed = new Set(this.shiftRows().map((r) => r.resource.id));
       if (v.shift && this.canCheckShift() && Object.keys(v.shift.ticks ?? {}).every((id) => listed.has(id))) {
         // Only what the person changed was kept, so it goes over the check as it opens now.
@@ -3841,7 +3841,7 @@ export class LiveCommandPage {
         this.eventFromAddress();
         void this.phaseTotals();
         await this.loadCases();
-      } else if (this.view === 'resources') await this.openOnResources(epoch);
+      } else if (this.view === 'resources') await this.openOnResources();
       if (epoch === this.epoch && this.typed.bringBack()) {
         this.formTouched = true;
         this.notice.set('What you typed before is back. Check it, then save it.');
@@ -4069,17 +4069,15 @@ export class LiveCommandPage {
   async loadResources(more = false) {
     const epoch = this.epoch,
       sequence = ++this.resourceSequence;
-    if (!this.barangayId()) return;
+    if (!this.barangayId() && !this.allBarangays()) return;
     this.busy.set(true);
     if (!more) this.resourcesLoading.set(true);
     if (this.resourcesSaid && this.error() === this.resourcesSaid) this.error.set('');
     this.resourcesSaid = '';
     try {
-      const r = await this.api.resources(
-        this.barangayId(),
-        more ? (this.resourceCursor() ?? undefined) : undefined,
-        this.controller?.signal,
-      );
+      const r = this.allBarangays()
+        ? { items: await this.everyTeam(), next_cursor: null }
+        : await this.api.resources(this.barangayId(), more ? (this.resourceCursor() ?? undefined) : undefined, this.controller?.signal);
       if (epoch === this.epoch && sequence === this.resourceSequence) {
         // S2.39: teams chosen from outside this barangay stay on the list.
         const kept = more ? [] : this.outsideChosen().filter((o) => !r.items.some((x) => x.resource.id === o.resource.id));
@@ -4155,27 +4153,34 @@ export class LiveCommandPage {
     if (lead) this.dispatchLead.set(lead);
   }
   /**
-   * QA (1 Dec 2026): the resources screen opens on the first barangay (A to Z) that has resources, not on an empty one.
-   * The server lists resources one service barangay at a time, so the barangays are read a few at a time until one has
-   * some; with none anywhere it stays on the first barangay and says so.
+   * 28 Dec 2026: Teams & assets opens on every team of the person's offices, not on one barangay's: who can go out is
+   * asked for the whole town first. Someone with one barangay gets that one.
    */
-  private async openOnResources(epoch: number) {
-    const all = this.context()?.barangays ?? [];
-    for (let i = 0; i < all.length; i += 6) {
-      const batch = all.slice(i, i + 6);
-      const pages = await Promise.all(batch.map((b) => this.api.resources(b.id, undefined, this.controller?.signal).catch(() => null)));
-      if (epoch !== this.epoch) return;
-      const at = pages.findIndex((p) => !!p?.items.length);
-      if (at >= 0) {
-        this.resourceSequence++;
-        this.barangayId.set(batch[at].id);
-        this.resources.set(pages[at]!.items);
-        this.resourcesAt.set(new Date().toISOString());
-        this.resourceCursor.set(pages[at]!.next_cursor);
-        return;
-      }
+  private openOnResources() {
+    const mine = this.context()?.barangays ?? [];
+    this.barangayId.set(mine.length === 1 ? mine[0].id : '');
+    return this.loadResources();
+  }
+  /** "All barangays" on Teams & assets; anywhere else no barangay means that none is chosen yet. */
+  readonly allBarangays = computed(() => this.view === 'resources' && !this.barangayId() && (this.context()?.barangays.length ?? 0) > 1);
+  /**
+   * Every team, by name. The server lists teams for one barangay: those that serve it and (`area: 'other'`) those that
+   * don't. Both lists to their last page are all of them; a page can be short, so only the cursor says when it ends.
+   */
+  private async everyTeam(): Promise<CommandResourceBundle[]> {
+    const any = this.context()!.barangays[0].id,
+      found = new Map<string, CommandResourceBundle>();
+    for (const area of [undefined, 'other'] as const) {
+      const read = new Set<string>();
+      let cursor: string | undefined;
+      do {
+        const page = await this.api.resources(any, cursor, this.controller?.signal, area);
+        for (const r of page.items) found.set(r.resource.id, r);
+        cursor = page.next_cursor && !read.has(page.next_cursor) ? page.next_cursor : undefined;
+        if (cursor) read.add(cursor);
+      } while (cursor);
     }
-    await this.loadResources();
+    return [...found.values()].sort((a, b) => a.resource.name.localeCompare(b.resource.name));
   }
   changeResourceBarangay(id: string) {
     this.barangayId.set(id);
@@ -5472,6 +5477,15 @@ export class LiveCommandPage {
   /** "Tawad and Bara": the barangays a team serves now. */
   servesWords(r: CommandResourceBundle): string {
     return listWords(r.resource.barangay_ids.map((id) => this.barangayName(id)));
+  }
+  /** The same for a row on Teams & assets, short when there are many: "all barangays", "12 barangays". */
+  servesShort(r: CommandResourceBundle, most = 3): string {
+    const ids = r.resource.barangay_ids,
+      all = this.context()?.barangays ?? [],
+      names = all.filter((b) => ids.includes(b.id)).map((b) => b.name);
+    if (names.length > 1 && this.municipal() && names.length === all.length) return 'all barangays';
+    // Staff of some barangays have no name for the others a team serves, so then it is only counted.
+    return ids.length > most || names.length < ids.length ? this.plural(ids.length, 'barangay', 'barangays') : listWords(names);
   }
   /** Adding a team, or a barangay to one, is a team edit: town-wide staff who can edit teams (the team page asks the same). */
   canServeHere() {
@@ -7214,16 +7228,24 @@ export class LiveCommandPage {
   readonly shiftTried = signal(false);
   readonly shiftResult = signal<{ saved: string[]; failed: string[] } | null>(null);
   /** Teams and assets on the list that can be checked now: one out on a dispatch is checked when it comes back. */
-  readonly shiftRows = computed(() => this.resources().filter((r) => !r.resource.reserved_quantity));
+  readonly shiftRows = computed(() =>
+    this.resources()
+      .filter((r) => !r.resource.reserved_quantity)
+      // Those that need a check stand first: the list can hold every team of the town.
+      .sort((a, b) => Number(a.readiness_current) - Number(b.readiness_current)),
+  );
   readonly shiftOut = computed(() => this.resources().filter((r) => r.resource.reserved_quantity > 0));
   readonly shiftOutNames = computed(() => listWords(this.shiftOut().map((r) => r.resource.name)));
   /** Who records readiness checks: Verify, for the whole municipality (edge matrix M13: Dispatch's button asks the same). */
   canCheckShift() {
     return this.municipal() && this.permission('Verify');
   }
-  /** Opens the shift check with the teams that need a check already ticked. */
+  /**
+   * Opens the shift check with nothing ticked (28 Dec 2026): a tick for what was checked ticks its team too, and on the
+   * list of every barangay the teams nobody checked would each have to be unticked before the check could be saved.
+   */
   openShift() {
-    this.shiftTicks.set(Object.fromEntries(this.shiftRows().map((r) => [r.resource.id, { ...SHIFT_TICK, on: !r.readiness_current }])));
+    this.shiftTicks.set({});
     this.shiftTried.set(false);
     this.shiftResult.set(null);
     this.shiftOpen.set(true);

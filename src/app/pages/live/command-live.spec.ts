@@ -3546,8 +3546,8 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       fixture.detectChanges();
     };
     await press('Check teams for this shift');
-    // It opens with the teams that need a check already ticked: nobody is asked about that.
-    expect(el.querySelector<HTMLInputElement>('.shiftname input')!.checked).toBe(true);
+    // It opens with nothing ticked, so nobody is asked about that.
+    expect(el.querySelector<HTMLInputElement>('.shiftname input')!.checked).toBe(false);
     expect(page.typed.leave()).toBe(true);
     const who = el.querySelector<HTMLInputElement>('.shift label.field input')!;
     who.value = 'Team leads, at the roll call';

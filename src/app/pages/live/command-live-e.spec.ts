@@ -666,7 +666,7 @@ describe('Test matrix E and flow improvements on Command & response', () => {
   });
 
   describe('FI-17: teams checked for the shift in one go', () => {
-    it('ticks the teams that need a check, names what is missing, then saves each check', async () => {
+    it('starts with nothing ticked, names what is missing, then saves each check', async () => {
       const s = await loaded(setup('resources'));
       const reload = vi.spyOn(s.page, 'loadResources').mockResolvedValue();
       s.page.resources.set([
@@ -675,8 +675,11 @@ describe('Test matrix E and flow improvements on Command & response', () => {
         team('c', { reserved_quantity: 1 }, { available_quantity: 0 }),
       ]);
       s.page.openShift();
-      expect(s.page.shiftChosen().map((r) => r.resource.id)).toEqual(['a']);
+      // Nobody has to untick the teams they didn't check: with every barangay's teams listed that can be a dozen.
+      expect(s.page.shiftChosen()).toEqual([]);
+      expect(s.page.shiftMissing()).toEqual(['Tick at least one team', 'Who confirmed it']);
       expect(s.page.shiftOutNames()).toBe('Sample Team C');
+      s.page.setShift('a', 'on', true);
       await s.page.saveShift();
       expect(s.api.readiness).not.toHaveBeenCalled();
       expect(s.page.error()).toContain('Who confirmed it');
@@ -1374,11 +1377,11 @@ describe('Edge cases N25 and N29 (25 Dec 2026): an incident’s step asks before
     expect(s.page.shiftOpen()).toBe(false);
     expect(s.page.shiftSource()).toBe('');
     await s.page.load();
-    // What was entered is over the check as it opens now: the teams that need a check are ticked.
+    // Only what was entered: team B was not touched, so it is not ticked.
     expect(s.page.shiftOpen()).toBe(true);
     expect(s.page.shiftSource()).toBe('Team leads, at the roll call');
     expect(s.page.shiftTick('a')).toEqual({ on: true, roster_checked: true, equipment_checked: false, comms_checked: false });
-    expect(s.page.shiftTick('b').on).toBe(true);
+    expect(s.page.shiftTick('b').on).toBe(false);
     expect(s.page.typed.dirty()).toBe(true);
     for (const id of ['a', 'b'])
       for (const k of ['roster_checked', 'equipment_checked', 'comms_checked'] as const) s.page.setShift(id, k, true);
@@ -1387,6 +1390,86 @@ describe('Edge cases N25 and N29 (25 Dec 2026): an incident’s step asks before
     expect(s.api.readiness).toHaveBeenCalledTimes(2);
     expect(s.page.shiftOpen()).toBe(false);
     expect(s.page.typed.dirty()).toBe(false);
+  });
+  describe('28 Dec 2026: Teams & assets on every barangay', () => {
+    type Rows = ReturnType<typeof team>[];
+    /** The server's two lists for one barangay (those that serve it, those that don't), in pages. */
+    const lists = (s: ReturnType<typeof setup>, serving: Rows[], other: Rows[]) =>
+      s.api.resources.mockImplementation(async (_b: string, cursor?: string, _s?: AbortSignal, area?: string) => {
+        const pages = area === 'other' ? other : serving,
+          at = Number(cursor ?? 0);
+        return { items: pages[at] ?? [], next_cursor: at + 1 < pages.length ? String(at + 1) : null };
+      });
+    const names = (s: ReturnType<typeof setup>) => s.page.resources().map((r) => r.resource.name);
+    it('opens on all teams, each once and by name, to the last page of both lists', async () => {
+      const s = setup('resources');
+      // A page can be empty and still have a next one.
+      lists(s, [[team('d')], [team('b')]], [[], [team('c'), team('b')], [team('a')]]);
+      await loaded(s);
+      expect(s.page.barangayId()).toBe('');
+      expect(s.page.allBarangays()).toBe(true);
+      expect(names(s)).toEqual(['Sample Team A', 'Sample Team B', 'Sample Team C', 'Sample Team D']);
+      expect(s.page.resourceCursor()).toBeNull();
+      expect(s.api.resources).toHaveBeenCalledTimes(5);
+    });
+    it('a cursor that repeats doesn’t read for ever', async () => {
+      const s = setup('resources');
+      s.api.resources.mockResolvedValue({ items: [team('a')], next_cursor: 'same' });
+      await loaded(s);
+      expect(names(s)).toEqual(['Sample Team A']);
+      expect(s.api.resources).toHaveBeenCalledTimes(4);
+    });
+    it('half a list is never shown as all: when the second list can’t be read the teams from before stay', async () => {
+      const s = setup('resources');
+      lists(s, [[team('a')]], [[team('b')]]);
+      await loaded(s);
+      s.api.resources.mockImplementation(async (_b: string, _c?: string, _s?: AbortSignal, area?: string) => {
+        if (area === 'other') throw new ApiError(503, 'UNAVAILABLE', 'x');
+        return { items: [team('a')], next_cursor: null };
+      });
+      await s.page.loadResources();
+      expect(names(s)).toEqual(['Sample Team A', 'Sample Team B']);
+      expect(s.page.error()).toContain('What you see is from');
+    });
+    it('one barangay lists its own teams, and All barangays brings everyone back', async () => {
+      const s = setup('resources');
+      lists(s, [[team('a')]], [[team('b')]]);
+      await loaded(s);
+      s.page.changeResourceBarangay('b1');
+      await until(() => !s.page.busy());
+      expect(names(s)).toEqual(['Sample Team A']);
+      s.page.changeResourceBarangay('');
+      await until(() => !s.page.busy());
+      expect(names(s)).toEqual(['Sample Team A', 'Sample Team B']);
+    });
+    it('someone with one barangay gets that one, with one read', async () => {
+      const s = setup('resources', ALL, { barangays: [BARANGAYS[1]] });
+      await loaded(s);
+      expect(s.page.barangayId()).toBe('b2');
+      expect(s.page.allBarangays()).toBe(false);
+      expect(s.api.resources).toHaveBeenCalledTimes(1);
+      expect(s.api.resources.mock.calls[0][3]).toBeUndefined();
+    });
+    it('the shift check takes the teams of every barangay, those that need a check first', async () => {
+      const s = setup('resources');
+      lists(s, [[team('a', {}, { readiness_current: true })]], [[team('b')]]);
+      await loaded(s);
+      s.page.openShift();
+      expect(s.page.shiftRows().map((r) => r.resource.id)).toEqual(['b', 'a']);
+      for (const k of ['roster_checked', 'equipment_checked', 'comms_checked'] as const) s.page.setShift('b', k, true);
+      s.page.shiftSource.set('Team leads, at the roll call');
+      s.api.readiness.mockResolvedValue({ id: 'b', version: 5 });
+      await s.page.saveShift();
+      expect(s.api.readiness.mock.calls.map((x) => x[0])).toEqual(['b']);
+      expect(s.page.shiftOpen()).toBe(false);
+    });
+    it('says which barangays a team serves, by name while they are few', async () => {
+      const s = await loaded(setup('resources'));
+      expect(s.page.servesShort(team('a'))).toBe('Tawad');
+      expect(s.page.servesShort(team('a', { barangay_ids: ['b1', 'b2'] }))).toBe('all barangays');
+      // One this person has no name for is counted, never shown as an id.
+      expect(s.page.servesShort(team('a', { barangay_ids: ['b2', 'b9'] }))).toBe('2 barangays');
+    });
   });
   it('P3-7 (26 Dec 2026): Reload resources that fails keeps the teams and says from when they are; another barangay’s never stand in', async () => {
     const s = await loaded(setup('resources')),
