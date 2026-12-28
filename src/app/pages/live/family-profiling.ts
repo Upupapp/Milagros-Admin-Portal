@@ -24,6 +24,7 @@ import { fileNameOf, saveBlob } from './export-buttons';
 import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
 import { exportFileName } from '../../core/file-names';
+import { WhoCanNote } from './who-can';
 
 /** Edge matrix I46 (24 Dec 2026): a reason in words, never a code; one this page has no words for reads as not allowed. */
 const reason = (code: string) => PROFILING_REASON[code] ?? 'not allowed for you here';
@@ -40,7 +41,7 @@ const refused = (start: string, e: ApiError) =>
  */
 @Component({
   selector: 'app-family-profiling',
-  imports: [PageFrame, Icon, AgeCards, RouterLink],
+  imports: [WhoCanNote, PageFrame, Icon, AgeCards, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="evacuee-monitoring" title="Evacuee family profiling" [live]="true"
       desc="The LGU's family profiling form, filled from a center's records.">
@@ -107,7 +108,7 @@ const refused = (start: string, e: ApiError) =>
           }
         </div>
         @if (!centreId()) {
-          <div class="empty"><span class="ring"><app-icon name="building" [size]="40" /></span>@if (noCentres()) { <h3>Nothing to fill in yet</h3><p role="status">No one is checked in at a center in your scope yet. The form fills from the families checked in at a center.</p>@if (checkIn(); as to) { <a class="btn small" [routerLink]="to">Check in a family</a> } } @else { <h3>Choose a center</h3><p>The people in its file will show here.</p> }</div>
+          <div class="empty"><span class="ring"><app-icon name="building" [size]="40" /></span>@if (noCentres()) { <div class="ewords"><h3>Nothing to fill in yet</h3><p role="status">No one is checked in at a center in your scope yet. The form fills from the families checked in at a center.</p></div>@if (checkIn(); as to) { <a class="btn small" [routerLink]="to">Check in a family</a> } } @else { <div class="ewords"><h3>Choose a center</h3><p>The people in its file will show here.</p></div> }</div>
         } @else if (summaryError()) {
           <p class="note bad" role="alert">{{ summaryError() }}</p>
         } @else if (loadingSummary() && !summary()) {
@@ -127,7 +128,7 @@ const refused = (start: string, e: ApiError) =>
               <!-- Nobody the person may see is present: no file can be made, so no tick and no button (QA follow-up). -->
               <p class="note warn" role="status">No one in your scope is recorded present here@if (s.withheld_families) {; the {{ s.withheld_families }} {{ s.withheld_families === 1 ? 'family' : 'families' }} there {{ s.withheld_families === 1 ? 'is' : 'are' }} outside your scope}. There is nothing to export.</p>
             } @else if (!canExport()) {
-              <p class="note warn" role="status">Downloading this file or printing the roster needs "Export reports" on Evacuee monitoring, which your access does not include. Who may export personal data is an LGU decision.</p>
+              <app-who-can tab="sakuna" item="Evacuee monitoring" action="Export reports" lead="You can see this list, but not download or print it, because it has personal details." verb="download it for you" orElse="the MDRRMO" />
             } @else if (!s.export.allowed && !s.export.needs_partial_confirmation) {
               <p class="note warn" role="status">The file cannot be made: {{ reasonsText(s.export.reasons) }}.</p>
             } @else {
@@ -179,7 +180,9 @@ const refused = (start: string, e: ApiError) =>
     .xls { width: var(--ctl-sm); height: var(--ctl-sm); border-radius: var(--r-sm); background: var(--brand-50); color: var(--brand-700); display: grid; place-items: center; font-size: var(--fs-2xs); font-weight: 600; }
     .rooms { list-style: none; margin: 0; padding: 0; }
     .rooms { display: flex; flex-wrap: wrap; gap: var(--s-2); } .rooms li { padding: var(--s-1) var(--s-3); border-radius: var(--r-pill); background: var(--paper); color: var(--text); font-size: var(--fs-sm); }
-    .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-3); padding-block: var(--s-8); text-align: center; }
+    /* 29 Dec 2026: in one row over the card; one under the other in the middle they left both sides of it blank. */
+    .empty { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-5); padding: var(--s-4); border-radius: var(--r-lg); background: var(--paper); }
+    .ewords { flex: 1 1 16rem; display: flex; flex-direction: column; gap: var(--s-1); }
     .empty h3, .empty p { margin: 0; } .empty p { color: var(--muted); }
     .ring { display: grid; place-items: center; width: 5.5rem; height: 5.5rem; margin: var(--s-2); border-radius: var(--r-pill); background: var(--brand-50); color: var(--brand); box-shadow: 0 0 0 10px var(--brand-wash); }
     .plain { margin: var(--s-1) 0 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-1); }

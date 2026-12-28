@@ -16,6 +16,7 @@ import { sectorFromLink } from '../../core/sectors';
 import { SectorClear } from '../sector-chips';
 import { toneOf } from '../../core/status';
 import { WaitingResidents } from '../../core/waiting-residents';
+import { WhoCanNote } from './who-can';
 
 /** Waiting for a decision: the server's open statuses (Pending Review, Resubmitted) and nothing decided yet. */
 const waits = (r: QueueRow) => !r.decided_at && /^(Pending Review|Resubmitted)$/.test(r.status);
@@ -35,7 +36,7 @@ const BANDS = [
  */
 @Component({
   selector: 'app-live-verification-queue',
-  imports: [PageFrame, RouterLink, Icon, ListState, CursorPager, SectorClear, BarangayPick],
+  imports: [PageFrame, RouterLink, Icon, ListState, CursorPager, SectorClear, BarangayPick, WhoCanNote],
   template: `
     <app-page-frame [tab]="tab" active="verification-queue" title="Verification queue" [desc]="desc" [live]="true" />
     <div class="bar rise">
@@ -73,7 +74,9 @@ const BANDS = [
     <section class="list stack rise d2" aria-labelledby="vq-h" [attr.aria-busy]="list.loading()">
       <h2 id="vq-h" class="sr-only">{{ heading() }}</h2>
       @if (undated) { <p class="muted">{{ undated }}</p> }
-      @if (!canVerify()) { <p class="muted">You can view the queue, but your access does not include: Verify.</p> }
+      @if (!canVerify()) {
+        <app-who-can tab="residents" item="Verification queue" action="Verify" lead="You can read this list, but not decide." verb="approve or reject a resident" orElse="the Punong Barangay, the Barangay Secretary or a Super Admin" />
+      }
       <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="the queue" [empty]="emptyText()" (retry)="list.retry()" />
       @if (list.items().length) {
         <ul class="cards" [attr.aria-label]="heading()">
@@ -114,7 +117,9 @@ const BANDS = [
     LIST_STYLES,
     `
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-    .bar .search { flex: 0 1 300px; }
+    /* 29 Dec 2026: one tidy row, as wide as the cards under it. */
+    .bar .search { flex: 1 1 14rem; } .bar app-barangay-pick { flex: 0 1 11rem; }
+    @media (max-width: 720px) { .bar app-barangay-pick, .bar .seg, .bar .seg button { flex: 1 1 auto; } }
     .bar .search input { min-height: var(--ctl-sm); border-radius: var(--r-sm); }
     .seg { display: inline-flex; align-items: center; gap: var(--s-0); min-height: var(--ctl-sm); padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); }
     .seg button { min-height: calc(var(--ctl-sm) - 2 * var(--s-0) - 2px); padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--slate); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }

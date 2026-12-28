@@ -45,7 +45,8 @@ type ReliefLink = { link: string[]; query: Record<string, string>; words: string
   template: `
     <section class="card others" aria-labelledby="rv-o"><details [open]="open()">
       <summary><h2 id="rv-o">Other records for Barangay {{ place() }}</h2></summary>
-      <ul class="parts">
+      <!-- Two columns that end at one line (28 Dec 2026): the long list of incidents with the short relief line under it, beside the other two. -->
+      <div class="parts"><ul>
         @if (canIncidents()) {
           <li>
             <div class="phead">
@@ -86,6 +87,45 @@ type ReliefLink = { link: string[]; query: Record<string, string>; words: string
             }
           </li>
         }
+        @if (reliefShown()) {
+          <li>
+            <div class="phead">
+              <b>Relief in this disaster</b>
+              @if (relief(); as p) {
+                @if (p.state === 'read') {
+                  <span class="fig">{{ p.value.families }} {{ p.value.families === 1 ? 'family' : 'families' }}</span>
+                }
+              }
+            </div>
+            @switch (relief().state) {
+              @case ('reading') {
+                <p class="muted">Reading…</p>
+              }
+              @case ('failed') {
+                <p class="muted">Couldn’t be read. <button type="button" class="linkbtn" (click)="readRelief()">Try again</button></p>
+              }
+              @case ('denied') {
+                <p class="muted">{{ denied }}.</p>
+              }
+              @default {
+                @if (reliefValue(); as r) {
+                  <p class="muted">
+                    @if (r.releases) {
+                      Handed out {{ r.releases }} {{ r.releases === 1 ? 'time' : 'times' }}
+                    } @else {
+                      <!-- D2 (25 Dec 2026): hand-outs are counted from the person's own warehouses; another office's may have given. -->
+                      {{ ownRelief() ? 'No relief handed out from your warehouses in this barangay for this disaster yet.' : 'No relief handed out in this barangay for this disaster yet.' }}
+                    }
+                  </p>
+                  @if (r.releases && reliefLink(); as l) {
+                    <a class="all" [routerLink]="l.link" [queryParams]="l.query">{{ l.words }}</a>
+                  }
+                }
+              }
+            }
+          </li>
+        }
+      </ul><ul>
         @if (canEvacuees()) {
           <li>
             <div class="phead">
@@ -150,45 +190,7 @@ type ReliefLink = { link: string[]; query: Record<string, string>; words: string
             }
           }
         </li>
-        @if (reliefShown()) {
-          <li>
-            <div class="phead">
-              <b>Relief in this disaster</b>
-              @if (relief(); as p) {
-                @if (p.state === 'read') {
-                  <span class="fig">{{ p.value.families }} {{ p.value.families === 1 ? 'family' : 'families' }}</span>
-                }
-              }
-            </div>
-            @switch (relief().state) {
-              @case ('reading') {
-                <p class="muted">Reading…</p>
-              }
-              @case ('failed') {
-                <p class="muted">Couldn’t be read. <button type="button" class="linkbtn" (click)="readRelief()">Try again</button></p>
-              }
-              @case ('denied') {
-                <p class="muted">{{ denied }}.</p>
-              }
-              @default {
-                @if (reliefValue(); as r) {
-                  <p class="muted">
-                    @if (r.releases) {
-                      Handed out {{ r.releases }} {{ r.releases === 1 ? 'time' : 'times' }}
-                    } @else {
-                      <!-- D2 (25 Dec 2026): hand-outs are counted from the person's own warehouses; another office's may have given. -->
-                      {{ ownRelief() ? 'No relief handed out from your warehouses in this barangay for this disaster yet.' : 'No relief handed out in this barangay for this disaster yet.' }}
-                    }
-                  </p>
-                  @if (r.releases && reliefLink(); as l) {
-                    <a class="all" [routerLink]="l.link" [queryParams]="l.query">{{ l.words }}</a>
-                  }
-                }
-              }
-            }
-          </li>
-        }
-      </ul></details>
+      </ul></div></details>
     </section>
   `,
   styles: [
@@ -200,11 +202,13 @@ type ReliefLink = { link: string[]; query: Record<string, string>; words: string
       summary::-webkit-details-marker { display: none; }
       summary::after { content: 'Show'; flex: none; font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); }
       details[open] > summary::after { content: 'Hide'; }
-      /* Side by side, one height a row; the last one takes the room left in its row, so there is no hole beside it. */
-      .parts { display: flex; flex-wrap: wrap; gap: var(--s-3); margin: var(--s-3) 0 0; padding: 0; list-style: none; }
-      .parts > li { flex: 1 1 13rem; display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); }
-      @media (max-width: 1180px) { .parts > li { flex-basis: calc(50% - var(--s-3)); } }
-      @media (max-width: 560px) { .parts > li { flex-basis: 100%; } }
+      /* 28 Dec 2026: a row each, what it is and how many at the left, the records beside it. As boxes in two columns their edges
+         never lined up, or the short one stood half empty. */
+      .parts { display: flex; flex-direction: column; margin: var(--s-3) 0 0; }
+      .parts > ul { display: contents; }
+      .parts li { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: 0 var(--s-6); min-width: 0; padding: var(--s-3) 0; border-top: 1px solid var(--line); list-style: none; }
+      .parts li > * { grid-column: 2; } .parts li > .phead { grid-area: 1 / 1 / span 8; align-self: start; }
+      @media (max-width: 760px) { .parts li { grid-template-columns: minmax(0, 1fr); } .parts li > *, .parts li > .phead { grid-area: auto / 1; } }
       .phead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); }
       .phead b { font-weight: 500; color: var(--ink); }
       .fig { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); white-space: nowrap; }

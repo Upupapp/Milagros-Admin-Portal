@@ -280,7 +280,7 @@ export const kindWords = (w: string[]) => w.map((k) => (k === 'dokyu' ? 'Dokyu r
     .lb { position: absolute; top: calc(-1 * var(--s-4)); transform: translateX(-50%); font-size: var(--fs-3xs); color: var(--text); white-space: nowrap; max-width: 7rem; overflow: hidden; text-overflow: ellipsis; }
     .lb.low { top: auto; bottom: calc(-1 * var(--s-4)); }
     .months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); font-size: var(--fs-3xs); color: var(--muted); text-align: center; }
-    .all { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); max-height: 9rem; overflow-y: auto; }
+    .all { position: relative; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); max-height: 9rem; overflow-y: auto; }
     .all li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); font-size: var(--fs-sm); }
     .k { flex: none; width: 10px; height: 10px; box-sizing: border-box; border: 2px solid; background: var(--white); }
   `,

@@ -117,7 +117,7 @@ const LABELS = {
     .from .hint { align-self: center; }
     .from:has(.hint) { align-items: center; }
     .from .note { flex: 1 1 100%; }
-    .start { flex: 1 1 20rem; max-width: 36rem; display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
+    .start { flex: 1 1 20rem; display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     .start select { min-height: var(--ctl); width: 100%; min-width: 0; padding: 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); color: var(--ink); font: inherit; font-size: var(--fs-md); text-overflow: ellipsis; }
     dl.sum { display: flex; flex-direction: column; gap: var(--s-2); margin: 0; }
     dl.sum div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); }

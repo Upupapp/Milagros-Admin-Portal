@@ -14,6 +14,7 @@ import { noAnswer } from '../../core/lost-answer';
 import { phaseTone } from '../../core/status';
 import { BackLink } from '../back-link';
 import { revealAlert } from '../reveal-alert';
+import { WhoCanNote } from './who-can';
 
 /**
  * One older-app (legacy) incident report, at `/sakuna/incident-reports/<id or ref>` (Sakuna v2 §2). Reads
@@ -24,7 +25,7 @@ import { revealAlert } from '../reveal-alert';
 @Component({
   selector: 'app-live-incident-legacy',
   host: { class: 'detail' },
-  imports: [BackLink, RouterLink, Icon, NotHere, ConfirmDialog],
+  imports: [WhoCanNote, BackLink, RouterLink, Icon, NotHere, ConfirmDialog],
   template: `
     <a class="back" appBackLink="/sakuna/incident-reports" #bk="back"><app-icon name="chevron" [size]="14" style="transform: rotate(180deg)" />{{ bk.label('Incident reports') }}</a>
     @if (missing()) {
@@ -88,8 +89,10 @@ import { revealAlert } from '../reveal-alert';
             @if (r.status !== 'Closed') { <button type="button" class="btn" [disabled]="busy()" (click)="ask(true)">Close</button> }
             @if (r.status === 'Closed') { <p class="muted">This report is closed.</p> }
           </div>
+        } @else if (r.status === 'Closed') {
+          <p class="muted">This report is closed.</p>
         } @else {
-          <p class="muted">Acknowledging or closing a report needs Respond on Incident reports, which your access does not include.</p>
+          <app-who-can tab="sakuna" item="Incident reports" action="Respond" [barangay]="r.barangay" lead="You can read this report, but not answer it." verb="acknowledge it and close it" orElse="the MDRRMO" />
         }
         @if (canCommand() && r.status !== 'Closed') {
           <p class="muted">To validate, dispatch and track a response, adopt this report into Command & response from its queue.

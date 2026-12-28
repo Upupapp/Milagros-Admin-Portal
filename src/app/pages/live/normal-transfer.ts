@@ -299,7 +299,10 @@ export class NormalTransferPage {
   memberName(id: string) {
     return this.model.current()?.display.members.find((member) => member.member_id === id)?.name ?? 'Someone no longer in this family';
   }
-  stateText = transferStateText;
+  /** Both centers read this page, so the sentence names them. */
+  stateText(state: TransferState, of: { source: { centre_label: string }; destination: { centre_label: string } }) {
+    return transferStateText(state, { from: of.source.centre_label, to: of.destination.centre_label });
+  }
   reasonText = transferReasonText;
   count = counterText;
   /**
@@ -347,9 +350,6 @@ export class NormalTransferPage {
       receive: 'Destination receipt recorded',
       cancel: 'Reservation cancelled',
     }[kind];
-  }
-  receiptState(state: TransferState) {
-    return transferStateText(state);
   }
   centreName(id: string) {
     const selection = this.model.selection() ?? this.model.receipt()?.selection;

@@ -10,7 +10,7 @@ import { recentAdmissions } from '../../core/command-admission-api';
 import { NormalTransferApi } from '../../core/normal-transfer-api';
 import { NormalTransferPage } from './normal-transfer';
 import type { Context } from '../../core/normal-transfer-types';
-import { arrivalByOthersText, transferReasonText } from '../../core/normal-transfer-presentation';
+import { arrivalByOthersText, transferReasonText, transferStateText } from '../../core/normal-transfer-presentation';
 const actor = { user_id: '00000000-0000-4000-8000-000000000080', person_id: 'generated-staff' };
 const person = (actions: string[]): Person => ({
   id: actor.person_id,
@@ -463,6 +463,18 @@ describe('normal transfer conflict card and reasons', () => {
     );
     expect(el.querySelector('app-admission-reference')).toBeNull();
     localStorage.clear();
+  });
+  it('says who does what next from where the reader is: the inbox of the new center, or the page both centers read (29 Dec 2026)', () => {
+    const both = { from: 'Sample Center A', to: 'Sample Center B' };
+    expect(transferStateText('reserved', 'arriving')).toBe(
+      'A place here is kept for them. They count at the other center until they leave it.',
+    );
+    expect(transferStateText('in_transit', 'arriving')).toBe('They are on their way here. Record their arrival when they come in.');
+    expect(transferStateText('reserved', both)).toBe(
+      'A place is kept for them at Sample Center B. They count at Sample Center A until they leave.',
+    );
+    expect(transferStateText('in_transit', both)).toContain('The staff at Sample Center B write down the arrival next');
+    expect(transferStateText('received', both)).toBe('They arrived at Sample Center B.');
   });
   it('keeps plain server wording and replaces office wording', () => {
     expect(transferReasonText({ code: 'ONE_SOURCE_ROOM_REQUIRED', detail: 'Choose one recorded source room' })).toBe(

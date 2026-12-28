@@ -2,6 +2,7 @@ import type { PermissionCatalog, PermissionCatalogTab } from '../app/core/admin-
 import { TABS, TAB_ITEMS, subSlug } from '../app/core/nav';
 import {
   SERVER_ADVISORY_ACTIONS,
+  SERVER_CASUALTY_ACTIONS,
   SERVER_DISASTER_ACTIONS,
   SERVER_EVACUEE_ACTIONS,
   SERVER_EVACUEE_WORK,
@@ -40,6 +41,9 @@ export function permissionCatalog(grant = true, revoke = true): PermissionCatalo
       ...SERVER_ADVISORY_ACTIONS,
       ...SERVER_EVACUEE_ACTIONS,
       ...SERVER_DISASTER_ACTIONS,
+      ...SERVER_CASUALTY_ACTIONS,
+      'Check dead and injured',
+      'Certify missing people',
       ...SERVER_EVACUEE_WORK,
       ...SERVER_RELIEF_ACTIONS,
     ]),

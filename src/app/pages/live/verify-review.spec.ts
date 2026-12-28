@@ -366,10 +366,10 @@ it('sends one decision request when Approve is clicked twice', async () => {
 it('shows the review hint while the attempt can be decided, and drops it once approved (E2E 11 Dec 2026)', async () => {
   const s = openForApproval(() => Promise.resolve());
   await until(() => !!s.text() && !!s.approve() && !s.approve().disabled);
-  expect(s.text()).toContain('Check the sectors against the ID and papers.');
+  expect(s.text()).toContain('Check them against the ID and papers.');
   s.approve().click();
   await until(() => s.text().includes('is now verified'));
-  expect(s.text()).not.toContain('Check the sectors');
+  expect(s.text()).not.toContain('Check them against the ID');
   expect(s.text().replace(/\s+/g, ' ')).toContain('Approved on 10 Dec 2026 by Synthetic verifier.');
 });
 

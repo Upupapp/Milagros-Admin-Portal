@@ -374,11 +374,17 @@ describe('canonical duplicate review and write recovery', () => {
       () => s.fixture.detectChanges(),
     );
     expect(el.querySelectorAll('.panel-head button')).toHaveLength(0);
-    expect(el.textContent).toContain('does not include Verify');
+    expect(el.textContent).toContain(
+      'You can read this pair, but not decide it. Who can join the accounts or keep them apart: the Super Admin.',
+    );
     expect(Array.from(el.querySelectorAll('.side a')).map((a) => a.getAttribute('href'))).toEqual([
       '/residents/resident/first',
       '/residents/resident/second',
     ]);
+    // A settled pair waits for nobody any more (28 Dec 2026).
+    s.page.detail.update((d) => ({ ...d!, status: 'settled' }));
+    s.fixture.detectChanges();
+    expect(el.textContent).not.toContain('Who can join the accounts or keep them apart');
   });
   it('retains malformed recovery data as a blocker instead of silently discarding possible writes', () => {
     expect(validDuplicatePending({ schema: 1, id: 'pair-a', action: 'same', version: 1 })).toBe(true);

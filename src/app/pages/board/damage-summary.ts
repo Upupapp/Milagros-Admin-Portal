@@ -175,7 +175,7 @@ export function summaryNeeds(rows: DamageAssessment[], agg: DamageAggregate) {
     .legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2) var(--s-6); font-size: var(--fs-sm); }
     .legend li { display: flex; align-items: center; gap: var(--s-2); } .legend i { flex: none; width: var(--s-3); height: var(--s-3); border-radius: var(--s-1); } .legend b { margin-left: auto; font-weight: 600; }
 
-    .scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+    .scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
     .bars li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s-3); align-items: center; min-height: var(--ctl-xl); font-size: var(--fs-md); } .bars li { break-inside: avoid; } .bars span { overflow-wrap: anywhere; }
     /* Two columns where the card has the page's width (under 1180px of window). */
     .bars { columns: 2 19rem; column-gap: var(--s-6); }

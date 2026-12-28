@@ -760,12 +760,12 @@ label.field > .req-mark {
 .segbar > .segmore .segmenu > :is(.on, [aria-pressed='true'], [aria-current='page']) .n {
   color: inherit;
 }
-/* On a phone a bar is one line that scrolls sideways; the joined look stays. */
+/* On a phone every option of a bar stays in sight (28 Dec 2026: a tab past the edge was never found): the bar takes a second line
+   where it has to, and each line's options share its width. Only a row of more than 8 (`many`) is one line that scrolls. */
 @media (max-width: 720px) {
-  .segbar {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
+  .segbar.chiprow:not(.many) {
+    flex-wrap: wrap !important;
+    overflow: visible;
   }
   /* No snapping here: it could pull the bar back from the chosen tab, which it is moved to when the page opens. */
   .segbar.chiprow {
@@ -774,13 +774,23 @@ label.field > .req-mark {
     mask-image: none;
     scroll-snap-type: none;
   }
-  .segbar > * {
+  .segbar.many > * {
     flex: none;
   }
-  /* A bar with a More menu wraps instead, so the open menu is never clipped. */
-  .segbar:has(.segmore) {
-    flex-wrap: wrap;
-    overflow: visible;
+  .segbar:not(.many, .fill) > * {
+    flex: 1 0 auto;
+    justify-content: center;
+  }
+  .segbar > .segmore > summary {
+    display: flex;
+    justify-content: center;
+  }
+}
+/* 28 Dec 2026: on a phone a page's sections stand a little closer, so four fit on one line instead of leaving one out of sight. */
+@media (max-width: 480px) {
+  .segbar > button,
+  .segbar > a {
+    padding: 0 var(--s-2);
   }
 }
 @media (max-width: 1279px) {
@@ -812,6 +822,13 @@ label.field > .req-mark {
 /* The green top without a label or a button: no empty box that takes room on a phone. */
 .banner > .wrap:empty {
   display: none;
+}
+/* The relief pages share one height for the green top, so their tabs never move. Without a button in it the text stands in the
+   middle, beside its icon (28 Dec 2026: its lower half was empty). */
+@media (min-width: 601px) {
+  .banner.steady .btext:not(:has(> .bact > :not(app-scope-note:empty))) > :not(.bact) {
+    transform: translateY(calc((var(--ctl) + var(--s-2) + var(--s-1)) / 2));
+  }
 }
 .viewrow > .vfields {
   display: flex;
@@ -966,7 +983,7 @@ main app-overview-block .body > .scroll-x {
 /* A list beside the record chosen in it (Ella, 27 Dec 2026: no dead space). Without a record, or with only a few rows, the rows
    stand side by side over the whole width and the record comes under them. A longer list is as tall as the record beside it and
    scrolls inside, so neither of the two leaves a blank corner. Pages mark it with `.split`, the list's rows are a `ul`. */
-main .split:has(> .split-list):not(:has(> .panel, > .split-panel)),
+main .split:has(> .split-list):not(:has(> .panel, > .split-panel, > .split-side)),
 main .split:has(> * > ul):not(:has(> .panel, > .split-panel)),
 main .split:has(> * > ul):not(:has(> * > ul > li:nth-child(5))) {
   grid-template-columns: minmax(0, 1fr);
@@ -988,6 +1005,12 @@ main .split:not(:has(> * > ul > li:nth-child(5))) > * > ul {
     flex: 1 1 0px;
     min-height: min(22rem, 100vh - 18rem);
     overflow-y: auto;
+    /* Holds the texts for screen readers in its rows: without it they made the page itself scroll on into nothing (28 Dec 2026).
+       Never taller than the window, and it stays in view while a longer record beside it is read: stretched to that record's
+       height, its rows ended high above a blank column (29 Dec 2026). */
+    position: sticky;
+    top: var(--s-3);
+    max-height: calc(100vh - 2 * var(--s-3));
   }
 }
 /* QA (10 Dec 2026): a button in a stacked column keeps its own width. Stretched across the card, a white button with

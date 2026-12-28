@@ -1784,6 +1784,24 @@ describe('center page: Readiness sends what Setup holds', () => {
       return { ...t, el, inside, insideHistory, two, setupRead, settle, again, seen, alerts, press };
     }
 
+    it('two columns share the height: Setup under Profile, or under Readiness where the manager’s card is missing (28 Dec 2026)', async () => {
+      const t = await open(),
+        page = t.fixture.componentInstance as any,
+        columns = () =>
+          Array.from(t.el.querySelectorAll('.ccol')).map((c) =>
+            Array.from(c.children).map((x) => words(x.querySelector('h2')).split(' ·')[0]),
+          );
+      expect(columns()).toEqual([
+        ['Profile', 'Setup'],
+        ['Readiness', 'Manager and approver'],
+      ]);
+      page.readiness.set(null);
+      page.readinessError.set('The people inside could not be read.');
+      t.fixture.detectChanges();
+      expect(columns()).toEqual([['Profile'], ['Readiness', 'Setup']]);
+      expect(t.el.querySelectorAll('[aria-labelledby="cp-setup"]').length).toBe(1);
+    });
+
     it('shows the center as it is now; what was read before stays while it reads', async () => {
       const t = await open(),
         before = t.seen(),
@@ -1943,6 +1961,25 @@ describe('center page: the team for an open disaster', () => {
       ['Open center teams', '/sakuna/disasters/d1/teams'],
       ['Name a team', '/sakuna/disasters/d2/teams'],
     ]);
+  });
+  it('28 Dec 2026: without a map pin the profile shows one line with its button, and the map once there is one', async () => {
+    const { page: p, fixture } = await setup();
+    const el = fixture.nativeElement as HTMLElement;
+    await until(
+      () => !!el.querySelector('.snone'),
+      () => fixture.detectChanges(),
+    );
+    expect(el.querySelector('.smap')).toBeNull();
+    const add = el.querySelector<HTMLButtonElement>('.snone button')!;
+    expect(add.textContent).toBe('Add the map pin');
+    const open = vi.spyOn(p, 'openBox').mockImplementation(() => undefined);
+    add.click();
+    expect(open).toHaveBeenCalledWith('profile');
+    const c = centre(2);
+    p.record.set({ ...c, state: { ...c.state, profile: { ...c.state.profile, latitude: 12.2, longitude: 123.5 } } } as any);
+    fixture.detectChanges();
+    expect(el.querySelector('.snone')).toBeNull();
+    expect(el.querySelector('.smap')!.getAttribute('aria-label')).toBe('Map around Sample center; location not confirmed');
   });
   it('shows no team bar to someone who can’t list disasters', async () => {
     const { DisastersApi } = await import('../../core/disasters-api');

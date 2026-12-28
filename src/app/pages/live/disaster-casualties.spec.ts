@@ -162,8 +162,8 @@ describe('the dead, injured and missing people of a disaster', () => {
       care: 'Rural Health Unit',
     });
     expect(body.client_uuid).toMatch(/^[0-9a-f-]{36}$/);
-    expect(s.text()).toContain('1 more still to be checked');
-    expect(s.text()).toContain('The Municipal Health Officer checks the dead and the injured.');
+    expect(s.text()).toContain('Still to check1');
+    expect(s.text()).toContain('Who can check it: the Municipal Health Officer or a Super Admin.');
   });
 
   describe('28 Dec 2026: only the papers that fit what happened', () => {
@@ -318,6 +318,12 @@ describe('the dead, injured and missing people of a disaster', () => {
     const s = await open(list([], { names: false }, { counts }));
     expect(s.text()).toContain('You see the numbers only.');
     expect(s.text()).not.toContain('Dumating');
+    expect(s.text()).toContain('Approved list');
+    // A barangay isn't sent the town's approved list, so no card says there is none (28 Dec 2026).
+    TestBed.resetTestingModule();
+    const own = await open(list([row()]), staff({ scope: ['Tawad'] }));
+    expect(own.text()).toContain('Still to check');
+    expect(own.text()).not.toContain('Approved list');
     TestBed.resetTestingModule();
     const t = await open(list([row()]));
     t.api.list.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'No answer'));

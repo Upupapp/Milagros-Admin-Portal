@@ -33,7 +33,7 @@ export interface BoardTab {
       </label>
     } @else {
     <!-- Live test L1.4 and L1.11 (25 Dec 2026): on a phone the bar wraps, so every tab is in sight and the page keeps the screen's width. -->
-    <nav class="btabs segbar" appChipRow [attr.aria-label]="label()">
+    <nav class="btabs segbar" [class.crowd]="tabs().length > 8" appChipRow [attr.aria-label]="label()">
       @for (t of shown(); track t.label) {
         @if (t.link) {
           <a [routerLink]="t.link" [queryParams]="t.query ?? null" [class.on]="t.value !== undefined && t.value === selected()" [attr.aria-current]="t.value !== undefined && t.value === selected() ? 'page' : null">{{ t.label }}@if (t.count !== undefined && t.count !== null) { <span class="n">{{ t.count }}</span> }</a>
@@ -61,6 +61,12 @@ export interface BoardTab {
     /* The bar's overflow stays open for the "More" menu, so on a phone its one line pushed the whole page wide (967 px in
        500): it wraps there instead, over the shared one-line rule (styles.css, .chiprow). */
     @media (max-width: 720px) { .btabs { flex-wrap: wrap !important; } }
+    /* 28 Dec 2026: on a common laptop a disaster's eleven tabs left two alone on a second line; a little closer they fit on one.
+       On a tablet they stand six to a line, on a phone three, and the last line's tabs share its whole width. */
+    .btabs.crowd { display: flex; } .btabs.crowd > * { flex: 1 0 auto; justify-content: center; }
+    @media (max-width: 1279px) { .btabs.crowd > * { flex: 1 1 calc(100% / 6 - var(--s-0)); } }
+    @media (max-width: 720px) { .btabs.crowd > * { flex-basis: calc(100% / 3 - var(--s-0)); } }
+    @media (min-width: 1280px) and (max-width: 1480px) { .btabs.crowd > * { padding: 0 calc(var(--s-1) + var(--s-0)); } }
   `,
 })
 export class BoardTabs {
@@ -105,7 +111,7 @@ export const BOARD_STYLES = `
   /* Ella (27 Dec 2026): a long list never runs past the panel beside it, which left a blank corner under the panel. The two cards are
      one height: the list's rows scroll inside their card, their headings stay in view, and a shorter list spreads its rows over it. */
   @media (min-width: 1101px) {
-    .bsplit:not(.few):has(> .bpanel) > .bcard:first-child > .scroll-x:has(> .blist) { flex: 1 1 0px; min-height: 22rem; overflow: auto; display: grid; }
+    .bsplit:not(.few):has(> .bpanel) > .bcard:first-child > .scroll-x:has(> .blist) { position: relative; flex: 1 1 0px; min-height: 22rem; overflow: auto; display: grid; }
     .bsplit:not(.few) > .bcard:first-child > .scroll-x > .blist thead th { position: sticky; top: 0; z-index: 1; background: var(--white); }
     .bsplit:not(.few) > .bpanel { position: static; align-self: stretch; } .bsplit:not(.few) > .bpanel > .bfoot:last-child { margin-top: auto; }
     .bsplit:not(.few) > .bpanel > .kvs { flex: 1 1 auto; } .bsplit:not(.few) > .bpanel > .kvs > div { justify-content: center; }

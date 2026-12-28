@@ -35,6 +35,12 @@ a {
   gap: var(--s-3);
   margin-bottom: var(--s-4);
 }
+/* 28 Dec 2026: the title and "Who can do what here" on one line. */
+.hwho {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
 .rhead h1 {
   margin: 0;
 }
@@ -139,8 +145,13 @@ a {
 /* 25 Dec 2026: two boxes in a row, so what is typed in them is read whole and a label keeps its star on its own line. */
 .grid4 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--s-3);
+}
+@media (max-width: 560px) {
+  .grid4 {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .grid3 {
   display: grid;
@@ -414,7 +425,6 @@ textarea.short {
   align-items: center;
   justify-content: center;
   gap: var(--s-2);
-  min-height: 24rem;
   height: 100%;
   text-align: center;
 }
@@ -429,41 +439,46 @@ textarea.short {
   margin: 0;
   color: var(--muted);
 }
+/* One under the other, each with its number, name and meaning on one line: they fill a card as tall as the list beside it
+   (29 Dec 2026: four in a row stood in the middle of a mostly blank card). */
 .rsteps {
+  flex: 1 1 auto;
   list-style: none;
   margin: var(--s-3) 0 0;
   padding: 0;
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
   gap: var(--s-2);
   text-align: left;
 }
 .rsteps li {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  padding: var(--s-3);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.5fr);
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+  padding: var(--s-3) var(--s-4);
   border-radius: var(--r-md);
   background: var(--brand-wash);
 }
 .rsteps .n {
-  width: var(--s-5);
-  height: var(--s-5);
+  width: var(--ctl);
+  height: var(--ctl);
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: var(--white);
-  font-size: var(--fs-xs);
-  color: var(--muted);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--brand-700);
 }
 .rsteps b {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-md);
   font-weight: 500;
 }
 .rsteps small {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 /* A chosen center beside the list: its summary goes above the sections when the right side is narrow. */
@@ -490,8 +505,13 @@ textarea.short {
   .rlist {
     min-height: 0;
   }
-  .rsteps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 600px) {
+  .rsteps li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .rsteps small {
+    grid-column: 2;
   }
 }
 /* Readiness checklist (owner, 15 Dec 2026): each room fact is a tick box; ticked is yes, unticked is no, untouched stays unknown. */

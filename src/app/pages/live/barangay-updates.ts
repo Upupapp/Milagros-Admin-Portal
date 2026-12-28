@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { AccessService, can } from '../../core/access';
 import { ApiError } from '../../core/api-client';
@@ -16,6 +17,7 @@ import { BarangayIds } from '../../core/incident-register-api';
 import { tabByKey } from '../../core/nav';
 import { RemoteList } from '../../core/remote-list';
 import { PageFrame } from '../page-frame';
+import { WhoDoesList } from '../who-does';
 import { LiveBarangayUpdatePage } from './barangay-update-page';
 import { BarangayUpdateForm } from './barangay-update-form';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
@@ -46,7 +48,7 @@ const KIND_ICON: Record<UpdateKind, string> = {
  */
 @Component({
   selector: 'app-live-barangay-updates',
-  imports: [PageFrame, ListState, CursorPager, BarangayUpdateForm, LiveBarangayUpdatePage],
+  imports: [NgTemplateOutlet, PageFrame, ListState, CursorPager, BarangayUpdateForm, LiveBarangayUpdatePage, WhoDoesList],
   template: `
     <app-page-frame [tab]="tab" active="barangay-updates" title="Barangay updates" [desc]="desc" [live]="true"
       [action]="canSubmit() && !sending() ? 'Send an update' : ''" (act)="sending.set(true); notice.set('')" />
@@ -57,6 +59,9 @@ const KIND_ICON: Record<UpdateKind, string> = {
       <section class="waiting rise" aria-labelledby="bu-wait">
         <span class="wcount" aria-hidden="true">{{ waiting().length }}{{ waitingMore() ? '+' : '' }}</span>
         <h2 id="bu-wait">Waiting for your decision<span class="sr-only">: {{ waiting().length }}{{ waitingMore() ? ' or more' : '' }}</span></h2>
+        @if (waiting().length > 3 || waitingMore()) {
+          <button type="button" class="filter" (click)="showPending()">Show all pending</button>
+        }
         <ul>
           @for (w of waiting().slice(0, 3); track w.id) {
             <li>
@@ -65,9 +70,6 @@ const KIND_ICON: Record<UpdateKind, string> = {
             </li>
           }
         </ul>
-        @if (waiting().length > 3 || waitingMore()) {
-          <button type="button" class="filter" (click)="showPending()">Show all pending</button>
-        }
       </section>
     }
 
@@ -117,13 +119,24 @@ const KIND_ICON: Record<UpdateKind, string> = {
             }
           </div>
         }
+        @if (!whoBeside()) { <ng-container [ngTemplateOutlet]="who" /> }
       </section>
       @if (selected(); as id) {
-        <aside class="split-panel" #panel aria-label="The chosen update">
-          <app-live-barangay-update [updateId]="id" [panel]="true" (decided)="decided()" />
-        </aside>
+        <div class="split-side">
+          <aside class="split-panel" #panel aria-label="The chosen update">
+            <app-live-barangay-update [updateId]="id" [panel]="true" (decided)="decided()" />
+          </aside>
+          @if (whoBeside()) { <ng-container [ngTemplateOutlet]="who" /> }
+        </div>
       }
     </div>
+    <!-- 28 Dec 2026: a tester sent an update and waited for a button that only somebody else has. -->
+    <ng-template #who>
+      <section class="whodoes" aria-labelledby="bu-who">
+        <h3 id="bu-who">Who does what</h3>
+        <app-who-does-list tab="residents" page="barangay-updates" [opening]="false" [short]="true" />
+      </section>
+    </ng-template>
   `,
   styles:
     LIST_STYLES +
@@ -133,11 +146,15 @@ const KIND_ICON: Record<UpdateKind, string> = {
     h2, h3, ul, p { margin: 0; }
     /* Owner (11 Dec 2026): the status picker spreads its options evenly across the list's width. */
     .split-list > .seg { display: flex; } .split-list > .seg button { flex: 1; }
+    .split-list { align-self: stretch; }
     .waiting { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-2) var(--s-3); border: 1px solid var(--gold-300); border-radius: var(--r-lg); background: var(--gold-50); color: var(--gold-800); }
     .waiting h2 { font-size: var(--fs-sm); font-weight: 600; }
     .wcount { display: flex; align-items: center; justify-content: center; min-width: var(--ctl-sm); height: var(--ctl-sm); padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--gold); color: var(--white); font-size: var(--fs-sm); font-weight: 600; }
-    .waiting ul { flex: 1 1 320px; display: flex; flex-direction: column; gap: var(--s-1); padding: 0; list-style: none; }
-    .waiting li { display: flex; align-items: center; gap: var(--s-2); }
+    .waiting > .filter { margin-left: auto; }
+    /* 29 Dec 2026: two or three stand in equal tiles under the heading, each with its own button, instead of short lines beside an empty half. */
+    .waiting ul { flex: 1 1 320px; display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0; list-style: none; } .waiting:has(li:nth-child(2)) ul { flex-basis: 100%; }
+    .waiting li { flex: 1 1 15rem; min-width: 0; display: flex; align-items: center; gap: var(--s-2); }
+    .waiting li:not(:only-child) { padding: var(--s-1) var(--s-2) var(--s-1) var(--s-3); border-radius: var(--r-md); background: var(--white); }
     .wtext { flex: 1; min-width: 0; font-size: var(--fs-xs); }
     .waiting .btn.small { min-height: var(--ctl-sm); }
     .kinds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-3); }
@@ -156,13 +173,21 @@ const KIND_ICON: Record<UpdateKind, string> = {
     .count { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     .timeline { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--white); overflow: hidden; }
     .timeline ul { gap: 0; }
+    .whodoes { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--white); }
+    .whodoes h3 { font-size: var(--fs-md); font-weight: 600; }
+    /* Under a short list it fills the column; with a longer list it stands under the chosen update, so neither side ends far above
+       the other. On a narrow screen it always comes last. */
+    .split-side { position: sticky; top: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; max-height: calc(100vh - 2 * var(--s-3)); }
+    .split-side .split-panel { position: relative; top: auto; flex: 0 1 auto; min-height: 0; max-height: none; }
+    .split-side .whodoes { flex: none; }
+    @media (max-width: 1000px) { .split-side { display: contents; } .split-side .whodoes { order: 1; } }
     .day { padding: var(--s-1) var(--s-3); background: var(--brand-wash); font-size: var(--fs-xs); font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
     .row { display: flex; align-items: center; gap: var(--s-2); width: 100%; padding: var(--s-2) var(--s-3); border: 0; border-bottom: 1px solid var(--line); background: var(--white); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
     .row:hover { background: var(--brand-wash); }
     .row.on { background: var(--brand-wash); box-shadow: inset 3px 0 0 var(--brand); }
     .rtext { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-    .rtitle { font-size: var(--fs-sm); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .rsub { font-size: var(--fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rtitle { font-size: var(--fs-sm); font-weight: 500; overflow-wrap: anywhere; }
+    .rsub { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
     @media (max-width: 720px) { .kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   `,
 })
@@ -278,6 +303,8 @@ export class LiveBarangayUpdates {
     void this.loadWaiting();
   }
 
+  /** "Who does what" stands beside the list, under the chosen update, once the list is longer than that update. */
+  protected readonly whoBeside = computed(() => !!this.selected() && this.list.items().length > 3);
   /** The rows by the day they were sent (the list is newest first). */
   protected readonly days = computed(() => {
     const out: { day: string; items: BarangayUpdate[] }[] = [];
@@ -298,8 +325,15 @@ export class LiveBarangayUpdates {
   );
   sent(u: BarangayUpdate) {
     this.sending.set(false);
-    this.notice.set(kindLabel(u.kind) + ' sent for ' + barangayName(u.barangay) + '. It is waiting for review.');
-    this.toasts.success(kindLabel(u.kind) + ' sent for ' + barangayName(u.barangay) + '.');
+    this.notice.set(
+      kindLabel(u.kind) +
+        ' update sent for ' +
+        barangayName(u.barangay) +
+        '. Somebody else has to approve it now. It is open below, with who can do that.',
+    );
+    this.toasts.success(kindLabel(u.kind) + ' update sent for ' + barangayName(u.barangay) + '. Somebody else approves it next.');
+    // Its own page says who approves it, so it is the one that is open.
+    this.selected.set(u.id);
     void this.list.reload();
     void this.loadWaiting();
   }

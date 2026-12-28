@@ -83,7 +83,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'Search and narrow the list',
       target: 'app-live-resident-registry .toolbar',
-      body: 'Search by name or resident number. Show everyone, registered residents or household members, and narrow by status or barangay. Export CSV or PDF saves the list as shown.',
+      body: 'Search by name or resident number, and narrow by status or barangay. Above it, show everyone, registered residents or household members. Export CSV or PDF saves the list as shown.',
     },
     {
       title: 'The list',
@@ -373,7 +373,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'The list',
       target: 'app-live-households ul.cards',
-      body: 'Each household with its head and barangay. The dots show how many people live there.',
+      body: 'Each household with its head and barangay. The small number says how many more people live there.',
     },
     {
       title: 'The selected household',
@@ -400,7 +400,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'The updates',
       target: 'app-live-barangay-updates section.split-list',
-      body: 'Filter by status: All, Pending Review, Approved or Rejected. Updates are grouped by day. Click one to see it, then approve or reject it.',
+      body: 'Filter by status: All, Pending Review, Approved or Rejected. Updates are grouped by day. Click one to see it and who can approve it: never the person who sent it.',
     },
     {
       title: 'Send an update',

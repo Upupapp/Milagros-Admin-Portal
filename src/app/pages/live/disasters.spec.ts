@@ -589,9 +589,13 @@ describe('Sakuna step 2: Disasters', () => {
     const s = await setup({ url: '/sakuna/disasters/d1', who: person({ 'Incident reports': ['View'] }) });
     s.register.list.mockRejectedValue(new ApiError(403, 'NO_ACCESS', 'No access'));
     await s.page.loadIncidents();
-    const card = () => s.el().querySelector('[aria-labelledby="dz-map-h"]')!;
-    expect(card().textContent).toContain('Not in your access.');
-    expect(card().textContent).not.toContain('Try again');
+    await until(() => !s.el().querySelector('[aria-labelledby="dz-map-h"]'));
+    // Said once, in the incidents card, with whom to ask: no empty map and no empty pipeline beside it (28 Dec 2026).
+    const card = s.el().querySelector('[aria-labelledby="dz-inc-h"]')!;
+    expect(card.textContent).toContain('Incident figures need Incident reports access. Ask the Super Admin for it.');
+    expect(card.textContent).not.toContain('Try again');
+    expect(s.el().querySelector('[aria-labelledby="dz-pipe-h"]')).toBeNull();
+    expect(s.text().split('Incident figures need').length).toBe(2);
   });
 
   it('says what is missing when the person cannot see damage or incidents', async () => {
@@ -603,11 +607,12 @@ describe('Sakuna step 2: Disasters', () => {
     expect(s.el().querySelector('#dz-level-edit')).toBeNull();
     // Without the list in access nothing is read, and no card links to it.
     expect(s.register.list).not.toHaveBeenCalled();
-    expect(s.el().querySelector('.cards4 a')).toBeNull();
+    // 29 Dec 2026: figures this person may not see are left out; four cards that only said so told nobody anything.
+    expect(s.el().querySelector('.cards4')).toBeNull();
     // Without Damage & needs there is no Affected people tab, and the old ?tab=affected opens Response.
     expect(Array.from(s.el().querySelectorAll('.btabs a')).map((a) => a.textContent!.trim())).not.toContain('Affected people');
     await s.go('/sakuna/disasters/d1?tab=affected');
-    expect(s.text()).toContain('Incidents during this disaster');
+    expect(s.text()).toContain('Incidents linked to this disaster');
   });
 
   it('says when the next SitRep of each open disaster is due, and when it is overdue', async () => {
@@ -773,6 +778,12 @@ describe('Sakuna step 2: Disasters', () => {
     expect(cards[2]).toContain('Responding1');
     // Advisories carry no disaster link yet: every advisory in effect is listed, and the page says so.
     expect(cards[3]).toContain('Advisories in effect2All in effect now, not by disaster');
+    // 29 Dec 2026: beside each figure stand the places it counts, and they add up to it.
+    const places = Array.from(s.el().querySelectorAll('.cards4 app-kpi-card')).map((c) =>
+      Array.from(c.querySelectorAll('.kr')).map((r) => r.textContent!.replace(/\s+/g, ' ').trim()),
+    );
+    expect(places).toEqual([['Bangad2'], ['Bangad2'], ['Bangad1'], expect.any(Array)]);
+    expect(places[3].length).toBeGreaterThan(0);
     expect(s.text()).toContain('Sample flood advisory');
     expect(s.text()).toContain('Sample heat advisory');
     expect(s.text()).toContain('Advisories aren’t linked to a disaster yet; these are all the advisories in effect now.');
@@ -801,6 +812,18 @@ describe('Sakuna step 2: Disasters', () => {
     expect(link('Publish an advisory')!.getAttribute('href')).toBe(
       '/sakuna/advisories-and-alerts/compose?disaster=Sample%20typhoon&event=d1',
     );
+  });
+
+  it('28 Dec 2026: without one place to show there is no empty map, and the pipeline says so', async () => {
+    const s = await setup({
+      url: '/sakuna/disasters/d1',
+      linked: [linkedRow('c4', 'received', { location: null }), linkedRow('c5', 'closed', { location: null })],
+      who: person({ 'Reports & executive': ['View'], 'Incident reports': ['View'], 'Command & response': ['View'] }),
+    });
+    await until(() => s.text().includes('IR-2026-0436'));
+    expect(s.el().querySelector('app-incident-map')).toBeNull();
+    expect(s.text()).toContain('No linked incident has a location, so there is no map.');
+    expect(s.el().querySelector('.rgrid')!.classList).toContain('one');
   });
 
   it('Edge cases L9: a report already found a duplicate is not counted as awaiting validation', async () => {

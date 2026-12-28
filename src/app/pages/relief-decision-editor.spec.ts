@@ -648,7 +648,9 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement,
       box = el.querySelector('.makeup')!;
-    expect(box.textContent).toContain('Waiting for a second person to approve');
+    // The one who may approve it reads that it is their turn, not that it waits for somebody (28 Dec 2026).
+    expect(box.textContent).toContain('Your turn: approve or refuse it');
+    expect(box.textContent).not.toContain('Waiting for a second person');
     // It was asked for, not approved: the card must not say both (26 Dec 2026).
     expect(el.querySelector('.saved-decision .pill')!.textContent).toBe('Not approved yet');
     expect(el.querySelector('.saved-decision dl')!.textContent).toContain('Asked for a make-up pack');
@@ -705,6 +707,13 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
     fixture.detectChanges();
     expect(box().textContent).toContain('Waiting for a second approver');
     expect(box().querySelectorAll('button').length).toBe(0);
+    // 28 Dec 2026: on the request's page the step says who approves it, so it isn't said again here; whoever can keeps the buttons.
+    fixture.componentRef.setInput('embedded', true);
+    fixture.detectChanges();
+    expect(box()).toBeNull();
+    fixture.componentRef.setInput('makeUpApprover', true);
+    fixture.detectChanges();
+    expect(box().querySelectorAll('button').length).toBe(2);
   });
 });
 

@@ -67,6 +67,7 @@ import { ActionRail, type RailAction } from '../action-rail';
 import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerability-api';
 import { textHas } from '../../core/text-match';
 import { BackLink } from '../back-link';
+import { WhoCanNote } from './who-can';
 
 /** "Still needed: full name and relationship to the head." */
 const stillNeeded = (list: string[]) =>
@@ -103,6 +104,7 @@ const stillNeeded = (list: string[]) =>
     MemberRow,
     NeedLegend,
     ActionRail,
+    WhoCanNote,
   ],
   styles: [
     SPLIT_STYLES,
@@ -170,7 +172,10 @@ const stillNeeded = (list: string[]) =>
     .counts .ks { display: flex; flex-direction: column; text-align: right; white-space: nowrap; }
     .counts .ks span { color: var(--slate); }
     @container (max-width: 340px) { .counts .ks { display: none; } }
-    .counts li:last-child:nth-child(odd) { grid-column: span 2; }
+    /* 29 Dec 2026: three stand side by side, each breakdown under its figure. The third one alone took a whole, mostly empty line. */
+    .counts.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .counts.three li { flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--s-0); }
+    .counts.three .ks { text-align: left; }
     .counts b { font-size: var(--fs-2xl); font-weight: 600; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
     .counts span { font-size: var(--fs-xs); color: var(--muted); }
     .counts li.alert { background: var(--gold-50); } .counts li.alert b { color: var(--gold-800); }
@@ -202,7 +207,7 @@ const stillNeeded = (list: string[]) =>
     .mfind { height: var(--ctl-sm); padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); font: inherit; font-size: var(--fs-xs); }
     .mtable { --mcols: var(--ctl-lg) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.3fr) calc(var(--ctl-xl) * 1.2) calc(var(--ctl-xl) * 2.8); }
     .mtable.withneeds { --mcols: var(--ctl-lg) minmax(0, 2fr) minmax(0, 1fr) calc(var(--ctl-sm) * 3 + var(--s-1) * 2) minmax(0, 1.3fr) calc(var(--ctl-xl) * 1.2) calc(var(--ctl-xl) * 2.8); }
-    .mtable.many { max-height: calc(var(--s-8) * 14); overflow-y: auto; }
+    .mtable.many { position: relative; max-height: calc(var(--s-8) * 14); overflow-y: auto; }
     .mhead { display: grid; grid-template-columns: var(--mcols); gap: var(--s-3); padding: 0 var(--s-1) var(--s-1); font-size: var(--fs-3xs); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
     .mtable.many .mhead { position: sticky; top: 0; z-index: 1; background: var(--white); }
     .mlist { list-style: none; margin: 0; padding: 0; }
@@ -212,8 +217,9 @@ const stillNeeded = (list: string[]) =>
     .addbar:hover { background: var(--white); }
     .mfoot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); font-size: var(--fs-xs); }
     @media (max-width: 1100px) { .top { grid-template-columns: minmax(0, 1fr); } }
-    @media (max-width: 1280px) { .hcard { grid-template-columns: fit-content(calc(var(--ctl-xl) * 10)) minmax(calc(var(--ctl-xl) * 4), 1fr); } .hcard .pbanner { grid-column: 1 / -1; max-width: none; } }
-    @media (max-width: 900px) { .hcard { grid-template-columns: minmax(0, 1fr); } .pbanner { max-width: none; } }
+    /* 29 Dec 2026: up to three pictures stay beside the counts; more take a line of their own and share its whole width. */
+    @media (max-width: 1280px) { .hcard:not(.fewpics) { grid-template-columns: fit-content(calc(var(--ctl-xl) * 10)) minmax(calc(var(--ctl-xl) * 4), 1fr); } .hcard:not(.fewpics) .pbanner { grid-column: 1 / -1; max-width: none; } .hcard:not(.fewpics) .pt { flex: 1 0 calc(var(--ctl-xl) * 1.5); } }
+    @media (max-width: 900px) { .hcard, .hcard:not(.fewpics) { grid-template-columns: minmax(0, 1fr); } .pbanner { max-width: none; } .hcard .pt { flex: 1 0 calc(var(--ctl-xl) * 1.5); } }
     @media (max-width: 760px) { .mhead { display: none; } }
     .fam-h { margin: var(--s-2) 0 0; font-size: var(--fs-sm); font-weight: 600; }
     .homes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
@@ -223,13 +229,19 @@ const stillNeeded = (list: string[]) =>
     .htiles b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); font-weight: 500; }
     .htiles .k { font-size: var(--fs-3xs); color: var(--muted); }
     .htiles .upd { margin: 0; }
+    .grid > .choice { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-4); } .grid > .choice .muted { flex: 1 1 18rem; font-size: var(--fs-xs); }
+    .panel-body .htiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } .panel-body > .grow, .panel-body > .grow > .htiles { flex: 1 0 auto; }
     @media (max-width: 1100px) {
-      .side { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); align-items: start; }
+      .side { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+      .side .tiles { flex: 1; }
       .htiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
     @media (max-width: 720px) {
       .r1, .apbody { grid-template-columns: minmax(0, 1fr); }
+      /* 28 Dec 2026: beside the word "Home" the tiles were so narrow that "Not recorded" was cut off. */
+      .homes h2 { flex: 1; } .htiles { order: 1; flex: 1 1 100%; } .htiles b { overflow: visible; white-space: normal; }
     }
+    @media (max-width: 480px) { .htiles, .panel-body .htiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   `,
   ],
   template: `
@@ -254,7 +266,7 @@ const stillNeeded = (list: string[]) =>
           @if (d.head && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', d.head.account_id]">Open the head of household</a> }
           <a class="link" [routerLink]="['/residents/household', d.id]">Open the full household page</a>
         </div>
-        @if (!canEdit()) { <p class="muted" style="margin: 0; font-size: var(--fs-xs)">Read-only. Correcting these details needs Edit on Households.</p> }
+        @if (!canEdit()) { <ng-container [ngTemplateOutlet]="readOnly" /> }
         @if (saved()) { <p class="did-note" role="status">{{ saved() }}</p> }
         @if (failed()) { <p class="note" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert" data-reveal tabindex="-1">{{ failed() }}</p> }
       </div>
@@ -277,6 +289,10 @@ const stillNeeded = (list: string[]) =>
             @if (canEdit() && first && d.families.length && (editing() === 'member' || editing() === 'add')) { <ng-container [ngTemplateOutlet]="memberForm" /> }
           </section>
         }
+        <!-- 29 Dec 2026: the home itself (its walls, water and power count on a disaster day); the panel ended in a blank corner here. -->
+        @if (editing() !== 'home') {
+          <section class="stack fam grow" style="gap: var(--s-2)" aria-label="Home"><h3>Home</h3><ng-container [ngTemplateOutlet]="homeList" /></section>
+        }
         <ng-container [ngTemplateOutlet]="removeDialog" />
       </div>
     } @else {
@@ -285,7 +301,7 @@ const stillNeeded = (list: string[]) =>
         <a class="back" appBackLink="/residents/households" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label('Households') }}</a>
         <!-- Proposal A (owner, 10 Dec 2026): the head card with every member's photo beside it, one size and spacing for any
              count, the Add slot last; past five slots the strip scrolls sideways. -->
-        <div class="card hcard">
+        <div class="card hcard" [class.fewpics]="portraits().length + (canEdit() && d.families.length > 0 ? 1 : 0) <= 3">
           <app-family-head class="hhead" [level]="1" headingId="hh-h" [title]="(d.families[0]?.family_name || d.head?.name) + ' household'" [pill]="headPill()" [sub]="subline()">
             <div acts class="acts">
               @if (d.head && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', d.head.account_id]">Open the head of household</a> }
@@ -293,10 +309,11 @@ const stillNeeded = (list: string[]) =>
               @if (canEdit()) { <button type="button" class="btn small" [disabled]="busy()" (click)="editHome()">Edit the household</button> }
               @if (canEdit() && d.families.length) { <button type="button" class="btn small primary" [disabled]="busy()" (click)="addMember()">Add a member</button> }
             </div>
+            @if (!canEdit()) { <div class="wide"><ng-container [ngTemplateOutlet]="readOnly" /></div> }
             @if (saved()) { <p class="did-note wide" role="status">{{ saved() }}</p> }
             @if (failed()) { <p class="note wide" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert" data-reveal tabindex="-1">{{ failed() }}</p> }
           </app-family-head>
-          <ul class="counts" aria-label="Counts">
+          <ul class="counts" [class.three]="counts().length === 3" aria-label="Counts">
             @for (t of counts(); track t.label) { <li [class.alert]="t.alert && t.n !== 0"><span class="kv"><b>{{ t.n + ' ' }}</b><span>{{ t.label }}</span></span>@if (t.side) {
                   <span class="ks">
                     @for (l of t.side.split(' · '); track $index) { <span>{{ l }}</span> }
@@ -440,21 +457,30 @@ const stillNeeded = (list: string[]) =>
 
         <section class="card homes" aria-labelledby="hm-h">
           <h2 id="hm-h">Home</h2>
-          <ul class="htiles">
-            @for (t of homeStrip(); track t.key) {
-              <li [class.blank]="!t.full" [title]="t.label + ': ' + (t.full || 'Not recorded')">
-                <app-icon [name]="t.icon" [size]="16" />
-                <b aria-hidden="true">{{ t.short }}</b><span class="k" aria-hidden="true">{{ t.label }}</span>
-                <span class="sr-only">{{ t.label }}: {{ t.full || 'Not recorded' }}</span>
-                @if (updated().has('info:' + t.key)) { <span class="pill tone-gold upd">Updated</span> }
-              </li>
-            }
-          </ul>
+          <ng-container [ngTemplateOutlet]="homeList" />
           @if (canEdit()) { <button type="button" class="link" (click)="editHome()" aria-label="Edit the household's home details">Edit</button> }
         </section>
         <ng-container [ngTemplateOutlet]="removeDialog" />
       </div>
     }
+
+    <ng-template #homeList>
+      <ul class="htiles">
+        @for (t of homeStrip(); track t.key) {
+          <li [class.blank]="!t.full" [title]="t.label + ': ' + (t.full || 'Not recorded')">
+            <app-icon [name]="t.icon" [size]="16" />
+            <b aria-hidden="true">{{ t.short }}</b><span class="k" aria-hidden="true">{{ t.label }}</span>
+            <span class="sr-only">{{ t.label }}: {{ t.full || 'Not recorded' }}</span>
+            @if (updated().has('info:' + t.key)) { <span class="pill tone-gold upd">Updated</span> }
+          </li>
+        }
+      </ul>
+    </ng-template>
+
+    <!-- Somebody without the right to change it reads why there is no button, and who can (28 Dec 2026). -->
+    <ng-template #readOnly>
+      <app-who-can tab="residents" item="Households" action="Edit" [barangay]="h()!.barangay" lead="You can read this household, but not change it." verb="correct it" orElse="the Super Admin" />
+    </ng-template>
 
     <ng-template #homeForm>
       <form class="stack" [class.card]="!panel()" [class.mform]="panel()" style="gap: var(--s-3)" aria-labelledby="he-h" (submit)="saveHome($event)">
@@ -478,6 +504,8 @@ const stillNeeded = (list: string[]) =>
     <ng-template #memberForm>
       <form class="stack mform" style="gap: var(--s-2)" [attr.aria-label]="editing() === 'add' ? 'Add a member' : 'Edit ' + member()?.full_name" (submit)="saveMember($event)">
         <h3 id="mf-h">{{ editing() === 'add' ? 'Add a member' : 'Edit ' + member()?.full_name }}</h3>
+        <!-- A tester's question (28 Dec 2026): two households of one import that belong together. -->
+        @if (editing() === 'add') { <p class="muted">Joining two households into one? Link the head of the other one here, by resident number. If others are listed there, remove them there and add them here first.</p> }
         <div class="grid">
           @if (editing() === 'add') {
             <label class="field">Resident number to link (Optional)<input [value]="mf().link" (input)="setM('link', $any($event.target).value)" placeholder="MM-RES-2024-9102" /></label>
@@ -491,9 +519,9 @@ const stillNeeded = (list: string[]) =>
             }
           }
           <label class="field">Relationship to the head<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" (change)="setM('relationship_to_head', $any($event.target).value)"><option value="">Choose one</option>@for (x of relationships; track x) { <option [value]="x" [selected]="mf().relationship_to_head === x">{{ optionLabel(x) }}</option> }</select></label>
-          <label class="field">Sex<select (change)="setM('sex', $any($event.target).value)"><option value="">Not recorded</option>@for (x of sexes; track x) { <option [value]="x" [selected]="mf().sex === x">{{ x }}</option> }</select></label>
+          <label class="field">Sex<select (change)="setM('sex', $any($event.target).value)"><option value="">{{ editing() === 'add' ? 'Choose' : 'Not recorded' }}</option>@for (x of sexes; track x) { <option [value]="x" [selected]="mf().sex === x">{{ x }}</option> }</select></label>
           <label class="field">Date of birth<input type="date" [value]="mf().birthdate" (input)="setM('birthdate', $any($event.target).value)" /></label>
-          <label class="field">Civil status<select (change)="setM('civil_status', $any($event.target).value)"><option value="">Not recorded</option>@for (x of civil; track x) { <option [value]="x" [selected]="mf().civil_status === x">{{ optionLabel(x) }}</option> }</select></label>
+          <label class="field">Civil status<select (change)="setM('civil_status', $any($event.target).value)"><option value="">{{ editing() === 'add' ? 'Choose' : 'Not recorded' }}</option>@for (x of civil; track x) { <option [value]="x" [selected]="mf().civil_status === x">{{ optionLabel(x) }}</option> }</select></label>
           <label class="field">Occupation<input [value]="mf().occupation" (input)="setM('occupation', $any($event.target).value)" /></label>
           @if (editing() === 'member') {
             @if (member()?.linked_account_id) {
@@ -1110,16 +1138,19 @@ export class LiveHouseholdPage {
       r?.latest_verification_id &&
       ['Pending Review', 'Resubmitted'].includes(r.queue) &&
       canOpenSub(this.access.current(), 'residents', 'verification-queue')
-    )
+    ) {
+      // Somebody who only reads the queue gets no "Review": it opened a page without a button (28 Dec 2026).
+      const mine = can(this.access.current(), 'residents', 'Verification queue', 'Verify');
       out.push({
         key: 'verify',
-        title: 'Review the head’s verification',
-        why: 'Waiting in the verification queue',
-        label: 'Review',
-        short: 'Review the head’s verification',
+        title: mine ? 'Review the head’s verification' : 'The head’s ID waits to be checked',
+        why: mine ? 'Waiting in the verification queue' : 'Its page says who can check it',
+        label: mine ? 'Review' : 'Open',
+        short: mine ? 'Review the head’s verification' : 'See the head’s verification',
         badge: '✓',
         link: ['/residents/verification', r.latest_verification_id],
       });
+    }
     const open = (this.apps()?.items ?? []).filter((a) => !a.closed_at);
     if (open.length) {
       const one = open.length === 1 ? open[0] : null;
@@ -1295,7 +1326,8 @@ const HOUSEHOLD_COPY: Record<string, string> = {
   MEMBER_LIMIT: 'A family can list up to 30 members.',
   HEAD_CANNOT_BE_MEMBER: 'The head of the household is not listed as a member of it.',
   ALREADY_LINKED: 'That resident is already a member of a household. Remove them there first.',
-  HEADS_HOUSEHOLD: 'That resident heads a household with members, so they cannot be linked here.',
+  HEADS_HOUSEHOLD:
+    'That resident heads a household with other members. Open that household, remove its members there and add them here first. Then link the head.',
   NOT_FOUND: 'That resident or member was not found. Check the resident number.',
 };
 /** What a person reads for a failed household write. */

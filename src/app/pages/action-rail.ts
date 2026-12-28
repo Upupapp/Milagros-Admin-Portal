@@ -66,7 +66,8 @@ export interface RailAction {
     :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .card { display: flex; flex-direction: column; gap: var(--s-2); }
     .card h2 { margin: 0; }
-    .nba { border-color: var(--brand-200); background: linear-gradient(180deg, var(--brand-wash), var(--white)); }
+    /* Beside taller cards it ends where they end, with its words in the middle. */
+    .nba { flex: 1 0 auto; justify-content: center; border-color: var(--brand-200); background: linear-gradient(180deg, var(--brand-wash), var(--white)); }
     .kick { margin: 0; font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--brand-700); }
     .nba h2 { font-size: var(--fs-xl); font-weight: 600; color: var(--ink); }
     .why { margin: 0; font-size: var(--fs-sm); color: var(--muted); }

@@ -235,7 +235,7 @@ describe('manager and approver of a center (Kim, 16 Dec 2026)', () => {
   it('someone who may not assign sees who it is and no button; a change by someone else is read again with the reason', async () => {
     const seen = await card(team({ can_assign: false, candidates: [] }));
     expect(seen.el.querySelector('button')).toBeNull();
-    expect(seen.text()).toContain('Ask an administrator to choose them.');
+    expect(seen.text()).toContain('The Super Admin chooses them, on this page.');
     TestBed.resetTestingModule();
     const { f, page, api } = await card(team());
     page.open();

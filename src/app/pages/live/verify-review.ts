@@ -24,6 +24,7 @@ import { toneOf } from '../../core/status';
 import { BackLink } from '../back-link';
 import { typedWork } from '../../core/typed-work';
 import { WAITING_PATH } from '../../core/waiting-residents';
+import { WhoCanNote } from './who-can';
 
 const QUEUE = '/residents/verification-queue';
 const APPEALS = '/residents/rejected-and-appeals';
@@ -36,7 +37,7 @@ const RECORD = '/residents/verification/';
  */
 @Component({
   selector: 'app-live-verify-review',
-  imports: [BackLink, RouterLink, NotHere, Icon, SectorChips],
+  imports: [BackLink, RouterLink, NotHere, Icon, SectorChips, WhoCanNote],
   template: `
     @if (missing()) {
       <app-not-here what="verification" [why]="missing()" to="/residents/verification-queue" label="Back to the queue" />
@@ -57,9 +58,9 @@ const RECORD = '/residents/verification/';
               <span class="muted">{{ d.resident.residentNo }} · Brgy. {{ d.resident.barangay }} · attempt {{ d.submission.attempt }} · submitted {{ date(d.submission.submitted_at) }}</span>
             </div>
             <span class="pill" [class]="'pill tone-' + tone(label(d.submission))">{{ label(d.submission) }}</span>
+            @if (canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', d.resident.id]">Open the resident</a> }
           </div>
           @if (saved()) { <p class="did-note" role="status">{{ saved() }}</p> }
-          @if (canRegistry()) { <a class="btn small" style="align-self: flex-start" [routerLink]="['/residents/resident', d.resident.id]">Open the resident</a> }
         </section>
 
         <section class="card stack" style="gap: var(--s-3)" aria-labelledby="id-h">
@@ -71,14 +72,13 @@ const RECORD = '/residents/verification/';
             <div><dt>Address</dt><dd>{{ d.resident.address || 'Not recorded' }}</dd></div>
             <div><dt>Mobile</dt><dd>{{ d.resident.mobile || 'Not recorded' }}</dd></div>
             <div><dt>ID shown</dt><dd>{{ d.submission.id_type }}</dd></div>
-            <div><dt>Sectors</dt><dd><app-sector-chips [sectors]="sectors()" /></dd></div>
+            <!-- E2E 11 Dec 2026: an approved verification still said "Check the sectors…"; the hint is for the review only. -->
+            <div class="wide"><dt>Sectors</dt><dd><app-sector-chips [sectors]="sectors()" />@if (reviewing()) { <span class="muted hint">Check them against the ID and papers.</span> }</dd></div>
           </dl>
-          <!-- E2E 11 Dec 2026: an approved verification still said "Check the sectors…"; the hint is for the review only. -->
-          @if (reviewing()) { <p class="muted">Check the sectors against the ID and papers.</p> }
           <div class="photos">
             @for (ph of photos(); track ph.label) {
-              <figure class="photo"><figcaption class="muted">{{ ph.label }}</figcaption>
-                @if (ph.url) { <img [src]="ph.url" [alt]="ph.label + ' of ' + d.resident.name" (error)="photoFailed(ph.id)" /> } @else { <span class="muted">{{ ph.id ? 'Loading…' : 'Not uploaded' }}</span> }
+              <figure class="photo" [class.none]="!ph.id" [style.--shape]="ph.id ? shapes()[ph.id] : null"><figcaption class="muted">{{ ph.label }}</figcaption>
+                @if (ph.url) { <img [src]="ph.url" [alt]="ph.label + ' of ' + d.resident.name" (load)="photoLoaded(ph.id, $event)" (error)="photoFailed(ph.id)" /> } @else { <span class="muted">{{ ph.id ? 'Loading…' : 'Not uploaded' }}</span> }
               </figure>
             }
           </div>
@@ -92,11 +92,14 @@ const RECORD = '/residents/verification/';
             @if (rejecting() || asking()) {
               <p class="muted">No checks are needed to {{ asking() ? 'ask for more information' : 'reject' }}.</p>
             } @else {
-              @for (step of steps(); track step) {
-                <fieldset class="stack" style="gap: var(--s-1); border: 0; padding: 0; margin: 0" [disabled]="needsImages(step)" [class.off]="needsImages(step)"><legend style="font-weight: 500">{{ step }}</legend>
-                  @for (c of checksOf(step); track c.key) { <label class="tick"><input type="checkbox" [checked]="ticked()[c.key] && !needsImages(step)" (change)="tick(c.key, $any($event.target).checked)" /> {{ c.label }}</label> }
-                </fieldset>
-              }
+              <!-- 29 Dec 2026: in pairs. One under the other they left the right half of the card empty. -->
+              <div class="checks">
+                @for (step of steps(); track step) {
+                  <fieldset class="check" [disabled]="needsImages(step)" [class.off]="needsImages(step)"><legend>{{ step }}</legend>
+                    @for (c of checksOf(step); track c.key) { <label class="tick"><input type="checkbox" [checked]="ticked()[c.key] && !needsImages(step)" (change)="tick(c.key, $any($event.target).checked)" /> {{ c.label }}</label> }
+                  </fieldset>
+                }
+              </div>
             }
             @if (asking()) {
               <div class="note stack" style="gap: var(--s-2)" role="group" aria-label="Ask the resident for more information">
@@ -127,7 +130,7 @@ const RECORD = '/residents/verification/';
             @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
           </section>
         } @else if (open() && !canVerify()) {
-          <p class="muted">You can view this verification, but your access does not include: Verify.</p>
+          <app-who-can tab="residents" item="Verification queue" action="Verify" [barangay]="d.resident.barangay" lead="You can read this verification, but not decide it." verb="approve or reject it" orElse="the Punong Barangay, the Barangay Secretary or a Super Admin" />
         } @else if (d.submission.info_request; as ir) {
           <section class="card stack" style="gap: var(--s-1)"><h2>Info requested</h2><p>{{ ir.reason }}</p><p class="muted">Message to the resident: {{ ir.message }}</p><p class="muted">Asked by {{ ir.requested_by }} on {{ date(ir.requested_at) }}.@if (latest()) { The resident answers in the app, which opens a new attempt.}</p></section>
         } @else if (d.submission.rejection) {
@@ -147,7 +150,7 @@ const RECORD = '/residents/verification/';
       </div>
     }
   `,
-  styles: `fieldset.off { opacity: 0.5; } .btn.danger.solid { background: var(--rose); border-color: var(--rose); color: var(--white); } .btn.danger.solid:disabled { opacity: 0.5; } .photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--s-3); } .photo { align-items: center; text-align: center; margin: 0; display: flex; flex-direction: column; gap: var(--s-1); min-height: 140px; padding: var(--s-3); border-radius: var(--r-md); background: var(--paper); } .photo img { max-width: 100%; max-height: 420px; border-radius: var(--r-sm); }`,
+  styles: `fieldset.off { opacity: 0.5; } dl.facts { display: flex; flex-wrap: wrap; } dl.facts > div { flex: 1 1 13rem; min-width: 0; } dl.facts > .wide { flex: 2 1 24rem; } .wide dd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); } .hint { font-size: var(--fs-sm); } .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); } .check { min-width: 0; margin: 0; padding: 0 var(--s-3) var(--s-2); border: 0; border-radius: var(--r-md); background: var(--paper); } .check legend { padding: var(--s-2) 0 var(--s-1); font-weight: 500; } @media (max-width: 720px) { .checks { grid-template-columns: minmax(0, 1fr); } } .btn.danger.solid { background: var(--rose); border-color: var(--rose); color: var(--white); } .btn.danger.solid:disabled { opacity: 0.5; } .photos { display: flex; flex-wrap: wrap; gap: var(--s-3); } .photo { flex: var(--shape, 1) 1 calc(var(--shape, 1) * 12rem); box-sizing: content-box; min-width: 0; align-items: center; text-align: center; margin: 0; display: flex; flex-direction: column; gap: var(--s-1); min-height: 140px; padding: var(--s-3); border-radius: var(--r-md); background: var(--paper); } .photo.none { flex: 1 1 14rem; flex-direction: row; justify-content: space-between; min-height: 0; } .photo img { width: 100%; max-height: 420px; object-fit: contain; border-radius: var(--r-sm); }`,
 })
 export class LiveVerifyReview {
   private readonly route = inject(ActivatedRoute);
@@ -293,6 +296,12 @@ export class LiveVerifyReview {
     } catch {
       // The placeholder stays.
     }
+  }
+  /** Width by height of each loaded picture: they share the row by it, so a wide ID and a tall selfie end at one line (28 Dec 2026). */
+  protected readonly shapes = signal<Record<string, number>>({});
+  protected photoLoaded(fid: string | null, e: Event) {
+    const { naturalWidth: w, naturalHeight: h } = e.target as HTMLImageElement;
+    if (fid && w && h) this.shapes.update((all) => ({ ...all, [fid]: Math.min(2, Math.max(0.6, w / h)) }));
   }
   protected photoFailed(fid: string | null) {
     if (!fid || this.retried.has(fid)) return;

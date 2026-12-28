@@ -537,7 +537,9 @@ describe("FE-27 printing a centre's evacuee roster", () => {
     const { f, list } = setup(['View', 'View evacuee needs']);
     await pickCentre(f);
     expect(button(f.nativeElement, 'Print roster')).toBeUndefined();
-    expect(f.nativeElement.textContent).toContain('Downloading this file or printing the roster needs "Export reports"');
+    expect(f.nativeElement.textContent).toContain(
+      'You can see this list, but not download or print it, because it has personal details. Who can download it for you: the MDRRMO.',
+    );
     expect(list).not.toHaveBeenCalled();
   });
 });

@@ -24,8 +24,8 @@ export const initials = (name: string) =>
     .toUpperCase();
 
 /**
- * UI review FE-11 (3 Dec 2026): a row of chips or tabs (`.chiprow` in styles.css) is one line that scrolls sideways on a
- * phone, and always with more than 8 (`many`). On load the chip that is on is scrolled into view, sideways only, so the
+ * UI review FE-11 (3 Dec 2026): a row of chips (`.chiprow` in styles.css) is one line that scrolls sideways on a
+ * phone, and always with more than 8 (`many`); a joined bar (`.segbar`) of up to 8 takes a second line there. On load the chip that is on is scrolled into view, sideways only, so the
  * page itself never jumps. It is again when another chip is chosen, or when counts that arrive later push it out of
  * sight; a row the person moved by hand stays where they put it.
  */

@@ -63,6 +63,20 @@ it('reads Revoked when the latest verification was revoked', async () => {
   expect(s.pill()).toBe('Revoked');
 });
 
+it('28 Dec 2026: whoever checks IDs but can’t correct the record reads just that; whoever only reads, reads that', async () => {
+  const words = (s: ReturnType<typeof setup>) => s.el.querySelector('app-who-can')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const checks = setup('Rejected');
+  await until(() => checks.pill() !== '' && !!words(checks));
+  expect(words(checks)).toContain('You can check this resident’s ID, but not correct the record. Who can correct it: the Super Admin.');
+  TestBed.resetTestingModule();
+  const reads = setup('Rejected', {
+    ...verifier,
+    tabs: { residents: { subs: ['resident-registry'], items: { 'Resident registry': ['View'] } } },
+  });
+  await until(() => reads.pill() !== '' && !!words(reads));
+  expect(words(reads)).toContain('You can read this record, but not change it.');
+});
+
 it('still reads Rejected for a plain rejection', async () => {
   const s = setup('Rejected');
   await until(() => s.api.verification.mock.calls.length > 0 && s.pill() !== '');
@@ -274,15 +288,16 @@ it('shows the sitio / purok and the address under their own names on Home', asyn
   } as ResidentDetail);
   const facts = () => {
     s.pill();
-    return Array.from(s.el.querySelectorAll('#hm-h ~ .home dl > div')).map((d) => [
+    return Array.from(s.el.querySelectorAll('#hm-h ~ dl > div')).map((d) => [
       d.querySelector('dt')!.textContent!.trim(),
       d.querySelector('dd')!.textContent!.trim(),
     ]);
   };
   await until(() => facts().length > 0);
   expect(facts().slice(0, 2)).toEqual([
-    ['Sitio / Purok', 'Purok 2'],
+    // The address first, over the whole line; the short facts share the next ones (29 Dec 2026).
     ['Address', 'Purok 1'],
+    ['Sitio / Purok', 'Purok 2'],
   ]);
   expect(s.el.textContent).not.toContain('Purok 1, Purok 2');
 });
@@ -302,7 +317,7 @@ it('keeps the open-pair note and its link apart', async () => {
   };
   await until(() => !!note()?.querySelector('a'));
   expect(note()!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
-    'This account is in an open pair in Duplicate accounts. Open Duplicate accounts to settle it.',
+    'This account is in an open pair in Duplicate accounts. Open Duplicate accounts to settle it, or to see who can.',
   );
 });
 

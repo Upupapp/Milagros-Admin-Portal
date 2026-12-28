@@ -71,6 +71,7 @@ import { TypedParts, typedWork } from '../../core/typed-work';
 import { InfoTip } from '../info-tip';
 import { DAMAGE_STATUS } from '../../core/status';
 import { ServerClock } from '../../core/server-clock';
+import { WhoCanNote } from './who-can';
 /** What was just done on this page, so the next step can be offered beside the message (FI-27). */
 type Done = '' | 'submit' | 'validate' | 'correction';
 type DamageKind = keyof typeof DAMAGE_LABELS;
@@ -117,6 +118,7 @@ const minuteOf = (at: number) => new Date(Math.floor(at / 60_000) * 60_000).toIS
   imports: [
     DidNote,
     NgTemplateOutlet,
+    WhoCanNote,
     ManilaPipe,
     FormsModule,
     RouterLink,
@@ -1477,7 +1479,7 @@ export class LiveDamagePage {
       // G-DATA-1: the message names who fixes a returned report.
       this.notice.set(
         kind === 'submit'
-          ? 'Sent for municipal review. It is locked until the reviewer decides.'
+          ? 'Sent. Someone else checks it next, and it can’t be changed until then.'
           : kind === 'validate'
             ? 'Validated. It now counts in the municipal summary.'
             : [

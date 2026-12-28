@@ -96,13 +96,13 @@ describe('Households as a split page', () => {
     await s.settle(() => s.panelText().includes('Villanueva household'));
     expect(s.cards().map((c) => c.getAttribute('aria-current'))).toEqual(['true', 'false']);
     expect(s.cards()[1].textContent).toContain('Head Sample Head Manalo · Brgy. Bacolod');
-    // Member dots: the head's initials first, one dot per other member; the rows have no validation field to tag.
-    expect(Array.from(s.cards()[0].querySelectorAll('.dot')).map((d) => d.textContent!.trim())).toEqual(['SV', '']);
+    // The head's initials, then how many more people live there; the rows have no validation field to tag.
+    expect(Array.from(s.cards()[0].querySelectorAll('.dot')).map((d) => d.textContent!.trim())).toEqual(['SV', '+1']);
     expect(s.el.textContent).not.toContain('Needs validation');
     // Owner (11 Dec 2026): no heading row, and Export is in the banner. Owner (21 Dec 2026): no household count beside the filters.
     expect(s.el.querySelector('.slim')).toBeNull();
     expect(s.el.querySelector('.lhead .count')).toBeNull();
-    expect(Array.from(s.el.querySelectorAll('.banner button')).map((b) => b.textContent!.trim())).toEqual(['Export CSV', 'Export PDF']);
+    expect(Array.from(s.el.querySelectorAll('.banner .btn')).map((b) => b.textContent!.trim())).toEqual(['Export CSV', 'Export PDF']);
     s.cards()[1].click();
     await s.settle(() => s.panelText().includes('Manalo household'));
     expect(s.cards().map((c) => c.getAttribute('aria-current'))).toEqual(['false', 'true']);
@@ -245,9 +245,9 @@ describe('Households as a split page', () => {
     const s = setup(person(['View']));
     await s.settle(() => s.panelText().includes('Villanueva household'));
     expect(Array.from(s.el.querySelectorAll('.panel-head .btn'))).toHaveLength(0);
-    expect(s.panelText()).toContain('Correcting these details needs Edit on Households.');
+    expect(s.panelText()).toContain('You can read this household, but not change it. Who can correct it: the Super Admin.');
     expect(s.el.querySelectorAll('.panel tbody button, .panel tbody a')).toHaveLength(0);
-    expect(s.el.querySelector('.banner button')).toBeNull();
+    expect(s.el.querySelector('.banner .btn')).toBeNull();
     // The full household page is under the same sub function, so its link stays.
     expect(s.el.querySelector('.panel-head a.link')!.getAttribute('href')).toBe('/residents/household/h1');
   });

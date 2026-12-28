@@ -43,6 +43,8 @@ import { typedWork } from '../../core/typed-work';
 import { revealAlert } from '../reveal-alert';
 import { EVIDENCE_KEYS, EVIDENCE_PARTS, PREPAREDNESS_STEPS, stepValues } from '../../core/preparedness-steps';
 import { BackLink } from '../back-link';
+import { WhoCanNote } from './who-can';
+import { WhoDoes } from '../who-does';
 type SaveKind = 'evidence' | 'checks' | 'validation' | 'publish' | 'withdraw';
 
 const STEPS = PREPAREDNESS_STEPS;
@@ -79,7 +81,7 @@ export function reopenedWords(before: LiveAssessment, after: LiveAssessment): st
 
 @Component({
   selector: 'app-live-preparedness',
-  imports: [DidNote, BackLink, FormsModule, RouterLink, Icon, Pager, ConfirmDialog],
+  imports: [WhoDoes, WhoCanNote, DidNote, BackLink, FormsModule, RouterLink, Icon, Pager, ConfirmDialog],
   templateUrl: './preparedness-live.html',
   styleUrl: './preparedness-live.css',
   styles: [ROW_FILTER_CSS],
@@ -448,10 +450,15 @@ export class LivePreparednessPage {
   groupRows(group: string) {
     return this.rows().filter((r) => r.group === group);
   }
+  /** The evidence form is open: its own Continue leads on, so the page's Next is no second green button under it. */
+  recording() {
+    return this.step() === 0 && this.view === 'edit' && this.canEdit();
+  }
   value(a: LiveAssessment, key: keyof AssessmentFields) {
     const v = a[key];
     if (Array.isArray(v)) return v.join(', ') || 'None recorded';
     if (v === null || v === '') return 'Not recorded';
+    if (key === 'risk') return this.w(String(v));
     return key === 'assessed_on' || key === 'expires_on' ? fmtDate(String(v)) : String(v);
   }
   dirty() {

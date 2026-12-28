@@ -24,6 +24,7 @@ import { fmtDate } from '../../core/dates';
 import { barangayName } from '../../core/barangays';
 import { toneOf } from '../../core/status';
 import { BackLink } from '../back-link';
+import { WhoCanNote } from './who-can';
 
 /**
  * One barangay update: what was sent, the record it names, its proof, and Approve or Reject for those who decide it.
@@ -32,7 +33,7 @@ import { BackLink } from '../back-link';
  */
 @Component({
   selector: 'app-live-barangay-update',
-  imports: [BackLink, RouterLink, Icon, NotHere, ConfirmDialog, NgTemplateOutlet],
+  imports: [BackLink, RouterLink, Icon, NotHere, ConfirmDialog, NgTemplateOutlet, WhoCanNote],
   template: `
     @if (missing()) {
       @if (panel()) {
@@ -67,19 +68,21 @@ import { BackLink } from '../back-link';
             <div><dt>Barangay</dt><dd>{{ x.barangay }}</dd></div>
             <div><dt>Date</dt><dd>{{ date(x.event_on) }}</dd></div>
             <div><dt>Sent by</dt><dd>{{ x.submitted_by_name }} · {{ date(x.submitted_at) }}</dd></div>
-            @if (x.child) { <div><dt>Child</dt><dd>{{ x.child.full_name }} · {{ x.child.sex }} · {{ x.child.relationship_to_head }}</dd></div> }
+            @if (x.child) { <div class="w"><dt>Child</dt><dd>{{ x.child.full_name }} · {{ x.child.sex }} · {{ x.child.relationship_to_head }}</dd></div> }
             @if (x.moved_to) { <div><dt>Moved to</dt><dd>{{ x.moved_to }}</dd></div> }
             @if (x.arrival; as a) {
-              <div><dt>Arrival</dt><dd>{{ a.head_name }} · {{ a.people }} {{ a.people === 1 ? 'person' : 'people' }} · from {{ a.came_from }}@if (a.purok) { · Purok {{ a.purok }} }</dd></div>
+              <div class="w"><dt>Arrival</dt><dd>{{ a.head_name }} · {{ a.people }} {{ a.people === 1 ? 'person' : 'people' }} · from {{ a.came_from }}@if (a.purok) { · Purok {{ a.purok }} }</dd></div>
             }
             @if (x.proof_kind) { <div><dt>Proof</dt><dd>{{ proofLabel(x) }}</dd></div> }
-            @if (x.note) { <div><dt>Note</dt><dd>{{ x.note }}</dd></div> }
+            @if (x.note) { <div class="w"><dt>Note</dt><dd>{{ x.note }}</dd></div> }
             @if (x.reviewed_by_name) { <div><dt>{{ x.status === 'Rejected' ? 'Rejected by' : 'Approved by' }}</dt><dd>{{ x.reviewed_by_name }}@if (x.reviewed_at) { · {{ date(x.reviewed_at) }} }</dd></div> }
-            @if (x.decision_reason) { <div><dt>Reason</dt><dd>{{ x.decision_reason }}</dd></div> }
-            @if (x.status === 'Approved' && x.effect) { <div><dt>What changed</dt><dd>{{ x.effect }}</dd></div> }
+            @if (x.decision_reason) { <div class="w"><dt>Reason</dt><dd>{{ x.decision_reason }}</dd></div> }
+            @if (x.status === 'Approved' && x.effect) { <div class="w"><dt>What changed</dt><dd>{{ x.effect }}</dd></div> }
           </dl>
         </section>
 
+        <!-- 28 Dec 2026: two short cards side by side; one under the other each left most of its row empty. -->
+        <div [class.pair]="!panel()">
         <section class="stack" [class.card]="!panel()" style="gap: var(--s-2)" aria-labelledby="bu-rec">
           <h2 id="bu-rec" [attr.aria-level]="panel() ? 3 : null">In the registry</h2>
           @if (x.subject.person; as p) {
@@ -103,6 +106,7 @@ import { BackLink } from '../back-link';
           }
           @if (fileError()) { <p class="note bad" role="alert">{{ fileError() }}</p> }
         </section>
+        </div>
 
         @if (!panel()) { <ng-container [ngTemplateOutlet]="decision" /> }
         @if (asking(); as a) {
@@ -113,27 +117,41 @@ import { BackLink } from '../back-link';
       </div>
     }
 
-    <!-- Approve or Reject, only when the server lets this person decide it (never the sender). In the panel it sits under the title. -->
+    <!-- Approve or Reject, only when the server lets this person decide it (never the sender); for everybody else, who can.
+         In the panel it sits under the title. -->
     <ng-template #decision>
       @if (u(); as x) {
         @if (x.can_decide) {
           <section class="stack" [class.card]="!panel()" style="gap: var(--s-2)" aria-labelledby="bu-dec">
             <h2 id="bu-dec" [class.sr-only]="panel()" [attr.aria-level]="panel() ? 3 : null">Decision</h2>
+            <div class="dec">
             <label class="field">Reason (needed to reject; the barangay sees it)<textarea name="reason" rows="2" maxlength="500" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea></label>
             @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
             <div class="wrap acts" style="gap: var(--s-2)">
               <button type="button" class="btn primary" [disabled]="busy()" (click)="asking.set('approve')">Approve</button>
               <button type="button" class="btn danger" [disabled]="busy() || !reason().trim()" (click)="asking.set('reject')">Reject</button>
             </div>
+            </div>
           </section>
         } @else if (x.status === 'Pending Review') {
-          <p class="muted">This update is waiting for review by the office that approves it.</p>
+          <app-who-can step="barangay-update" [record]="x.id" [version]="x.version" lead="This update is waiting for approval."
+            mine="You sent this update, so somebody else has to approve it." verb="approve or reject it" orElse="the Civil Registrar’s office, or a Super Admin who didn’t send it" />
         }
       }
     </ng-template>
   `,
   styles: `
     .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-2); margin: 0; }
+    @media (max-width: 600px) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .facts > .w { grid-column: 1 / -1; } }
+    .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--s-4); }
+    .pair > .card { margin: 0; }
+    .dec { display: flex; flex-direction: column; gap: var(--s-2); }
+    @media (min-width: 761px) {
+      .card > .dec { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--s-2) var(--s-4); }
+      .card > .dec > .note { grid-column: 1 / -1; order: -1; }
+      .in-panel dl.kv { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); column-gap: var(--s-5); }
+      .in-panel dl.kv > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: var(--s-3); }
+    }
     .facts dt { font-size: var(--fs-xs); color: var(--muted); } .facts dd { margin: 0; font-size: var(--fs-sm); color: var(--ink); }
     .file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0; font-size: var(--fs-sm); }
     p { margin: 0; }
@@ -141,8 +159,8 @@ import { BackLink } from '../back-link';
     .field textarea { width: 100%; box-sizing: border-box; padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font: inherit; resize: vertical; }
     .in-panel { gap: 0; }
     .in-panel > p.note { margin: var(--s-4); }
-    .in-panel > section { padding: var(--s-3) var(--s-4); }
-    .in-panel > section + section { border-top: 1px solid var(--line); }
+    .in-panel > section, .in-panel > div > section { padding: var(--s-3) var(--s-4); border-top: 1px solid var(--line); }
+    .in-panel > section:first-child { border-top: 0; }
     .in-panel > .top { background: var(--brand-wash); }
     .in-panel h2 { font-size: var(--fs-md); font-weight: 600; }
     .in-panel .ptitle { flex: 1 1 200px; font-size: var(--fs-lg); }

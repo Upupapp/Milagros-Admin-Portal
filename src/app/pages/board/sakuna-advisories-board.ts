@@ -148,7 +148,7 @@ const pageIn = (v: string | null | undefined) => (/^[1-9]\d{0,4}$/.test(v ?? '')
     .qact b { font-size: var(--fs-md); font-weight: 500; }
     .qact small { font-size: var(--fs-xs); color: var(--muted); }
     .qi { width: var(--ctl-sm); height: var(--ctl-sm); border-radius: var(--r-tile); display: grid; place-items: center; background: var(--brand-50); color: var(--brand); }
-    @media (max-width: 560px) { .qhero { flex-direction: column; align-items: flex-start; } }
+    @media (max-width: 560px) { .qhero { align-items: flex-start; gap: var(--s-3); padding: var(--s-4); } .qart { width: var(--ctl-xl); height: var(--ctl-xl); border-radius: var(--r-lg); } .qart app-icon { transform: scale(.55); } .qtext h2 { font-size: var(--fs-xl); } }
     /* The list sits in a white card on the page's own background: nothing grey touches the background. */
     .bempty { background: var(--white); border: 1px solid var(--line); }
     .alist { padding: 0; overflow: hidden; }

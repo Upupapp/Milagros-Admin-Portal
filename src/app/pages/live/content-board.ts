@@ -25,6 +25,8 @@ import { clockOf, dateTime, fmtDate, shownFrom, timeWords } from '../../core/dat
 import { phaseTone, toneOf } from '../../core/status';
 import { searchAsYouType } from '../../core/search-as-you-type';
 import { holdsAll, holdsAny, lineAround, markWords, queryWords } from '../../core/text-match';
+import { WhoCanNote } from './who-can';
+import { anyOf } from '../../core/who-can';
 
 /**
  * One A4 content page in API mode (Balita, app content, Sakuna, Resident IDs), driven by its {@link Area}.
@@ -51,6 +53,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
     TemplateHelp,
     NgTemplateOutlet,
     RouterLink,
+    WhoCanNote,
   ],
   template: `
     <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [pillAfter]="!!area.bannerPill" [action]="canCreate() ? 'New ' + area.noun : privacyTools()?.canRecord() ? 'Record a request' : ''" (act)="canCreate() ? startNew() : privacyTools()?.start()">
@@ -153,7 +156,9 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
               <button type="button" class="btn" [class.primary]="!!a.primary?.(x) && allowed(a) && !a.danger" [class.danger]="a.danger && !a.primary?.(x)" [class.off]="!allowed(a)" [disabled]="busy() || !allowed(a)" [attr.title]="allowed(a) ? null : 'Your access does not include ' + a.need" (click)="choose(x, a)">@if (!allowed(a)) { <app-icon name="lock" [size]="14" /> }{{ a.label }}</button>
             }
             @if (mayAct() && area.missing?.(x); as why) { <p class="muted">{{ why }}</p> }
-            @if (locked(x).length) { <p class="muted">You can view this, but your access does not include: {{ locked(x).join(', ') }}.</p> }
+            @for (l of locked(x); track l.need) {
+              <app-who-can [tab]="area.tab" [item]="area.item" [action]="l.need" [lead]="'You can look at this, but not press ' + l.labels + '.'" verb="do that" orElse="the Super Admin" />
+            }
             @if (!canEdit(x) && !actionsFor(x).length) { <p class="muted">{{ nothingToDo() }}</p> }
           </div>
         </section>
@@ -926,10 +931,11 @@ export class LiveContentBoard {
       ? 'You can look only. Ask the Super Admin if you need to change this.'
       : `Nothing to do on this ${noun} right now.`;
   }
-  protected locked(x: ContentItem) {
-    return this.actionsFor(x)
-      .filter((a) => !this.allowed(a))
-      .map((a) => a.label);
+  /** What this person can't press, one line for each right it needs: "Suspend", "Reissue or Reinstate". */
+  protected locked(x: ContentItem): { need: string; labels: string }[] {
+    const by = new Map<string, string[]>();
+    for (const a of this.actionsFor(x)) if (!this.allowed(a)) by.set(a.need, [...(by.get(a.need) ?? []), a.label]);
+    return [...by].map(([need, labels]) => ({ need, labels: anyOf(labels) }));
   }
 
   protected choose(x: ContentItem, a: Action) {

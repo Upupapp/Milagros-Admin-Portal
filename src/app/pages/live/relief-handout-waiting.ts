@@ -49,8 +49,8 @@ const PAGE = 10;
           <a class="btn small" routerLink="/sakuna/relief-and-logistics/needs">Requests</a>
         </div>
       } @else {
-        <div class="table-wrap">
-          <table>
+        <div class="table-wrap scroll-x fit">
+          <table class="as-cards">
             <caption class="sr-only">Approved requests ready to hand out</caption>
             <thead>
               <tr>
@@ -71,12 +71,12 @@ const PAGE = 10;
                        operation), so the row says what the family gets: the program when the request names one, else
                        the item. -->
                   <!-- Matrix G G1.8: what step 2 saved, when this browser read it, rather than "Not chosen yet". -->
-                  <td class="prog">{{ relief(r) }}</td>
+                  <td class="prog" data-label="Relief">{{ relief(r) }}</td>
                   <!-- Requests by operation (22 Dec 2026): the relief operation chosen in step 2. -->
                   @if (opOn()) {
-                    <td class="prog">{{ r.operation?.name ?? 'Not chosen yet' }}</td>
+                    <td class="prog" data-label="Operation">{{ r.operation?.name ?? 'Not chosen yet' }}</td>
                   }
-                  <td class="nw when">{{ approvedAt(r) }}</td>
+                  <td class="nw when" data-label="Approved">{{ approvedAt(r) }}</td>
                   <td class="act">
                     <a
                       class="btn small primary"

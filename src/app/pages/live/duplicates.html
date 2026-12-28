@@ -1,6 +1,6 @@
 <app-page-frame [tab]="tab" active="duplicate-accounts" title="Duplicate accounts" [live]="true" desc="Review flagged accounts.">
   @if (allowed() && !denied()) {
-    <ng-container inBanner><button type="button" class="btn light" [disabled]="loading() || writing()" (click)="loadList()">Refresh pairs</button></ng-container>
+    <ng-container inBanner><button type="button" class="btn light" [disabled]="loading() || writing()" (click)="loadList(); round.next()">Refresh pairs</button></ng-container>
   }
 </app-page-frame>
 @if (!allowed() || denied()) {
@@ -57,9 +57,11 @@
                 <div class="row"><button type="button" class="btn primary" [disabled]="!mayAct()" (click)="prepare('same')">Same person: keep first account</button><button type="button" class="btn" [disabled]="!mayAct()" (click)="prepare('different')">Different people</button><span class="meta">Neither account is deleted</span></div>
               } @else if (d.can_reopen && canVerify()) {
                 <div class="row"><button type="button" class="btn" [disabled]="!mayAct()" (click)="prepare('reopen')">Reopen this pair</button></div>
-              } @else if (d.status === 'settled' && !d.can_reopen) { <p class="muted">This settled pair is not eligible for reopening.</p> }
+              } @else if (d.status === 'settled' && !d.can_reopen) { <p class="muted">This pair can’t be reopened, because the second account is verified now. To look at the pair again, first press Revoke verification on that resident’s page.</p> }
             }
-            @if (!canVerify()) { <p class="muted">Your access allows review but does not include Verify. Decisions are disabled.</p> }
+            @if (!canVerify() && d.status === 'open') {
+              <app-who-can tab="residents" item="Duplicate accounts" action="Verify" [barangay]="d.barangay" lead="You can read this pair, but not decide it." verb="join the accounts or keep them apart" orElse="the Super Admin" />
+            }
           </div>
           <div class="panel-body">
             <div class="score">

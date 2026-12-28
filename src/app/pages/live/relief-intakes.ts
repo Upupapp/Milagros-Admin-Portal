@@ -61,6 +61,7 @@ import { CursorPager } from './live-bits';
 import { NotHere } from '../not-here';
 import { BackLink } from '../back-link';
 import { barangayName } from '../../core/barangays';
+import { WhoCanNote } from './who-can';
 
 const BASE = '/sakuna/relief-and-logistics/needs';
 /** The five steps of a family's relief request, shown one under the other on the request's own page. */
@@ -139,7 +140,7 @@ const withEnded = (line: string, ended: boolean) =>
  * chose, past relief and the decision come from the decision read; without it (no program chosen yet) step 2 is next.
  * `handout` is the hand-out step's own read, once it is open. `read` is the page's own decision read: that one alone says
  * which step is next, so nothing the decision step learns closes it while someone types there. `secondYes`: whether the
- * person may approve a make-up pack that somebody else asked for.
+ * person may approve a make-up pack that somebody else asked for; `mayDecide`: they may approve relief at all.
  */
 export function requestSteps(
   detail: StaffDetail,
@@ -147,6 +148,7 @@ export function requestSteps(
   handout: { approved: { reasons: readonly { code: string }[] } } | null = null,
   read: DecisionDetailR2 | null = decision,
   secondYes = true,
+  mayDecide = true,
 ): StepView[] {
   const stage: string = detail.intake.stage,
     mapped = !!decision?.mapping,
@@ -213,11 +215,11 @@ export function requestSteps(
       stage === 'waiting'
         ? `On the waiting list until ${detail.intake.eligible_from ? fmtDate(detail.intake.eligible_from + 'T00:00:00+08:00') : 'its next pack date'}. It comes back to To review by itself.`
         : askedByMe
-          ? 'You asked for this make-up pack, so another staff member with Approve make-up packs approves it. It can’t be handed out until then.'
+          ? 'You asked for this make-up pack, so someone else approves it. It can’t be handed out until then.'
           : stage === 'make_up_pending'
             ? secondYes
               ? 'A make-up pack waits for a second approval. Approve or refuse it; the person who asked for it can’t.'
-              : 'A make-up pack waits for a second approval, from someone with Approve make-up packs. It can’t be handed out until then.'
+              : 'A make-up pack waits for a second approval. It can’t be handed out until then.'
             : stage === 'appeal_under_review'
               ? ended
                 ? 'The family appealed the decline. ' + ENDED_OPERATION_LINE
@@ -289,6 +291,9 @@ export function requestSteps(
             : i === at
               ? 'now'
               : 'later';
+    // 28 Dec 2026: "Your turn" stood above a request that this person can only read. Handing out needs other rights: its step says it.
+    const reads = state === 'now' && key !== 'handout' && stage !== 'waiting' && !mayDecide,
+      others = reads || (state === 'now' && key === 'decision' && (askedByMe || (stage === 'make_up_pending' && !secondYes)));
     return {
       key,
       n: i + 1,
@@ -298,7 +303,9 @@ export function requestSteps(
         state === 'done'
           ? done[key]
           : state === 'now'
-            ? todo[key]
+            ? reads
+              ? 'You can read this request, but not decide it.'
+              : todo[key]
             : state === 'skip'
               ? unasked
                 ? 'Not needed now: nothing can be given from the choice in step 2.'
@@ -306,7 +313,7 @@ export function requestSteps(
                   ? done.handout
                   : 'Not needed: the request was declined.'
               : wait[key],
-      ...(state === 'now' && key === 'decision' && (askedByMe || (stage === 'make_up_pending' && !secondYes)) ? { others: true } : {}),
+      ...(others ? { others: true } : {}),
       ...(state === 'now' && key === 'decision' && stage === 'waiting' ? { waiting: true } : {}),
     };
   });
@@ -321,6 +328,7 @@ export function requestSteps(
 @Component({
   selector: 'app-relief-intakes',
   imports: [
+    WhoCanNote,
     ManilaPipe,
     FormsModule,
     RouterLink,
@@ -396,6 +404,11 @@ export class ReliefIntakesPage {
       (can(this.access.current(), 'access', 'Permissions', 'Grant') || can(this.access.current(), 'access', 'Permissions', 'Revoke')),
   );
   readonly canReview = computed(() => this.canView() && can(this.access.current(), 'sakuna', 'Relief & logistics', 'Approve relief'));
+  /** What the server says about this request counts too: "you can't decide it" never stands above a form that is open. */
+  private readonly mayDecide = computed(() => {
+    const caps = this.decisionNow()?.capabilities;
+    return this.canReview() || !!caps?.approve.allowed || !!caps?.decline.allowed;
+  });
   /** The second yes for a make-up pack asks for both rights, as the server does. */
   private readonly secondYes = computed(
     () => this.canReview() && can(this.access.current(), 'sakuna', 'Relief & logistics', 'Approve make-up packs'),
@@ -592,7 +605,14 @@ export class ReliefIntakesPage {
       // Only while the hand-out goes on: once it has ended, the step stays open until this page is read again.
       at = stage && stage !== d.intake.stage && HANDING_OUT.includes(stage) ? { ...d, intake: { ...d.intake, stage } } : d;
     const read = this.decision();
-    const all = requestSteps(at, this.decisionNow(), this.handoutRead(), read?.intake.id === d.intake.id ? read : null, this.secondYes());
+    const all = requestSteps(
+      at,
+      this.decisionNow(),
+      this.handoutRead(),
+      read?.intake.id === d.intake.id ? read : null,
+      this.secondYes(),
+      this.mayDecide(),
+    );
     // What the check just found, so it is on the page beside the decision without opening the step again.
     return this.foundNone() === d.intake.id
       ? all.map((s) =>

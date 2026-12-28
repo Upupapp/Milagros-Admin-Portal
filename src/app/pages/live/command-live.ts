@@ -112,6 +112,8 @@ import { fileSize, fileType } from '../../core/files-api';
 import { plural } from '../../core/overview';
 import { textHas } from '../../core/text-match';
 import { ServerClock } from '../../core/server-clock';
+import { WhoCanNote } from './who-can';
+import { WhoDoes } from '../who-does';
 import { RowOpen } from '../row-open';
 const CR = '/sakuna/command-and-response';
 /** When a closure can be proposed (the server's RESPONSE_REQUIRED rule, cases.ts closure). */
@@ -407,7 +409,7 @@ export function savedText(
       );
     }
     case 'closure':
-      return 'Closure of ' + i.ref + ' proposed. It waits for review by someone else who can close incidents.';
+      return 'Closure of ' + i.ref + ' proposed. Someone else approves it next: press View at “Approve the closure” to see who.';
     // Test matrix E2.34 (24 Dec 2026): a handover said only "saved"; it names what happens next.
     case 'handoff':
       return 'Handover of ' + i.ref + ' sent. It waits for the receiving person to confirm it in their Receiving inbox.';
@@ -594,8 +596,10 @@ const resourceFields = (r: CommandResource): CommandResourceFields => ({
 @Component({
   selector: 'app-live-command',
   imports: [
+    WhoDoes,
     DidNote,
     NotHere,
+    WhoCanNote,
     PersonPick,
     RowOpen,
     PlainRecord,
@@ -1053,8 +1057,8 @@ export class LiveCommandPage {
         return done
           ? 'Closed. The resident’s app shows ' + (this.residentSees(i)?.status ?? 'Completed') + '.'
           : this.approverIsSomeoneElse()
-            ? (this.closureByMe() && !this.access.viewingAs?.() ? 'You proposed this closure. ' : '') +
-              'Another MDRRMO officer approves it.' +
+            ? (this.closureByMe() && !this.access.viewingAs?.() ? 'It waits for approval' : 'Someone else approves it') +
+              (this.view === 'closure-review' ? ': see who below.' : ': press View to see who.') +
               (this.reviewerNeeded()?.sendBack ? ' You can still send it back.' : '')
             : 'Open the proof, then approve or send it back.';
     }
@@ -1436,7 +1440,9 @@ export class LiveCommandPage {
   /** Flow 2 review (16 Dec 2026): the update a team usually posts next: En route, then Arrived, then any update. */
   nextResponseAction(): ResponseDraft['action'] {
     const done = new Set(this.history().map((h) => h.action));
-    return !done.has('response:en_route') ? 'en_route' : !done.has('response:arrived') ? 'arrived' : 'update';
+    // 28 Dec 2026: a team that is there already isn't on its way any more, also when En route was never posted.
+    if (['arrived', 'assistance_started', 'evacuees_transported'].some((k) => done.has('response:' + k))) return 'update';
+    return done.has('response:en_route') ? 'arrived' : 'en_route';
   }
   /** The usual next update is chosen for the person while the form is untouched. */
   private suggestResponse() {
@@ -3069,7 +3075,7 @@ export class LiveCommandPage {
       return (
         'Closure was proposed' +
         (i.closure?.proposed_at ? ' ' + this.time(i.closure.proposed_at) : '') +
-        '. It waits for review by someone else who can close incidents.'
+        '. Someone else approves it: press View at “Approve the closure” to see who.'
       );
     if (i.phase === 'closed' || i.phase === 'legacy_closed') return 'This incident is closed.';
     if (i.evacuees_transported && !this.byPlaces() && !this.admissionReview()?.ready)
@@ -3967,6 +3973,7 @@ export class LiveCommandPage {
     this.dispatchTried.set(false);
     this.eventScope.set(null);
     this.cancelTried.set(false);
+    this.followReport(b);
     this.bundle.set(structuredClone(b));
     this.fields.set(structuredClone(b.incident.assessment));
     this.officeId.set(b.incident.office_id);
@@ -3987,6 +3994,8 @@ export class LiveCommandPage {
     this.responseTried.set(false);
     // QA (10 Dec 2026): the dispatch's "Going to" starts from where the report says it is; staff can change it.
     if (!this.destination()) this.destination.set(b.incident.assessment.location?.description ?? '');
+    // 28 Dec 2026: so do the team's instructions, also when the report was checked earlier or by somebody else.
+    if (this.view === 'dispatch') this.fillInstructions();
     this.closure.set(this.closureOf(b));
     this.refilled = '';
     this.closureMine = new Set();
@@ -5014,6 +5023,18 @@ export class LiveCommandPage {
   /** The team's instructions start from the report, while nothing is written there. */
   private fillInstructions() {
     if (!this.dispatchInstructions().trim()) this.dispatchInstructions.set(suggestedInstructions(this.bundle()?.incident.assessment));
+  }
+  /**
+   * "Going to" and the instructions as the page filled them in from the report follow the report: when a colleague corrects the
+   * place, the old one never stays in the boxes that are sent (a fresh reader, 29 Dec 2026). What somebody wrote stays.
+   */
+  private followReport(next: CommandBundle) {
+    const was = this.bundle()?.incident;
+    if (was?.id !== next.incident.id) return;
+    const place = was.assessment.location?.description ?? '',
+      told = suggestedInstructions(was.assessment);
+    if (place && this.destination() === place) this.destination.set(next.incident.assessment.location?.description ?? '');
+    if (told && this.dispatchInstructions().trim() === told) this.dispatchInstructions.set(suggestedInstructions(next.incident.assessment));
   }
   /** The person chose a team or wrote on its instructions themselves. */
   private sendTouched(b: CommandBundle) {

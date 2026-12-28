@@ -7,6 +7,7 @@ import { keepInAddress } from '../../core/address-filters';
 import { advisoriesLeftOut, limitedArea, noAdvisoryLine } from '../../core/advisory-scope';
 import { ApiError, describeError, noSuchRecord } from '../../core/api-client';
 import { CentresInside, centresInside, listed } from '../../core/centres-inside';
+import { mapPoint } from '../../core/centre-map';
 import { Clock } from '../../core/clock';
 import { ServerClock } from '../../core/server-clock';
 import { noAnswer } from '../../core/lost-answer';
@@ -87,6 +88,7 @@ import { seesAllRelief } from '../../core/relief-catalogue-access';
 import { textHas } from '../../core/text-match';
 import { countHandedOut } from './relief-operations';
 import { outdatedSignal, reliefOpen, situationSheet } from './disaster-situation';
+import { WhoCanNote } from './who-can';
 
 /** The disaster page's own tabs (`?tab=`), Response first; the other tabs of the row are pages of their own. */
 type Part = 'response' | 'sitreps' | 'evacuation';
@@ -94,6 +96,16 @@ type Part = 'response' | 'sitreps' | 'evacuation';
 type OpenPart = 'own' | 'centres' | 'relief' | 'advisories';
 /** The newest linked reports read for the Response tab (the register's largest page). */
 const LINKED_MAX = 100;
+/** Where they are, beside a figure (no dead space, 29 Dec 2026): the places with most first; more than three: two and the rest together. */
+function where(places: string[]): { name: string; n: number }[] {
+  const n = new Map<string, number>();
+  for (const p of places) n.set(p || 'Not recorded', (n.get(p || 'Not recorded') ?? 0) + 1);
+  return mostFirst([...n].map(([name, count]) => ({ name, n: count })));
+}
+function mostFirst(places: { name: string; n: number }[]) {
+  const all = places.filter((x) => x.n > 0).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  return all.length > 3 ? [...all.slice(0, 2), { name: 'Elsewhere', n: all.slice(2).reduce((sum, x) => sum + x.n, 0) }] : all;
+}
 const PIPE: [string, string, string][] = [
   ['received', 'Received', 'var(--brand)'],
   ['validated', 'Validated', 'var(--gold)'],
@@ -179,7 +191,20 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
  */
 @Component({
   selector: 'app-disasters',
-  imports: [PageFrame, BoardTabs, RouterLink, ChipRow, Icon, ListState, KpiCard, IncidentMap, Pager, DisasterStartFields, NotHere],
+  imports: [
+    WhoCanNote,
+    PageFrame,
+    BoardTabs,
+    RouterLink,
+    ChipRow,
+    Icon,
+    ListState,
+    KpiCard,
+    IncidentMap,
+    Pager,
+    DisasterStartFields,
+    NotHere,
+  ],
   template: `
     @if (!id()) {
       <app-page-frame [tab]="tab" active="disasters" title="Disasters" [board]="true" [live]="true" icon="alert" [figures]="dashFigures()" [desc]="dashDesc">
@@ -295,17 +320,23 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
         <app-board-tabs label="Disaster views" [tabs]="views()" [selected]="part()" />
         @switch (part()) {
           @case ('response') {
+            @if (respCards().length) {
             <section class="cards4 kpirow" aria-label="Key figures for this disaster">
               @for (c of respCards(); track c.label) {
-                <app-kpi-card class="fig" [label]="c.label" [icon]="c.icon" [tone]="c.tone" [value]="c.value" [say]="c.say" [note]="c.note" [chart]="false" [link]="c.link" [query]="c.query" />
+                <app-kpi-card class="fig" [label]="c.label" [icon]="c.icon" [tone]="c.tone" [value]="c.value" [say]="c.say" [note]="c.note" [chart]="false" [side]="!!c.side.length" [link]="c.link" [query]="c.query">
+                  <span kpiSide class="kb"><span>Where</span>@for (x of c.side; track x.name) { <span class="kr"><span class="kn">{{ x.name }}</span><b>{{ x.n }}</b></span> }</span>
+                </app-kpi-card>
               }
             </section>
-            <div class="rgrid">
+            }
+            <!-- 28 Dec 2026: without one place to show there is no empty map; the pipeline takes the row. Without access to the
+                 reports neither is shown: the incidents card below says it once. -->
+            @if (seesIncidents()) {
+            <div class="rgrid" [class.one]="noPlaces()">
+              @if (!noPlaces()) {
               <section class="bcard rise d1" aria-labelledby="dz-map-h">
                 <div class="bhead"><h2 id="dz-map-h">Incidents during this disaster</h2></div>
-                @if (!canIncidents()) { <p class="bempty">Incident figures need Incident reports access.</p> }
-                @else if (incRefused()) { <p class="bempty" role="status">{{ notInAccess }}.</p> }
-                @else if (incError()) { <p class="bempty" role="alert">{{ incError() }} <button type="button" class="btn small" (click)="loadIncidents()">Try again</button></p> }
+                @if (incError()) { <p class="bempty" role="alert">{{ incError() }} <button type="button" class="btn small" (click)="loadIncidents()">Try again</button></p> }
                 @else {
                   <app-incident-map [name]="'Map of incidents linked to ' + it.disaster.name" [pins]="mapPins()" emptyText="No linked incident has a location.">
                     <span>{{ mapLine() }}</span>
@@ -313,6 +344,7 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
                   </app-incident-map>
                 }
               </section>
+              }
               <section class="bcard rise d1" aria-labelledby="dz-pipe-h">
                 <div class="bhead"><h2 id="dz-pipe-h">Response pipeline</h2>@if (sosCount()) { <span class="tag tone-rose">{{ sosCount() }} SOS</span> }</div>
                 @if (incRows(); as rows) {
@@ -320,11 +352,12 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
                     <li><span class="bn">{{ p.label }}</span><span class="track" aria-hidden="true"><i [style.width.%]="p.pct" [style.background]="p.tone"></i></span><span class="bv">{{ p.value }}</span></li>
                   }</ul>
                   @if (incMore()) { <p class="bnote">Counted from the newest {{ rows.length }} linked reports.</p> }
-                } @else if (!canIncidents()) { <p class="bempty">Incident figures need Incident reports access.</p> }
-                @else if (!incError() && !incRefused()) { <p class="bempty" role="status">Loading the reports…</p> }
+                  @if (noPlaces() && rows.length) { <p class="bnote">No linked incident has a location, so there is no map.</p> }
+                } @else if (!incError()) { <p class="bempty" role="status">Loading the reports…</p> }
               </section>
             </div>
-            <div class="rgrid">
+            }
+            <!-- 28 Dec 2026: each of these three across the page. One or two advisories beside five incidents left half a card empty. -->
               <section class="bcard rise d2" aria-labelledby="dz-inc-h">
                 <div class="bhead"><div><h2 id="dz-inc-h">Incidents linked to this disaster</h2><p class="bnote">Newest first</p></div>
                   @if (canLink()) { <a class="btn small" routerLink="/sakuna/incident-reports" [queryParams]="{ event: 'none', link_to: it.disaster.id }">Link an incident</a> }</div>
@@ -338,6 +371,7 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
                       }</tbody>
                     </table></div>
                   } @else if (incRows()) { <p class="bempty">No incident reports are linked to this disaster yet.</p> }
+                  @else if (!seesIncidents()) { <p class="bempty" role="status">{{ needsReports }}</p> }
                   @if (byBarangay() && inc.by_barangay.length) {
                     <ul id="dz-brgy" class="rows" aria-label="Incidents by barangay">@for (b of inc.by_barangay; track b.barangay) {
                       <li><span class="bn">{{ b.barangay }}</span><span class="bv">{{ b.open }} open · {{ b.total }} in all</span></li>
@@ -348,7 +382,7 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
                     @if (inc.by_barangay.length) { <button type="button" class="btn small" aria-controls="dz-brgy" [attr.aria-expanded]="byBarangay()" (click)="byBarangay.set(!byBarangay())">{{ byBarangay() ? 'Hide incidents by barangay' : 'Show incidents by barangay' }}</button> }
                     @if (canIncidents()) { <a class="more" routerLink="/sakuna/incident-reports" [queryParams]="{ event: it.disaster.id }">See all {{ inc.total }} in Incident reports</a> }
                   </div>
-                } @else { <p class="bempty">Incident figures need Incident reports access.</p> }
+                } @else { <p class="bempty">{{ needsReports }}</p> }
               </section>
               <section class="bcard rise d2 advc" aria-labelledby="dz-adv-h">
                 <h2 id="dz-adv-h">{{ advLinked() ? 'Advisories for this disaster' : 'Advisories in effect' }}</h2>
@@ -364,13 +398,14 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
                 } @else if (advState() === 'ok') { <p class="bempty">{{ noAdvisory() }}</p> }
                 @if (canPublish()) { <a class="btn small" routerLink="/sakuna/advisories-and-alerts/compose" [queryParams]="{ disaster: it.disaster.name, event: it.disaster.id }">Publish an advisory</a> }
               </section>
-            </div>
-              <section class="bcard state rise d3" aria-labelledby="dz-state-h">
+              <section class="bcard state rise d3" [class.read]="!canManage()" aria-labelledby="dz-state-h">
                 <h2 id="dz-state-h" tabindex="-1">{{ showsLevel(it.disaster) ? 'Signal level and state' : 'Kind and state' }}</h2>
                 <p class="tags">@if (showsLevel(it.disaster)) { <span [class]="'tag ' + levelTone(it.disaster.level)">{{ levelLabel[it.disaster.level] }}</span> }<span [class]="'tag tone-' + stateTone[it.disaster.state]">{{ stateLabel[it.disaster.state] }}</span></p>
                 <p class="bnote">{{ hazardLabel[it.disaster.hazard] }} · started {{ day(it.disaster.started_on) }}@if (it.disaster.ended_on) { · ended {{ day(it.disaster.ended_on) }}}@if (it.disaster.source) { · source: {{ it.disaster.source }}}</p>
                 @if (ends.before(it.disaster); as was) { <p class="bnote">It had ended on {{ day(was) }} before it was opened again.</p> }
-                @if (canManage()) {
+                @if (!canManage()) {
+                  <app-who-can tab="sakuna" item="Reports & executive" action="Manage disasters" lead="Is the state or the signal level wrong?" verb="change it" orElse="the MDRRMO head or a Super Admin" />
+                } @else {
                   <!-- L2 (25 Dec 2026): a finished record keeps its kind and signal level; they could be changed at once, without asking. -->
                   @if (it.disaster.state === 'completed') { <p class="bnote kept">{{ showsLevel(it.disaster) ? 'Its kind and signal level stay as they were when it was completed. Mark it as active to change them.' : 'Its kind stays as it was when it was completed. Mark it as active to change it.' }}</p> } @else {
                   <div class="kl">
@@ -445,6 +480,7 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
                       @if (canMake()) { <button type="button" class="btn primary" [disabled]="saving()" (click)="makeSitrep()">{{ sitrepUnsure() ? 'Check and generate' : it.disaster.state === 'completed' ? 'Generate final SitRep' : 'Generate SitRep' }}</button> }</div>
                     @if (sr.next_due_at; as due) {
                       <p [class]="'due big ' + (late(sr) ? 'late' : '')" role="status">{{ late(sr) ? 'Overdue: SitRep ' + (sr.count + 1) + ' ' + lateSentence(due) : 'SitRep ' + (sr.count + 1) + ' is due ' + until(due) + ', at ' + short(due) }}</p>
+                      @if (!canMake()) { <app-who-can tab="sakuna" item="Reports & executive" action="Generate reports" lead="You can’t make a SitRep yourself." verb="make it" orElse="the MDRRMO" /> }
                     }
                     @if (sr.reports.length) {
                       <ol class="timeline">@for (r of sr.reports; track r.id) {
@@ -536,17 +572,21 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
     .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .bpanel h2.sub, .bcard h2.sub { margin-top: var(--s-3); font-size: var(--fs-md); }
     .cards4 { --kpi-h: 117.3px; }
+    .kb { display: flex; flex-direction: column; gap: var(--s-0); font-size: var(--fs-2xs); color: var(--muted); }
+    .kr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1); } .kn { overflow-wrap: anywhere; line-height: 1.2; }
+    .kr b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+    /* A narrow card has no room for the names beside its figure. */
+    @media (max-width: 1279px) { .cards4 > app-kpi-card { container: kpi / inline-size; } .kb { display: none; } }
     /* No dead space: the cards in a row end level; the pipeline's bars spread down its card beside the taller map. */
     .rgrid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--s-4); align-items: stretch; }
     .bars.fill { flex: 1; justify-content: space-evenly; }
     .rgrid > .bcard > a:last-child { margin-top: auto; }
     .acts.foot { align-items: center; justify-content: space-between; margin-top: auto; }
-    @media (max-width: 920px), (min-width: 1001px) and (max-width: 1040px) {
-      .rgrid { grid-template-columns: minmax(0, 1fr); }
-      /* Across the page the advisories' button stands beside their words, not under them. */
-      .advc { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; column-gap: var(--s-4); }
-      .advc > * { grid-column: 1; } .advc > .advs { grid-column: 1 / -1; } .advc > .btn { grid-column: 2; align-self: end; }
-    }
+    .rgrid.one { grid-template-columns: minmax(0, 1fr); }
+    @media (max-width: 920px), (min-width: 1001px) and (max-width: 1040px) { .rgrid { grid-template-columns: minmax(0, 1fr); } }
+    /* Across the page the advisories' button stands beside their words, not under them, and the advisories beside each other. */
+    .advc { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: center; column-gap: var(--s-4); }
+    .advc > * { grid-column: 1; } .advc > :is(.advs, .bempty) { grid-column: 1 / -1; } .advc > .btn { grid-area: 1 / 2; }
     .chk { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); font-size: var(--fs-sm); color: var(--text); cursor: pointer; } .chk input { margin: 0; accent-color: var(--brand); }
     .state { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2) var(--s-4); align-items: start; }
     .finals h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
@@ -557,17 +597,19 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
     .finals > .bnote { margin-top: var(--s-2); }
     .state > h2, .state > .tags, .state > .bnote { grid-column: 1; } .state > .kl, .state > .acts, .state > .note { grid-column: 2; }
     .state > .kl { grid-row: 1 / 3; align-self: end; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2); } .state > .acts { grid-row: 3; } .state > .kept { grid-column: 2; grid-row: 1 / 3; align-self: end; }
+    /* Whoever can't change it: the state on one line, then who can, across the card. */
+    .state.read { display: flex; flex-flow: row wrap; align-items: center; } .state.read > h2, .state.read > app-who-can { flex: 1 1 100%; min-width: 0; }
     .bcard > .btn.small { align-self: flex-start; }
     .confirm { display: flex; flex-direction: column; gap: var(--s-2); } .confirm p { margin: 0; }
     .confirm .left { margin: 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); }
     /* One column on a phone: the heading first, then its fields. */
-    @media (max-width: 640px) { .state { grid-template-columns: minmax(0, 1fr); } .state > * { grid-area: auto / 1 !important; } }
+    @media (max-width: 640px) { .state { grid-template-columns: minmax(0, 1fr); } .state > * { grid-area: auto / 1 !important; } .state > .acts .btn { flex: 1 1 10rem; justify-content: center; } }
     .q td { white-space: nowrap; } .q a { color: var(--ink); font-weight: 500; }
 
     .more { font-size: var(--fs-sm); font-weight: 500; align-self: flex-start; min-height: var(--ctl-sm); display: inline-flex; align-items: center; }
-    .advs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-    .advs li { padding: var(--s-2) 0; border-top: 1px solid var(--line); } .advs li:first-child { border-top: 0; }
-    .advs a { display: flex; flex-direction: column; gap: var(--s-0); color: inherit; text-decoration: none; } .advs a:hover .t { text-decoration: underline; }
+    .advs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--s-2); }
+    .advs li { padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); }
+    .advs a { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-0) var(--s-3); color: inherit; text-decoration: none; } .advs .o { flex: 1 1 100%; } .advs a:hover .t { text-decoration: underline; }
     .advs .t { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); } .advs .s { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
     .advs .o { font-size: var(--fs-xs); color: var(--gold-800); }
     .evnums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-3); margin: var(--s-3) 0; }
@@ -595,6 +637,8 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
     .schedc { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-6); } .schedc > * { flex: 1 1 100%; } .schedc > .bhead { flex: 1 1 15rem; } .schedc > .sched { flex: 3 1 34rem; }
     .sched { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-3); }
     .sched .field { flex: 1 1 12rem; align-self: flex-start; }
+    /* 28 Dec 2026: on a phone the hours stand beside their name, at the right edge; under it the card's right half stayed blank. */
+    @media (max-width: 560px) { .sched .field { flex: 1 1 100%; flex-flow: row wrap; align-items: center; } .sched .hrs { margin-left: auto; } .sched .ferr, .sched .btn { flex: 1 1 100%; } }
     .hrs { display: flex; align-items: center; gap: var(--s-2); } .hrs input { max-width: 6rem; } .hrs span { font-weight: 400; color: var(--muted); }
     @media (max-width: 480px) { .mini { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   `,
@@ -1275,6 +1319,15 @@ export class Disasters {
         link: recordRoute(x),
       })),
   );
+  /** Whether this person may read the reports: the access says so, and the server did not refuse. */
+  protected readonly seesIncidents = computed(() => this.canIncidents() && !this.incRefused());
+  protected readonly needsReports = 'Incident figures need Incident reports access. Ask the Super Admin for it.';
+  /** Read, and not one of them has a place: a closed one counts too, "Show closed" shows it. */
+  protected readonly noPlaces = computed(() => {
+    const rows = this.incRows();
+    if (!rows || this.incError() || this.incRefused()) return false;
+    return !rows.some((x) => mapPoint(x.location?.lat ?? null, x.location?.lng ?? null));
+  });
   protected readonly mapLine = computed(() => {
     const rows = this.incRows();
     if (!rows) return '';
@@ -1330,6 +1383,7 @@ export class Disasters {
       value: string;
       say: string;
       note: string;
+      side: { name: string; n: number }[];
       link: string | null;
       query: Record<string, string> | null;
     }[]
@@ -1341,19 +1395,22 @@ export class Disasters {
     const list = this.canIncidents() ? '/sakuna/incident-reports' : null;
     // Edge cases (25 Dec 2026): a report already found a duplicate or not actionable waits for closing, not for validation.
     const reviewed = (rows ?? []).filter(reviewedNoTeam).length;
-    const count = (k: string) =>
-      rows ? String(rows.filter((x) => this.phaseKey(x) === k && !reviewedNoTeam(x)).length) + (this.incMore() ? '+' : '') : '';
+    const at = (k: string) => (rows ?? []).filter((x) => this.phaseKey(x) === k && !reviewedNoTeam(x));
+    const count = (k: string) => (rows ? String(at(k).length) + (this.incMore() ? '+' : '') : '');
+    // Only while every linked report was read: names that don't add up to the figure say nothing.
+    const places = (list: { barangay: string }[]) => (this.incMore() ? [] : where(list.map((x) => x.barangay)));
     const wait = !this.canIncidents() || this.incRefused() ? NOT_IN_ACCESS : this.incError() ? 'Could not load' : rows ? '' : 'Loading…';
     const adv = this.advState();
     const q = (extra: Record<string, string> = {}): Record<string, string> => ({ event: id, ...extra });
-    return [
+    const cards = [
       {
         label: 'Active incidents',
         icon: 'alert',
         tone: 'tone-rose',
         value: inc ? String(inc.open) : '',
-        say: inc ? '' : 'Not in your access',
-        note: 'Linked to this disaster, not yet closed',
+        say: inc ? '' : NOT_IN_ACCESS,
+        note: 'Linked here, not yet closed',
+        side: mostFirst((inc?.by_barangay ?? []).map((b) => ({ name: b.barangay || 'Not recorded', n: b.open }))),
         link: list,
         query: q({ status: 'open' }),
       },
@@ -1364,6 +1421,7 @@ export class Disasters {
         value: count('received'),
         say: wait,
         note: 'Received, not yet validated' + (reviewed ? ' · ' + reviewed + ' reviewed, to be closed' : ''),
+        side: places(at('received')),
         link: list,
         query: q({ phase: 'received' }),
       },
@@ -1374,6 +1432,7 @@ export class Disasters {
         value: count('responding'),
         say: wait,
         note: 'A team is on the way or on site',
+        side: places(at('responding')),
         link: list,
         query: q({ phase: 'responding' }),
       },
@@ -1383,7 +1442,7 @@ export class Disasters {
         tone: 'tone-brand-soft',
         value: adv === 'ok' ? String(this.advList().length) : '',
         say: !this.canAdvisories()
-          ? 'Not in your access'
+          ? NOT_IN_ACCESS
           : adv === 'latest'
             ? 'Not available'
             : adv === 'error'
@@ -1399,10 +1458,13 @@ export class Disasters {
               : this.ownArea()
                 ? 'Only to ' + this.ownArea() + '; town-wide ones not counted'
                 : 'All in effect now, not by disaster',
+        side: adv === 'ok' ? where(this.advList().map((a) => a.area_label)) : [],
         link: this.canAdvisories() ? '/sakuna/advisories-and-alerts' : null,
         query: null,
       },
-    ];
+    ].filter((c) => c.say !== NOT_IN_ACCESS);
+    // 29 Dec 2026: four cards that only said "Not in your access" told nobody anything. One card alone would repeat the advisories below.
+    return cards.length > 1 ? cards : [];
   });
   async loadIncidents() {
     const it = this.item(),

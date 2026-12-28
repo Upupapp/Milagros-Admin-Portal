@@ -30,8 +30,8 @@ export const noBarangayYet = (p: Person) =>
   `,
   styles: `
     :host { display: inline-flex; }
-    .bp { position: relative; display: inline-flex; align-items: center; }
-    .bp select { appearance: none; -webkit-appearance: none; min-height: var(--ctl-sm); padding: 0 var(--s-6) 0 var(--s-7); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
+    .bp { position: relative; flex: 1; display: inline-flex; align-items: center; min-width: 0; }
+    .bp select { width: 100%; appearance: none; -webkit-appearance: none; min-height: var(--ctl-sm); padding: 0 var(--s-6) 0 var(--s-7); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
     .bp.on select { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); }
     .bp .pin { position: absolute; left: var(--s-3); pointer-events: none; display: inline-flex; color: var(--slate); }
     .bp.on .pin { color: var(--brand-700); }

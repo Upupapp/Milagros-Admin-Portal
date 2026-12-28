@@ -46,7 +46,7 @@ const COMES_BACK_WITHIN = 30 * 60_000;
         }
       </ul>
       @if (contactNote(); as note) { <p class="fine">{{ note }}</p> }
-      @if (!assigned() && !t.can_assign) { <p class="fine">Ask an administrator to choose them. Readiness can’t be approved before that.</p> }
+      @if (!assigned() && !t.can_assign) { <p class="fine">The Super Admin chooses them, on this page. Readiness can’t be approved before that.</p> }
     } @else { <p class="fine" role="status">{{ error() || 'Loading…' }}</p> }
     @if (picking()) {
       <div class="scrim" (click)="close()"></div>

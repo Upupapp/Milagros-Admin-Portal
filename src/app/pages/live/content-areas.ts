@@ -1128,7 +1128,8 @@ export const AREAS: Record<string, Area> = {
         when: (x) => x.status === 'Active',
         done: 'The ID is suspended. Scans show it as not valid.',
         confirm: 'Suspend this ID? Scans of the card show it as not valid until it is reinstated.',
-        ask: [{ key: 'reason', label: 'Why is it suspended?', type: 'textarea', required: true, min: 5, max: 500 }],
+        // The server refuses a reason shorter than 10 characters.
+        ask: [{ key: 'reason', label: 'Why is it suspended?', type: 'textarea', required: true, min: 10, max: 500 }],
         body: (_x, v) => ({ reason: s(v['reason']).trim() }),
       },
       {

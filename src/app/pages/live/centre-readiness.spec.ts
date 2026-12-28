@@ -1302,7 +1302,9 @@ describe('center readiness summary and tabs', () => {
     );
     expect(readinessDecisionLine({ material_version: 1, decision: null })).toBe('');
     expect(readinessDoneCopy('material', 'draft')).toContain('Draft saved');
-    expect(readinessDoneCopy('submit', 'submitted')).toBe('Sent for approval to the MDRRMO.');
+    expect(readinessDoneCopy('submit', 'submitted')).toBe(
+      'Sent for approval. The approver chosen for this center decides it next. If none is chosen yet, the Super Admin chooses one on the center’s page.',
+    );
     expect(readinessDoneCopy('decision', 'approved')).toBe('Readiness approved.');
     expect(readinessDoneCopy('decision', 'changes_requested')).toBe('Changes requested.');
   });

@@ -116,7 +116,7 @@ function setup(person: Person, over: { incidents?: () => Promise<unknown>; relie
   const el = fixture.nativeElement as HTMLElement,
     page = fixture.componentInstance;
   const text = () => el.textContent!.replace(/\s+/g, ' ').trim();
-  const part = (title: string) => Array.from(el.querySelectorAll('.parts > li')).find((li) => li.querySelector('b')?.textContent === title);
+  const part = (title: string) => Array.from(el.querySelectorAll('.parts li')).find((li) => li.querySelector('b')?.textContent === title);
   const links = (title: string) =>
     Array.from(part(title)?.querySelectorAll('a') ?? []).map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
   const settle = (ready: () => boolean) => until(ready, () => fixture.detectChanges());

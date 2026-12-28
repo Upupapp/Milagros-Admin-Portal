@@ -199,6 +199,18 @@ describe('Resident registry split page', () => {
     expect(t.el.querySelector('.lhead app-cursor-pager')).not.toBeNull();
   });
 
+  it('the search and its filters share one bar; whose records and the exports stand above it (28 Dec 2026)', async () => {
+    const t = setup(person({ residents: { subs: ['resident-registry'], items: { 'Resident registry': ['View', 'Export'] } } }));
+    await t.settle(() => t.el.querySelectorAll('.pc').length === 3);
+    const bar = t.el.querySelector('.toolbar')!,
+      top = t.el.querySelector('.topbar')!;
+    expect(Array.from(bar.children).map((c) => c.localName)).toEqual(['label', 'label', 'app-barangay-pick', 'app-filter-panel']);
+    expect(bar.querySelector('input[type="search"]')).not.toBeNull();
+    expect(top.nextElementSibling).toBe(bar);
+    expect(t.words(top)).toContain('Export CSV');
+    expect(top.querySelectorAll('[role="group"] button').length).toBe(3);
+  });
+
   it('a chosen card fills the panel; a household member has no record of their own, only the household', async () => {
     const t = setup(fullStaff);
     await t.settle(() => t.el.querySelectorAll('.pc').length === 3);

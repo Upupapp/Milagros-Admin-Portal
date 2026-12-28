@@ -125,6 +125,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
   gap: var(--s-2) var(--s-3);
+  position: relative;
   max-height: 14rem;
   margin: 0;
   padding: var(--s-2) var(--s-3);

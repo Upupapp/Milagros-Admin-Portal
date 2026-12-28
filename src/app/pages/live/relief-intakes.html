@@ -6,7 +6,7 @@
  @if(list.error()&&!list.context()){<p class="notice bad" role="alert">{{list.error()}}</p><button type="button" class="btn" (click)="refresh()">Try again</button>}
  @if(context();as context){@if(!context.capabilities.view_queue.allowed){
   @if(canAssign()){<section class="card nextcard"><div><h2>Start reviewing requests</h2><p>Only reviewers see requests. Press the button to become one.</p>@if(startError()){<p class="notice bad" role="alert">{{startError()}}</p>}</div><button type="button" class="btn primary" [disabled]="starting()" (click)="startReviewing()">{{starting()?'Starting':'Start reviewing requests'}}<app-icon name="arrow" [size]="16"/></button></section>}
-  @else{<section class="card stack"><h2>You need a review assignment</h2>@for(reason of context.capabilities.view_queue.reasons;track $index){<p>{{text(reason.code)}}</p>}<p>Ask the Super Admin to make you a reviewer.</p></section>}
+  @else{<section class="card stack"><h2>You need a review assignment</h2>@for(reason of context.capabilities.view_queue.reasons;track $index){<p>{{text(reason.code)}}</p>}@empty{<p>Ask the Super Admin to make you a reviewer.</p>}</section>}
  }@else{
  <div class="split" [class.picked]="!!id()">
   <aside class="card side" aria-label="Relief requests">
@@ -67,16 +67,15 @@
     @if(refusedAbove()){@if(decisionRefused();as r){<app-relief-refused [code]="r.code" [message]="r.message" />}}
     @if(decisionError()){<p class="notice" role="status">Some details of this request could not be read, so the steps below may be behind. Select Reload.</p>}
     <ol class="steps" aria-label="Steps for this request">@for(s of steps();track s.key){<li class="step" [class.done]="s.state==='done'" [class.now]="s.state==='now'" [class.later]="s.state==='later'||s.state==='skip'" [class.open]="open()===s.key" [attr.aria-current]="s.state==='now'?'step':null">
-     <div class="shead"><span class="n">@if(s.state==='done'){<app-icon name="tick" [size]="16"/><span class="sr-only">Done:</span>}@else{ {{s.n}} }</span><div class="st"><h3>{{s.title}}@if(s.state==='now'){<span class="nowtag">{{s.others?'Waiting for someone else':s.waiting?'On the waiting list':'Your turn'}}</span>}</h3><p>{{s.line}}</p></div>
+     <div class="shead"><span class="n">@if(s.state==='done'){<app-icon name="tick" [size]="16"/><span class="sr-only">Done:</span>}@else{ {{s.n}} }</span><div class="st"><h3>{{s.title}}@if(s.state==='now'){<span class="nowtag">{{s.others?'Waiting for someone else':s.waiting?'On the waiting list':'Your turn'}}</span>}</h3>@if(s.state==='now'&&s.others){<app-who-can step="relief-request" [record]="detail.intake.id" [version]="detail.intake.version" [lead]="s.line" [verb]="stageNow()==='make_up_pending'?'approve it':'review and decide it'" [orElse]="stageNow()==='make_up_pending'?'the MDRRMO head, or a Super Admin who didn’t ask for it':'the MSWDO, the MDRRMO head or a Super Admin'" ifNobody="Nobody else can do that yet. The Super Admin can change it in Admin users: somebody needs “Approve relief” under What they can do, this program under Relief reviews, and its office under Offices." />}@else{<p>{{s.line}}</p>}</div>
       @if(s.state==='done'){@if(open()===s.key){<a class="btn small" [routerLink]="stepLink(null)" [queryParams]="listQuery()">Close</a>}@else{<a class="btn small" [routerLink]="stepLink(s.key)" [queryParams]="listQuery()">View</a>}}
       @if(s.state==='now'&&open()!==s.key){<a class="btn small primary" [routerLink]="stepLink(null)" [queryParams]="listQuery()">Continue</a>}</div>
      @if(open()===s.key){<div class="sbody">@if(record();as done){<app-relief-step-record [step]="done" [detail]="detail" [decision]="decision()" />}@else{@switch(s.key){
       @case('request'){
-       @if(!detail.assessment){
+       @if(!detail.assessment&&canReview()){
         @for(reason of detail.capabilities.start_assessment.reasons;track $index){<p class="notice">{{text(reason.code)}}</p>}
         @if(!detail.intake.history_complete){<p class="notice">Some history is missing. Reload the request before starting.</p>}
-        @if(!canReview()){<p class="notice">Your role can read this request but not start the review.</p>}
-        <div class="actions"><button type="button" class="btn primary" [disabled]="!canReview()||!model.canStart()" (click)="start()">Start the review<app-icon name="arrow" [size]="16"/></button></div>
+        <div class="actions"><button type="button" class="btn primary" [disabled]="!model.canStart()" (click)="start()">Start the review<app-icon name="arrow" [size]="16"/></button></div>
         <p class="muted">The resident's app then shows Under review.</p>
        }@else{
         <ol class="checklist">@for(event of detail.intake.history;track event.id){<li class="ok"><span class="mark"><app-icon name="tick" [size]="14"/></span><span class="what"><b>{{historyLabel(event.kind)}}</b><span class="muted">{{event.recorded_at|manila:'exact'}}@if(event.kind==='under_review'){ · by {{assessmentActor(detail)}}}</span></span></li>}</ol>

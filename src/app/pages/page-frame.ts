@@ -8,6 +8,7 @@ import { Tab } from '../core/nav';
 import { ChipRow, Icon } from '../core/ui';
 import { AccessTabs } from './access-tabs';
 import { PageGuide } from './page-guide';
+import { WhoDoes } from './who-does';
 import { PAGE_GUIDES } from '../core/page-guides';
 
 export interface BannerFigure {
@@ -24,13 +25,14 @@ export interface BannerFigure {
 /** The top of every sub function page: banner and four figures. */
 @Component({
   selector: 'app-page-frame',
-  imports: [ChipRow, Icon, NgTemplateOutlet, AccessTabs, RouterLink, PageGuide],
+  imports: [ChipRow, Icon, NgTemplateOutlet, AccessTabs, RouterLink, PageGuide, WhoDoes],
   template: `
     <!-- One projection slot, shown by whichever banner renders (a second <ng-content> would take the content away). -->
     <ng-template #inBannerSlot><ng-content select="[inBanner]" /></ng-template>
     <ng-template #besideTabsSlot><ng-content select="[besideTabs]" /></ng-template>
-    <!-- Kim, 23 Dec 2026: an "i" beside the title opens a short step-by-step tutorial about the page (core/page-guides.ts). -->
-    <ng-template #infoBtn let-dark="dark">@if (hasGuide()) {<button type="button" class="info" [class.dark]="dark" (click)="guide.show($event.currentTarget)" [attr.aria-label]="'About ' + title()" title="About this page"><app-icon name="info" [size]="20" /></button>}</ng-template>
+    <!-- Kim, 23 Dec 2026: an "i" beside the title opens a short step-by-step tutorial about the page (core/page-guides.ts).
+         28 Dec 2026: the two people beside it open who can do what on the page (who-does.ts). -->
+    <ng-template #infoBtn let-dark="dark">@if (hasGuide()) {<button type="button" class="info" [class.dark]="dark" (click)="guide.show($event.currentTarget)" [attr.aria-label]="'About ' + title()" title="About this page"><app-icon name="info" [size]="20" /></button>}@if (who.any()) {<button type="button" class="info" [class.dark]="dark" (click)="who.show()" [attr.aria-label]="'Who can do what on ' + title()" title="Who can do what here"><app-icon name="users" [size]="20" /></button>}</ng-template>
     @if (plain()) {
       <!-- UX-10: the Dashboard opens with its urgent task, so its head is a plain row, not a second green banner. -->
       <div class="plainhead"><h1>{{ title() }}</h1><ng-container [ngTemplateOutlet]="infoBtn" [ngTemplateOutletContext]="{ dark: true }" />@if (label()) { <span class="pill plain tone-brand-soft">{{ label() }}</span> }@if (desc()) { <p class="muted">{{ desc() }}</p> }</div>
@@ -119,6 +121,7 @@ export interface BannerFigure {
     }
     <!-- Last, so it never comes between the banner and what a page puts under it; it takes no room. -->
     <app-page-guide #guide [page]="guidePage" [title]="title()" />
+    <app-who-does #who [button]="false" [tab]="tab().key" [page]="active()" [title]="title()" />
   `,
   styles: `:host { display: flex; flex-direction: column; gap: var(--s-3); }
     .ttl { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
@@ -134,15 +137,16 @@ export interface BannerFigure {
     .banner.board { align-items: center; gap: var(--s-4) var(--s-5); padding: var(--s-6) var(--s-6); }
     .board .chip { align-self: center; }
     /* A board with a button beside its figures may give its short text less room, so all stay on one row (--btext). */
-    .board .btext { flex: 1 1 var(--btext, 360px); min-width: 0; display: flex; flex-direction: column; gap: var(--s-1); }
+    .board .btext { flex: 1000 1 var(--btext, 360px); min-width: 0; display: flex; flex-direction: column; gap: var(--s-1); }
     .board .btext p { max-width: 46rem; }
     .board .bact { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-2); }
     /* Pages that share one banner (the relief tabs) keep its height whether or not the page puts a button in it, so the tabs under it never move. */
     .board.steady .bact { min-height: var(--ctl); }
     .board:not(.steady) .bact:empty { display: none; }
     .board .pill.alert { background: var(--gold); color: var(--ink); font-weight: 500; }
-    .bfigs { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; }
-    .bfig { min-width: 120px; padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); background: var(--white); color: var(--ink); box-shadow: var(--shadow-card-on-brand); display: flex; flex-direction: column-reverse; }
+    /* On a line of their own (a middle-wide window) the figures share its whole width; beside the text they keep their size (29 Dec 2026: a third of the green top stood empty). */
+    .bfigs { flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; }
+    .bfig { flex: 1 1 auto; min-width: 120px; padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); background: var(--white); color: var(--ink); box-shadow: var(--shadow-card-on-brand); display: flex; flex-direction: column-reverse; }
     .bfig dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.4px; font-variant-numeric: tabular-nums; }
     .bfig dt { font-size: var(--fs-xs); color: var(--muted); }
     .bfig dd.nc { font-size: var(--fs-sm); font-weight: 400; letter-spacing: 0; color: var(--muted); }
@@ -163,7 +167,7 @@ export interface BannerFigure {
       /* The title stands beside its icon here too; the icon had a line of its own on every phone. */
       .banner { --title: 12rem; }
       .bfigs { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .bfig { min-width: 0; min-height: calc(var(--s-8) + var(--s-4)); justify-content: center; } .bfig:last-child:nth-child(odd) { grid-column: 1 / -1; }
+      .bfig { min-width: 0; min-height: calc(var(--s-8) + var(--s-4)); justify-content: flex-end; } .bfig:last-child:nth-child(odd) { grid-column: 1 / -1; }
       .bfig dd { font-size: var(--fs-lg); }
     }`,
   host: { '[class.ov]': 'actionExpanded() !== null' },

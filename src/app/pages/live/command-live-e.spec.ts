@@ -400,6 +400,40 @@ describe('Test matrix E and flow improvements on Command & response', () => {
       s.page.suitability.set(true);
       return s;
     };
+    it('S-18: the instructions start from the report, also when somebody else checked it; what was typed stays', async () => {
+      const s = await loaded(setup('dispatch'));
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      s.page.dispatchInstructions.set('');
+      s.page['applyCase'](bundle({ phase: 'validated' }));
+      expect(s.page.dispatchInstructions()).toBe('People: 3.');
+      expect(s.page.typed.dirty()).toBe(false);
+      s.page.dispatchInstructions.set('Sample: bring the rubber boat.');
+      s.page['applyCase'](bundle({ phase: 'validated', version: 2 }));
+      expect(s.page.dispatchInstructions()).toBe('Sample: bring the rubber boat.');
+    });
+    it('a colleague corrects the place: “Going to” and the instructions follow the report; what somebody wrote stays (29 Dec 2026)', async () => {
+      const s = await loaded(setup('dispatch'));
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      const at = (description: string, version: number) => {
+        const b = bundle({ phase: 'validated', version });
+        b.incident.assessment = { ...b.incident.assessment, location: { ...b.incident.assessment.location!, description } };
+        return b;
+      };
+      s.page.dispatchInstructions.set('');
+      s.page.destination.set('');
+      s.page['applyCase'](at('Sample: Purok 2', 1));
+      expect(s.page.destination()).toBe('Sample: Purok 2');
+      expect(s.page.dispatchInstructions()).toContain('Place: Sample: Purok 2.');
+      s.page['applyCase'](at('Sample: Purok 5, beside the chapel', 2));
+      expect(s.page.destination()).toBe('Sample: Purok 5, beside the chapel');
+      expect(s.page.dispatchInstructions()).toContain('Place: Sample: Purok 5, beside the chapel.');
+      expect(s.page.dispatchInstructions()).not.toContain('Purok 2');
+      s.page.destination.set('Sample: the school gate');
+      s.page.dispatchInstructions.set('Sample: bring the rubber boat.');
+      s.page['applyCase'](at('Sample: Purok 7', 3));
+      expect(s.page.destination()).toBe('Sample: the school gate');
+      expect(s.page.dispatchInstructions()).toBe('Sample: bring the rubber boat.');
+    });
     it('I3: a team changed by another desk is named; the free ones stay ticked and the instructions stay', async () => {
       const s = await dispatching(async (id) =>
         id === 'a' ? ready('a', { version: 5 }) : ready('b', { version: 6, reserved_quantity: 1 }, { available_quantity: 0 }),

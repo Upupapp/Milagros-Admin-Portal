@@ -114,7 +114,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
         @if (publicOnly()) {
           <!-- Without the Coordination directory sub function the staff list is refused (403). Show the same public
                list residents read instead of an error, read-only. -->
-          <p class="note" role="status">You are seeing the contacts residents see in the app. {{ noScope() ? 'Editing, verifying and the order need a contacts area, which a Super Admin sets on your page in Access control › Admin users.' : 'Editing, verifying and the order need access to the Coordination directory.' }}</p>
+          <p class="note" role="status">You are seeing the contacts residents see in the app. {{ noScope() ? 'Editing, verifying and the order need a contacts area, which a Super Admin sets on your page in Access control › Admin users.' : 'The MDRRMO changes them, so tell them if a number is wrong.' }}</p>
           @if (!publicLoading() && !publicList().length) { <p class="bnote">No contact is live in the app right now.</p> }
           @for (p of publicList(); track p.id; let i = $index) {
             <article class="hcard">
@@ -145,7 +145,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
             </div>
             <span class="ico" aria-hidden="true"><app-icon name="phone" [size]="20" /></span>
             <div class="body">
-              <h3><span>{{ c.state.data.name }}</span><ng-container [ngTemplateOutlet]="about" [ngTemplateOutletContext]="{ name: c.state.data.name, office: c.state.data.organization, source: c.state.data.public_source_label }" /><span class="tag tone-slate">{{ groupLabel(c.state.data.group) }}</span><span [class]="'tag ' + stateTone(c)">{{ stateWord(c) }}</span></h3>
+              <h3><span>{{ c.state.data.name }}</span><ng-container [ngTemplateOutlet]="about" [ngTemplateOutletContext]="{ name: c.state.data.name, office: c.state.data.organization, source: c.state.data.public_source_label }" /><span class="tag tone-slate">{{ groupLabel(c.state.data.group) }}</span>@if (!isLive(c)) { <span [class]="'tag ' + stateTone(c)">{{ stateWord(c) }}</span> }</h3>
               @if (c.state.data.phone) { <p class="num">{{ phone(c.state.data.phone) }}</p> } @else if (c.state.data.website) { <p class="web">{{ c.state.data.website }}</p> }
               @if (askingWhy() === c.id) {
                 <form class="why" (submit)="$event.preventDefault(); hide(c)" [attr.aria-label]="'Hide ' + c.state.data.name + ' from the app'">
@@ -252,7 +252,10 @@ const CONTACT = '/sakuna/hotlines/verify/';
     .list h2.bnote { font-weight: 400; font-size: var(--fs-sm); }
     .hcard { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-xl); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
     .hcard.off { background: var(--paper); box-shadow: none; }
-    .hcard.fixed { border-color: var(--brand-200); }
+    /* 911 has no buttons, so its words and number take the room of the column for them. */
+    .hcard.fixed { border-color: var(--brand-200); grid-template-columns: auto auto minmax(0, 1fr); }
+    /* 28 Dec 2026: nothing can be pressed on this one, so its number stands at the right, where the others have their buttons. */
+    .hcard.fixed .body { flex-flow: row wrap; align-items: center; justify-content: space-between; gap: var(--s-1) var(--s-3); } .hcard.fixed .body h3 { flex: 0 1 auto; }
     .move { display: flex; flex-direction: column; align-items: center; gap: var(--s-0); min-width: var(--s-6); }
     .arrow { width: var(--s-6); height: var(--s-6); display: grid; place-items: center; padding: 0; border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--slate); cursor: pointer; }
     .arrow:disabled { opacity: .4; cursor: default; }
@@ -298,11 +301,16 @@ const CONTACT = '/sakuna/hotlines/verify/';
     .pnote app-icon { flex: none; margin-top: 1px; }
     .pmuted { color: var(--muted); }
     .preview { display: flex; flex-direction: column; gap: var(--s-2); position: sticky; top: var(--s-4); }
-    /* On a tablet the phone stays beside the list, so neither side of it is blank; a contact's buttons go under its number. */
+    /* On a tablet the phone stays beside the list, so neither side of it is blank. A contact's buttons stay at its right, one under
+       the other when they need to (28 Dec 2026: under the number they left the right half of every card blank). */
     @media (max-width: 1100px) {
       .hsplit { grid-template-columns: minmax(0, 1fr) minmax(240px, 280px); }
-      .hcard { grid-template-columns: auto auto minmax(0, 1fr); }
-      .acts { grid-column: 1 / -1; justify-content: flex-start; }
+      .hcard { grid-template-columns: auto auto minmax(0, 1fr) minmax(min-content, 10rem); }
+    }
+    @media (max-width: 900px) {
+      .hcard { grid-template-columns: auto minmax(0, 1fr) minmax(min-content, 9rem); }
+      .hcard.fixed { grid-template-columns: auto minmax(0, 1fr); }
+      .hcard .ico { display: none; }
     }
     @media (max-width: 700px) {
       .hsplit { grid-template-columns: minmax(0, 1fr); }
@@ -310,6 +318,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
     @media (max-width: 640px) {
       .hcard { grid-template-columns: auto minmax(0, 1fr); }
       .hcard .ico { display: none; }
+      .acts { grid-column: 1 / -1; justify-content: space-between; }
     }
   `,
 })

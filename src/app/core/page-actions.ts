@@ -2,6 +2,7 @@ import { TabGrant, apiHidden } from './access';
 import type { PermissionCatalog, PermissionCatalogTab } from './admin-permissions-api';
 import { CONTACT_ACTIONS } from './contacts-access';
 import { displayLabel } from './display-text';
+import { tabByKey } from './nav';
 import { RESIDENT_GROUPS } from './resident-groups';
 import { SAKUNA_GROUPS } from './sakuna-groups';
 
@@ -440,6 +441,64 @@ function menuName(tabKey: string, slug: string, label: string): string {
 /** A page as staff read it, from its section and its saved name; for a page that isn't listed, the saved name. */
 export function pageName(tabKey: string, slug: string, label = slug): string {
   return PAGES[tabKey]?.[slug]?.name ?? menuName(tabKey, slug, label);
+}
+
+/** Pages whose steps are ticked under another page's name; `only` keeps the ones that page has. */
+const STEPS_AT: Readonly<Record<string, readonly (readonly [page: string, only?: readonly string[]])[]>> = {
+  'waiting-for-resident': [['verification-queue']],
+  'rejected-and-appeals': [['verification-queue']],
+  hotlines: [['hotlines'], ['coordination-directory']],
+  // The list holds the new reports; their steps are ticked under Command & response, not under the older app's row.
+  'incident-reports': [['command-and-response']],
+  'evacuation-centres': [
+    ['centre-profiles', ['Edit centre profiles', 'Import centre profiles', 'Share centre profiles']],
+    ['centre-configuration', ['Edit configuration inventory']],
+    ['centre-readiness', ['Prepare centre readiness', 'Submit centre readiness', 'Approve centre readiness']],
+  ],
+  disasters: [
+    [
+      'reports-and-executive',
+      [
+        'Manage disasters',
+        'Record casualties',
+        'Check dead and injured',
+        'Certify missing people',
+        'Approve casualty list',
+        'View casualty names',
+        'Generate reports',
+        'Export reports',
+      ],
+    ],
+  ],
+  'admin-users': [['permissions']],
+  roles: [['permissions']],
+};
+/** Pages only the server registers (roles.ts, SERVER_SAKUNA_SUBS): the name Access control keeps their ticks under. */
+const SERVER_PAGES: Readonly<Record<string, string>> = {
+  'centre-profiles': 'Centre profiles',
+  'centre-readiness': 'Centre readiness',
+  'centre-configuration': 'Centre configuration',
+  'coordination-directory': 'Coordination directory',
+};
+export interface PageRights {
+  /** The row its ticks are saved under. */
+  item: string;
+  actions: PageAction[];
+}
+/**
+ * What can be done on a page, for "Who can do what here" (pages/who-does.ts): opening it first, then its actions in the words above.
+ * Empty where there is nothing to name: a page that only shows, or one whose access is ticked row by row.
+ */
+export function pageRights(tabKey: string, slug: string): PageRights[] {
+  const tab = tabByKey(tabKey);
+  return (STEPS_AT[slug] ?? [[slug]]).flatMap(([page, only], i) => {
+    const line = PAGES[tabKey]?.[page],
+      item = line?.item ?? tab?.subs.find((s) => s.slug === page)?.label ?? (tabKey === 'sakuna' ? SERVER_PAGES[page] : undefined),
+      does = (line?.does ?? []).filter(([key]) => !only || only.includes(key));
+    if (!does.length || !item) return [];
+    const open: PageAction[] = i ? [] : [toAction(['View', 'Open this page and read it'])];
+    return [{ item, actions: [...open, ...does.map(toAction)] }];
+  });
 }
 
 function pageOf(tab: PermissionCatalogTab, slug: string, label: string, line: PageLine | undefined): AccessPage {

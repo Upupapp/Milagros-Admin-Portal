@@ -231,7 +231,7 @@ describe('residents from the server (API mode, A2)', () => {
     const actions = Array.from(body.querySelectorAll<HTMLElement>('.vcard a.btn'));
     expect(actions.map((a) => a.textContent!.trim())).toEqual(['View', 'View']);
     expect(actions.some((a) => a.classList.contains('primary'))).toBe(false);
-    expect(text()).toContain('You can view the queue, but your access does not include: Verify.');
+    expect(text()).toContain('You can read this list, but not decide. Who can approve or reject a resident:');
   });
 
   it('waits for the ID photo and selfie: no ID or face checks and no Approve, but Reject stays', async () => {
@@ -386,8 +386,10 @@ describe('residents from the server (API mode, A2)', () => {
     const head = body.querySelector('.panel .panel-head')!.textContent!;
     expect(head).not.toContain('Add a member');
     expect(head).not.toContain('Edit the household');
-    expect(head).toContain('Correcting these details needs Edit on Households.');
+    expect(head).toContain('You can read this household, but not change it. Who can correct it: the Super Admin.');
     expect(Array.from(body.querySelectorAll('.panel tbody button')).map((b) => b.textContent!.trim())).toEqual([]);
+    // 29 Dec 2026: the home itself (house, water, power) stands under the members, also beside the list.
+    expect(body.querySelectorAll('.panel section[aria-label="Home"] .htiles li').length).toBe(8);
     expect(text()).toContain('Open the full household page');
   });
 

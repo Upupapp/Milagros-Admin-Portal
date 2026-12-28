@@ -286,9 +286,9 @@ function arrivable(c: EvacBundle) {
     BOARD_STYLES + SAKUNA_BOARD_STYLES + OPS_BOARD_STYLES + '.fam .btn{min-height:var(--ctl)}',
     // On a phone a family is a short card: its name, then its status and when it was last checked.
     `@container fit (max-width: 520px) {
-      .blist.as-cards { min-width: 0; } .blist.as-cards tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1) var(--s-3); padding: var(--s-2); }
-      .blist.as-cards td:first-child { flex-direction: column; gap: var(--s-0); } .blist.as-cards td:nth-child(2) { flex-direction: column; align-items: flex-end; justify-content: flex-start; gap: var(--s-0); }
-      .blist.as-cards td:nth-child(2)::before { content: none; } .blist.as-cards td:nth-child(3) { grid-column: 1 / -1; justify-content: flex-start; } .blist.as-cards td:nth-child(3)::before { margin-right: 0; }
+      .blist.as-cards { min-width: 0; } .blist.as-cards tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-1); padding: var(--s-2); }
+      .blist.as-cards td:first-child { flex-direction: column; gap: var(--s-0); } .blist.as-cards td:nth-child(2) { flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: var(--s-1) var(--s-2); }
+      .blist.as-cards td:nth-child(2)::before { content: none; } .blist.as-cards td:nth-child(3) { justify-content: flex-start; } .blist.as-cards td:nth-child(3)::before { margin-right: 0; }
     }`,
     // FI-51: the families list's search and filters. Ella (27 Dec 2026): one bar with boxes of one height that share the card's whole width.
     `.evf { display: flex; flex-wrap: wrap; gap: var(--s-2); } .evf .bsearch { flex: 2 1 13rem; } .evf .fl { flex: 1 1 8.5rem; min-width: 0; display: flex; }
@@ -296,9 +296,10 @@ function arrivable(c: EvacBundle) {
     .evb { display: flex; flex-wrap: wrap; gap: var(--s-2); }`,
     // Registry (Kim, 16 Dec 2026): the family stays in view beside a long list. Its card is as tall as what it says (live
     // run H1.16): stretched to the list's height it was more than half empty.
-    `.pin { display: flex; flex-direction: column; gap: var(--s-3); }
-    .next .btn { flex: 1; justify-content: center; text-align: center; }
-    .bfoot.next .btn.primary { flex: 1 0 100%; min-height: var(--ctl-xl); font-size: var(--fs-lg); font-weight: 600; box-shadow: var(--shadow-brand); }
+    `.pin { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-3); }
+    .pin > .kvs { flex: 1 1 auto; } .pin > .kvs > div { justify-content: center; }
+    .bfoot.next { align-items: stretch; } .next .btn { flex: 1 1 12rem; min-height: var(--ctl-xl); justify-content: center; text-align: center; }
+    .bfoot.next .btn.primary { flex: 2 1 16rem; font-size: var(--fs-lg); font-weight: 600; box-shadow: var(--shadow-brand); }
     .next .soft { border-color: var(--brand-200); background: var(--brand-50); color: var(--brand-700); font-weight: 600; }`,
     // Family registry A (owner, 8 Dec 2026).
     `.fine { margin: 0; font-size: var(--fs-sm); color: var(--muted); }

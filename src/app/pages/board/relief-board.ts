@@ -242,6 +242,7 @@ const day = (d: Date) => manilaDay(d);
     .filters .vfield { max-width: 100%; min-width: 0; } .filters .vfield select { flex: 1 1 auto; min-width: 0; text-overflow: ellipsis; }
     .rb td.w, .ri td.w { width: 45%; } .rb .r, .ri .r { font-variant-numeric: tabular-nums; } .rb tbody tr, .ri tbody tr { cursor: default; } .rb b, .ri b { font-weight: 500; color: var(--ink); }
     .rb .bar, .ri .bar { display: block; height: 10px; }
+    .bcard > app-list-state { flex: 1; display: grid; }
     .ri td.w { width: 35%; } .ri td.r { white-space: nowrap; } .ri small { color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
     .bars { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr)); gap: var(--s-3) var(--s-6); }
     .bars li { display: grid; grid-template-columns: minmax(0, 16rem) minmax(80px, 1fr) auto auto; align-items: center; gap: var(--s-3); }

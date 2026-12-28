@@ -445,7 +445,7 @@ describe('A4 content pages from the server (API mode)', () => {
     expect(publish.disabled).toBe(true);
     expect(publish.querySelector('app-icon')).toBeTruthy();
     expect(find('Edit')).toBeUndefined();
-    expect(text()).toContain('your access does not include: Publish, Delete.');
+    expect(text()).toMatch(/You can look at this, but not press .*Publish.*\. Who can do that: the Super Admin\./);
   });
 
   it('shows the list error with Try again, then the rows', async () => {
@@ -903,7 +903,7 @@ describe('A4 content pages from the server (API mode)', () => {
     await settle(() => text().includes('MM-RES-2024-9301'));
     click('MM-RES-2024-9301');
     click('Suspend');
-    expect(text()).toContain('Still needed: your answer to “Why is it suspended?” (at least 5 characters).');
+    expect(text()).toContain('Still needed: your answer to “Why is it suspended?” (at least 10 characters).');
     expect(find('Suspend', '[role=alertdialog] button')!.hasAttribute('disabled')).toBe(true);
     type('Why is it suspended?', 'Reported lost by the holder.');
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);

@@ -29,6 +29,7 @@ import { NotHere } from '../not-here';
 import { revealAlert, revealPart } from '../reveal-alert';
 import { AsOf, ConfirmDialog } from './live-bits';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
+import { WhoCanNote } from './who-can';
 
 const OPERATIONS = '/sakuna/relief-and-logistics/operations';
 const PAGE = 20;
@@ -59,7 +60,7 @@ type Box = 'give' | 'approve' | 'discard' | 'off' | 'undo';
  */
 @Component({
   selector: 'app-relief-list',
-  imports: [FormsModule, ReliefTabs, Icon, BackLink, NotHere, AsOf, ConfirmDialog, FamilyRecordCapture],
+  imports: [FormsModule, ReliefTabs, Icon, BackLink, NotHere, AsOf, ConfirmDialog, FamilyRecordCapture, WhoCanNote],
   template: `
     <app-relief-tabs scope="none" active="operations" />
     @if (!allowed()) {
@@ -109,12 +110,13 @@ type Box = 'give' | 'approve' | 'discard' | 'off' | 'undo';
             } @else {
               <p>
                 @switch (d.can.approve_needs) {
-                  @case ('ASSIGNMENT') { You may approve relief, but you aren’t assigned to {{ d.list.program.label }}. Ask the Super Admin to assign you to it. }
+                  @case ('ASSIGNMENT') { You may approve relief, but you aren’t assigned to {{ d.list.program.label }}. The Super Admin can assign you to it. }
                   @case ('WHOLE_TOWN') { Only staff who cover the whole municipality can approve a list. }
-                  @default { It waits for somebody who approves {{ d.list.program.label }} for the whole municipality. }
+                  @default { Someone else approves it: somebody who decides {{ d.list.program.label }} for the whole municipality. }
                 }
                 Nothing is handed out from it before that.
               </p>
+              <app-who-can step="relief-list" [record]="d.list.id" [version]="d.list.families" lead="This list waits for approval." verb="approve it" orElse="the MSWDO, the MDRRMO head or a Super Admin" ifNobody="Nobody else can do that yet. The Super Admin can change it in Admin users: somebody needs “Approve relief” under What they can do, this program under Relief reviews, and its office under Offices." />
             }
             <div class="racts">
               @if (d.can.approve && d.list.families) {
@@ -136,7 +138,7 @@ type Box = 'give' | 'approve' | 'discard' | 'off' | 'undo';
             <div class="track" role="img" [attr.aria-label]="share() + '% of the families got their pack'"><span [style.width.%]="share()"></span></div>
             @if (stoppedWords(); as why) {
               <p class="rnote warn" role="status">{{ why }}</p>
-            } @else if (d.can.hand_out) {
+            } @else if (d.can.hand_out && d.list.given < d.list.families) {
               @if (usable().length) {
                 <label class="rfield give">Packs come from
                   <select name="rl-batch" [ngModel]="batchId()" (ngModelChange)="chooseBatch($event)">
@@ -150,9 +152,10 @@ type Box = 'give' | 'approve' | 'discard' | 'off' | 'undo';
                 }
               } @else {
                 <p class="rnote warn" role="status">{{ d.batches.length ? 'No batch of ' + d.list.item.label + ' in your warehouses has enough left to hand out.' : 'There is no ' + d.list.item.label + ' in the warehouses you work in.' }} Receive or move stock there first, or ask the Super Admin which warehouses are yours.</p>
+                <app-who-can step="relief-hand-out" [record]="d.list.id" [version]="d.list.given" verb="hand out the packs now" ifNobody="Nobody else who can hand out works in a warehouse with enough of it. The Super Admin can add somebody, in Admin users under Offices." />
               }
-            } @else {
-              <p class="rhint">You can read this list. Handing out needs the right Distribute relief.</p>
+            } @else if (d.list.given < d.list.families) {
+              <app-who-can step="relief-hand-out" [record]="d.list.id" [version]="d.list.given" lead="You can read this list, but not hand out from it." verb="hand out the packs" orElse="the MDRRMO staff, with a warehouse that has the item" [ifNobody]="noHands()" />
             }
           </section>
         }
@@ -470,6 +473,11 @@ export class ReliefListPage {
     const d = this.data()!;
     return this.amount(d.families.reduce((n, f) => n + Number(f.quantity), 0).toFixed(d.list.unit.precision));
   });
+  /** Nobody can hand out: what somebody needs for it, and where that is set. */
+  protected readonly noHands = computed(
+    () =>
+      `Nobody can yet. The Super Admin can change it in Admin users: somebody needs “Distribute relief” under What they can do, and a warehouse with ${this.data()?.list.item.label ?? 'the item'} under Offices.`,
+  );
   protected readonly usable = computed(() => this.data()?.batches.filter((b) => b.usable) ?? []);
   protected readonly canGive = computed(() => {
     const d = this.data();

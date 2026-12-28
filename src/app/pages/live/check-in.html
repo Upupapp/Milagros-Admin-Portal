@@ -1,6 +1,6 @@
 <div class="col">
 <header class="top">
-  <div class="t"><h1>Check in</h1>@if (enabled && canView() && centreName()) { <span>{{ centreName() }}{{ free() === null ? '' : ' · ' + plural(free()!, 'place', 'places') + ' free' }}</span> }</div>
+  <div class="t"><div class="hwho"><h1>Check in</h1><app-who-does tab="sakuna" page="evacuee-monitoring" title="Check in" /></div>@if (enabled && canView() && centreName()) { <span>{{ centreName() }}{{ free() === null ? '' : ' · ' + plural(free()!, 'place', 'places') + ' free' }}</span> }</div>
   @if (enabled && canView()) {
     @if (centreId() && centres().length > 1 && stage() !== 'center' && stage() !== 'warn') { <button type="button" class="linkish" [disabled]="recording()" (click)="choosing.set(true)">Change center</button> }
     @if (centreId() && canOpenCentre()) { <a class="btn" [routerLink]="['/sakuna/evacuation-centres/profile', centreId()]">‹ Center page</a> } @else { <a class="btn" routerLink="/sakuna/evacuee-monitoring">‹ Evacuees</a> }

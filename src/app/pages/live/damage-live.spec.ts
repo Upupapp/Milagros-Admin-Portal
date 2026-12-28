@@ -453,7 +453,9 @@ describe('Review an assessment, as cards', () => {
     staff.tabs['sakuna']!.items['Damage & needs'] = ['View'];
     actor.set(staff);
     await settle(() => !!page.bundle() && !page.busy() && !!el.querySelector('.review') && !page.deciding());
-    expect(text(card('Decision'))).toContain('Waiting for municipal review');
+    expect(text(card('Decision'))).toContain('This report waits for the municipal review.');
+    // 28 Dec 2026: it says who that is. Without the server's names, in roles.
+    expect(text(card('Decision'))).toContain('Who can check it: the municipal damage reviewer or the MDRRMO head.');
     expect(el.querySelector('textarea')).toBeNull();
     expect(text(el.querySelector('.steps2 .next')!)).toBe('Waiting for the decision');
   });
@@ -491,8 +493,11 @@ describe('Review an assessment, as cards', () => {
   });
   it('matrix G C1.7.r: the person who sent it sees that another person validates it, with no decision to make', async () => {
     const { el, card, text, settle } = await open(undefined, (b) => [{ ...entry(b, 1, 'submit'), acting_person_id: person.id }]);
-    await settle(() => text(card('Decision')).includes('Sent by you'));
-    expect(text(card('Decision'))).toContain('Another person validates it');
+    await settle(() => text(card('Decision')).includes('You sent this report'));
+    expect(text(card('Decision'))).toContain('You sent this report, so someone else checks it.');
+    // It stands first, across the page: beside the report the box was mostly empty.
+    expect(el.querySelector('.review')!.classList).toContain('calm');
+    expect(text(card('Decision'))).toContain('Who can check it: the municipal damage reviewer or the MDRRMO head.');
     expect(el.querySelector('textarea')).toBeNull();
     expect(Array.from(el.querySelectorAll('button')).some((x) => x.textContent!.trim() === 'Validate')).toBe(false);
     expect(text(el.querySelector('.steps2 .next')!)).toBe('Waiting for another person to validate it');
@@ -786,7 +791,7 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     expect(api.command.mock.calls[0][2].source).toBe('SYNTHETIC-PROTECTED-SOURCE');
     expect(page.bundle()?.assessment.status).toBe('submitted');
     expect(page.requiresReload()).toBe(false);
-    expect(page.notice()).toContain('Sent for municipal review');
+    expect(page.notice()).toContain('Sent. Someone else checks it next, and it can’t be changed until then.');
     await settle(() => !!el.querySelector('.did-note:not(.info)'));
     page.notice.set('The file is back. Reload the assessment before you validate it.');
     await settle(() => !!el.querySelector('.did-note.info'));

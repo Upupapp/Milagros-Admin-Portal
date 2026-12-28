@@ -207,7 +207,7 @@ export const plainReason = (reason: string | null) => (reason ? (PLAIN_REASON[re
     td { overflow-wrap: break-word; }
     /* A name keeps room for about 20 letters a line, so it takes two lines at most at 1024 px (15 Dec 2026: it took three). */
     td.who { min-width: 9rem; }
-    .filters .srch { flex: 0 1 22rem; }
+    .filters .srch { flex: 1 1 22rem; }
     @media (max-width: 600px) { .filters .srch { flex: 1 1 100%; } }
     p { margin: 0; }
     .checkrow { display: grid; grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr); gap: var(--s-3); align-items: stretch; }
@@ -242,7 +242,7 @@ export const plainReason = (reason: string | null) => (reason ? (PLAIN_REASON[re
     .legend { flex: 1 1 auto; display: grid; grid-auto-rows: 1fr; margin: 0; padding: 0; list-style: none; }
     .legend li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: center; gap: var(--s-3); padding: var(--s-2) 0; font-size: var(--fs-sm); color: var(--text); }
     .legend li { border-top: 1px solid var(--line); }
-    @media (min-width: 1200px) { .legend { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-5); } }
+    @media (min-width: 1200px) { .legend { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-5); } .legend li:last-child:nth-child(odd) { grid-column: 1 / -1; } }
     .legend .pill { justify-self: start; }
     .bad { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; text-align: center; padding: var(--s-3); border-radius: var(--r-md); background: var(--rose-50); color: var(--rose); font-size: var(--fs-sm); }
     /* After a check the result tile takes the card's spare height (no empty band above Check another, 15 Dec 2026). */

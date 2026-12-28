@@ -377,6 +377,7 @@ fieldset.plain {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: var(--s-0);
   padding: var(--s-2) var(--s-3);
   border-radius: var(--r-md);
@@ -1583,16 +1584,29 @@ textarea.growing {
 .ctiles dd.good {
   color: var(--green);
 }
+/* Tiles as above, side by side (28 Dec 2026: as rows, short answers left the right half of the card blank); what was done is the
+   longest, so it gets the most room. */
 .crows {
-  display: grid;
-  grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
-  gap: var(--s-2) var(--s-4);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
   margin: 0;
 }
 .crows > div {
-  display: contents;
+  flex: 1 1 14rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-0);
+  min-width: 0;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--paper);
+}
+.crows > div:first-child {
+  flex: 3 1 22rem;
 }
 .crows dt {
+  font-size: var(--fs-xs);
   color: var(--muted);
 }
 .crows dd {
@@ -2055,25 +2069,15 @@ textarea.growing {
 .vmissing p {
   margin: 0;
 }
-/* Who can approve this closure: its lines side by side where there is room, under their heading. */
+/* Who can approve this closure, and for whoever gives the offices the way there, at its end. */
 #review-who {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  gap: var(--s-1) var(--s-5);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
 }
-#review-who .vmh {
-  grid-column: 1 / -1;
-}
-/* Its button stands at the end of the heading's line. */
-@media (min-width: 761px) {
-  #review-who .vmh {
-    grid-column: 1;
-    align-self: center;
-  }
-  #review-who .wrap {
-    grid-area: 1 / 2;
-    justify-self: end;
-  }
+#review-who app-who-can {
+  flex: 1 1 24rem;
 }
 
 /* Team page A (owner's pick, 16 Dec 2026): cards on the left, readiness and history on the right. */
@@ -2132,6 +2136,7 @@ textarea.growing {
   }
   .tside > .thist[open] {
     flex: 1 1 auto;
+    position: relative;
     min-height: 12rem;
     overflow: auto;
     contain: size;
@@ -2140,6 +2145,7 @@ textarea.growing {
 /* Under the form, a long history scrolls inside its own card too, so the page doesn't end in a screen of old lines. */
 @media (max-width: 1100px) {
   .tside > .thist[open] {
+    position: relative;
     max-height: 22rem;
     overflow: auto;
   }

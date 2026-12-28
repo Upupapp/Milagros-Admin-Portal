@@ -35,6 +35,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { revealAlert } from '../reveal-alert';
 import { BASE, disasterViews, wholeMunicipality } from './disasters';
 import { AsOf, ConfirmDialog, FIELD_STYLES, ListState } from './live-bits';
+import { WhoCanNote } from './who-can';
 
 /** The form as it is typed: everything a text, so an empty box stays empty. */
 interface Draft {
@@ -99,7 +100,7 @@ const people = (n: number) => num(n) + (n === 1 ? ' person' : ' people');
  */
 @Component({
   selector: 'app-disaster-casualties',
-  imports: [PageFrame, BoardTabs, KpiCard, Icon, ListState, AsOf, ConfirmDialog, FormsModule, NotHere],
+  imports: [WhoCanNote, PageFrame, BoardTabs, KpiCard, Icon, ListState, AsOf, ConfirmDialog, FormsModule, NotHere],
   template: `
     @if (missing()) {
       <app-not-here what="disaster" why="There is no disaster record at this link." [to]="base" label="Back to disasters" />
@@ -151,7 +152,9 @@ const people = (n: number) => num(n) + (n === 1 ? ' person' : ' people');
         </form>
       } @else {
         <section class="kpirow" aria-label="Dead, injured and missing people">
-          @for (k of kinds; track k) { <app-kpi-card [label]="word[k]" [icon]="k === 'missing' ? 'search' : k === 'injured' ? 'plus' : 'heart'" [tone]="tone[k]" [value]="num(d.counts[k].checked)" [note]="waitLine(k)" [chart]="false" /> }
+          @for (k of kinds; track k) { <app-kpi-card [label]="word[k]" [icon]="k === 'missing' ? 'search' : k === 'injured' ? 'plus' : 'heart'" [tone]="tone[k]" [value]="num(d.counts[k].checked)" note="checked and counted" [chart]="false" [side]="true">
+            <span kpiSide class="kb"><span class="kr"><span>Still to check</span><b>{{ num(d.counts[k].waiting) }}</b></span>@if (whole()) {<span class="kr"><span>{{ d.list ? 'On approved list ' + d.list.number : 'Approved list' }}</span><b>{{ d.list ? num(onList(k)) : 'None yet' }}</b></span>}</span>
+          </app-kpi-card> }
         </section>
         @if (done()) { <p class="note bad" role="alert" data-reveal>{{ done() }}</p> }
         @if (whole()) {
@@ -169,7 +172,7 @@ const people = (n: number) => num(n) + (n === 1 ? ' person' : ' people');
         } @else if (!d.items.length) {
           <app-list-state [count]="0" what="people" icon="heart" empty="Nobody is on this list." [hint]="d.can.record ? 'Press Add a person for each dead, injured or missing person you hear of.' : 'The MDRRMO adds each dead, injured or missing person.'" />
         } @else {
-          <div class="bsplit">
+          <div class="bsplit" [class.few]="shown().length < 5">
             <section class="bcard" aria-labelledby="cs-people-h">
               <div class="bhead"><h2 id="cs-people-h">People</h2><div class="hright"><span class="bnote">{{ num(shown().length) }} of {{ num(d.items.length) }}</span><app-as-of [at]="at()" [busy]="busy()" (again)="load()" /></div></div>
               <div class="frow" role="group" aria-label="Show">
@@ -200,8 +203,8 @@ const people = (n: number) => num(n) + (n === 1 ? ' person' : ' people');
                   <div><dt>Checked by</dt><dd>{{ r.checked_by ? r.checked_by + ', ' + when(r.checked_at) : 'Nobody yet' }}</dd></div>
                 </dl>
                 @if (r.can_check) {
-                  <div class="act"><h3 class="bsub">Your check</h3>
-                    <p class="bnote">{{ r.kind === 'missing' ? 'Ask the family and the police before you certify that this person is missing.' : 'Compare the name, the day and what happened with the medical record or certificate.' }}</p>
+                  <div class="act"><div class="actw"><h3 class="bsub">Your check</h3>
+                    <p class="bnote">{{ r.kind === 'missing' ? 'Ask the family and the police before you certify that this person is missing.' : 'Compare the name, the day and what happened with the medical record or certificate.' }}</p></div>
                     @if (returning()) {
                       <label class="field full">What has to be corrected?<textarea name="cs-reason" rows="2" maxlength="500" [ngModel]="reason()" (ngModelChange)="reason.set($event)"></textarea></label>
                       <div class="bfoot"><button type="button" class="btn primary" [disabled]="sending() || !reason().trim()" (click)="check(r, 'return')">Return it</button><button type="button" class="btn" [disabled]="sending()" (click)="stopReturn()">Cancel</button></div>
@@ -209,7 +212,9 @@ const people = (n: number) => num(n) + (n === 1 ? ' person' : ' people');
                       <div class="bfoot"><button type="button" class="btn primary" [disabled]="sending()" (click)="check(r, 'confirm')">{{ r.kind === 'missing' ? 'Certify as missing' : 'It is correct' }}</button><button type="button" class="btn" [disabled]="sending()" (click)="returning.set(true)">Return to correct</button></div>
                     }
                   </div>
-                } @else if (r.status === 'waiting') { <p class="bnote">{{ whoChecks(r) }}</p> }
+                } @else if (r.status === 'waiting') {
+                  <app-who-can step="casualty" [record]="r.id" [version]="r.status" [lead]="whoChecks(r)" verb="check it" [orElse]="r.kind === 'missing' ? 'the MSWDO head or a Super Admin' : 'the Municipal Health Officer or a Super Admin'" />
+                }
                 @if (d.can.record && !returning()) {
                   <div class="bfoot">
                     <button type="button" class="btn" [disabled]="sending()" (click)="correct(r)">Correct</button>
@@ -266,7 +271,16 @@ const people = (n: number) => num(n) + (n === 1 ? ' person' : ' people');
     .plist button.on { border-color: var(--brand); background: var(--brand-wash); }
     .plist .pn { font-weight: 500; overflow-wrap: anywhere; } .plist .ps { font-size: var(--fs-xs); color: var(--muted); } .plist .tag { justify-self: end; align-self: center; }
     .kvs .wide { grid-column: 1 / -1; }
-    .act { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--brand-300); border-radius: var(--r-md); background: var(--brand-50); }
+    .few .plist { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
+    .few .kvs { display: flex; flex-wrap: wrap; } .few .kvs > div { flex: 1 1 13rem; } .few .kvs > .wide { flex-basis: 100%; }
+    /* 28 Dec 2026: on a phone the three cards stood squeezed beside each other with their words cut off. A narrow card puts the
+       small numbers under its figure, and on a phone each card takes the whole row. */
+    .kpirow > app-kpi-card { container: kpi / inline-size; }
+    @media (max-width: 560px) { .kpirow { grid-template-columns: minmax(0, 1fr); } .kpirow > app-kpi-card { grid-column: auto; } }
+    .kb { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
+    .kr { display: flex; justify-content: space-between; gap: var(--s-2); } .kr b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
+    .act { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); padding: var(--s-3); border: 1px solid var(--brand-300); border-radius: var(--r-md); background: var(--brand-50); }
+    .actw { flex: 1 1 18rem; min-width: 0; display: flex; flex-direction: column; gap: var(--s-1); } .act > .field { flex: 1 1 100%; }
     .act h3 { margin: 0; } .act .bfoot { border-top: 0; padding-top: 0; }
     .hist li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s-2); font-size: var(--fs-xs); color: var(--text); } .hist .when { color: var(--muted); }
   `,
@@ -399,9 +413,9 @@ export class DisasterCasualtiesPage {
   protected statusTone(r: Casualty) {
     return r.status === 'checked' ? 'tone-green' : r.status === 'returned' ? 'tone-rose' : 'tone-gold';
   }
-  protected waitLine(k: CasualtyKind) {
-    const n = this.data()?.counts[k].waiting ?? 0;
-    return n ? num(n) + ' more still to be checked' : 'Nobody waits to be checked';
+  /** How many of them the approved list has: what a SitRep shows. */
+  protected onList(k: CasualtyKind) {
+    return this.data()?.list?.[k] ?? 0;
   }
   protected sourceWord(r: Casualty) {
     return CASUALTY_SOURCES.find((s) => s.value === r.person?.source)?.label ?? 'Not recorded';
@@ -417,9 +431,7 @@ export class DisasterCasualtiesPage {
   protected whoChecks(r: Casualty) {
     const mine = this.data()?.can.check.includes(r.kind);
     if (mine) return 'You recorded this person, so somebody else checks it.';
-    return r.kind === 'missing'
-      ? 'The MSWDO head certifies missing people.'
-      : 'The Municipal Health Officer checks the dead and the injured.';
+    return r.kind === 'missing' ? 'This person waits to be certified as missing.' : 'This person waits to be checked.';
   }
   protected did(h: CasualtyEvent) {
     return (DID[h.action] ?? h.action) + (h.note ? ': ' + h.note : '');
@@ -437,7 +449,9 @@ export class DisasterCasualtiesPage {
     const d = this.data();
     if (!d) return '';
     if (d.list) return d.list.changed_since ? '' : 'Nothing changed since this list.';
-    return CASUALTY_KINDS.some((k) => d.counts[k].checked) ? '' : 'Somebody has to be checked first.';
+    return CASUALTY_KINDS.some((k) => d.counts[k].checked)
+      ? ''
+      : 'Nobody on this list is checked yet. The Municipal Health Officer checks the dead and the injured, the MSWDO head checks the missing, and a Super Admin can check both.';
   });
 
   // ------------------------------------------------------------------------------------------------------------ reading

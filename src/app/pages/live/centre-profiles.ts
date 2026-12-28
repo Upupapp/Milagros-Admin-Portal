@@ -101,6 +101,7 @@ import { ServerClock } from '../../core/server-clock';
 import { PhoneFrame } from '../board/phone-frame';
 import { NotHere } from '../not-here';
 import { AsOf, ConfirmDialog } from './live-bits';
+import { WhoDoes } from '../who-does';
 
 /** What a profile history entry did, in words. */
 /** The profile form's labels, so a refused save names each field as the form does (test matrix B2.1). */
@@ -251,6 +252,7 @@ const NEVER_READ = { profile: '', inside: '', setup: '', team: '', teams: '' };
 @Component({
   selector: 'app-live-centre-profiles',
   imports: [
+    WhoDoes,
     AsOf,
     DidNote,
     NotHere,
@@ -302,6 +304,7 @@ const NEVER_READ = { profile: '', inside: '', setup: '', team: '', teams: '' };
     .pfoot .fine { margin-right: auto; font-size: var(--fs-xs); color: var(--muted); }
     .ptitle { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-4); min-width: 0; }
     .trow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .trow > .back { align-self: center; }
     .ptitle .sub { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
     .ptitle .sub:empty { display: none; }
     .cform { display: block; min-width: 0; }
@@ -322,7 +325,18 @@ const NEVER_READ = { profile: '', inside: '', setup: '', team: '', teams: '' };
     .fmatrix th, .fmatrix td { text-align: left; padding: var(--s-2) var(--s-1); border-top: 1px solid var(--line); vertical-align: middle; }
     .fmatrix thead th { border-top: 0; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); }
     .fmatrix tbody th { font-weight: 400; color: var(--ink); }
-    .fmatrix input { width: 1.1rem; height: 1.1rem; accent-color: var(--brand); margin: 0; }
+    .fmatrix input { flex: none; width: 1.1rem; height: 1.1rem; accent-color: var(--brand); margin: 0; }
+    .fopt { display: inline-flex; align-items: center; gap: var(--s-1); cursor: pointer; }
+    .fo { display: none; font-size: var(--fs-sm); color: var(--text); white-space: nowrap; }
+    /* Over the whole width (Add a center, 29 Dec 2026) every facility is a box of its own with its three answers written beside their circles: under headings far away they were hard to match. */
+    @media (min-width: 761px) {
+      .cmore .fmatrix, .cmore .fmatrix tbody { display: block; } .cmore .fmatrix thead { display: none; } .cmore .fo { display: inline; }
+      .cmore .fmatrix tbody { display: grid; gap: var(--s-2); }
+      .cmore .fmatrix tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-4); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); }
+      .cmore .fmatrix :is(th, td) { padding: 0; border: 0; } .cmore .fmatrix tbody th { flex: 1 1 8rem; font-weight: 500; } .cmore .fopt { min-height: var(--ctl-sm); }
+    }
+    @media (min-width: 1200px) { .cmore .fmatrix tbody { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cmore .fmatrix tbody th { flex-basis: 100%; } .cmore .fmatrix tr { gap: 0 var(--s-3); } }
+    @media (max-width: 760px) { .fmatrix thead th { overflow-wrap: normal; padding-right: var(--s-2); } .fopt { min-width: var(--ctl-sm); min-height: var(--ctl-sm); } }
     .cfoot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
     .cfoot .note { flex: 1 1 20rem; margin: 0; }
     .pview { display: block; min-width: 0; }
@@ -381,9 +395,10 @@ const NEVER_READ = { profile: '', inside: '', setup: '', team: '', teams: '' };
     .cnext .sl b { font-weight: 500; }
     .cmore { grid-column: 1 / -1; margin: 0; }
     .cmore > summary { cursor: pointer; font-weight: 500; color: var(--brand-700); }
-    .cmgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 26rem); gap: var(--s-5); margin-top: var(--s-3); }
+    /* 29 Dec 2026: the facilities beside the location box left most of the left half blank. */
+    .cmgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); margin-top: var(--s-3); }
     .cmgrid > .stack { min-width: 0; gap: var(--s-3); }
-    @media (max-width: 1180px) { .cnext { order: 1; } .cmgrid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 1180px) { .cnext { order: 1; } }
     /* Below the boxes the steps stand side by side over the whole width; one under the other left half of the card empty. */
     @media (min-width: 701px) and (max-width: 1180px) {
       .cnext .slist { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
@@ -398,7 +413,7 @@ const NEVER_READ = { profile: '', inside: '', setup: '', team: '', teams: '' };
     .seg { display: inline-flex; gap: var(--s-0); padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); }
     .seg button { min-height: var(--ctl-sm); padding: 0 var(--s-4); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink); font-size: var(--fs-md); cursor: pointer; }
     .seg button.on { background: var(--brand); color: var(--white); font-weight: 500; }
-    .cgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--s-4); align-items: stretch; }
+    .cgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
     .cgrid > .card { margin: 0; min-width: 0; }
     .sharebar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-4); padding: var(--s-3) var(--s-4); }
     .switch { flex: none; position: relative; width: calc(var(--ctl-sm) * 1.6); height: var(--ctl-sm); border-radius: var(--r-pill); border: 0; background: var(--slate); cursor: pointer; padding: 0; }
@@ -420,17 +435,28 @@ const NEVER_READ = { profile: '', inside: '', setup: '', team: '', teams: '' };
     .spin { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -26px 0 0 -11px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--rose); border: 2px solid var(--white); box-shadow: var(--shadow-sm); }
     .stool { position: absolute; right: var(--s-2); top: var(--s-2); background: var(--white); }
     .sattr { position: absolute; right: 0; bottom: 0; padding: var(--s-0) var(--s-2); background: var(--white); font-size: var(--fs-2xs); color: var(--slate); }
-    .snone { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; padding: var(--s-1) var(--s-3); border-radius: var(--r-pill); background: var(--white); font-size: var(--fs-sm); color: var(--muted); }
+    /* 28 Dec 2026: without a pin there is no map to show: one line with its button, and the facts below share the height. */
+    .snone { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); padding: var(--s-3) var(--s-4); background: var(--brand-wash); font-size: var(--fs-sm); color: var(--slate); }
+    .snone span { flex: 1 1 14rem; }
+    .snone + .cbody { flex: 1; }
+    .snone + .cbody > .kv2 { flex: 1; gap: var(--s-2); }
+    .snone + .cbody > .kv2 div { justify-content: center; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); }
     .cbody { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); }
-    .cgrid > .cbody { padding: var(--s-4) var(--s-5); }
+    .cgrid > .cbody, .ccol > .cbody { padding: var(--s-4) var(--s-5); }
     .wide { grid-column: 1 / -1; }
     /* FI-50: the center's team for each open disaster, a full-width bar so no card is left alone in a row. */
     .teambar { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4); }
     .teambar .tmrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
     #inside { scroll-margin-top: calc(var(--ctl-xl) + var(--s-4)); }
-    .cgrid { grid-auto-flow: row dense; }
-    .two { grid-column: span 2; }
-    @media (max-width: 1080px) { .two { grid-column: 1 / -1; } }
+    /* 28 Dec 2026: Profile and Setup beside Readiness and the manager. Each column's cards share the height of the taller one;
+       on a phone the cards stand under one another in the order they are read. */
+    .ccols { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); }
+    .ccol { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
+    .ccol > * { flex: 1 1 auto; margin: 0; min-width: 0; }
+    @media (max-width: 760px) {
+      .ccols, .ccol { display: contents; }
+      .ccol > .cready { order: 1; } .ccol > .csetup { order: 2; } .ccol > app-centre-team { order: 3; } .cgrid > .wide { order: 4; }
+    }
     .chd { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); }
     .chd h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
     .chd > .btn, .chd > button { flex-shrink: 0; white-space: nowrap; }
@@ -463,13 +489,17 @@ const NEVER_READ = { profile: '', inside: '', setup: '', team: '', teams: '' };
     .sdone { font-size: var(--fs-sm); font-weight: 500; color: var(--sky-700); }
     .slist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s-3); font-size: var(--fs-md); }
     .slist li { display: flex; align-items: flex-start; gap: var(--s-3); }
+    /* 28 Dec 2026: beside a taller card the four steps share its height as tiles, instead of a gap under them. */
+    .ccol > .cbody > .slist { flex: 1; gap: var(--s-2); }
+    .ccol > .cbody > .slist li { flex: 1 1 auto; align-items: center; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); }
     .slist.big li { align-items: center; padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
     .sdot { flex: none; width: var(--s-6); height: var(--s-6); border-radius: 50%; display: grid; place-items: center; background: var(--slate-50); color: var(--slate); font-size: var(--fs-xs); font-weight: 500; }
     .sdot.on { background: var(--green-50); color: var(--green); }
     .sl { flex: 1; display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
     .slt { display: flex; justify-content: space-between; gap: var(--s-2); } .slt b { font-weight: 500; } .slt .fine { white-space: nowrap; }
     .snote { margin: auto 0 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--sky-50); color: var(--sky-700); font-size: var(--fs-sm); }
-    .svgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: var(--s-2); }
+    .svgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+    @media (max-width: 760px) { .svgrid { grid-template-columns: minmax(0, 1fr); } }
     .svc { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); font-size: var(--fs-md); }
     .htable { padding: var(--s-2) var(--s-4); }
     .htable tbody th { font-weight: 400; white-space: nowrap; }
@@ -1670,6 +1700,10 @@ export class LiveCentreProfiles {
   readonly dateOnly = (v: string | null | undefined) => (v ? fmtDate(v) : 'not recorded');
   brgyLong(id: string) {
     return this.barangays().find((b) => b.id === id)?.name ?? 'Barangay not recorded';
+  }
+  /** The manager's card reads the readiness. Without it, Setup stands under Readiness, so both columns hold their share. */
+  teamShown() {
+    return this.canOpenReadiness() && (!!this.readiness() || !this.readinessError());
   }
   canOpenReadiness() {
     const p = this.access.current();

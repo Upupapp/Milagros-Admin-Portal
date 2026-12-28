@@ -17,6 +17,7 @@ import { BOARD_STYLES } from './board-kit';
 import { GROUP_TONE, RISK_BASE, RISK_TONE, orderedChecks } from './risk-profiles-board';
 import { PREPAREDNESS_CHECK_TONE, TONE_FILL } from '../../core/status';
 import { BackLink } from '../back-link';
+import { WhoCanNote } from '../live/who-can';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -27,7 +28,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
  */
 @Component({
   selector: 'app-risk-profile-page',
-  imports: [BackLink, PageFrame, RouterLink, Icon],
+  imports: [WhoCanNote, BackLink, PageFrame, RouterLink, Icon],
   template: `
     <div class="topbar">
       <a class="bk" [appBackLink]="[base, 'risk']" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Barangay preparedness') }}</a>
@@ -89,6 +90,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
                 } @else {
                   <h3 class="muted">{{ r.group === 'stale' ? 'Review expired' : 'Not official yet' }}</h3>
                   <p>{{ r.group === 'stale' ? 'The review ended ' + (r.expires_on ? day(r.expires_on) : '') + '. Renew it to count readiness again.' : 'Readiness is counted once the assessment is validated.' }}</p>
+                  <app-who-can step="preparedness" [record]="r.barangay_id" [version]="r.group" [plain]="true" verb="validate it" orElse="a Super Admin who didn’t fill it in" />
                 }
               </div>
             </div>

@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { dayTime, timeOfDay } from '../../core/dates';
+import { WhoCanRound } from '../../core/who-can';
 import { AsOf, ConfirmDialog } from './live-bits';
 
 @Component({
@@ -58,6 +59,16 @@ class AsOfHost {
   readonly busy = signal(false);
   pressed = 0;
 }
+
+it('28 Dec 2026: Refresh reads the names of who can do what again too', () => {
+  const fixture = TestBed.createComponent(AsOfHost),
+    round = TestBed.inject(WhoCanRound),
+    before = round.n();
+  fixture.componentInstance.at.set('2026-12-28T01:00:00Z');
+  fixture.detectChanges();
+  (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button.again')!.click();
+  expect([fixture.componentInstance.pressed, round.n()]).toEqual([1, before + 1]);
+});
 
 describe('P3-7 (26 Dec 2026): “As of” with the button that reads a page again', () => {
   const open = () => {

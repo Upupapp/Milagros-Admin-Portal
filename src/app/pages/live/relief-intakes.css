@@ -436,6 +436,7 @@ form > .btn {
   flex: none;
 }
 .split.picked .side > .rows {
+  position: relative;
   flex: 0 1 auto;
   min-height: 0;
   overflow-y: auto;

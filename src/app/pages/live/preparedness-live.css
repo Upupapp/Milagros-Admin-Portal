@@ -53,6 +53,12 @@ h3 {
   gap: var(--s-1);
   min-width: 0;
 }
+/* 28 Dec 2026: the title and "Who can do what here" on one line. */
+.hwho {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
 .ttl h1 {
   font-size: var(--fs-2xl);
   font-weight: 600;
@@ -597,10 +603,11 @@ button.stat:hover {
   flex-direction: column;
   gap: var(--s-3);
 }
+/* 28 Dec 2026: the hazard's six fields three to a row, the people's four in one row, the assets' three in one row: no tile alone. */
 .tiles {
   margin: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: var(--s-2);
 }
 .tiles > div {
@@ -611,10 +618,10 @@ button.stat:hover {
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   min-width: 0;
+  grid-column: span 4;
 }
-/* A last tile alone on its row, at three or at two to a row, takes the whole of it. */
-.tiles > :last-child:nth-child(6n + 1) {
-  grid-column: 1 / -1;
+.tiles > :nth-child(n + 7):nth-child(-n + 10) {
+  grid-column: span 3;
 }
 .tiles > div.none {
   border-style: dashed;
@@ -642,6 +649,20 @@ button.stat:hover {
 .need .btn {
   align-self: stretch;
   justify-content: center;
+}
+/* Across the whole page the button stands beside the title; on a phone it takes the row under the steps. */
+@media (min-width: 761px) {
+  :host(.one) .split > .need {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .need > :not(h2, .btn) {
+    grid-column: 1 / -1;
+  }
+  .need > .btn {
+    grid-area: 1 / 2;
+  }
 }
 .ticks {
   list-style: none;
@@ -965,8 +986,11 @@ tr.open th {
   .pub {
     grid-template-columns: minmax(0, 1fr);
   }
-  .tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .tiles > div:nth-child(n):nth-child(-n + 10) {
+    grid-column: span 6;
+  }
+  .stats > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 @media (max-width: 760px) {
@@ -980,9 +1004,11 @@ tr.open th {
   }
   .fgrid,
   .cedit,
-  .tiles,
   .track {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .tiles > div:nth-child(n):nth-child(n) {
+    grid-column: 1 / -1;
   }
   .events li {
     grid-template-columns: var(--ctl-sm) minmax(0, 1fr);

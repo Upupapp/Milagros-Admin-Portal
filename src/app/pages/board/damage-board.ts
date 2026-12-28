@@ -52,6 +52,7 @@ import { PrintSection, printSheet } from '../../core/print';
 import { textHas } from '../../core/text-match';
 import { TypedParts, typedWork } from '../../core/typed-work';
 import { ScopeNote } from '../scope-note';
+import { WhoCanNote } from '../live/who-can';
 
 const BASE = '/sakuna/damage-and-needs';
 /** How many rows of the list show before "Show all". */
@@ -80,6 +81,7 @@ interface Tile {
     PageFrame,
     BoardTabs,
     RouterLink,
+    WhoCanNote,
     Icon,
     AsOf,
     ListState,
@@ -129,7 +131,8 @@ interface Tile {
       <section class="bcard noevent" role="status">
         <span class="ic"><app-icon name="home" [size]="22" /></span>
         <h2>No disaster event yet</h2>
-        <p class="bnote">Damage assessments are filed under a disaster event.{{ canAddEvent() ? '' : ' Municipal staff add it.' }}</p>
+        <p class="bnote">Damage assessments are filed under a disaster event.</p>
+        @if (!canAddEvent() && !canStartDisaster()) { <app-who-can tab="sakuna" item="Reports & executive" action="Manage disasters" lead="No disaster is recorded yet." verb="record one, on the Disasters page" orElse="the MDRRMO head or a Super Admin" /> }
         <!-- Connected modules (23 Dec 2026): someone who can start a disaster record does it on Disasters (with its kind
              and signal level) and comes back here with it chosen; the short form stays for the others. -->
         @if (canStartDisaster()) { <a class="btn primary" routerLink="/sakuna/disasters" [queryParams]="{ start: 1, then: 'damage' }">Start a disaster record</a> }
@@ -198,7 +201,7 @@ interface Tile {
                 @if (r.status === 'submitted' && canReview()) {
                   <a class="btn primary" [routerLink]="[base, 'review', r.id]">Review<app-icon name="arrow" [size]="16" /></a>
                 } @else if (r.status === 'submitted') {
-                  <span class="bnote">Waiting for municipal review.</span>
+                  <app-who-can step="damage-report" [record]="r.id" [version]="r.status" lead="Waiting to be checked." verb="check it" orElse="the municipal damage reviewer or the MDRRMO head" />
                 }
                 <a class="btn" [routerLink]="[base, 'capture', r.id]">Open</a>
               </div>

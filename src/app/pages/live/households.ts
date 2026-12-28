@@ -62,7 +62,6 @@ const LIMIT = 20;
                 <span class="top">
                   <span class="dots" [attr.aria-label]="h.members + (h.members === 1 ? ' person' : ' people')" role="img">
                     @for (d of dotsOf(h); track $index) { <span class="dot" [class.head]="$first">{{ d }}</span> }
-                    @if (h.members > maxDots) { <span class="more">+{{ h.members - maxDots }}</span> }
                   </span>
                   <small>Head {{ h.head_name }} · Brgy. {{ h.barangay }}</small>
                 </span>
@@ -82,9 +81,8 @@ const LIMIT = 20;
     LIST_STYLES,
     SPLIT_STYLES,
     `.dots { display: inline-flex; align-items: center; gap: var(--s-1); flex: none; }
-     .dot { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: var(--r-pill); background: var(--paper); color: var(--slate); font-size: var(--fs-3xs); font-weight: 600; }
-     .dot.head { background: var(--brand); color: var(--white); }
-     .more { color: var(--muted); font-size: var(--fs-3xs); }`,
+     .dot { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-3xs); font-weight: 600; }
+     .dot.head { background: var(--brand); color: var(--white); }`,
   ],
 })
 export class LiveHouseholds {
@@ -158,8 +156,6 @@ export class LiveHouseholds {
     leave: () => this.shown()?.typed.leave() ?? true,
     keep: () => this.shown()?.typed.keep(),
   };
-  /** Member dots on a card: the head's initials, then one dot per other member (the rows carry only the count). */
-  protected readonly maxDots = 6;
 
   constructor() {
     keepSearch('households', this.query, (words) => this.find(words));
@@ -185,6 +181,7 @@ export class LiveHouseholds {
     const el = this.panel()?.nativeElement;
     if (el && typeof matchMedia === 'function' && matchMedia('(max-width: 1000px)').matches) el.scrollIntoView?.({ block: 'start' });
   }
+  /** The head's initials, then how many more people live there. Empty circles, one per person, read as pictures that didn't load (29 Dec 2026). */
   protected dotsOf(h: HouseholdRow): string[] {
     const head = h.head_name
       .split(/\s+/)
@@ -193,7 +190,7 @@ export class LiveHouseholds {
       .filter((_, i, all) => i === 0 || i === all.length - 1)
       .join('')
       .toUpperCase();
-    return [head, ...Array.from({ length: Math.max(0, Math.min(h.members, this.maxDots) - 1) }, () => '')];
+    return h.members > 1 ? [head, '+' + (h.members - 1)] : [head];
   }
 
   protected type(v: string) {

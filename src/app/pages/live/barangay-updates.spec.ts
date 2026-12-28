@@ -10,6 +10,7 @@ import { ApiError } from '../../core/api-client';
 import { BarangayUpdate, BarangayUpdateDetail, BarangayUpdatesApi } from '../../core/barangay-updates-api';
 import { BarangayIds } from '../../core/incident-register-api';
 import { ResidentsApi } from '../../core/residents-api';
+import { WhoCanApi } from '../../core/who-can';
 import { BarangayUpdateForm } from './barangay-update-form';
 import { LiveBarangayUpdatePage } from './barangay-update-page';
 import { LiveBarangayUpdates } from './barangay-updates';
@@ -198,6 +199,56 @@ describe('Barangay updates list', () => {
     expect(inPanel(el)).toBeNull();
   });
 
+  it('28 Dec 2026: after sending, the update itself is open and names who approves it; the page says who does what', async () => {
+    const list = vi.fn().mockResolvedValue(twoRows()),
+      get = vi.fn().mockResolvedValue(detail({ can_decide: false })),
+      ana = { name: 'Synthetic Registrar', role: 'Municipal Civil Registrar', super_admin: false, barangays: null },
+      record = vi.fn().mockResolvedValue({
+        waiting: true,
+        mine: true,
+        needs: { item: 'Barangay updates', action: 'Approve births and deaths' },
+        people: [ana],
+        total: 1,
+      }),
+      rights = vi.fn(async (_tab: string, _item: string, actions: string[]) =>
+        actions.map((action) => ({ action, people: [ana], total: 1 })),
+      );
+    TestBed.configureTestingModule({
+      providers: providers(sender, { list, get }, [{ provide: WhoCanApi, useValue: { enabled: true, record, rights } }]),
+    });
+    const f = TestBed.createComponent(LiveBarangayUpdates),
+      el = f.nativeElement as HTMLElement,
+      look = () => f.detectChanges();
+    await until(() => rows(el).length === 2 && !!el.querySelector('.whodoes .right'), look);
+    // The short list leaves room below it: who can do what fills it.
+    expect(text(el.querySelector('.whodoes')!)).toContain('Who does what');
+    expect(text(el.querySelector('.whodoes')!)).toContain('Synthetic Registrar');
+    f.componentInstance.sent(update());
+    await until(() => text(inPanel(el) ?? el).includes('You sent this update'), look);
+    expect(text(el.querySelector('.did-note')!)).toContain(
+      'Death update sent for Barangay Tawad. Somebody else has to approve it now. It is open below, with who can do that.',
+    );
+    expect(rows(el)[0].getAttribute('aria-pressed')).toBe('true');
+    expect(record).toHaveBeenCalledWith('barangay-update', 'u-1');
+    expect(text(inPanel(el)!)).toContain(
+      'You sent this update, so somebody else has to approve it. Who can approve or reject it: Synthetic Registrar (Municipal Civil Registrar).',
+    );
+  });
+
+  it('28 Dec 2026: with a longer list "Who does what" stands under the chosen update instead, and only once', async () => {
+    const items = [update(), baby(), update({ id: 'u-3' }), update({ id: 'u-4' })],
+      list = vi.fn().mockResolvedValue({ items, next_cursor: null, counts: COUNTS }),
+      get = vi.fn().mockResolvedValue(detail({ can_decide: false }));
+    TestBed.configureTestingModule({ providers: providers(sender, { list, get }) });
+    const f = TestBed.createComponent(LiveBarangayUpdates),
+      el = f.nativeElement as HTMLElement,
+      look = () => f.detectChanges();
+    await until(() => rows(el).length === 4 && !!inPanel(el), look);
+    expect(el.querySelectorAll('.whodoes')).toHaveLength(1);
+    expect(el.querySelector('.split-side > .whodoes')).not.toBeNull();
+    expect(el.querySelector('.split-list .whodoes')).toBeNull();
+  });
+
   it('a decider sees what waits for them at the top; Decide opens it in the panel, decision first', async () => {
     const list = vi.fn().mockImplementation((q: { status?: string; limit?: number }) =>
       Promise.resolve(
@@ -359,6 +410,39 @@ describe('Send an update', () => {
     expect(submit.mock.calls[0][0].client_uuid).toMatch(/^[0-9a-f-]{36}$/);
     expect(submit.mock.calls[0][0]).not.toHaveProperty('supporting_kind');
     expect(sent).toHaveBeenCalledWith(update());
+  });
+
+  it('28 Dec 2026: a name nobody has is said, for a person and for a family; a full list asks for more of the name', async () => {
+    const people = vi.fn().mockResolvedValue({ items: [] }),
+      families = vi.fn().mockResolvedValue({ items: [] });
+    const { f, c, el } = await form({ people, families });
+    expect(text(el)).not.toContain('No one named');
+    c.q.set('Nobody ');
+    await c.find();
+    f.detectChanges();
+    expect(text(el)).toContain('No one named “Nobody” is on Tawad’s resident list. Check the spelling, or the barangay above.');
+    // Typing goes on: nothing is claimed about a name that wasn't looked up yet.
+    c.q.set('Nobody el');
+    f.detectChanges();
+    expect(text(el)).not.toContain('No one named');
+    people.mockResolvedValue({
+      items: Array.from({ length: 20 }, (_, i) => ({
+        kind: 'member',
+        id: 'm' + i,
+        name: 'Synthetic ' + i,
+        family_name: null,
+        birthdate: null,
+      })),
+    });
+    c.q.set('Synthetic');
+    await c.find();
+    f.detectChanges();
+    expect(text(el)).toContain('These are the first 20. Type more of the name to find the others.');
+    c.setKind('born');
+    c.q.set('Nobody');
+    await c.find();
+    f.detectChanges();
+    expect(text(el)).toContain('No family named “Nobody” is on Tawad’s list.');
   });
 
   it('a barangay certification of death needs the supporting document and both files', async () => {
@@ -542,7 +626,10 @@ describe('Barangay update decision', () => {
     const { el } = await page({ get, decide: vi.fn() });
     expect(button(el, 'Approve')).toBeUndefined();
     expect(button(el, 'Reject')).toBeUndefined();
-    expect(text(el)).toContain('This update is waiting for review by the office that approves it.');
+    // 28 Dec 2026: a tester was stuck here: who approves it is said, by role until the names are read.
+    expect(text(el)).toContain(
+      'This update is waiting for approval. Who can approve or reject it: the Civil Registrar’s office, or a Super Admin who didn’t send it.',
+    );
 
     TestBed.resetTestingModule();
     const refused = vi

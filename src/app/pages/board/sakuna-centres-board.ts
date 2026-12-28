@@ -278,7 +278,7 @@ type View = 'grid' | 'list' | 'map';
             </article>
           }
         </div></div>
-        <p class="bnote">The hatched part of each bar is places held for families on their way.</p>
+        @if (totals().reserved > 0) { <p class="bnote">The hatched part of each bar is places held for families on their way.</p> }
       } @else if (view() === 'list') {
         <!-- FI-57 (24 Dec 2026): below 60rem each center is a short card (styles.css, table.as-cards.wide). -->
         <div class="table-wrap"><table class="ctable as-cards wide"><caption class="sr-only">Evacuation centers</caption>

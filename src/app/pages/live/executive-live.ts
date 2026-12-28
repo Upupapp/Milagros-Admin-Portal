@@ -47,6 +47,7 @@ import { PlainRecord } from '../plain-record';
 import { AsOf } from './live-bits';
 import { OfficeAssignmentHint } from './office-hint';
 import { ActionMenu, REPORTS_LIBRARY, ReportPop, ReportsHead, Squares, Steps } from './report-kit';
+import { WhoCanNote } from './who-can';
 
 /** What the library shows: one disaster, and some of the person's offices and barangays. */
 type Scope = Pick<ExecutiveParams, 'event_id' | 'office_ids' | 'barangay_ids'>;
@@ -127,6 +128,7 @@ export function reportFileName(kindLabel: string, disaster: string | null | unde
 @Component({
   selector: 'app-live-executive',
   imports: [
+    WhoCanNote,
     AsOf,
     ReportsHead,
     ReportPop,

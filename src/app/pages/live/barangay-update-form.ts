@@ -59,6 +59,8 @@ const uuid = () => crypto.randomUUID();
               <label class="field">Search the barangay's families<input name="family-q" [disabled]="!barangay()" placeholder="Family name or head" [value]="q()" (input)="search($any($event.target).value)" /></label>
               @if (!barangay()) { <p class="muted">Choose the barangay first.</p> }
               @for (f of families(); track f.id) { <button type="button" class="btn small choice" (click)="family.set(f)">{{ f.family_name }} family · head {{ f.head_name }}</button> }
+              @if (nobody(); as who) { <p class="muted" role="status">No family named “{{ who }}” is on {{ barangay() }}’s list. Check the spelling, or the barangay above.</p> }
+              @else if (families().length >= mostFound) { <p class="muted" role="status">These are the first {{ mostFound }}. Type more of the name to find the others.</p> }
             }
           </fieldset>
           <div class="grid">
@@ -87,6 +89,8 @@ const uuid = () => crypto.randomUUID();
               <label class="field">Search the barangay's residents<input name="person-q" [disabled]="!barangay()" placeholder="Name" [value]="q()" (input)="search($any($event.target).value)" /></label>
               @if (!barangay()) { <p class="muted">Choose the barangay first.</p> }
               @for (p of found(); track p.kind + p.id) { <button type="button" class="btn small choice" (click)="person.set(p)">{{ p.name }}@if (p.family_name) { · {{ p.family_name }} family }</button> }
+              @if (nobody(); as who) { <p class="muted" role="status">No one named “{{ who }}” is on {{ barangay() }}’s resident list. Check the spelling, or the barangay above.</p> }
+              @else if (found().length >= mostFound) { <p class="muted" role="status">These are the first {{ mostFound }}. Type more of the name to find the others.</p> }
             }
           </fieldset>
           @if (kind() === 'moved_out') {
@@ -164,6 +168,16 @@ export class BarangayUpdateForm {
   readonly q = signal('');
   readonly found = signal<PickPerson[]>([]);
   readonly families = signal<PickFamily[]>([]);
+  /** The name the list on screen was read for; '' before the first answer. */
+  private readonly searched = signal('');
+  /** 28 Dec 2026: a name nobody has said nothing at all, and the person kept waiting for a list. */
+  protected readonly nobody = computed(() => {
+    const name = this.searched(),
+      list = this.kind() === 'born' ? this.families() : this.found();
+    return name && name === this.q().trim() && !list.length ? name : '';
+  });
+  /** The server sends this many at most. */
+  protected readonly mostFound = 20;
   readonly person = signal<PickPerson | null>(null);
   readonly family = signal<PickFamily | null>(null);
   readonly movedTo = signal('');
@@ -213,6 +227,7 @@ export class BarangayUpdateForm {
     this.q.set('');
     this.found.set([]);
     this.families.set([]);
+    this.searched.set('');
     this.error.set('');
   }
 
@@ -225,16 +240,18 @@ export class BarangayUpdateForm {
   async find() {
     const name = this.barangay();
     if (!name) return;
-    const mine = ++this.seq;
+    const mine = ++this.seq,
+      q = this.q().trim();
     try {
       const id = await this.barangayId(name);
       if (this.kind() === 'born') {
-        const r = await this.api.families(id, this.q().trim());
+        const r = await this.api.families(id, q);
         if (mine === this.seq) this.families.set(r.items);
       } else {
-        const r = await this.api.people(id, this.q().trim());
+        const r = await this.api.people(id, q);
         if (mine === this.seq) this.found.set(r.items);
       }
+      if (mine === this.seq) this.searched.set(q);
     } catch (e) {
       if (mine === this.seq) this.error.set(updateProblem(e));
     }

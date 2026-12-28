@@ -51,11 +51,11 @@ const GROUPS = ['senior', 'pwd', 'pregnant', 'infant'];
           }</ul>
         } @else { <p class="bempty">No needs are recorded for the families in the centers.</p> }
         @if (centreRows().length) {
-          <div class="scroll-x" tabindex="0" role="region" aria-label="Needs per center; scroll sideways for every column"><table class="blist pc"><caption class="sr-only">Needs per center</caption>
+          <div class="scroll-x" tabindex="0" role="region" aria-label="Needs per center; scroll sideways for every column"><table class="blist pc as-cards wide"><caption class="sr-only">Needs per center</caption>
             <thead><tr><th scope="col">Center</th><th scope="col" class="r">{{ capacityNote() ? 'Present' : 'Present / capacity' }}</th><th scope="col" class="r">Families</th>@for (k of needCols(); track k.key) { <th scope="col" class="r">{{ k.label }}</th> }</tr></thead>
             <tbody>@for (c of centreRows(); track c.id) {
-              <tr><td>@if (c.link) { <a class="t" [routerLink]="c.link.path" [queryParams]="c.link.query">{{ c.name }}</a> } @else { <span class="t">{{ c.name }}</span> }@if (c.barangay) { <span class="s">Brgy. {{ c.barangay }}</span> }</td><td class="r">{{ c.present }}</td><td class="r">{{ c.families }}</td>
-                @for (k of needCols(); track k.key) { <td class="r">{{ c.needs[k.key] ?? 0 }}</td> }</tr>
+              <tr><td>@if (c.link) { <a class="t" [routerLink]="c.link.path" [queryParams]="c.link.query">{{ c.name }}</a> } @else { <span class="t">{{ c.name }}</span> }@if (c.barangay) { <span class="s">Brgy. {{ c.barangay }}</span> }</td><td class="r" [attr.data-label]="capacityNote() ? 'Present' : 'Present / capacity'">{{ c.present }}</td><td class="r" data-label="Families">{{ c.families }}</td>
+                @for (k of needCols(); track k.key) { <td class="r" [attr.data-label]="k.label">{{ c.needs[k.key] ?? 0 }}</td> }</tr>
             }</tbody>
           </table></div>
           @if (capacityNote()) { <p class="bnote">{{ capacityNote() }}</p> }
@@ -76,7 +76,8 @@ const GROUPS = ['senior', 'pwd', 'pregnant', 'infant'];
     .needs b { font-size: var(--fs-xl); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
     .needs .tr { display: block; height: 6px; border-radius: var(--r-pill); background: var(--slate-50); overflow: hidden; } .needs .tr i { display: block; height: 100%; background: var(--brand); border-radius: var(--r-pill); }
     .bhead .more { font-size: var(--fs-sm); color: var(--brand-700); font-weight: 500; }
-    .pc th.r, .pc td.r { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    /* 29 Dec 2026: the names of the columns wrap; on one line the last ones stood outside the card. */
+    .pc td.r { font-variant-numeric: tabular-nums; white-space: nowrap; } .pc th.r { vertical-align: bottom; }
     .pc tbody tr { cursor: default; }
   `,
 })

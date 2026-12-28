@@ -11,7 +11,7 @@ const DONE = new RegExp(
       'Done: [1-9](?!.*not saved)',
       '(?:Access|Draft|Contacts area|Readiness draft) saved',
       '(?:Warehouse|Item|Round) saved(?: as|[.;:])',
-      'Submitted|Sent for|Validated|Returned for correction|Changes requested\\.|Approved|Readiness approved|Recorded\\.',
+      'Submitted|Sent for|Sent\\.|Reviewed\\.|Validated|Returned for correction|Changes requested\\.|Approved|Readiness approved|Recorded\\.',
       'Published|Withdrawn|Replaced by|Shared with residents|Public sharing withdrawn',
       '(?:Review|Outreach|Administrative review|Task completion|Actual receiving acknowledgment) recorded|Follow-up created|Follow-up marked done',
       'Sending was requested|Older-app incident adopted|The batch was created|The account was created without',

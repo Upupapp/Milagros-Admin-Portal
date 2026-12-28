@@ -999,7 +999,7 @@ describe('ReliefIntakesPage', () => {
     const mine = makeUp('me');
     expect(states(mine)).toBe('done done done now later');
     expect(mine[3].others).toBe(true);
-    expect(mine[3].line).toContain('You asked for this make-up pack, so another staff member');
+    expect(mine[3].line).toContain('You asked for this make-up pack, so someone else approves it.');
     expect(mine[3].line).not.toContain('Approve or decline the request');
     const theirs = makeUp('someone else');
     expect(theirs[3].others).toBeUndefined();
@@ -1007,7 +1007,26 @@ describe('ReliefIntakesPage', () => {
     // Practice run (26 Dec 2026): nor is it the turn of somebody who has no right to give the second yes.
     const nobodys = makeUp('someone else', false);
     expect(nobodys[3].others).toBe(true);
-    expect(nobodys[3].line).toContain('from someone with Approve make-up packs');
+    expect(nobodys[3].line).toBe('A make-up pack waits for a second approval. It can’t be handed out until then.');
+    // 28 Dec 2026: nor is any step before the hand-out the turn of somebody who can only read the request.
+    for (const [stage, at] of [
+      ['requested', 0],
+      ['under_review', 1],
+      ['appeal_under_review', 3],
+    ] as const) {
+      const reads = requestSteps(
+        detail(stage),
+        stage === 'appeal_under_review' ? decision(true, { kind: 'decline' }) : null,
+        null,
+        null,
+        true,
+        false,
+      );
+      expect(reads[at].state).toBe('now');
+      expect(reads[at].others).toBe(true);
+      expect(reads[at].line).toBe('You can read this request, but not decide it.');
+    }
+    expect(requestSteps(detail('approved'), decision(true, { kind: 'approve' }), null, null, true, false)[4].others).toBeUndefined();
     // Matrix G G1.7: a waiting request is not "Your turn": it says until when, and comes back by itself.
     const waiting = requestSteps(
       { ...(detail('waiting') as object), intake: { ...(detail('waiting').intake as object), eligible_from: '2026-12-30' } } as never,

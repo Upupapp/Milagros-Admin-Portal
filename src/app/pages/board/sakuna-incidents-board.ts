@@ -299,6 +299,10 @@ class ReportLeft {
     .notice.link-how { background: var(--processing-50); color: var(--processing-700); }
     .dfor { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0; }
     .layout { margin-left: auto; }
+    /* One tidy bar (29 Dec 2026): the view switch fell alone to a second row. Where all of it doesn't fit, the search takes the first row and the rest the second. */
+    .toolbar .bsearch { flex-basis: 16rem; }
+    @media (min-width: 1001px) and (max-width: 1250px), (min-width: 761px) and (max-width: 980px) { .toolbar .bsearch { flex: 1 0 100%; } }
+    @media (min-width: 761px) and (max-width: 1340px) { .toolbar .frow:has(> .clear) .bsearch { flex: 1 0 100%; } }
     /* The list card's top row: the heading, then the List | Summary switch and the pager at the right end. */
     .bhead h2 { flex: 1 1 auto; }
     @media (max-width: 760px) {
@@ -317,7 +321,7 @@ class ReportLeft {
     .mapsplit.few > .bcard { order: -1; }
     .few > .mapside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px); position: static; max-height: none; } .few > .mapside > .bpanel { order: 1; }
     /* No dead space (Ella, 27 Dec 2026): with no map, the list is as tall as the details beside it and its rows scroll inside. */
-    @media (min-width: 1101px) { .bsplit:not(.few) > .solo > .bcard > .table-wrap { flex: 1 1 0px; min-height: 22rem; overflow: auto; } }
+    @media (min-width: 1101px) { .bsplit:not(.few) > .solo > .bcard > .table-wrap { position: relative; flex: 1 1 0px; min-height: 22rem; overflow: auto; } }
     .px { position: absolute; top: var(--s-2); right: var(--s-2); width: var(--ctl-sm); height: var(--ctl-sm); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); cursor: pointer; } .px:hover { background: var(--paper); color: var(--ink); }
     @media (max-width: 1300px) { .mapsplit { grid-template-columns: minmax(0, 1fr); } .mapside, .opened > .mapside { position: static; max-height: none; min-height: 0; } }
     @media (max-width: 1100px) {

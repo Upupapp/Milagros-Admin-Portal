@@ -275,7 +275,7 @@ describe('Sakuna v2 §5 Evacuee family profiling', () => {
     expect(words(f.nativeElement)).toContain('partial (families outside your scope are left out)');
   });
 
-  it('without Export reports the summary is shown but there is no download, and the reason names Q-17', async () => {
+  it('without Export reports the summary is shown but there is no download, and the page says who can', async () => {
     const exp = vi.fn();
     const f = setup(
       {
@@ -296,8 +296,11 @@ describe('Sakuna v2 §5 Evacuee family profiling', () => {
       () => !!f.componentInstance.summary(),
       () => f.detectChanges(),
     );
-    expect(words(f.nativeElement)).toContain('needs "Export reports" on Evacuee monitoring');
-    expect(words(f.nativeElement)).toContain('Who may export personal data is an LGU decision.');
+    expect(words(f.nativeElement)).toContain(
+      'You can see this list, but not download or print it, because it has personal details. Who can download it for you: the MDRRMO.',
+    );
+    // 28 Dec 2026: the page names who can, instead of saying that it is somebody's decision.
+    expect(words(f.nativeElement)).not.toContain('LGU decision');
     expect(
       (Array.from(f.nativeElement.querySelectorAll('button')) as HTMLButtonElement[]).some((b) => b.textContent!.includes('Download')),
     ).toBe(false);

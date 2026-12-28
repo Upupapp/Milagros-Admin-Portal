@@ -131,13 +131,13 @@ const LIST_PAGES = 5;
               required
               aria-describedby="reference-help"
           /></label>
-          <p id="reference-help" class="rhint">Use the relief QR, not the Resident ID.</p>
           <div class="racts">
             <!-- One main button (22 Dec 2026): Start camera, until a code is typed or scanned. -->
             <button class="btn" [class.primary]="!!model.reference()" type="submit" [disabled]="model.busy() || !!model.result()">Look up</button>
             @if (!model.physicalOpen()) {
               <button class="btn" type="button" (click)="next()">{{ model.result() || model.error() ? 'Next family' : 'Clear' }}</button>
             }
+            <p id="reference-help" class="rhint">Use the relief QR, not the Resident ID.</p>
           </div>
           <div class="result">
             @if (model.busy()) {

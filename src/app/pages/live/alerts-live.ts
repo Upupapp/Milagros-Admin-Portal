@@ -71,6 +71,9 @@ import { CentreProfilesApi, type ManagedCentre } from '../../core/centre-profile
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { deskOf } from './check-in-copy';
 import { textHas } from '../../core/text-match';
+import { WhoCanRound } from '../../core/who-can';
+import { WhoCanNote } from './who-can';
+import { WhoDoes } from '../who-does';
 
 /** "1 resident", "1,204 residents". */
 /** The follow-up form with nothing in it. */
@@ -89,8 +92,8 @@ const OFFLINE =
   'You are offline. What you typed is kept, and the page reads the saved advisory again once you are back. Nothing you just sent is confirmed yet.';
 /** QA (1 Dec 2026): what a saved action means and what comes next, in place of "Reload before another action". */
 const NEXT_STEP: Record<string, string> = {
-  save: 'Draft saved. Next, review and publish it in Review & publication.',
-  review: 'Review recorded. Next, someone who can approve advisories approves it.',
+  save: 'Draft saved. Next, it is reviewed and approved in Review & publication. Someone else approves what you write.',
+  review: 'Reviewed. Next, someone else approves it.',
   approve: 'Approved. You can publish it now.',
   publish: 'Published in the app. Residents in its audience have it in their inbox.',
   withdraw: 'Withdrawn. Residents no longer see it as current.',
@@ -190,6 +193,8 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
     AdvisorySummary,
     Icon,
     InfoTip,
+    WhoCanNote,
+    WhoDoes,
     ConfirmDialog,
     NotHere,
   ],
@@ -213,6 +218,8 @@ export class LiveAlertsPage {
   private readonly injector = inject(Injector);
   private stash = inject(ComposeStash);
   readonly access = inject(AccessService);
+  /** Refresh reads the names of who can do what again too. */
+  protected readonly round = inject(WhoCanRound);
   private route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly view = this.route.snapshot.data['view'] as string;
@@ -881,7 +888,7 @@ export class LiveAlertsPage {
     const b = this.bundle();
     if (!b) return '';
     if (this.endedReason()) return this.endedReason();
-    if (!this.permission('Send advisory')) return 'Sending needs the Send advisory permission, which your current access does not include.';
+    if (!this.permission('Send advisory')) return 'You can’t send it as a phone alert or a text message yourself.';
     if (b.advisory.state !== 'Published')
       return 'Publish the advisory in the app first; push and SMS can only follow a published advisory.';
     if (!this.approvedNow())
@@ -2119,7 +2126,7 @@ export class LiveAlertsPage {
     if (!this.writtenByMe() || !this.permission('Approve advisory') || this.reviewed() || !this.permission('Review advisory')) return '';
     return this.changedLast()
       ? `${CHANGED_LAST} You can still review it now: Mark reviewed.`
-      : 'Someone else approves what you wrote. You can still review it: Mark reviewed, then another person with Approve advisory approves it.';
+      : 'Someone else approves what you wrote. You can still check it first: press Mark reviewed.';
   }
   /**
    * WA3 (25 Dec 2026): on Compose an approver reads, before they change or write anything, that someone else then approves
@@ -2155,13 +2162,26 @@ export class LiveAlertsPage {
       return this.writtenByMe() && this.permission('Approve advisory')
         ? this.changedLast()
           ? 'Reviewed. ' + CHANGED_LAST
-          : 'Reviewed. Someone else approves what you wrote: another person with the Approve advisory permission.'
-        : 'Reviewed. Someone with the Approve advisory permission approves it next.';
+          : 'Reviewed. Someone else approves what you wrote.'
+        : 'Reviewed. Someone else approves it next.';
     if (!this.reviewed() && !this.permission('Review advisory'))
-      return this.writtenByMe()
-        ? 'Someone with the Review advisory permission reviews it first; then someone else approves what you wrote.'
-        : 'Someone with the Review advisory permission reviews it first; then you can approve it.';
+      return !this.permission('Approve advisory')
+        ? 'You can only read this advisory. Someone marks it reviewed first, and then it is approved.'
+        : this.writtenByMe()
+          ? 'Someone marks it reviewed first; then another person approves what you wrote.'
+          : 'Someone marks it reviewed first; then you can approve it.';
     return '';
+  }
+  /** The step that is somebody else's now, for their names under the reason (28 Dec 2026); there is nothing to tick then. */
+  signOffBy(): 'approve' | 'review' | '' {
+    if (
+      this.endedReason() ||
+      this.access.viewingAs() ||
+      (this.writerUnknown() && !(this.busy() || this.writing() || this.requiresReload()))
+    )
+      return '';
+    if (this.waitingForApprover()) return 'approve';
+    return !this.reviewed() && !this.permission('Review advisory') ? 'review' : '';
   }
   /** The track's two steps: done, now (this step is next) or waiting. */
   stepLook(step: 'approve' | 'publish') {
@@ -2552,7 +2572,7 @@ export class LiveAlertsPage {
     if (!d.community_id) return 'Choose the follow-up community first; its owners are listed then.';
     if (this.ownersLoading()) return 'Loading the staff who can own it…';
     if (this.ownersFor() === d.community_id && !this.owners().length)
-      return "No staff member can own a follow-up here yet. An owner needs View on Advisories & alerts, this advisory's office assigned to them, and this barangay in their access.";
+      return 'Nobody can take this follow-up yet. Ask the Super Admin to give somebody View on Advisories & alerts, for this advisory’s office and this barangay. Then choose them here.';
     return '';
   }
   /** Test matrix F1.4 (24 Dec 2026): Complete pressed with no evidence: the box turns red and is named; nothing is sent. */

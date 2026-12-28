@@ -74,7 +74,10 @@ const NONE_YET = [
           </li>
         }
       </ul>
-      @if (families().length > limit && !all()) { <button type="button" class="more" (click)="all.set(true)">Show all {{ families().length }} families</button> }
+      <div class="foot">
+        @if (families().length > limit && !all()) { <button type="button" class="more" (click)="all.set(true)">Show all {{ families().length }} families</button> }
+        @if (canOpenList()) { <a class="btn small" routerLink="/sakuna/evacuee-monitoring" [queryParams]="{ center: centre(), status: 'inside' }">Open the list in Evacuees</a> }
+      </div>
     } @else {
       <!-- Test matrix B2.17: a center not set up or approved yet has no list for anyone; only a missing read is about access. -->
       <div class="empty">
@@ -92,16 +95,19 @@ const NONE_YET = [
   styles: `
     h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
     .fine { font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
-    ul { list-style: none; margin: 0; padding: 0; }
-    li { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) 0; border-top: 1px solid var(--line); }
-    li:first-child { border-top: 0; padding-top: 0; }
+    /* 28 Dec 2026: each family is a tile, and the tiles share the height of the card beside this one. */
+    ul { flex: 1; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+    li { flex: 1 1 auto; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); }
     .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); overflow-wrap: anywhere; }
     .t b { font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
     .t span { font-size: var(--fs-sm); color: var(--muted); }
     /* The room starts at the middle of the row, not against the button: one family alone left half of the card empty. */
     .room { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .btn { flex: none; }
-    .more { align-self: flex-start; min-height: var(--ctl-sm); padding: 0; border: 0; background: none; color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
+    .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); }
+    .foot:empty { display: none; }
+    .foot > .btn { margin-left: auto; }
+    .more { min-height: var(--ctl-sm); padding: 0; border: 0; background: none; color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
     .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-md); background: var(--brand-wash); font-size: var(--fs-sm); color: var(--muted); text-align: center; }
     .empty p { margin: 0; }
     .acts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); }

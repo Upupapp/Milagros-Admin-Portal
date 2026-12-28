@@ -1050,7 +1050,9 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     const t = await open('viewer', '/sakuna/incident-reports/i1');
     await t.settle(() => t.text().includes('Synthetic: water rising'));
     expect(t.button('Acknowledge')).toBeUndefined();
-    expect(t.text()).toContain('needs Respond on Incident reports');
+    expect(t.text().replace(/\s+/g, ' ')).toContain(
+      'You can read this report, but not answer it. Who can acknowledge it and close it: the MDRRMO.',
+    );
     expect(t.text()).toContain('No photo was sent with this report.');
     expect(t.calls('/staff/incidents/i1/photo').length).toBe(0);
   });

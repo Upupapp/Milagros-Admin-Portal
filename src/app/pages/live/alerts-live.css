@@ -1227,26 +1227,32 @@ input.switch:disabled {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* A short message leaves room beside the phone: the space between its cards takes it, not one half-empty card. */
 .rvmain {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: var(--s-3);
 }
 /* Look check (25 Dec 2026): on a tablet the narrow column beside the phone ran 400 px past it. There the delivery log
    and the history go under both, over the whole width. */
 @media (min-width: 740px) and (max-width: 1100px) {
+  /* The message is as tall as its words; the two cards under it share the height the phone leaves (28 Dec 2026: the last one
+     took it all, with two blank bands in it, and a one-line message stood in a half-empty card). */
   .rvgrid {
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr 1fr;
   }
   .rvmain {
     display: contents;
   }
   .rvmain > .rvmsg {
     grid-area: 1 / 1;
+    justify-content: space-between;
   }
   .rvmain > .rvreach {
     grid-area: 2 / 1;
+    justify-content: space-between;
   }
   .rvmain > .rvside {
     grid-area: 3 / 1;
@@ -1263,7 +1269,7 @@ input.switch:disabled {
    three cards beside the phone share the height it leaves. */
 @media (min-width: 740px) {
   .rvgrid.over {
-    grid-template-rows: none;
+    grid-template-rows: auto 1fr 1fr;
   }
   .over > .rvmain {
     display: contents;
@@ -1327,10 +1333,16 @@ input.switch:disabled {
   font-size: var(--fs-xs);
   color: var(--muted);
 }
+/* 28 Dec 2026: its parts share the card's height, so beside a taller card no blank bands stand between them. */
 .rvreach .meter {
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: var(--s-1);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--brand-wash);
 }
 .rvreach .mrow {
   display: flex;
@@ -1347,7 +1359,7 @@ input.switch:disabled {
   display: block;
   height: var(--s-2);
   border-radius: var(--r-pill);
-  background: var(--slate-50);
+  background: var(--line);
   overflow: hidden;
 }
 .rvreach .mbar i {
@@ -1359,6 +1371,9 @@ input.switch:disabled {
   background: var(--brand);
 }
 .rvnone {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
   margin: 0;
   padding: var(--s-2) var(--s-3);
   border-radius: var(--r-md);
@@ -1452,19 +1467,15 @@ input.switch:disabled {
   font-weight: 600;
 }
 /* Under the message in the left column, compressed (owner, 14 Dec 2026): the track across the top, the lists and
-   channels at the left and the confirmation and button beside them. It takes what the column has left beside the phone:
-   the lists share it and the button sits at the bottom. */
+   channels in one row under it, then who can act, the confirmation and the button (28 Dec 2026: beside those words the
+   three facts stood in tall, mostly empty boxes). */
 .rvside {
-  flex: 1 0 auto;
+  flex: none;
   margin: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: var(--s-3) var(--s-4);
-}
-.rvside > .rvtrack,
-.rvside > .ended {
-  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--s-3);
 }
 .rvtrack {
   list-style: none;
@@ -1510,23 +1521,34 @@ input.switch:disabled {
   min-width: var(--s-3);
   background: var(--line);
 }
+/* 28 Dec 2026: each fact is a tile, side by side as wide as its words need; a long one takes a row of its own. */
 .rvstat {
   list-style: none;
   margin: 0;
-  padding: var(--s-3);
+  padding: 0;
   display: flex;
-  flex-direction: column;
-  justify-content: space-evenly;
+  flex-wrap: wrap;
   gap: var(--s-2);
-  border-radius: var(--r-md);
-  background: var(--paper);
 }
 .rvstat li {
+  flex: 1 1 auto;
+  max-width: 100%;
   display: flex;
-  white-space: nowrap;
+  align-items: center;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--paper);
   justify-content: space-between;
   gap: var(--s-3);
   font-size: var(--fs-sm);
+}
+.rvstat li > span {
+  flex: none;
+}
+@media (max-width: 480px) {
+  .rvstat li {
+    flex-basis: 100%;
+  }
 }
 .rvstat b {
   font-weight: 500;
@@ -1540,10 +1562,9 @@ input.switch:disabled {
   margin: 0;
   padding: 0;
   border: 0;
-  flex: 1;
+  flex: none;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
   gap: var(--s-3);
   min-width: 0;
 }
@@ -1571,6 +1592,13 @@ input.switch:disabled {
 }
 .rvhead > nav {
   flex: none;
+}
+/* The office, the audience and the dates have no colour of their own, so on a second line they start at the edge, not indented. */
+.rvhead .pchips {
+  gap: var(--s-1) var(--s-3);
+}
+.rvhead .pchips > .pill.plain:not([class*='tone-']) {
+  padding-inline: 0;
 }
 
 /* Coverage & outreach (owner, 14 Dec 2026): which advisory this is, linking to its own page, instead of a summary. */

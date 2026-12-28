@@ -55,3 +55,22 @@ export function barangaysText(names: readonly string[]): string {
   if (xs.length <= 1) return xs.length ? 'Barangay ' + xs[0] : '';
   return 'Barangays ' + xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
 }
+/**
+ * A family's or a place's address in one line. What the address already says (the purok, the barangay) isn't said a second
+ * time (29 Dec 2026: "Tawad · Purok 2, Barangay Tawad, Milagros, Masbate · Purok 2"). A detail says what is missing; the line
+ * under a title (`missing` false) names only what is known.
+ */
+export function placeLine(at: { barangay: string; address?: string | null; purok?: string | null }, missing = true): string {
+  const address = at.address?.trim() ?? '';
+  const purok = at.purok?.trim() ?? '';
+  const said = (words: string) =>
+    new RegExp('(^|[^\\p{L}\\p{N}])' + words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^\\p{L}\\p{N}])', 'iu').test(address);
+  const barangay = bareBarangay(at.barangay);
+  return [
+    !barangay || said(barangay) ? '' : barangayShort(barangay),
+    address || (missing ? 'Address not supplied' : ''),
+    purok ? (said(purok) ? '' : purok) : !missing || /purok|sitio/i.test(address) ? '' : 'Purok not supplied',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}

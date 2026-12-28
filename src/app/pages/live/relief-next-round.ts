@@ -49,6 +49,7 @@ import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { ReliefPlanEditor } from './relief-plan-editor';
 import { takesPlan } from './relief-operations';
 import { ReliefUnfinished } from './relief-unfinished-note';
+import { WhoCanNote } from './who-can';
 
 type Kind = 'regular' | 'disaster';
 /** One save of the operation as it was sent: a new one (no id yet), or a change to the one already made. */
@@ -102,6 +103,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
     FormsModule,
     RouterLink,
     NgTemplateOutlet,
+    WhoCanNote,
     Icon,
     SavedCard,
     ReliefTabs,
@@ -267,13 +269,10 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
                     <app-disaster-start-fields prefix="rn" [value]="newEvent()" (valueChange)="setNewEvent($event)" [tried]="eventTried()" [disabled]="busy()" />
                   </div>
                 } @else {
-                  <p class="rnote warn" role="status">
-                    No disaster is recorded yet. Recording one needs Consolidate assessments for the whole municipality: ask someone who has it to record the disaster in
-                    Sakuna › Damage &amp; needs, then choose it here.
-                  </p>
+                  <app-who-can tab="sakuna" item="Reports & executive" action="Manage disasters" lead="No disaster is recorded yet. Ask somebody who can record it, then choose it here." verb="record it, on the Disasters page" orElse="the MDRRMO head or a Super Admin" />
                 }
               } @else if (!canRecordDisaster()) {
-                <p class="rhint">Not in the list? Staff who consolidate damage assessments record a new disaster in Sakuna › Damage &amp; needs.</p>
+                <p class="rhint">Not in the list? The MDRRMO head, or somebody else who manages disasters, records it on the Disasters page.</p>
               }
             } @else if (disastersError()) {
               <div class="rnote bad" role="alert">

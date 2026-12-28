@@ -81,7 +81,7 @@ export class NormalTransferInbox {
   });
   /** The centers that couldn't be looked at: a family may be on its way there. */
   readonly unread = computed(() => (this.looking() ? 0 : [...this.found().values()].filter((w) => w === null).length));
-  readonly stateText = transferStateText;
+  readonly stateText = (state: Parameters<typeof transferStateText>[0]) => transferStateText(state, 'arriving');
   readonly reasonText = transferReasonText;
   private epoch = 0;
   private controller = new AbortController();

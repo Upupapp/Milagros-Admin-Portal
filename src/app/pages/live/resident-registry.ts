@@ -59,17 +59,25 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
       @if (canExport()) { <a inBanner class="btn light" routerLink="/residents/resident-registry/reports">Reports</a> }
     </app-page-frame>
     @if (!allowed()) { <p class="card" role="status">Your current access does not include the resident registry. No resident details are displayed.</p> } @else {
+    <div class="topbar rise">
+      <div class="seg segbar" role="group" aria-label="Record">
+        @for (k of kinds(); track k.value) {
+          <button type="button" [class.on]="kind() === k.value" [attr.aria-pressed]="kind() === k.value" (click)="kind.set(k.value)">{{ k.label }}@if (k.n !== null) { <span class="n"> {{ k.n }}</span> }</button>
+        }
+      </div>
+      @if (canExport()) {
+        <div class="exports">
+          <button type="button" class="btn small" [disabled]="!!busy()" (click)="exportList('csv')"><app-icon name="download" [size]="14" />{{ busy() === 'csv' ? 'Preparing…' : 'Export CSV' }}</button>
+          <button type="button" class="btn small" [disabled]="!!busy()" (click)="exportList('pdf')"><app-icon name="download" [size]="14" />{{ busy() === 'pdf' ? 'Preparing…' : 'Export PDF' }}</button>
+        </div>
+      }
+    </div>
     <div class="toolbar tb rise">
       <label class="search">
         <span class="sr-only">Search the registry</span>
         <app-icon name="search" [size]="14" />
         <input type="search" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Name or resident number" />
       </label>
-      <div class="seg segbar" role="group" aria-label="Record">
-        @for (k of kinds(); track k.value) {
-          <button type="button" [class.on]="kind() === k.value" [attr.aria-pressed]="kind() === k.value" (click)="kind.set(k.value)">{{ k.label }}@if (k.n !== null) { <span class="n"> {{ k.n }}</span> }</button>
-        }
-      </div>
       <label class="cs" [class.on]="!!status()"><span class="sr-only">Status</span>
         <select [value]="status()" (change)="status.set($any($event.target).value)">
           <option value="">Any status</option>@for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
@@ -94,12 +102,6 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
           </select></label>
         <button type="button" class="filter" [class.on]="imported()" [attr.aria-pressed]="imported()" (click)="imported.set(!imported())">Imported</button>
       </app-filter-panel>
-      @if (canExport()) {
-        <div class="exports">
-          <button type="button" class="btn small" [disabled]="!!busy()" (click)="exportList('csv')"><app-icon name="download" [size]="14" />{{ busy() === 'csv' ? 'Preparing…' : 'Export CSV' }}</button>
-          <button type="button" class="btn small" [disabled]="!!busy()" (click)="exportList('pdf')"><app-icon name="download" [size]="14" />{{ busy() === 'pdf' ? 'Preparing…' : 'Export PDF' }}</button>
-        </div>
-      }
     </div>
     @if (note()) { <p class="note" [class.err]="noteErr()" role="status">{{ note() }}</p> }
     <div class="split rise d2">
@@ -117,7 +119,7 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
                   <span class="av" [class.res]="p.kind === 'resident'" aria-hidden="true">{{ initialsOf(p.name) }}</span>
                   <span class="who">
                     <span class="nm">{{ p.name }}</span>
-                    <span class="sub">{{ p.resident_no ?? 'Household member' }} · {{ p.barangay }} · {{ sexAge(p) }}</span>
+                    <span class="sub"><span class="no">{{ p.resident_no ?? 'Household member' }}</span> · {{ p.barangay }} · {{ sexAge(p) }}</span>
                   </span>
                   <span class="tags">
                     @if (p.kind === 'resident') { <span [class]="'pill plain tone-' + tone(label(p))">{{ label(p) }}</span> }
@@ -136,6 +138,10 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
             <div class="id">
               <span class="av big" [class.res]="p.kind === 'resident'" aria-hidden="true">{{ initialsOf(p.name) }}</span>
               <div class="idt"><h2 id="rp-h">{{ p.name }}</h2><span class="muted">{{ p.resident_no ?? 'Household member' }}</span></div>
+              <div class="ptags">
+                @if (p.kind === 'resident') { <span [class]="'pill tone-' + tone(label(p))">{{ label(p) }}</span> }
+                @if (p.has_open_duplicate) { <span class="pill tone-rose">Possible duplicate</span> }
+              </div>
             </div>
             @if (recordLink(p) || householdLink(p)) {
               <div class="acts">
@@ -149,10 +155,6 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
             }
           </div>
           <div class="pb">
-            <div class="ptags">
-              @if (p.kind === 'resident') { <span [class]="'pill tone-' + tone(label(p))">{{ label(p) }}</span> }
-              @if (p.has_open_duplicate) { <span class="pill tone-rose">Possible duplicate</span> }
-            </div>
             <dl class="facts">
               <div><dt>Record</dt><dd>{{ p.kind === 'resident' ? 'Registered resident' : 'Household member' }}</dd></div>
               <div><dt>Barangay</dt><dd>{{ p.barangay }}@if (p.purok) { · {{ p.purok }} }</dd></div>
@@ -183,7 +185,7 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
                       </ul>
                       @if (d.items.length > FEW_REQUESTS) { <a class="link" [routerLink]="['/residents/resident', p.account_id]">See all {{ d.items.length }} on the record</a> }
                     } @else {
-                      <p class="muted">No Dokyu requests or Tulong applications yet.</p>
+                      <p class="muted nothing">No Dokyu requests or Tulong applications yet.</p>
                     }
                     @if (d.withheld.length) { <p class="muted">Not shown: {{ withheldWords(d) }}, which your access does not include.</p> }
                   }
@@ -199,10 +201,17 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
   styles: [
     LIST_STYLES,
     `.note { margin: 0; color: var(--ink); font-size: var(--fs-sm); } .note.err { color: var(--rose); }
-     .tb { gap: var(--s-2); }
-     .tb .search { flex: 0 1 300px; }
+     /* 28 Dec 2026: whose records and the exports stand above; the search and its filters share one whole row at every width. */
+     .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+     .topbar .seg { flex: 1 1 20rem; } .topbar .seg button { flex: 1 1 auto; justify-content: center; }
+     .tb { gap: var(--s-2); flex-wrap: nowrap; }
+     .tb .search { flex: 1 1 12rem; } .tb > .cs, .tb > app-barangay-pick { flex: 0 1 11rem; min-width: 0; } .cs select { width: 100%; }
+     @media (max-width: 640px) {
+       .tb { flex-wrap: wrap; } .tb .search { flex: 1 1 100%; } .tb > .cs { flex: 1 1 5rem; } .tb > app-barangay-pick { flex: 1 1 7rem; }
+       .exports { flex: 1 1 100%; } .exports .btn { flex: 1; justify-content: center; }
+     }
      .tb .search input { min-height: var(--ctl-sm); padding-left: var(--s-7); font-size: var(--fs-xs); }
-     .exports { display: flex; gap: var(--s-1); margin-left: auto; } .tb .btn.small { min-height: var(--ctl-sm); font-size: var(--fs-xs); }
+     .exports { display: flex; gap: var(--s-1); } .exports .btn.small { min-height: var(--ctl-sm); font-size: var(--fs-xs); }
      .cs { position: relative; display: inline-flex; align-items: center; }
      .cs select { appearance: none; -webkit-appearance: none; min-height: var(--ctl-sm); padding: 0 var(--s-6) 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
      .cs.on select { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); }
@@ -220,8 +229,10 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
      .av.res { background: var(--processing-50); color: var(--processing-700); }
      .av.big { width: var(--ctl-lg); height: var(--ctl-lg); font-size: var(--fs-sm); }
      .who { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-     .nm { font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-     .who .sub { font-size: var(--fs-2xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+     /* Whole on a second line where the card is narrow (28 Dec 2026): the age and the barangay were cut off. */
+     .cards .pc { height: 100%; } .nm, .who .sub { overflow-wrap: anywhere; }
+     .nm { font-size: var(--fs-sm); font-weight: 500; } .no { white-space: nowrap; }
+     .who .sub { font-size: var(--fs-2xs); color: var(--muted); }
      .tags { flex: none; display: flex; gap: var(--s-1); } .tags .pill { padding: var(--s-0) calc(var(--s-1) + var(--s-0)); font-size: var(--fs-3xs); }
      .panel { position: sticky; top: var(--s-3); display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--brand-200); border-radius: var(--r-lg); background: var(--white); box-shadow: var(--shadow); overflow: hidden; }
      .ph { display: flex; flex-direction: column; gap: calc(var(--s-2) + var(--s-0)); padding: calc(var(--s-3) + var(--s-0)) var(--s-4); background: var(--brand-wash); border-bottom: 1px solid var(--line); }
@@ -230,19 +241,21 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
      .acts { display: flex; gap: calc(var(--s-1) + var(--s-0)); } .acts .btn { flex: 1; justify-content: center; min-height: var(--ctl-sm); font-size: var(--fs-xs); }
      .go { align-self: flex-start; min-height: var(--ctl-sm); padding: 0; border: 0; background: transparent; color: var(--brand-700); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
      .go:hover { color: var(--brand-800); text-decoration: underline; } .go:disabled { color: var(--muted); cursor: progress; }
-     .pb { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4) var(--s-4); font-size: var(--fs-xs); }
-     .ptags { display: flex; flex-wrap: wrap; gap: var(--s-1); } .ptags:empty { display: none; }
-     .facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: var(--s-2) var(--s-5); }
-     /* UI review FE-15 (3 Dec 2026): label and value side by side, the value starting 11rem in, as on the resident page's Details. */
-     .facts div { display: grid; grid-template-columns: 11rem 1fr; column-gap: var(--s-3); }
+     .pb { flex: 1; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4) var(--s-4); font-size: var(--fs-xs); }
+     .ptags { display: flex; flex-wrap: wrap; gap: var(--s-1); } .id > .ptags { flex: 0 1 auto; justify-content: flex-end; margin-left: auto; } .ptags:empty { display: none; }
+     .facts { flex: 1 0 auto; margin: 0; display: flex; flex-wrap: wrap; gap: var(--s-1); }
+     /* UI review FE-15 (3 Dec 2026): label and value side by side, every value starting at one line. Two columns fit beside the list
+        (28 Dec 2026: in one, the right third of the panel stayed blank); the last odd one takes the whole line. */
+     .facts div { flex: 1 1 min(100%, 16rem); display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); align-items: center; column-gap: var(--s-3); padding: var(--s-1) var(--s-2); border-radius: var(--r-sm); background: var(--paper); }
      .facts dt { color: var(--muted); } .facts dd { margin: 0; text-align: left; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
      .rq { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); margin-top: var(--s-1); padding-top: calc(var(--s-2) + var(--s-0)); border-top: 1px solid var(--line); }
      .rql { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; }
      .rql li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s-2); padding: var(--s-1) 0; border-bottom: 1px solid var(--line); }
      .rql li:last-child { border-bottom: 0; }
      .rql .svc { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rql .when { white-space: nowrap; }
-     .rq h3 { margin: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--ink); } .rq p { margin: 0; } .rq b { font-weight: 500; color: var(--ink); }
-     @media (max-width: 1000px) { .split { grid-template-columns: minmax(0, 1fr); } .panel { position: static; order: -1; } .exports { margin-left: 0; } }
+     .rq h3 { margin: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--ink); } .rq p { margin: 0; } .rq .nothing { align-self: stretch; padding: var(--s-2); border-radius: var(--r-sm); background: var(--paper); text-align: center; } .rq b { font-weight: 500; color: var(--ink); }
+     @media (max-width: 1000px) { .split { grid-template-columns: minmax(0, 1fr); } .panel { position: static; order: -1; } .cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); } }
+     @media (max-width: 480px) { .id { flex-wrap: wrap; } .idt { flex: 1 1 60%; } .id > .ptags { flex: 1 1 100%; justify-content: flex-start; } }
      @media (prefers-reduced-motion: reduce) { .pc { transition: none; } }`,
   ],
 })

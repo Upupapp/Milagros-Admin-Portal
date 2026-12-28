@@ -9,6 +9,7 @@ import {
   accessSection,
   accessSections,
   pageName,
+  pageRights,
   pagesGiven,
   pagesText,
   partText,
@@ -261,5 +262,47 @@ describe('ticks as lines to read', () => {
         }),
       ).map(partText),
     ).toEqual(['Sakuna › Evacuation centers › Evacuees: View']);
+  });
+});
+
+describe('who can do what on a page (28 Dec 2026)', () => {
+  const words = (tabKey: string, slug: string) => pageRights(tabKey, slug).map((r) => [r.item, r.actions.map((a) => a.what || a.name)]);
+  it('opening the page first, then its steps in the words of Access control', () => {
+    expect(words('residents', 'barangay-updates')).toEqual([
+      [
+        'Barangay updates',
+        ['Open this page and read it', 'Report a birth, a death or a move', 'Approve births and deaths', 'Approve moves'],
+      ],
+    ]);
+  });
+  it('a page whose steps are ticked under another page names those', () => {
+    expect(pageRights('residents', 'waiting-for-resident').map((r) => r.item)).toEqual(['Verification queue']);
+    expect(pageRights('sakuna', 'hotlines').map((r) => r.item)).toEqual(['Hotlines', 'Coordination directory']);
+    // Pages only the server registers have their name in another list; without it the sign was missing on these.
+    expect(pageRights('sakuna', 'evacuation-centres').map((r) => r.item)).toEqual([
+      'Centre profiles',
+      'Centre configuration',
+      'Centre readiness',
+    ]);
+    expect(pageRights('sakuna', 'incident-reports').map((r) => r.item)).toEqual(['Command & response']);
+    for (const s of ['centre-readiness', 'centre-configuration', 'evacuee-monitoring', 'relief-and-logistics', 'damage-and-needs'])
+      expect(pageRights('sakuna', s).length, s).toBe(1);
+    const disasters = pageRights('sakuna', 'disasters').flatMap((r) => r.actions.map((a) => a.key));
+    expect(disasters).toContain('Manage disasters');
+    expect(disasters).not.toContain('Submit improvement action');
+    expect(pageRights('access', 'admin-users').length).toBeGreaterThan(0);
+  });
+  it('nothing to name on a page that only shows', () => {
+    expect(pageRights('digital-id', 'qr-scan-log')).toEqual([]);
+    expect(pageRights('residents', 'no-such-page')).toEqual([]);
+  });
+  it('every page asks only for rights that the server has: with an unknown one it answers with an error, and no names', () => {
+    for (const t of catalog.tabs)
+      for (const s of [...t.subs.map((x) => x.slug), 'hotlines', 'evacuation-centres', 'disasters'])
+        for (const r of pageRights(t.key, s)) {
+          const items = t.item_groups.flatMap((g) => g.items);
+          expect(items.length ? items : t.subs.map((x) => x.label), t.key + '/' + s).toContain(r.item);
+          for (const a of r.actions) expect(t.actions, t.key + '/' + s + ': ' + a.key).toContain(a.key);
+        }
   });
 });

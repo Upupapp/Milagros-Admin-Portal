@@ -121,7 +121,7 @@ export function statusStepStates(statuses: readonly string[], status: string | n
     .lb { display: none; }
     :host(:not(.compact)) { container-type: inline-size; }
     @container (min-width: 44rem) {
-      li { flex-wrap: wrap; row-gap: var(--s-1); }
+      .line { align-items: flex-start; } li { flex-wrap: wrap; row-gap: var(--s-1); }
       li:last-child { flex: 0 1 auto; }
       .lb { display: block; flex: 0 0 100%; padding-right: var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
       .now .lb { font-weight: 500; color: var(--ink); } .done .lb { color: var(--text); }

@@ -12,7 +12,6 @@ app-page-frame {
 }
 .pagename {
   min-width: 0;
-  margin-left: auto;
   font-size: var(--fs-xl);
   overflow-wrap: anywhere;
 }
@@ -217,6 +216,7 @@ app-page-frame {
   display: flex;
   flex-direction: column;
   gap: var(--s-2);
+  position: relative;
   max-height: 22rem;
   overflow-y: auto;
 }
@@ -500,6 +500,7 @@ app-page-frame {
 }
 /* About four files show; the rest scroll here, so the decision stays in reach. */
 .files .many {
+  position: relative;
   max-height: 18.5rem;
   margin-right: calc(-1 * var(--s-2));
   padding-right: var(--s-2);
@@ -542,7 +543,11 @@ app-page-frame {
 .part[open] > summary::after {
   content: 'Hide';
 }
+.part > summary h2 {
+  flex: none;
+}
 .part > summary .last {
+  min-width: 0;
   color: var(--slate);
   font-size: var(--fs-sm);
 }
@@ -760,6 +765,50 @@ app-page-frame {
   min-height: var(--ctl-sm);
   margin-left: 0;
 }
+/* Nothing to decide here now: whom it waits for (or what was decided) stands first, across the page, and the files side by side under
+   it. In the narrow column the pale box was mostly empty (28 Dec 2026). */
+.review.calm {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: none;
+}
+.calm .side {
+  grid-area: auto / 1 / auto / -1;
+  order: -1;
+  flex-direction: column-reverse;
+}
+.calm .decision {
+  flex: none;
+}
+.calm .files ul {
+  display: flex;
+  flex-wrap: wrap;
+}
+.calm .files li {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.calm .decision fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+.calm .decision fieldset > :not(.ticks, .field) {
+  grid-column: 1 / -1;
+}
+.calm .result {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  text-align: left;
+}
+.calm .result > :not(.mark) {
+  grid-column: 2;
+}
+.calm .result .mark {
+  grid-row: 1 / span 5;
+  align-self: center;
+}
 /* Two columns: the files side by side, then the decision across the page, its boxes beside its note. */
 @media (max-width: 1180px) {
   .review {
@@ -802,10 +851,12 @@ app-page-frame {
   }
 }
 @media (max-width: 700px) {
-  .review {
+  .review,
+  .review.calm {
     grid-template-columns: minmax(0, 1fr);
   }
-  .decision fieldset {
+  .decision fieldset,
+  .calm .decision fieldset {
     grid-template-columns: minmax(0, 1fr);
   }
 }

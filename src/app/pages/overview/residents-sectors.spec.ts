@@ -462,7 +462,7 @@ describe('Verification review: the resident’s sectors as chips (API build)', (
     const r = await review(detail(['solo_parent', 'pwd', 'voter']));
     expect(r.label).toBe('Sectors');
     expect(r.chips).toEqual(['Person with disability', 'Solo parent', 'Registered voter']);
-    expect(document.body.textContent).toContain('Check the sectors against the ID and papers.');
+    expect(document.body.textContent).toContain('Check them against the ID and papers.');
   });
 
   it('says "No sector recorded" when there is none', async () => {

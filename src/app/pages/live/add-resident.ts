@@ -126,8 +126,8 @@ type Form = {
               </div>
               <div class="g g3">
                 <label class="field">Date of birth<span class="req-mark" aria-hidden="true">*</span><input required aria-required="true" type="date" [max]="today()" [attr.aria-invalid]="bad('birthdate')" [value]="f().birthdate" (input)="set('birthdate', $any($event.target).value)" /></label>
-                <label class="field">Sex<select (change)="set('sex', $any($event.target).value)"><option value="">Not recorded</option>@for (s of sexes; track s) { <option [value]="s" [selected]="f().sex === s">{{ s }}</option> }</select></label>
-                <label class="field">Civil status<select (change)="set('civilStatus', $any($event.target).value)"><option value="">Not recorded</option>@for (s of civil; track s) { <option [value]="s" [selected]="f().civilStatus === s">{{ s }}</option> }</select></label>
+                <label class="field">Sex (Optional)<select (change)="set('sex', $any($event.target).value)"><option value="">Choose</option>@for (s of sexes; track s) { <option [value]="s" [selected]="f().sex === s">{{ s }}</option> }</select></label>
+                <label class="field">Civil status (Optional)<select (change)="set('civilStatus', $any($event.target).value)"><option value="">Choose</option>@for (s of civil; track s) { <option [value]="s" [selected]="f().civilStatus === s">{{ s }}</option> }</select></label>
               </div>
             }
             @case (1) {
@@ -136,10 +136,10 @@ type Form = {
                   @if (barangays.length !== 1) { <option value="">Choose a barangay</option> }
                   @for (b of barangays; track b) { <option [value]="b" [selected]="f().barangay === b">{{ short(b) }}</option> }
                 </select></label>
-                <label class="field">Purok or sitio<input maxlength="100" autocomplete="off" [value]="f().purok" (input)="set('purok', $any($event.target).value)" placeholder="Optional" /></label>
+                <label class="field">Purok or sitio (Optional)<input maxlength="100" autocomplete="off" [value]="f().purok" (input)="set('purok', $any($event.target).value)" /></label>
               </div>
               <div class="g g21">
-                <label class="field">Address<input maxlength="200" autocomplete="off" [value]="f().address" (input)="set('address', $any($event.target).value)" placeholder="House no. / street" /></label>
+                <label class="field">Address (Optional)<input maxlength="200" autocomplete="off" [value]="f().address" (input)="set('address', $any($event.target).value)" placeholder="House no. / street" /></label>
                 <label class="field">Mobile number (Optional)<input inputmode="tel" maxlength="20" autocomplete="off" [attr.aria-invalid]="bad('mobile')" [value]="f().mobile" (input)="set('mobile', $any($event.target).value)" placeholder="09XX XXX XXXX" /></label>
               </div>
               <p class="note row"><app-icon name="info" [size]="18" /><span>This resident gets a new household at this address. To put them in an existing household instead, @if (canOpenHouseholds()) { <a routerLink="/residents/households">open that household</a> } @else { open that household } and use Add a member.</span></p>
@@ -159,8 +159,8 @@ type Form = {
               <div class="g g3">
                 @if (picked().includes(farmer)) { <label class="field">RSBSA no. (DA)<input maxlength="40" autocomplete="off" [value]="f().rsbsa" (input)="set('rsbsa', $any($event.target).value)" placeholder="Optional" /></label> }
                 @if (picked().includes(fisherfolk)) { <label class="field">FishR no. (BFAR)<input maxlength="40" autocomplete="off" [value]="f().fishr" (input)="set('fishr', $any($event.target).value)" placeholder="Optional" /></label> }
-                <label class="field">Occupation<input maxlength="100" autocomplete="off" [value]="f().occupation" (input)="set('occupation', $any($event.target).value)" /></label>
-                <label class="field">Education<select (change)="set('education', $any($event.target).value)"><option value="">Not recorded</option>@for (s of education; track s) { <option [value]="s" [selected]="f().education === s">{{ opt(s) }}</option> }</select></label>
+                <label class="field">Occupation (Optional)<input maxlength="100" autocomplete="off" [value]="f().occupation" (input)="set('occupation', $any($event.target).value)" /></label>
+                <label class="field">Education (Optional)<select (change)="set('education', $any($event.target).value)"><option value="">Choose</option>@for (s of education; track s) { <option [value]="s" [selected]="f().education === s">{{ opt(s) }}</option> }</select></label>
               </div>
             }
             @case (3) {

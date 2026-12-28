@@ -49,7 +49,7 @@ type Lane = 'requests' | 'rejected';
       @if (kinds().length) {
         <section class="lane appeals" aria-labelledby="ap-h" [attr.aria-busy]="loading()">
           <header><h2 id="ap-h">{{ requestsTitle() }}</h2><span class="n">{{ rows().length }}</span></header>
-          <p class="hint">{{ kindsWord() }} · one appeal per rejection, within 30 days</p>
+          <p class="hint">{{ kindsWord() }} · one appeal per rejection, within 30 days · decided by a Super Admin, or by somebody other than the one who rejected it</p>
           <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="rejected requests and applications" [empty]="show() === 'open' ? 'No appeal is waiting for a decision.' : 'No rejected requests, applications or appeals.'" (retry)="load()" />
           @if (rows().length) {
             <ul [attr.aria-label]="requestsTitle()">

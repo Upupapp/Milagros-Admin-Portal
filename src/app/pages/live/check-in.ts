@@ -58,6 +58,7 @@ import {
   supportGap,
 } from './check-in-copy';
 import { OfficeAssignmentHint } from './office-hint';
+import { WhoDoes } from '../who-does';
 
 const NEED_KINDS = ['medical', 'mobility', 'assisted'] as const satisfies readonly NeedKind[];
 const NEED_LABELS: Record<NeedKind, string> = { medical: 'Medical support', mobility: 'Help with moving', assisted: 'Help to evacuate' };
@@ -172,6 +173,7 @@ const said = (e: unknown) => (e instanceof Error && e.constructor === Error ? e.
 @Component({
   selector: 'app-check-in',
   imports: [
+    WhoDoes,
     AddFamily,
     AdmissionReference,
     DialogKeys,

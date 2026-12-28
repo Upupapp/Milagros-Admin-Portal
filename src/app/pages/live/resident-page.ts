@@ -50,6 +50,7 @@ import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
 import { toneOf } from '../../core/status';
 import { BackLink } from '../back-link';
+import { WhoCanNote } from './who-can';
 
 type Mode = 'view' | 'correct' | 'mobile' | 'unmobile' | 'transfer' | 'revoke';
 /** FE-30: the mobile number form names its one field when the server refuses it. */
@@ -150,7 +151,19 @@ function verificationChanges(attempts: Submission[]): Change[] {
  */
 @Component({
   selector: 'app-live-resident-page',
-  imports: [BackLink, NgTemplateOutlet, RouterLink, NotHere, Icon, ConfirmDialog, ResidentRequestsCard, InfoTip, RingGauge, Pager],
+  imports: [
+    BackLink,
+    NgTemplateOutlet,
+    RouterLink,
+    NotHere,
+    Icon,
+    ConfirmDialog,
+    ResidentRequestsCard,
+    InfoTip,
+    RingGauge,
+    Pager,
+    WhoCanNote,
+  ],
   template: `
     @if (missing()) {
       <app-not-here what="resident" [why]="missing()" to="/residents/resident-registry" label="Back to the registry" />
@@ -219,8 +232,16 @@ function verificationChanges(attempts: Submission[]): Change[] {
         @if (p.deceasedOn) { <p class="wrap"><span class="pill tone-slate">Deceased · {{ date(p.deceasedOn) }}</span></p> }
         @else if (p.movedOutOn) { <p class="wrap"><span class="pill tone-slate">Moved out · {{ date(p.movedOutOn) }}{{ p.movedTo ? ' · to ' + p.movedTo : '' }}</span></p> }
         @if (p.closed_at_request) { <p class="wrap"><span class="pill tone-slate">Closed at the resident's request · {{ date(p.closed_at_request) }}</span></p> }
-        @if (p.duplicate_status === 'open') { <p class="note warn">This account is in an open pair in Duplicate accounts. @if (canDuplicates()) { <a class="link" routerLink="/residents/duplicate-accounts">Open Duplicate accounts</a> to settle it. }</p> }
+        @if (p.duplicate_status === 'open') { <p class="note warn">This account is in an open pair in Duplicate accounts. @if (canDuplicates()) { <a class="link" routerLink="/residents/duplicate-accounts">Open Duplicate accounts</a> to settle it, or to see who can. } @else { Ask the Super Admin to settle it. }</p> }
         @if (statusLabel() === 'Info requested' && (p.info_request ?? verification()?.info_request); as ir) { <p class="note">Asked for more information on {{ date(ir.requested_at) }} by {{ ir.requested_by }}: {{ ir.message }}</p> }
+        @if (mode() === 'view' && !p.closed_at_request) {
+          @if (statusLabel() === 'Pending Review' && !canVerify()) {
+            <app-who-can tab="residents" item="Verification queue" action="Verify" [barangay]="p.barangay" lead="This resident’s ID waits to be checked." verb="approve or reject it" orElse="the Punong Barangay, the Barangay Secretary or a Super Admin" />
+          }
+          @if (!canEdit()) {
+            <app-who-can tab="residents" item="Resident registry" action="Edit" [barangay]="p.barangay" [lead]="canVerify() ? 'You can check this resident’s ID, but not correct the record.' : 'You can read this record, but not change it.'" verb="correct it" orElse="the Super Admin" />
+          }
+        }
         @if (saved()) { <p id="rp-saved" class="did-note" role="status">{{ saved() }}</p> }
         @if (mode() === 'view' && failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
 
@@ -358,12 +379,10 @@ function verificationChanges(attempts: Submission[]): Change[] {
               <div class="ov" role="tabpanel" id="p-ov" aria-labelledby="t-ov">
                 <!-- Owner, 11 Dec 2026 (no dead space): the three cards share one height; each link sits at its card's bottom. -->
                 <section class="card stack prof" style="gap: var(--s-2)" aria-labelledby="pc-h">
+                  <h2 id="pc-h">{{ p.completeness >= 100 ? 'Profile complete' : 'Profile not complete' }}</h2>
                   <div class="prof-top">
-                    <span class="ring"><app-ring-gauge [share]="p.completeness / 100" [size]="92" [showText]="false" [label]="'Profile ' + p.completeness + ' percent complete'" /><b aria-hidden="true">{{ p.completeness }}%</b></span>
-                    <div class="stack" style="gap: var(--s-1)">
-                      <h2 id="pc-h">{{ p.completeness >= 100 ? 'Profile complete' : 'Profile not complete' }}</h2>
-                      <small class="muted">{{ completeNote() }}</small>
-                    </div>
+                    <span class="ring"><app-ring-gauge [share]="p.completeness / 100" [size]="104" [showText]="false" [label]="'Profile ' + p.completeness + ' percent complete'" /><b aria-hidden="true">{{ p.completeness }}%</b></span>
+                    <small class="muted">{{ completeNote() }}</small>
                   </div>
                   @if (mode() === 'view' && canEdit() && p.completeness < 100) {
                     <button type="button" class="go" (click)="start('correct')">Fill in the missing details</button>
@@ -383,15 +402,12 @@ function verificationChanges(attempts: Submission[]): Change[] {
                 </section>
                 <section class="card stack" style="gap: var(--s-2)" aria-labelledby="hm-h">
                   <h2 id="hm-h">Home</h2>
-                  <div class="home">
-                    <span class="tile" aria-hidden="true"><app-icon name="home" [size]="18" /></span>
-                    <dl class="facts one">
-                      <!-- E2E 11 Dec 2026: "Purok 1, Purok 2" joined the address and the purok; each is shown under its own name. -->
-                      <div><dt>Sitio / Purok</dt><dd>{{ p.purok || 'Not recorded' }}</dd></div>
-                      <div><dt>Address</dt><dd>{{ p.address || 'Not recorded' }}</dd></div>
-                      <div><dt>Housing ownership</dt><dd>{{ p.household?.housingOwnership?.trim() || 'Not recorded' }}</dd></div>
-                    </dl>
-                  </div>
+                  <dl class="facts home">
+                    <!-- E2E 11 Dec 2026: "Purok 1, Purok 2" joined the address and the purok; each is shown under its own name. -->
+                    <div class="line"><dt>Address</dt><dd>{{ p.address || 'Not recorded' }}</dd></div>
+                    <div><dt>Sitio / Purok</dt><dd>{{ p.purok || 'Not recorded' }}</dd></div>
+                    <div><dt>Housing ownership</dt><dd>{{ p.household?.housingOwnership?.trim() || 'Not recorded' }}</dd></div>
+                  </dl>
                   @if (p.householdId && canHouseholds()) { <a class="go" [routerLink]="['/residents/household', p.householdId]">Open the household</a> }
                 </section>
                 <section class="card stack span2" style="gap: var(--s-3)" aria-labelledby="ab-h">
@@ -405,10 +421,13 @@ function verificationChanges(attempts: Submission[]): Change[] {
                     @if (p.rsbsaNo) { <div><dt>RSBSA number</dt><dd>{{ p.rsbsaNo }}</dd></div> }
                     @if (p.fishrNo) { <div><dt>FishR number</dt><dd>{{ p.fishrNo }}</dd></div> }
                     @if (p.emergency?.name) { <div><dt>Emergency contact</dt><dd>{{ p.emergency!.name }} ({{ opt(p.emergency!.relationship) }}) {{ p.emergency!.phone }}</dd></div> }
+                    @if (!p.classes.length) { <div><dt>Sectors</dt><dd>None</dd></div> }
                   </dl>
-                  <ul class="secs" aria-label="Sectors">
-                    @for (c of p.classes; track c) { <li>{{ opt(c) }}</li> } @empty { <li class="none">No sectors</li> }
-                  </ul>
+                  @if (p.classes.length) {
+                    <ul class="secs" aria-label="Sectors">
+                      @for (c of p.classes; track c) { <li>{{ opt(c) }}</li> }
+                    </ul>
+                  }
                 </section>
                 <section class="card stack" style="gap: var(--s-2)" aria-labelledby="lc-h">
                   <h2 id="lc-h">Latest changes</h2>
@@ -476,14 +495,16 @@ function verificationChanges(attempts: Submission[]): Change[] {
     .ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--fs-xl); font-weight: 600; color: var(--ink); }
     .prof small { font-size: var(--fs-sm); }
     .facts.one { grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
-    .facts.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    @media (max-width: 720px) { .facts.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    .home { display: flex; align-items: flex-start; gap: var(--s-3); }
-    .home .facts { flex: 1; min-width: 0; }
-    .tile { flex: none; display: grid; place-items: center; width: var(--ctl); height: var(--ctl); border-radius: var(--r-md); background: var(--brand-50); color: var(--brand); }
+    /* 28 Dec 2026: the facts are tiles that share what is left of their card, and the last line's tiles take its whole width. */
+    .ov .facts { flex: 1; gap: var(--s-2); }
+    .ov .facts > div { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); }
+    .ov .facts.one { grid-auto-rows: 1fr; }
+    /* 29 Dec 2026: the address over the two short facts. Three equal rows, each as tall as a long address, left all three cards half empty. */
+    .ov .facts.home { display: flex; flex-wrap: wrap; } .ov .facts.home > div { flex: 1 1 8rem; } .ov .facts.home > .line { flex-basis: 100%; }
+    .ov .facts.three { display: flex; flex-wrap: wrap; } .ov .facts.three > div { flex: 1 1 calc(33% - var(--s-3)); }
+    @media (max-width: 720px) { .ov .facts.three > div { flex-basis: calc(50% - var(--s-3)); } .rhead .who { flex-basis: 12rem; } }
     .secs { list-style: none; margin: 0; padding: var(--s-3) 0 0; border-top: 1px solid var(--slate-50); display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .secs li { padding: var(--s-1) var(--s-3); border-radius: var(--r-pill); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; }
-    .secs li.none { background: var(--slate-50); color: var(--muted); font-weight: 400; }
     .mix { display: flex; height: var(--s-2); border-radius: var(--r-pill); overflow: hidden; background: var(--slate-50); }
     .tl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
     .tl li { display: grid; grid-template-columns: var(--s-3) minmax(0, 1fr); gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink); }

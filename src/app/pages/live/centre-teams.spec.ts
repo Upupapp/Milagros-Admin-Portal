@@ -211,7 +211,7 @@ describe('Sakuna step 4: center teams', () => {
       'Team leaderSample Leader · MDRRMO head',
       'MemberSample Member · MDRRMO staff',
     ]);
-    expect(s.text()).toContain('Staff who manage disasters assign the teams.');
+    expect(s.text()).toContain('You can’t choose the team yourself. Who can choose it: the MDRRMO head or a Super Admin.');
     const url = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
     vi.spyOn(URL, 'revokeObjectURL').mockReturnValue();
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);

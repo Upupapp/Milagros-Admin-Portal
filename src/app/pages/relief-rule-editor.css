@@ -307,6 +307,11 @@ dl.facts > div {
   flex: 1 1 12rem;
   min-width: 0;
 }
+/* Six facts stand three and three, never five and one alone (28 Dec 2026). */
+dl.facts > div:first-child:nth-last-child(6),
+dl.facts > div:first-child:nth-last-child(6) ~ div {
+  flex-basis: 16rem;
+}
 dl.facts dt {
   font-size: var(--fs-xs);
   color: var(--muted);

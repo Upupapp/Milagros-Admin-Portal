@@ -5,6 +5,7 @@ import type { ApiClient } from '../../core/api-client';
 import { canOpenSub, type Person } from '../../core/access';
 import { Clock } from '../../core/clock';
 import { type When, dateTime, dayTime, manilaDay, timeOfDay } from '../../core/dates';
+import { WhoCanRound } from '../../core/who-can';
 import { DialogKeys } from '../dialog';
 
 /** Shared styles of the live (API mode) list pages: the same toolbar, search and filters as the sample pages. */
@@ -72,7 +73,7 @@ export class ListState {
   selector: 'app-as-of',
   imports: [Icon],
   host: { '[style.display]': "at() ? null : 'none'" },
-  template: `@if (at()) { <span class="at" [title]="full()"><span class="of">As of </span>{{ clock() }}</span><span class="end"><ng-content /><button type="button" class="again" [attr.aria-label]="label()" [title]="label() + '. As of ' + clock()" [disabled]="busy()" (click)="again.emit()"><app-icon name="rotate" [size]="16" /></button></span> }`,
+  template: `@if (at()) { <span class="at" [title]="full()"><span class="of">As of </span>{{ clock() }}</span><span class="end"><ng-content /><button type="button" class="again" [attr.aria-label]="label()" [title]="label() + '. As of ' + clock()" [disabled]="busy()" (click)="again.emit(); round.next()"><app-icon name="rotate" [size]="16" /></button></span> }`,
   styles: `
     /* The host asks a row for the button's width only, and takes what is free up to its full words. The last line of its own
        (the button's) stands at the top; a line that doesn't fit is below it and cut off. */
@@ -89,6 +90,7 @@ export class ListState {
 })
 export class AsOf {
   private readonly today = inject(Clock).today;
+  protected readonly round = inject(WhoCanRound);
   /** When what is shown was last read; nothing while it never was. */
   readonly at = input<When>(null);
   /** The page is being read now: the button waits. */

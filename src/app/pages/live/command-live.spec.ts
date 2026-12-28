@@ -453,7 +453,7 @@ describe('S03 protected command state', () => {
     const block = page.transportReviewBlock()!;
     // Live run R-A7.5 (25 Dec 2026): the step above agrees with the review: it waits for another officer, not "Your turn".
     expect(page.approverIsSomeoneElse()).toBe(true);
-    expect(page.stepLine('closure-review')).toContain('Another MDRRMO officer approves it.');
+    expect(page.stepLine('closure-review')).toContain('Someone else approves it: press View to see who.');
     expect(block.why).toEqual(['A Super Admin can’t hold the MDRRMO assignment, so an MDRRMO officer approves it.']);
     expect(block.assignment).toBe(true);
     // Live run L2.5 (25 Dec 2026): the review says it in one note, with what this person can still do.
@@ -1359,10 +1359,14 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     ]);
     // Nothing to save until a different disaster is chosen.
     expect(save()!.disabled).toBe(true);
+    // 29 Dec 2026: the box says the same, so the line above it is only for screen readers until another one is chosen.
+    const now = () => el.querySelector('#cl-disaster-now')!.classList.contains('sr-only');
+    expect(now()).toBe(true);
     select.selectedIndex = 1;
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(save()!.disabled).toBe(false);
+    expect(now()).toBe(false);
     save()!.click();
     await until(
       () => (el.textContent ?? '').includes('Linked to Sample typhoon (test).'),
@@ -1532,6 +1536,9 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(page.nextResponseAction()).toBe('arrived');
     expect(page.response().action).toBe('update');
     expect(response).not.toHaveBeenCalled();
+    // 28 Dec 2026: a team that is there already isn’t on its way, also when En route was never posted.
+    page.history.set([{ ...page.history()[0], action: 'response:arrived' }]);
+    expect(page.nextResponseAction()).toBe('update');
   });
   it('Timeline A (16 Dec 2026): Timeline swaps the steps for one plain list of events, and Back returns to them', async () => {
     const { fixture, el, api } = await render(['View', 'Edit'], caseAt('received', null));
@@ -1966,6 +1973,8 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     const proposed = () => ({ ...caseAt('closure_review', null), closure: closureOf('Sample: no photos.') }) as unknown as CommandCase;
     const note = (el: HTMLElement) => el.querySelector('.rpanel #review-who');
     const lines = (el: HTMLElement) => words(note(el)!.querySelectorAll('p'));
+    /** 28 Dec 2026: who that is. Without the server's names, in roles. */
+    const WHO = 'Who can approve it: the MDRRMO head, or a Super Admin who didn’t send it.';
     it('to the person who proposed it: another officer must, and it can still go back', async () => {
       const { fixture, el, page } = await render(['View', 'Respond', 'Close'], proposed(), 'closure-review', '.rpanel', {
         history: vi.fn().mockResolvedValue({
@@ -1986,17 +1995,12 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
         () => !!note(el),
         () => fixture.detectChanges(),
       );
-      expect(lines(el)).toEqual([
-        'Another MDRRMO officer must review this closure.',
-        'You proposed this closure, so someone else approves it.',
-        'You can still send it back to the responder.',
-      ]);
+      // One note; that it can still go back stands in the step's own line, above it.
+      expect(lines(el)).toEqual(['You proposed this closure, so someone else approves it. ' + WHO]);
       // No words for whoever tests the portal, and no codes.
       expect(el.textContent).not.toMatch(/second staff account|To try it yourself|Evidence check code|signed-in user/);
       expect(el.querySelector('li.cstep.open .nowtag')!.textContent).toBe('Waiting for another officer');
-      expect(page.stepLine('closure-review')).toBe(
-        'You proposed this closure. Another MDRRMO officer approves it. You can still send it back.',
-      );
+      expect(page.stepLine('closure-review')).toBe('It waits for approval: see who below. You can still send it back.');
       const choice = (name: string) =>
         Array.from(el.querySelectorAll<HTMLButtonElement>('.rpanel [role="radio"]')).find((b) => b.textContent!.trim() === name)!;
       expect(choice('Approve and close').disabled).toBe(true);
@@ -2004,10 +2008,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     });
     it('to someone whose role can’t close incidents: the same note, and no form that can’t be used', async () => {
       const { el } = await render(['View', 'Respond'], proposed(), 'closure-review', '.rpanel #review-who');
-      expect(lines(el)).toEqual([
-        'Another MDRRMO officer must review this closure.',
-        'Your role can’t close incidents on Command & response.',
-      ]);
+      expect(lines(el)).toEqual(['Your role can’t close incidents on Command & response. ' + WHO]);
       expect(el.querySelector('.rpanel fieldset')).toBeNull();
       expect(el.querySelector('#review-lock')).toBeNull();
       expect(el.querySelector('li.cstep.open .nowtag')!.textContent).toBe('Waiting for another officer');
@@ -3319,6 +3320,9 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     fixture.detectChanges();
     const card = el.querySelector('section.disp')!;
     const invalid = (sel: string) => card.querySelector(sel)!.getAttribute('aria-invalid');
+    // 28 Dec 2026: the instructions are filled in from the checked report; here somebody emptied them.
+    page.setDispatch('instructions', '');
+    fixture.detectChanges();
     // DR-11 (24 Dec 2026): with no team ticked there is no lead to choose, so the team lead is a hint, red once Send is pressed.
     const leadMarked = () => card.querySelector('.sendpart [aria-labelledby="cl-lead-l"] .hint')!.classList.contains('ferr');
     expect(card.querySelector('.sendpart select')).toBeNull();
@@ -3372,7 +3376,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       () => fixture.detectChanges(),
     );
     expect(el.querySelector('fieldset.sent')!.parentElement!.querySelector('.did-note[role="status"]')!.textContent).toBe(
-      'Closure of IR-2026-0010 proposed. It waits for review by someone else who can close incidents.',
+      'Closure of IR-2026-0010 proposed. Someone else approves it next: press View at “Approve the closure” to see who.',
     );
     expect(page.closureSent()).toBe(true);
     const form = el.querySelector<HTMLFieldSetElement>('fieldset.sent')!;
@@ -4343,7 +4347,7 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
   it('confirms a saved action in its own card with what comes next', () => {
     const i = (phase: string, decision?: string) => ({ ref: 'IR-2026-0004', phase, triage: decision ? { decision } : null }) as never;
     expect(savedText('closure', i('closure_review'), 'responding')).toBe(
-      'Closure of IR-2026-0004 proposed. It waits for review by someone else who can close incidents.',
+      'Closure of IR-2026-0004 proposed. Someone else approves it next: press View at “Approve the closure” to see who.',
     );
     expect(savedText('verify', i('validated', 'validate'), 'validated')).toBe('Validation of IR-2026-0004 saved.');
     expect(savedText('verify', i('received', 'not_actionable'), 'received')).toBe(
@@ -4371,7 +4375,7 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
       incident: { id: 'case', version: 4, phase: 'closure_review', closure: { proposed_at: '2026-12-10T07:42:00Z' } },
     } as unknown as CommandBundle);
     expect(page.closureWait()).toContain('Closure was proposed');
-    expect(page.closureWait()).toContain('waits for review');
+    expect(page.closureWait()).toContain('Someone else approves it: press View at “Approve the closure” to see who.');
   });
 
   it('starts the closure decision on no choice, and refuses to send without one', () => {

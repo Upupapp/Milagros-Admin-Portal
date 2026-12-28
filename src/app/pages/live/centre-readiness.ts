@@ -58,6 +58,7 @@ import { revealRefusals } from '../reveal-alert';
 import { BackLink } from '../back-link';
 import { NotHere } from '../not-here';
 import { TabKeys } from '../tab-keys';
+import { WhoDoes } from '../who-does';
 
 type Step = 'declaration' | 'opening' | 'review' | 'decision' | 'history';
 type Fact = 'unknown' | 'yes' | 'no';
@@ -157,7 +158,8 @@ export function readinessDecisionLine(d: Pick<RDeclaration, 'material_version' |
 /** The notice after a recorded command: what was done and what comes next. */
 export function readinessDoneCopy(kind: RReceipt['kind'], state: RDeclaration['state'] | undefined): string {
   if (kind === 'material') return 'Draft saved. Press Check what will be sent again, then send it for approval.';
-  if (kind === 'submit') return 'Sent for approval to the MDRRMO.';
+  if (kind === 'submit')
+    return 'Sent for approval. The approver chosen for this center decides it next. If none is chosen yet, the Super Admin chooses one on the center’s page.';
   if (kind === 'decision') return state === 'approved' ? 'Readiness approved.' : 'Changes requested.';
   return 'Recorded.';
 }
@@ -201,7 +203,7 @@ const localDate = (s: string | null) => (s ? manilaInput(s) : '');
 const definiteNo = (e: unknown) => !noAnswer(e) || (e instanceof ApiError && e.code === 'READINESS_LOCAL_LIMIT');
 @Component({
   selector: 'app-live-centre-readiness',
-  imports: [DidNote, BackLink, NotHere, FormsModule, RouterLink, Icon, TabKeys],
+  imports: [WhoDoes, DidNote, BackLink, NotHere, FormsModule, RouterLink, Icon, TabKeys],
   templateUrl: './centre-readiness.html',
   styleUrls: ['../readiness-opening.css', './centre-readiness.css'],
 })

@@ -16,6 +16,7 @@ import {
   validationWho,
 } from '../../core/preparedness-api';
 import { Toasts } from '../../core/toast';
+import { WhoCanApi } from '../../core/who-can';
 import { until } from '../../../testing/until';
 import { LivePreparednessPage, reopenedWords } from './preparedness-live';
 const actor: Person = {
@@ -332,6 +333,8 @@ describe('plain staff wording (flow 04, 10 Dec 2026)', () => {
     const text = (h.routeNativeElement as HTMLElement).textContent ?? '';
     expect(page.value(b.assessment, 'hazard')).toBe('Not recorded');
     expect(page.value(b.assessment, 'expires_on')).toBe('10 Jun 2027');
+    // The category as a word, like on the card above the tiles, not as it is stored (28 Dec 2026).
+    expect(page.value({ ...b.assessment, risk: 'high' }, 'risk')).toBe('High');
     expect(text).toContain('Assessed 1 Dec 2026 · review by 10 Jun 2027.');
     expect(text).not.toContain('Asia/Manila');
     expect(text).not.toContain('not supplied');
@@ -403,6 +406,27 @@ describe('E2E 10 Dec 2026 bug 3: a refused validation keeps the page and the ste
     expect(api.save).toHaveBeenCalledTimes(1);
     expect(page.bundle()).not.toBeNull();
     expect(page.noteFor('validate')?.bad).toBe(true);
+  });
+  it('a check that is validated but not published says who can publish it, to whoever can’t (28 Dec 2026)', async () => {
+    const b = recorded('someone-else', 8);
+    b.assessment.validation = { state: 'validated', source: 'Synthetic review', actor_user_id: 'someone', at: '2026-12-02T00:00:00Z' };
+    const staff = { name: 'Super Admin 2', role: 'Super Admin', super_admin: true, barangays: null };
+    const rights = vi.fn().mockResolvedValue([{ action: 'Publish', people: [staff], total: 1 }]);
+    TestBed.configureTestingModule({ providers: [{ provide: WhoCanApi, useValue: { enabled: true, record: vi.fn(), rights } }] });
+    const s = await setup({ get: vi.fn().mockResolvedValue(b), history: noHistory(), identity: signedInAs('synthetic-staff') });
+    s.current.set({
+      ...actor,
+      tabs: { sakuna: { subs: ['barangay-preparedness'], items: { 'Barangay preparedness': ['View', 'Edit'] } } },
+    });
+    s.page.go(2);
+    await until(
+      () => s.text().includes('Who can publish it'),
+      () => s.h.detectChanges(),
+    );
+    expect(s.text().replace(/\s+/g, ' ')).toContain(
+      'This check is validated. Residents don’t see it in the app until somebody publishes it. Who can publish it: Super Admin 2',
+    );
+    expect(rights).toHaveBeenLastCalledWith('sakuna', 'Barangay preparedness', ['Publish'], 'Synthetic barangay');
   });
   it('Use their version takes all of it: a validation source being typed goes with the rest', async () => {
     const theirs = recorded('someone-else', 8);
@@ -745,6 +769,9 @@ describe('Owner, 13 Dec 2026: Record evidence asks before leaving and leads on o
     // Evidence leads to Planning checks only once all 13 fields are saved.
     expect(button(el, 'Next: Planning checks').disabled).toBe(true);
     expect(text()).toContain('Save all 13 evidence fields to continue (13 left).');
+    // One green button at a time: the form's Continue leads on, the page's Next is plain while the form is open (28 Dec 2026).
+    expect(button(el, 'Continue').classList.contains('primary')).toBe(true);
+    expect(button(el, 'Next: Planning checks').classList.contains('primary')).toBe(false);
   });
   it('shows the steps and the parts as display only, with no links or buttons', async () => {
     const api = { get: vi.fn().mockResolvedValue(bundle()), history: noHistory(), identity: signedInAs(null) };

@@ -297,6 +297,7 @@
 }
 .pop .plist {
   display: grid;
+  position: relative;
   max-height: 14rem;
   overflow-y: auto;
 }

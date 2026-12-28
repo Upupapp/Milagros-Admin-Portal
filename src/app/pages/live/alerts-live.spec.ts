@@ -309,7 +309,7 @@ describe('Final-QA MDR-3 and L-6: disabled advisory actions say why', () => {
     fixture.detectChanges();
     const b = bundle();
     page.bundle.set(b);
-    expect(page.sendLock()).toBe('Sending needs the Send advisory permission, which your current access does not include.');
+    expect(page.sendLock()).toBe('You can’t send it as a phone alert or a text message yourself.');
     current.set(actor(['View', 'Send advisory']));
     fixture.detectChanges();
     expect(page.sendLock()).toBe('');
@@ -340,7 +340,7 @@ describe('QA (1 Dec 2026): after a saved advisory action', () => {
     page.checks.set({ audience: true, action: true, equivalence: true });
     page.review();
     await until(() => api.get.mock.calls.length > 0 && !page.busy());
-    expect(page.notice()).toBe('Review recorded. Next, someone who can approve advisories approves it.');
+    expect(page.notice()).toBe('Reviewed. Next, someone else approves it.');
     expect(page.requiresReload()).toBe(false);
     expect(page.bundle()!.advisory.version).toBe(3);
   });
@@ -1014,6 +1014,8 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
     return { fixture, el, page: fixture.componentInstance, api };
   }
   const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  /** 28 Dec 2026: the page names who can. Without the server’s names, in roles. */
+  const WHO = 'Who can approve it: the MDRRMO head, or a Super Admin who didn’t write it.';
   const fold = (el: HTMLElement, id: string) => {
     const d = el.querySelector<HTMLDetailsElement>('#' + id)!;
     d.open = true;
@@ -1094,9 +1096,7 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
     TestBed.resetTestingModule();
     const reviewed = await render({ state: 'In_review', review: review(Date.now()) }, ['View', 'Review advisory', 'Publish']);
     expect(reviewed.el.querySelector('.rvtick')).toBeNull();
-    expect(text(reviewed.el.querySelector('#signoff-reason'))).toBe(
-      'Reviewed. Someone with the Approve advisory permission approves it next.',
-    );
+    expect(text(reviewed.el.querySelector('#signoff-reason'))).toBe('Reviewed. Someone else approves it next. ' + WHO);
   });
 
   it('live test 24 Dec 2026 (B5.12): the writer is not offered Approve; Mark reviewed says before the press that someone else approves', async () => {
@@ -1104,7 +1104,7 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
     expect(mine.page.canApprove()).toBe(false);
     expect(text(mine.el.querySelector('.rvside .rvbtn'))).toBe('Mark reviewed');
     expect(text(mine.el.querySelector('#signoff-mine'))).toBe(
-      'Someone else approves what you wrote. You can still review it: Mark reviewed, then another person with Approve advisory approves it.',
+      'Someone else approves what you wrote. You can still check it first: press Mark reviewed. ' + WHO,
     );
     expect(mine.el.querySelector('.rvside .rvbtn')!.getAttribute('aria-describedby')).toBe('signoff-mine');
     mine.page.confirm(true);
@@ -1120,9 +1120,7 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
     TestBed.resetTestingModule();
     const reviewed = await render({ state: 'In_review', review: review(Date.now()) }, undefined, {}, {}, 'review', { written_by_me: true });
     expect(reviewed.el.querySelector('.rvtick')).toBeNull();
-    expect(text(reviewed.el.querySelector('#signoff-reason'))).toBe(
-      'Reviewed. Someone else approves what you wrote: another person with the Approve advisory permission.',
-    );
+    expect(text(reviewed.el.querySelector('#signoff-reason'))).toBe('Reviewed. Someone else approves what you wrote. ' + WHO);
     TestBed.resetTestingModule();
     // An older server sends no written_by_me: with nobody named as the writer, Approve shows as before.
     const old = await render();
@@ -1197,9 +1195,9 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
       };
       await read([entry('create', 'other'), entry('edit', 'staff', 2)]);
       expect(text(button(el))).toBe('Mark reviewed');
-      expect(text(el.querySelector('#signoff-mine'))).toBe(last + ' You can still review it now: Mark reviewed.');
+      expect(text(el.querySelector('#signoff-mine'))).toBe(last + ' You can still review it now: Mark reviewed. ' + WHO);
       await read([entry('create', 'other'), entry('edit', 'staff', 2)], 'In_review');
-      expect(text(el.querySelector('#signoff-reason'))).toBe('Reviewed. ' + last);
+      expect(text(el.querySelector('#signoff-reason'))).toBe('Reviewed. ' + last + ' ' + WHO);
       // Who created it never approves it, so nothing is promised.
       await read([entry('create', 'staff'), entry('edit', 'staff', 2)]);
       expect(text(el.querySelector('#signoff-mine'))).toContain('Someone else approves what you wrote.');
@@ -1613,7 +1611,7 @@ describe('End-to-end test fixes (10 Dec 2026)', () => {
     page.bundle.set(reviewed(null));
     page.chooseFollowupCommunity('c1');
     await until(() => page.ownersFor() === 'c1');
-    expect(page.ownerNote()).toContain('No staff member can own a follow-up here yet');
+    expect(page.ownerNote()).toContain('Nobody can take this follow-up yet. Ask the Super Admin');
     owners.mockRejectedValue(new ApiError(403, 'OUT_OF_SCOPE', 'Out of scope'));
     page.chooseFollowupCommunity('c1');
     await until(() => !page.ownersLoading());
@@ -2626,7 +2624,7 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
       const { el } = await open('review', live('Published', { followup_needed: todo }), ['View']);
       const box = el.querySelector('#followup-todo')!;
       expect(box.querySelector('a, button')).toBeNull();
-      expect(text(box)).toContain('Someone who manages follow-ups creates it in Coverage & outreach.');
+      expect(text(box)).toContain('You can’t create a follow-up yourself. Who can create it: the MDRRMO.');
     });
 
     it('nothing is left to do: no box; an older server, which sends no list, shows none either', async () => {
@@ -2917,7 +2915,7 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
     TestBed.resetTestingModule();
     const writer = await open('review', live('Published'), ['View', 'Edit advisory'], { replaces: 'old1' });
     const note = writer.el.querySelector('#replace-old')!;
-    expect(text(note)).toContain('Someone who can publish ends it from its page.');
+    expect(text(note)).toContain('Somebody who can publish takes it down. Its page says who.');
     expect(note.querySelector('a')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/review/old1');
   });
 

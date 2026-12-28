@@ -4,7 +4,7 @@
     @if (id()) {
     <a class="back" [appBackLink]="link('risk', id()!)" #bk="back">‹ {{ bk.label(barangayLabel()) }}</a>
     }
-    <h1>{{ title() }}</h1>
+    <div class="hwho"><h1>{{ title() }}</h1><app-who-does tab="sakuna" page="barangay-preparedness" title="Barangay preparedness" /></div>
     @if (id() && bundle()) {
     <p class="muted">{{ datesLine() }}</p>
     } @if (!id()) {
@@ -307,7 +307,7 @@
 </nav>
 <!-- Owner (13 Dec 2026): which step this is, at the top left of its content. -->
 <p class="kicker">Step {{ step() + 1 }} of {{ steps.length }} · {{ steps[step()] }}</p>
-@switch (step()) { @case (0) { @if (view === 'edit' && canEdit()) {
+@switch (step()) { @case (0) { @if (recording()) {
 <form class="record" (ngSubmit)="save('evidence')">
   <aside class="card pnav">
     <h2>Record evidence</h2>
@@ -659,7 +659,20 @@
       {{ n.text }}
     </p>
     } } } @else {
-    <small>Validation and publication need the Publish permission.</small>
+    @if (b.assessment.validation.state === 'pending') {
+    <app-who-can step="preparedness" [record]="b.assessment.barangay_id" [version]="b.assessment.version" [lead]="canEdit() ? 'You can fill this in, but not validate or publish it.' : 'You can read this, but not validate or publish it.'" verb="validate and publish it" orElse="a Super Admin who didn’t fill it in" />
+    } @else if (!b.assessment.publication) {
+    <app-who-can
+      tab="sakuna"
+      item="Barangay preparedness"
+      action="Publish"
+      [barangay]="b.assessment.barangay"
+      [version]="b.assessment.version"
+      [lead]="b.assessment.validation.state === 'validated' ? 'This check is validated. Residents don’t see it in the app until somebody publishes it.' : canEdit() ? 'You can fill this in, but not validate or publish it.' : 'You can read this, but not validate or publish it.'"
+      [verb]="b.assessment.validation.state === 'validated' ? 'publish it' : 'validate and publish it'"
+      orElse="a Super Admin"
+    />
+    }
     }
   </section>
   }
@@ -702,7 +715,9 @@
         </div>
         @if (validateBlock(); as why) {
         <p class="note" id="validate-reason">{{ why }}</p>
-        }
+        @if (!access.viewingAs()) {
+        <app-who-can step="preparedness" [record]="b.assessment.barangay_id" [version]="b.assessment.version" verb="validate it" orElse="a Super Admin who didn’t fill it in" />
+        } }
         <label class="field">Validation source<span class="req-mark" aria-hidden="true">*</span><input name="validation-source" aria-required="true" maxlength="1000" [(ngModel)]="source" /></label>
         @if (validationDirty()) {
         <p class="note warn" role="status">Unsaved draft. Publishing uses the saved validation, so save this first.</p>
@@ -780,7 +795,7 @@
   <span class="pnext"
     >@if (nextBlocked(); as why) {<small class="missing">{{ why }}</small>}<button
       type="button"
-      class="btn primary"
+      [class]="'btn' + (recording() ? '' : ' primary')"
       [disabled]="!!nextBlocked()"
       (click)="go(step() + 1)"
     >

@@ -236,7 +236,7 @@ describe('a relief list and its counter', () => {
       ),
     );
     expect(s.text()).toMatch(
-      /You may approve relief, but you aren’t assigned to .+\. Ask the Super Admin to assign you to it\. Nothing is handed out/,
+      /You may approve relief, but you aren’t assigned to .+\. The Super Admin can assign you to it\. Nothing is handed out/,
     );
     expect(s.button('Approve the list')).toBeUndefined();
     expect(s.button('Take the list away')).toBeTruthy();
@@ -299,11 +299,18 @@ describe('a relief list and its counter', () => {
     expect(stopped.text()).toContain('What this program gives was stopped or changed to another item');
     expect(stopped.button('Hand out')).toBeUndefined();
     TestBed.resetTestingModule();
+    // Once every family has its pack, nobody is asked for more of them (28 Dec 2026).
+    const all = await open(page([family({ handout })], { batches: [] }));
+    expect(all.text()).toContain('1 of 1 family got their pack');
+    expect(all.text()).not.toContain('Receive or move stock there first');
+    TestBed.resetTestingModule();
     const empty = await open(page([family()], { batches: [] }));
     expect(empty.text()).toContain('There is no Family food pack in the warehouses you work in.');
     TestBed.resetTestingModule();
     const reader = await open(page([family()], { can: { make: false, approve: false, hand_out: false } }));
-    expect(reader.text()).toContain('Handing out needs the right Distribute relief.');
+    expect(reader.text()).toContain(
+      'You can read this list, but not hand out from it. Who can hand out the packs: the MDRRMO staff, with a warehouse that has the item.',
+    );
     expect(reader.button('Add a family')).toBeUndefined();
   });
 

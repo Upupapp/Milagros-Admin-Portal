@@ -14,6 +14,7 @@ import { ListState } from './live-bits';
 import { dayTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { exportFileName } from '../../core/file-names';
+import { WhoCanNote } from './who-can';
 
 type Row = CentreTeams['centres'][number];
 const empty = (): string[] => Array.from({ length: MAX_TEAM }, () => '');
@@ -36,7 +37,7 @@ function savedSlots(c: Row | null | undefined): string[] {
  */
 @Component({
   selector: 'app-centre-teams',
-  imports: [PageFrame, BoardTabs, Icon, ListState],
+  imports: [WhoCanNote, PageFrame, BoardTabs, Icon, ListState],
   template: `
     <app-page-frame [tab]="tab" active="disasters" title="Center teams" [board]="true" [live]="true" icon="users" [figures]="figures()" [desc]="desc()">
       @if (data()) { <button inBanner type="button" class="btn light" [disabled]="exporting()" (click)="exportReport()"><app-icon name="download" [size]="16" />Export personnel report</button> }
@@ -46,7 +47,7 @@ function savedSlots(c: Row | null | undefined): string[] {
     <app-list-state [loading]="busy()" [error]="error()" [count]="data()?.centres?.length ?? 0" what="centers" empty="No evacuation centers in your barangays." (retry)="load()" />
     @if (data(); as d) {
       @if (d.centres.length) {
-        <div class="bsplit" [class.few]="d.centres.length < 5">
+        <div class="bsplit" [class.few]="d.centres.length < (d.can_assign ? 5 : 10)">
           <section class="bcard rise d1" aria-labelledby="ct-list-h">
             <div class="bhead"><h2 id="ct-list-h">Centers</h2><span class="bnote">{{ withTeam() }} of {{ d.centres.length }} have a team</span></div>
             <ul class="clist">@for (c of d.centres; track c.centre.id) {
@@ -84,7 +85,7 @@ function savedSlots(c: Row | null | undefined): string[] {
                   }</ul>
                 } @else { <p class="bempty">No team yet for this center.</p> }
                 @if (d.disaster.state === 'completed') { <p class="bnote">This disaster is completed, so its teams can no longer change.</p> }
-                @else { <p class="bnote">Staff who manage disasters assign the teams.</p> }
+                @else { <app-who-can tab="sakuna" item="Reports & executive" action="Manage disasters" lead="You can’t choose the team yourself." verb="choose it" orElse="the MDRRMO head or a Super Admin" /> }
               }
               @if (history().length) {
                 <h3 class="sub">History</h3>

@@ -14,6 +14,8 @@ import { ConfirmDialog, CursorPager, FIELD_STYLES } from './live-bits';
 import { SPLIT_STYLES } from './split-styles';
 import { Toasts } from '../../core/toast';
 import { fmtDate, manilaDay } from '../../core/dates';
+import { WhoCanRound } from '../../core/who-can';
+import { WhoCanNote } from './who-can';
 
 type Decision = 'same' | 'different' | 'reopen';
 interface Pending {
@@ -83,7 +85,7 @@ export function validDuplicatePending(v: unknown): v is Pending {
 
 @Component({
   selector: 'app-live-duplicates',
-  imports: [DidNote, PageFrame, ConfirmDialog, CursorPager, RouterLink, Icon],
+  imports: [DidNote, PageFrame, ConfirmDialog, CursorPager, RouterLink, Icon, WhoCanNote],
   templateUrl: './duplicates.html',
   styles: [
     FIELD_STYLES,
@@ -157,6 +159,8 @@ export class LiveDuplicates {
   readonly api = inject(ResidentsApi);
   private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
+  /** Refresh reads the names of who can do what again too. */
+  protected readonly round = inject(WhoCanRound);
   private readonly config = inject(API_CONFIG);
   private requested = inject(ActivatedRoute).snapshot.queryParamMap.get('open');
   private previousPerson: Person | null = null;

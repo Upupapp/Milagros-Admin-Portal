@@ -47,10 +47,13 @@
       @case (1) {
         <div class="cols up1">
           <div class="stack">
-            <div class="row">
-              <h2>Choose the file</h2>
-              <span class="sp"></span>
-              <button type="button" class="btn small" (click)="template()"><app-icon name="download" [size]="16" />Download the CSV template</button
+            <h2>Choose the file</h2>
+            <div class="tpl">
+              <span class="tplw"
+                ><b>No file yet? Start with the template.</b
+                ><span class="muted">A CSV file, which Excel opens, with the columns explained and two example centers.</span></span
+              >
+              <button type="button" class="btn" (click)="template()"><app-icon name="download" [size]="16" />Download the CSV template</button
               ><app-info about="Download the CSV template"
                 ><p>To change a center already in the list, fill in its center ID and version from its page. A name alone never changes an existing center.</p></app-info
               >
@@ -68,8 +71,10 @@
                 ></span
               ><input type="file" accept=".csv,text/csv" [disabled]="busy() || hasStarted() || !canImport()" (change)="pick($event)"
             /></label>
-            <p class="fine">{{ fileName() || 'No file chosen' }}</p>
             <div class="row">
+              @if (fileName()) {
+                <p class="fine">{{ fileName() }}</p>
+              }
               @if (csv() || preview()) {
                 <button type="button" class="linkbtn" [disabled]="busy() || unanswered().length > 0" (click)="discard()">Clear this file</button>
               }

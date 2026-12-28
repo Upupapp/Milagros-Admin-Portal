@@ -43,14 +43,23 @@ export function transferMemberChoices(current: Current, selectedIds: readonly st
   });
 }
 
-export function transferStateText(state: TransferState): string {
+/**
+ * `reads`: 'arriving' for the Receiving inbox, which the staff of the new center read; else the names of the two centers, on
+ * the page that both read (a fresh reader, 29 Dec 2026: the inbox told the new center's staff to call themselves).
+ */
+export function transferStateText(state: TransferState, reads: 'arriving' | { from: string; to: string }): string {
+  const here = reads === 'arriving';
   switch (state) {
     case 'reserved':
-      return 'Destination reserved; people remain recorded at the source.';
+      return here
+        ? 'A place here is kept for them. They count at the other center until they leave it.'
+        : `A place is kept for them at ${reads.to}. They count at ${reads.from} until they leave.`;
     case 'in_transit':
-      return 'Departure recorded; destination receipt is pending.';
+      return here
+        ? 'They are on their way here. Record their arrival when they come in.'
+        : `They have left ${reads.from}. The staff at ${reads.to} write down the arrival next, in their Receiving inbox. Call them if it takes long.`;
     case 'received':
-      return 'Receipt recorded at the destination.';
+      return here ? 'They arrived here.' : `They arrived at ${reads.to}.`;
     case 'cancelled':
       return 'Reservation cancelled. This cancellation recorded no departure.';
   }
