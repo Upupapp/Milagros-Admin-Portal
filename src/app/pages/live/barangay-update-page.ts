@@ -82,7 +82,7 @@ import { WhoCanNote } from './who-can';
         </section>
 
         <!-- 28 Dec 2026: two short cards side by side; one under the other each left most of its row empty. -->
-        <div [class.pair]="!panel()">
+        <div [class.pair]="!panel()" [class.inpair]="panel()">
         <section class="stack" [class.card]="!panel()" style="gap: var(--s-2)" aria-labelledby="bu-rec">
           <h2 id="bu-rec" [attr.aria-level]="panel() ? 3 : null">In the registry</h2>
           @if (x.subject.person; as p) {
@@ -149,8 +149,11 @@ import { WhoCanNote } from './who-can';
     @media (min-width: 761px) {
       .card > .dec { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--s-2) var(--s-4); }
       .card > .dec > .note { grid-column: 1 / -1; order: -1; }
-      .in-panel dl.kv { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); column-gap: var(--s-5); }
+      /* Two columns at most: a third one stood empty beside short facts on a tablet (29 Dec 2026). */
+      .in-panel dl.kv { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(16rem, 40%)), 1fr)); column-gap: var(--s-5); }
       .in-panel dl.kv > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: var(--s-3); }
+      /* The long last text (what changed, the reason) takes the whole width, or the short fact beside it leaves a hole. */
+      .in-panel dl.kv > .w:last-child { grid-column: 1 / -1; }
     }
     .facts dt { font-size: var(--fs-xs); color: var(--muted); } .facts dd { margin: 0; font-size: var(--fs-sm); color: var(--ink); }
     .file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0; font-size: var(--fs-sm); }
@@ -161,6 +164,13 @@ import { WhoCanNote } from './who-can';
     .in-panel > p.note { margin: var(--s-4); }
     .in-panel > section, .in-panel > div > section { padding: var(--s-3) var(--s-4); border-top: 1px solid var(--line); }
     .in-panel > section:first-child { border-top: 0; }
+    /* Side by side where the panel stands above the list (tablet). Beside the list it takes the list's height, its facts sharing
+       what is left over, so neither column ends above the other (29 Dec 2026). */
+    @media (max-width: 1000px) { .in-panel > .inpair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); } }
+    @media (min-width: 1001px) {
+      .in-panel, .in-panel > .top, .in-panel > .top > dl.kv { flex: 1 0 auto; }
+      .in-panel > .top > dl.kv { align-content: space-between; }
+    }
     .in-panel > .top { background: var(--brand-wash); }
     .in-panel h2 { font-size: var(--fs-md); font-weight: 600; }
     .in-panel .ptitle { flex: 1 1 200px; font-size: var(--fs-lg); }

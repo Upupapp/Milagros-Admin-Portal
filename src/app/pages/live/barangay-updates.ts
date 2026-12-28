@@ -83,7 +83,7 @@ const KIND_ICON: Record<UpdateKind, string> = {
       }
     </div>
 
-    <div class="split rise d2">
+    <div class="split rise d2" [class.even]="!whoBeside()">
       <section class="split-list" aria-labelledby="bu-h" [attr.aria-busy]="list.loading()">
         <h2 id="bu-h" class="sr-only">Barangay updates</h2>
         <div class="seg" role="group" aria-label="Status">
@@ -180,6 +180,10 @@ const KIND_ICON: Record<UpdateKind, string> = {
     .split-side { position: sticky; top: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; max-height: calc(100vh - 2 * var(--s-3)); }
     .split-side .split-panel { position: relative; top: auto; flex: 0 1 auto; min-height: 0; max-height: none; }
     .split-side .whodoes { flex: none; }
+    @media (min-width: 1001px) {
+      .even > .split-side { align-self: stretch; } .even > .split-side > .split-panel { flex: 1 1 auto; }
+      .split-panel > app-live-barangay-update { flex: 1 0 auto; display: flex; flex-direction: column; }
+    }
     @media (max-width: 1000px) { .split-side { display: contents; } .split-side .whodoes { order: 1; } }
     .day { padding: var(--s-1) var(--s-3); background: var(--brand-wash); font-size: var(--fs-xs); font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
     .row { display: flex; align-items: center; gap: var(--s-2); width: 100%; padding: var(--s-2) var(--s-3); border: 0; border-bottom: 1px solid var(--line); background: var(--white); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
