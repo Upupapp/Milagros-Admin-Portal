@@ -407,7 +407,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
   'residents/rejected-and-appeals': [
     {
       title: 'What this page is for',
-      body: 'Rejected Dokyu requests and Tulong applications with their appeals, and verifications that were rejected or need more information. A rejection can be appealed once, within 30 days.',
+      body: 'Rejected Dokyu requests and Tulong applications with their appeals, and verifications that were rejected. A rejection can be appealed once, within 30 days.',
     },
     {
       title: 'What to show',
@@ -424,10 +424,17 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
       target: 'app-live-appeals section.lane.rejected',
       body: 'Residents whose verification was rejected. They can send a new one from the app.',
     },
+  ],
+
+  'residents/waiting-for-resident': [
     {
-      title: 'Information requested',
-      target: 'app-live-appeals section.lane.info',
-      body: 'Verifications waiting for the resident to answer in the app. Open one to see what was asked.',
+      title: 'What this page is for',
+      body: 'Residents asked for more information who have not answered yet. When they answer in the app, they go back to To review.',
+    },
+    {
+      title: 'Who is waited for',
+      target: 'app-live-waiting-resident ul.cards',
+      body: 'The longest waiting comes first, with what was asked and when. Open shows the whole verification.',
     },
   ],
 

@@ -167,7 +167,7 @@ const OPENING_AFTER_MS = 500;
             @if (!boardPage() && !bar.owner()) {
             <nav class="grouptabs segbar" appChipRow [attr.aria-label]="row.label + ' sections'">
               @for (t of row.tabs; track t.path) {
-                <a [routerLink]="t.path" [info]="menuLink" [class.active]="t === row.current" [attr.aria-current]="t === row.current ? 'page' : null">{{ t.label }}</a>
+                <a [routerLink]="t.path" [info]="menuLink" [class.active]="t === row.current" [attr.aria-current]="t === row.current ? 'page' : null">{{ t.label }}@if (bar.counts()[t.path]) { · {{ bar.counts()[t.path] }}}</a>
               }
             </nav>
             }

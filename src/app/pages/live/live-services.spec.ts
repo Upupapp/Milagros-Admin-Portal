@@ -512,15 +512,14 @@ describe('services from the server (API mode, A3)', () => {
       .replace(/\s+/g, ' ')
       .trim();
 
-  it('shows Rejected & appeals as three lanes, each row with its status and its action', async () => {
+  it('shows Rejected & appeals as two lanes, each row with its status and its action', async () => {
     appealsData();
     const { settle, body, click } = await open('sa', '/residents/rejected-and-appeals');
-    await settle(() => body.querySelectorAll('section.lane li.row').length === 3);
-    expect(Array.from(body.querySelectorAll('section.lane h2')).map(words)).toEqual([
-      'Appeals waiting',
-      'Rejected verifications',
-      'Information requested',
-    ]);
+    await settle(() => body.querySelectorAll('section.lane li.row').length === 2);
+    expect(Array.from(body.querySelectorAll('section.lane h2')).map(words)).toEqual(['Appeals waiting', 'Rejected verifications']);
+    // The resident asked for more information is not here: the page says where, and the tab counts them.
+    await settle(() => body.textContent!.includes('1 resident was asked for more information'));
+    expect(body.textContent).toContain('Waiting for the resident · 1');
     const appeal = lane(body, 'Appeals waiting').querySelector('li.row')!;
     expect(words(appeal)).toContain('Sample Resident 01');
     expect(words(appeal)).toContain('DOK-2026-0900 · Certificate of Indigency · Brgy. Matanglad');
@@ -535,10 +534,6 @@ describe('services from the server (API mode, A3)', () => {
     expect(words(rejected)).toContain('Sample Resident 20');
     expect(words(rejected)).toContain('Valid ID photo is unclear or cropped · Brgy. Jamorawon');
     expect(rejected.querySelector('a.btn')!.getAttribute('href')).toBe('/residents/verification/95872a11-756a-4b8e-912c-4f37fae60766');
-    const info = lane(body, 'Information requested').querySelector('li.row')!;
-    expect(words(info)).toContain('Sample Resident 19');
-    expect(info.querySelector('.pill')!.textContent!.trim()).toBe('Info requested');
-    expect(info.querySelector('a.btn')!.textContent!.trim()).toBe('Open');
     // All rejected: the first lane takes the rejected requests too, and a request without an appeal opens.
     showAppeals(body, 'all');
     await settle(() => words(lane(body, 'Rejected requests and applications')?.querySelector('ul') ?? body).includes('DOK-2026-0003'));
@@ -572,18 +567,30 @@ describe('services from the server (API mode, A3)', () => {
     expect(rejected.length).toBe(1);
     expect(words(rejected[0])).toContain('Selfie is blurry · Brgy. Jamorawon');
     expect(rejected[0].querySelector('a.btn')!.getAttribute('href')).toBe('/residents/verification/synthetic-r20-attempt-2');
-    expect(lane(body, 'Information requested').querySelector('li.row')).toBeNull();
-    expect(words(lane(body, 'Information requested').querySelector('header')!)).toBe('Information requested 0');
-    expect(words(lane(body, 'Information requested'))).toContain('No resident has been asked for more information.');
+    expect(body.textContent).not.toContain('asked for more information');
   });
   it('drops an attempt the server marks as replaced, even when a later revocation left the account Rejected', async () => {
     appealsData();
     const [, , r19] = res.queue;
     // A later attempt was approved and then revoked: the account reads Rejected again, but this row is history.
     (r19 as { latest_attempt?: boolean }).latest_attempt = false;
-    const { settle, body } = await open('sa', '/residents/rejected-and-appeals');
-    await settle(() => !!lane(body, 'Information requested') && !body.querySelector('section.lane[aria-busy="true"]'));
-    expect(lane(body, 'Information requested').querySelector('li.row')).toBeNull();
+    const { settle, body } = await open('sa', '/residents/waiting-for-resident');
+    await settle(() => body.textContent!.includes('Nobody is being waited for.'));
+    expect(body.querySelector('li.wcard')).toBeNull();
+  });
+
+  it('gives those asked for more information their own tab, with what was asked and the way to open it (28 Dec 2026)', async () => {
+    appealsData();
+    const { settle, body } = await open('sa', '/residents/waiting-for-resident');
+    await settle(() => body.querySelectorAll('li.wcard').length === 1);
+    const card = body.querySelector('li.wcard')!;
+    expect(words(card)).toContain('Sample Resident 19');
+    expect(words(card)).toContain('Selfie is blurry');
+    expect(words(card)).toContain('Send a clearer selfie.');
+    expect(words(card)).toContain('by Super Admin');
+    expect(card.querySelector('a.btn')!.textContent!.trim()).toBe('Open');
+    expect(body.textContent).toContain('1 resident · longest waiting first');
+    expect(body.textContent).toContain('Waiting for the resident · 1');
   });
 
   it('shows the first five rows of a long lane, and Show all opens the rest in place', async () => {
@@ -603,8 +610,8 @@ describe('services from the server (API mode, A3)', () => {
   it('shows the auditor every lane, with Open instead of Decide', async () => {
     appealsData();
     const { settle, body } = await open('viewer', '/residents/rejected-and-appeals');
-    await settle(() => body.querySelectorAll('section.lane li.row').length === 3);
-    expect(Array.from(body.querySelectorAll('section.lane a.btn')).map(words)).toEqual(['Open', 'Open', 'Open']);
+    await settle(() => body.querySelectorAll('section.lane li.row').length === 2);
+    expect(Array.from(body.querySelectorAll('section.lane a.btn')).map(words)).toEqual(['Open', 'Open']);
     expect(body.querySelector('section.lane a.btn.primary')).toBeNull();
   });
 
@@ -616,8 +623,8 @@ describe('services from the server (API mode, A3)', () => {
     STAFF_ME.viewer.person.tabs['tulong'].subs = STAFF_ME.viewer.person.tabs['tulong'].subs.filter((s) => s !== 'applications');
     try {
       const { settle, body, buttons } = await open('viewer', '/residents/rejected-and-appeals');
-      await settle(() => body.querySelectorAll('section.lane li.row').length === 2);
-      expect(Array.from(body.querySelectorAll('section.lane h2')).map(words)).toEqual(['Rejected verifications', 'Information requested']);
+      await settle(() => body.querySelectorAll('section.lane li.row').length === 1);
+      expect(Array.from(body.querySelectorAll('section.lane h2')).map(words)).toEqual(['Rejected verifications']);
       expect(buttons()).not.toContain('Appeals waiting');
       expect(body.querySelector('select[aria-label="Show"]')).toBeNull();
       expect(api.calls.some((c) => c.path === '/staff/requests')).toBe(false);

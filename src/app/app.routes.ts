@@ -1052,6 +1052,14 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/live/verification-queue').then((m) => m.LiveVerificationQueue),
       },
       {
+        path: 'residents/waiting-for-resident',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'residents', sub: 'verification-queue' },
+        title: 'Waiting for the resident · Milagros Admin',
+        loadComponent: () => import('./pages/live/waiting-resident').then((m) => m.LiveWaitingResident),
+      },
+      {
         path: 'residents/households',
         canMatch: [apiMode],
         canActivate: [subGuard],

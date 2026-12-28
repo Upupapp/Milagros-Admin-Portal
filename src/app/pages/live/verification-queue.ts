@@ -15,6 +15,7 @@ import { fmtDate } from '../../core/dates';
 import { sectorFromLink } from '../../core/sectors';
 import { SectorClear } from '../sector-chips';
 import { toneOf } from '../../core/status';
+import { WaitingResidents } from '../../core/waiting-residents';
 
 /** Waiting for a decision: the server's open statuses (Pending Review, Resubmitted) and nothing decided yet. */
 const waits = (r: QueueRow) => !r.decided_at && /^(Pending Review|Resubmitted)$/.test(r.status);
@@ -100,7 +101,7 @@ const BANDS = [
                   <a class="btn small" [class.primary]="r.can_review && canVerify()" [routerLink]="['/residents/verification', r.id]" [attr.aria-label]="(r.can_review && canVerify() ? 'Review ' : 'View ') + r.name"
                     >{{ r.can_review && canVerify() ? 'Review' : 'View' }}</a
                   >
-                  <span class="muted">{{ r.decided_at ? 'Decided ' + date(r.revoked_at || r.decided_at) : 'Submitted ' + date(r.submitted_at) }}</span>
+                  <span class="muted">{{ r.info_request && r.status === 'Rejected' ? 'Asked ' + date(r.info_request.requested_at) : r.decided_at ? 'Decided ' + date(r.revoked_at || r.decided_at) : 'Submitted ' + date(r.submitted_at) }}</span>
                 </div>
               </div>
             </li>
@@ -178,8 +179,16 @@ export class LiveVerificationQueue {
     ),
   );
 
+  private readonly waitingResidents = inject(WaitingResidents);
+
   constructor() {
     keepSearch('verification-queue', this.query, (words) => this.find(words));
+    // The number on the "Waiting for the resident" tab.
+    effect(() => {
+      this.access.scopeFilter();
+      this.access.current();
+      untracked(() => void this.waitingResidents.load());
+    });
     effect(() => {
       this.query();
       this.status();

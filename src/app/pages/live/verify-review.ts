@@ -23,6 +23,7 @@ import { SectorChips } from '../sector-chips';
 import { toneOf } from '../../core/status';
 import { BackLink } from '../back-link';
 import { typedWork } from '../../core/typed-work';
+import { WAITING_PATH } from '../../core/waiting-residents';
 
 const QUEUE = '/residents/verification-queue';
 const APPEALS = '/residents/rejected-and-appeals';
@@ -197,8 +198,8 @@ export class LiveVerifyReview {
     return !!d && !d.history.some((h) => h.attempt > d.submission.attempt);
   });
   /**
-   * Where this verification belongs (E2E 10 Dec 2026): one waiting is To review; the resident's latest attempt, rejected
-   * or with information asked, is in Rejected & appeals; any other decided one is in the queue's list of its status, under
+   * Where this verification belongs (E2E 10 Dec 2026): one waiting is To review; the resident's latest attempt is in
+   * Waiting for the resident when information was asked, in Rejected & appeals when it was rejected; any other decided one is in the queue's list of its status, under
    * To review. The back link and the highlighted tab follow it.
    */
   protected readonly place = computed(() => {
@@ -206,6 +207,8 @@ export class LiveVerifyReview {
     const queue = { tab: QUEUE, path: QUEUE, query: null as Record<string, string> | null, label: 'Verification queue' };
     if (!d || this.open()) return queue;
     const s = d.submission;
+    if (s.status === 'Rejected' && s.info_request && this.latest() && canOpenSub(this.access.current(), 'residents', 'verification-queue'))
+      return { tab: WAITING_PATH, path: WAITING_PATH, query: null, label: 'Waiting for the resident' };
     if (s.status === 'Rejected' && this.latest() && canOpenSub(this.access.current(), 'residents', 'rejected-and-appeals'))
       return { tab: APPEALS, path: APPEALS, query: null, label: 'Rejected & appeals' };
     // A decided record (approved, revoked, replaced) lives in the queue's status filter on To review (E2E 10 Dec 2026).

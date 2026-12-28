@@ -37,6 +37,14 @@ export const RESIDENT_GROUPS: Group[] = [
         subs: ['verification-queue'],
         match: /^\/residents\/(verification-queue(\/|$)|verification\/|resident\/[^/]+\/review)/,
       },
+      // 28 Dec 2026: residents asked for more information have their own tab; it reads the queue, so it needs the queue.
+      {
+        label: 'Waiting for the resident',
+        path: '/residents/waiting-for-resident',
+        subs: ['verification-queue'],
+        match: /^\/residents\/waiting-for-resident(\/|$)/,
+        mode: 'api',
+      },
       {
         label: 'Rejected & appeals',
         path: '/residents/rejected-and-appeals',

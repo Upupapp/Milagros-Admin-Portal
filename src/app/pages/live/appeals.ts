@@ -10,20 +10,22 @@ import { PageFrame } from '../page-frame';
 import { LIST_STYLES, ListState } from './live-bits';
 import { fmtDate } from '../../core/dates';
 import { statusText, toneOf } from '../../core/status';
+import { WAITING_PATH, WaitingResidents, currentRejections } from '../../core/waiting-residents';
 
 /** Rows read per list for the request part (the server filters by appeal since v1.1.2). */
 const SCAN = 200;
-/** Rejected verifications read for the two verification lanes. */
+/** Rejected verifications read for the verification lane. */
 const VSCAN = 50;
 /** Rows a lane shows before "Show all". */
 const FEW = 5;
 
-type Lane = 'requests' | 'rejected' | 'info';
+type Lane = 'requests' | 'rejected';
 
 /**
- * Residents › Verification › Rejected & appeals from the server (API mode), as three lanes side by side (residents redesign,
- * 24 Nov 2026): rejected Dokyu requests and Tulong applications with their appeals, rejected verifications, and
- * verifications where staff asked for more information. Each lane shows only when the person may open its source list.
+ * Residents › Verification › Rejected & appeals from the server (API mode), as two lanes side by side (residents redesign,
+ * 24 Nov 2026): rejected Dokyu requests and Tulong applications with their appeals, and rejected verifications. A resident
+ * asked for more information is under Waiting for the resident (28 Dec 2026). Each lane shows only when the person may
+ * open its source list.
  * Owner ruling (3 Oct 2026): a rejection can be appealed once, within 30 days, and reads Under Review while it waits.
  */
 @Component({
@@ -73,6 +75,7 @@ type Lane = 'requests' | 'rejected' | 'info';
         <section class="lane rejected" aria-labelledby="vr-h" [attr.aria-busy]="vLoading()">
           <header><h2 id="vr-h">Rejected verifications</h2><span class="n">{{ rejected().length }}</span></header>
           <p class="hint">They can send a new verification from the app</p>
+          @if (waitingCount()) { <p class="foot"><a class="link" [routerLink]="waitingPath">{{ waitingCount() }} {{ waitingCount() === 1 ? 'resident was' : 'residents were' }} asked for more information: see Waiting for the resident</a></p> }
           <app-list-state [loading]="vLoading()" [error]="vError()" [count]="rejected().length" what="rejected verifications" empty="No rejected verifications." (retry)="loadVerifications()" />
           @if (rejected().length) {
             <ul aria-label="Rejected verifications">
@@ -95,28 +98,6 @@ type Lane = 'requests' | 'rejected' | 'info';
             <p class="foot muted">Showing the first {{ vscan }}. <a class="link" routerLink="/residents/verification-queue" [queryParams]="{ status: 'Rejected' }">See every rejected verification</a></p>
           }
         </section>
-        <section class="lane info" aria-labelledby="vi-h" [attr.aria-busy]="vLoading()">
-          <header><h2 id="vi-h">Information requested</h2><span class="n">{{ infoRequested().length }}</span></header>
-          <p class="hint">Waiting for the resident to answer in the app</p>
-          <app-list-state [loading]="vLoading()" [error]="vError()" [count]="infoRequested().length" what="information requests" empty="No resident has been asked for more information." (retry)="loadVerifications()" />
-          @if (infoRequested().length) {
-            <ul aria-label="Information requested">
-              @for (v of shown('info', infoRequested()); track v.id) {
-                <li class="row">
-                  <div class="r1"><span class="who">{{ v.name }}</span><span [class]="'pill tone-' + vtone('Info requested')">Info requested</span></div>
-                  <span class="what">{{ v.info_request?.reason }} · Brgy. {{ v.barangay }}</span>
-                  <div class="r3">
-                    <span class="muted">Asked {{ date(v.info_request?.requested_at || v.decided_at) }}</span>
-                    <a class="btn small" [routerLink]="['/residents/verification', v.id]" [attr.aria-label]="'Open the verification of ' + v.name">Open</a>
-                  </div>
-                </li>
-              }
-            </ul>
-          }
-          @if (infoRequested().length > few) {
-            <button type="button" class="more" [attr.aria-expanded]="!!open()['info']" (click)="toggle('info')">{{ open()['info'] ? 'Show fewer' : 'Show all ' + infoRequested().length }}</button>
-          }
-        </section>
       }
     </div>
   `,
@@ -132,7 +113,7 @@ type Lane = 'requests' | 'rejected' | 'info';
     /* Look check (25 Dec 2026): the cards of a row share one height, and one left alone in the last row takes all of it. */
     .lanes { display: flex; flex-wrap: wrap; gap: var(--s-3); }
     .lane { --edge: var(--line); flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--white); box-shadow: inset 0 3px 0 var(--edge), var(--shadow-sm); }
-    .lane.appeals { --edge: var(--gold); } .lane.rejected { --edge: var(--rose); } .lane.info { --edge: var(--processing); }
+    .lane.appeals { --edge: var(--gold); } .lane.rejected { --edge: var(--rose); }
     .lane header { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-3) var(--s-3) var(--s-1); }
     .lane h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
     .lane header .n { margin-left: auto; padding: 0 var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-2xs); }
@@ -190,7 +171,10 @@ export class LiveAppeals {
     effect(() => {
       this.access.current();
       this.access.scopeFilter();
-      untracked(() => void this.loadVerifications());
+      untracked(() => {
+        void this.waitingResidents.load();
+        void this.loadVerifications();
+      });
     });
     effect(() => {
       this.access.current();
@@ -251,26 +235,12 @@ export class LiveAppeals {
     // The server already filtered; this only keeps the list right while a new filter loads.
     return this.items().filter((r) => (s === 'open' ? r.appeal_state === 'open' : s === 'appeals' ? !!r.appeal_state : true));
   });
-  /**
-   * Each resident's current rejection only (E2E 10 Dec 2026): the server lists every Rejected attempt, so an old info
-   * request stayed under "Waiting for the resident to answer" after a later attempt was approved. The account's status
-   * follows its latest attempt (Approved, or Pending Review / Resubmitted while a newer one waits), so a row stays only
-   * while the account reads Rejected, and only the resident's newest rejected attempt.
-   */
-  protected readonly latestRejections = computed(() => {
-    const newest = new Map<string, QueueRow>();
-    for (const v of this.verifications()) {
-      // A server that marks attempts says outright when a later one exists (also after a later revocation).
-      if (v.latest_attempt === false) continue;
-      if (v.account_status && v.account_status !== 'Rejected') continue;
-      const had = newest.get(v.resident_id);
-      if (!had || v.attempt > had.attempt) newest.set(v.resident_id, v);
-    }
-    return this.verifications().filter((v) => newest.get(v.resident_id) === v);
-  });
-  /** The server keeps an info request as a Rejected verification with `info_request` set; it gets its own lane. */
-  protected readonly rejected = computed(() => this.latestRejections().filter((v) => !v.info_request));
-  protected readonly infoRequested = computed(() => this.latestRejections().filter((v) => !!v.info_request));
+  /** Each resident's current rejection only; one asked for more information waits under its own tab. */
+  protected readonly latestRejections = computed(() => currentRejections(this.verifications()).filter((v) => !v.info_request));
+  protected readonly rejected = computed(() => this.latestRejections());
+  private readonly waitingResidents = inject(WaitingResidents);
+  protected readonly waitingPath = WAITING_PATH;
+  protected readonly waitingCount = computed(() => this.waitingResidents.rows().length);
   protected readonly itemCount = computed(() => this.rows().length + (this.canVerify() ? this.latestRejections().length : 0));
   protected readonly requestsTitle = computed(() =>
     this.show() === 'open' ? 'Appeals waiting' : this.show() === 'appeals' ? 'All appeals' : 'Rejected requests and applications',
@@ -293,7 +263,6 @@ export class LiveAppeals {
   }
   protected date = fmtDate;
   protected tone = toneOf;
-  protected vtone = toneOf;
   protected appealLabel(s: string) {
     return s === 'granted' ? 'appeal granted' : s === 'denied' ? 'appeal denied' : 'appeal ' + s;
   }

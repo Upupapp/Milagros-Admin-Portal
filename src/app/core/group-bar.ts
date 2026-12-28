@@ -18,6 +18,8 @@ export class GroupBar {
   private readonly source = signal<(() => GroupRowView | null) | null>(null);
   /** The row for the open page, or null (no group, a single tab, or a board page that draws its own chips). */
   readonly row = computed(() => this.source()?.() ?? null);
+  /** A number to show beside a tab's name, by the tab's address: who is waiting there. 0 shows none. */
+  readonly counts = signal<Record<string, number>>({});
   /** The banner that draws the row; the first one on the page claims it. */
   readonly owner = signal<object | null>(null);
 

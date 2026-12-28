@@ -38,7 +38,8 @@ describe('the Residents sidebar groups', () => {
       'rejected-and-appeals',
       'household-vulnerability',
     ]);
-    const placed = RESIDENT_GROUPS.flatMap((g) => g.tabs.flatMap((t) => t.subs));
+    // "Waiting for the resident" reads the queue, so it shares the queue's sub function.
+    const placed = RESIDENT_GROUPS.flatMap((g) => g.tabs.filter((t) => t.label !== 'Waiting for the resident').flatMap((t) => t.subs));
     expect([...placed].sort()).toEqual(RESIDENT_SUBS.map((s) => s.slug).sort());
   });
 
@@ -137,11 +138,11 @@ describe('the Residents pages in the shell', () => {
     const waiting = QUEUE.find((r) => r.status === 'Pending Review')!;
     await t.go('/residents/verification/' + approved.id);
     await t.settle(() => h1().startsWith('Verification of') && back().includes('status=Approved'));
-    expect(t.tabs()).toEqual(['To review*', 'Rejected & appeals', 'Duplicates']);
+    expect(t.tabs()).toEqual(['To review*', 'Waiting for the resident', 'Rejected & appeals', 'Duplicates']);
     expect(back()).toBe('/residents/verification-queue?status=Approved');
     await t.go('/residents/verification/' + waiting.id);
     await t.settle(() => h1().startsWith('Verify '));
-    expect(t.tabs()).toEqual(['To review*', 'Rejected & appeals', 'Duplicates']);
+    expect(t.tabs()).toEqual(['To review*', 'Waiting for the resident', 'Rejected & appeals', 'Duplicates']);
     expect(back()).toBe('/residents/verification-queue');
   });
 
@@ -149,13 +150,15 @@ describe('the Residents pages in the shell', () => {
     it(mode + ' build, Super Admin: four entries; Verification and Households show their tabs on every old address', async () => {
       const t = await harness('sa', mode);
       const own = mode === 'api' ? ['Overview'] : [];
+      // The tab of those asked for more information exists in the API build only.
+      const waiting = mode === 'api' ? ['Waiting for the resident'] : [];
       await t.go('/residents/resident-registry');
       expect(t.side()).toEqual([...own, 'Resident registry*', 'Verification', 'Households', 'Barangay updates']);
       expect(t.tabs()).toEqual([]);
       const cases: [string, string, string[]][] = [
-        ['/residents/verification-queue', 'Verification*', ['To review*', 'Rejected & appeals', 'Duplicates']],
-        ['/residents/rejected-and-appeals', 'Verification*', ['To review', 'Rejected & appeals*', 'Duplicates']],
-        ['/residents/duplicate-accounts', 'Verification*', ['To review', 'Rejected & appeals', 'Duplicates*']],
+        ['/residents/verification-queue', 'Verification*', ['To review*', ...waiting, 'Rejected & appeals', 'Duplicates']],
+        ['/residents/rejected-and-appeals', 'Verification*', ['To review', ...waiting, 'Rejected & appeals*', 'Duplicates']],
+        ['/residents/duplicate-accounts', 'Verification*', ['To review', ...waiting, 'Rejected & appeals', 'Duplicates*']],
         ['/residents/households', 'Households*', ['All households*', 'Vulnerability']],
         ['/residents/household-vulnerability', 'Households*', ['All households', 'Vulnerability*']],
       ];
@@ -189,14 +192,14 @@ describe('the Residents pages in the shell', () => {
     let t = await harness('tawad1', 'api');
     await t.go('/residents/verification-queue');
     expect(t.side()).toEqual(['Overview', 'Resident registry', 'Verification*', 'Households']);
-    expect(t.tabs()).toEqual([]);
+    expect(t.tabs()).toEqual(['To review*', 'Waiting for the resident']);
     TestBed.inject(AccessService).signOut();
     api!.restore();
     api = null;
     TestBed.resetTestingModule();
     t = await harness('viewer', 'api');
     await t.go('/residents/duplicate-accounts');
-    expect(t.tabs()).toEqual(['To review', 'Rejected & appeals', 'Duplicates*']);
+    expect(t.tabs()).toEqual(['To review', 'Waiting for the resident', 'Rejected & appeals', 'Duplicates*']);
     await t.go('/residents/households');
     // The auditor holds Households but not Household vulnerability: one tab, no row.
     expect(t.side()).toContain('Households*');
