@@ -119,7 +119,19 @@ export interface CanonicalAlert extends AlertRow {
   superseded_by: string | null;
   legacy_origin: 'Draft' | 'Published' | 'Archived' | null;
   /** FE-31 (BE-24): who the advisory reached when it was published; later audience changes do not change it. */
-  publication?: { audience_fingerprint: string; recipient_count: number; captured_at: string; source: 'publish' | 'migrated' } | null;
+  publication?: {
+    audience_fingerprint: string;
+    recipient_count: number;
+    captured_at: string;
+    source: 'publish' | 'migrated';
+    /** Owner (28 Dec 2026): the communities still waiting for a follow-up since it was published. Absent from an older server. */
+    followup_needed?: AlertFollowupNeeded[];
+  } | null;
+}
+/** A community that needs a follow-up, and how many of its residents the advisory can't reach, each once. */
+export interface AlertFollowupNeeded {
+  community_id: string;
+  residents: number;
 }
 export interface AlertCoverage {
   community_id: string;
@@ -134,6 +146,8 @@ export interface AlertCoverage {
   unresolved_registered: number | null;
   missing_phone: number;
   missing_device: number;
+  /** Who a follow-up here is for, each resident once; an older server leaves it out. */
+  not_reached?: number;
   muted_push: number;
   paused_push: number;
   provider_delivered: number | null;
@@ -203,6 +217,12 @@ export interface AlertBundle {
    * person approves it (403 ADVISORY_SELF_APPROVAL). Absent on an older server.
    */
   written_by_me?: boolean;
+  /**
+   * Owner (28 Dec 2026): publish first, follow up after. The communities still without a follow-up: before publishing what
+   * will be to do, afterwards what is still to do. A server that sends it no longer refuses Publish for them; without it
+   * (an older server) each needs its follow-up before publishing.
+   */
+  followup_needed?: AlertFollowupNeeded[];
 }
 export interface AlertTask extends AlertRow {
   advisory_id: string;

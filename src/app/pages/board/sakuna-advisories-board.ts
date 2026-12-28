@@ -116,8 +116,8 @@ const pageIn = (v: string | null | undefined) => (/^[1-9]\d{0,4}$/.test(v ?? '')
                     <td data-label="Status"><span [class]="'tag ' + stateTone(a)">{{ stateWord(a) }}</span></td>
                     <td data-label="Area" class="muted">{{ area(a) }}</td>
                     <td [attr.data-label]="whenHead()" class="muted">{{ whenWord(a) }}</td>
-                    <td [attr.data-label]="view() === 'followups' ? 'Follow-ups' : 'Did it get through?'" class="muted">@if (view() === 'followups') { <span [class.due]="(followups().get(a.id)?.overdue ?? 0) > 0">{{ followupWord(a) }}</span> } @else { {{ reachWord(a) }} }</td>
-                    <td class="go">@if (view() === 'followups') { <a class="btn small" [routerLink]="[base, 'coverage', a.id]" [queryParams]="{ step: 'Follow-up' }" (click)="$event.stopPropagation()" [attr.aria-label]="'Follow-ups of ' + a.content.title">Follow-ups</a> } @else { <a class="btn small" [routerLink]="[base, 'review', a.id]" (click)="$event.stopPropagation()" [attr.aria-label]="'Open ' + a.content.title">Open</a> }</td>
+                    <td [attr.data-label]="view() === 'followups' ? 'Follow-ups' : 'Did it get through?'" class="muted">@if (view() === 'followups') { <span [class.due]="toCreate(a).length > 0 || (followups().get(a.id)?.overdue ?? 0) > 0">{{ followupWord(a) }}</span> } @else { {{ reachWord(a) }} }</td>
+                    <td class="go">@if (view() === 'followups') { <a class="btn small" [routerLink]="[base, 'coverage', a.id]" [queryParams]="followupQuery(a)" (click)="$event.stopPropagation()" [attr.aria-label]="'Follow-ups of ' + a.content.title">Follow-ups</a> } @else { <a class="btn small" [routerLink]="[base, 'review', a.id]" (click)="$event.stopPropagation()" [attr.aria-label]="'Open ' + a.content.title">Open</a> }</td>
                   </tr>
                 }
               </tbody>
@@ -260,6 +260,18 @@ export class SakunaAdvisoriesBoard {
   protected followable(a: CanonicalAlert) {
     return !this.ended(a) && Date.parse(a.content.expires_at) > this.now();
   }
+  /**
+   * Owner (28 Dec 2026): an advisory goes out first and is followed up after, so the communities still without a follow-up
+   * are to do here until somebody creates one. An older server sends none: it refused to publish until they were made.
+   */
+  protected toCreate(a: CanonicalAlert) {
+    return a.state === 'Published' && this.followable(a) ? (a.publication?.followup_needed ?? []) : [];
+  }
+  /** The link to an advisory's follow-ups; the one community still to do is filled in there at once. */
+  protected followupQuery(a: CanonicalAlert) {
+    const todo = this.toCreate(a);
+    return { step: 'Follow-up', ...(todo.length === 1 ? { for: todo[0].community_id } : {}) };
+  }
   /** Withdrawn or replaced: over whatever its expiry time says, as the server tells residents (withdrawn before expired). */
   protected ended(a: CanonicalAlert) {
     return a.state === 'Withdrawn' || a.state === 'Superseded';
@@ -283,7 +295,7 @@ export class SakunaAdvisoriesBoard {
       live: all.filter((a) => this.live(a)),
       approvals: all.filter((a) => this.unpublished(a)),
       history: all.filter((a) => this.ended(a) || (a.state === 'Published' && !this.live(a))),
-      followups: all.filter((a) => (f.get(a.id)?.open ?? 0) > 0),
+      followups: all.filter((a) => (f.get(a.id)?.open ?? 0) > 0 || this.toCreate(a).length > 0),
     };
   });
   /** FI-37: who acts next on an advisory waiting for approval: review a draft, approve a reviewed one, publish an approved one. */
@@ -324,7 +336,10 @@ export class SakunaAdvisoriesBoard {
       f = this.followups();
     if (v === 'followups')
       return [...l.followups].sort(
-        (a, b) => (f.get(b.id)?.overdue ?? 0) - (f.get(a.id)?.overdue ?? 0) || (f.get(b.id)?.open ?? 0) - (f.get(a.id)?.open ?? 0),
+        (a, b) =>
+          this.toCreate(b).length - this.toCreate(a).length ||
+          (f.get(b.id)?.overdue ?? 0) - (f.get(a.id)?.overdue ?? 0) ||
+          (f.get(b.id)?.open ?? 0) - (f.get(a.id)?.open ?? 0),
       );
     const lv = this.levelPick();
     const rows =
@@ -346,19 +361,22 @@ export class SakunaAdvisoriesBoard {
     const at = this.ended(a) ? (this.endedAt().get(a.id) ?? a.updated_at) : a.content.expires_at;
     return Date.parse(at ?? '') || Date.parse(a.content.expires_at) || 0;
   }
-  /** F1.3: open follow-ups across the advisories read, and how many are overdue. */
+  /** F1.3: open follow-ups across the advisories read, how many are overdue, and how many still have to be created. */
   protected readonly followupTotals = computed(() => {
-    let open = 0,
+    const create = this.rows().reduce((n, a) => n + this.toCreate(a).length, 0);
+    let open = create,
       overdue = 0;
     for (const v of this.followups().values()) {
       open += v.open;
       overdue += v.overdue;
     }
-    return { open, overdue };
+    return { open, overdue, create };
   });
   /** "2 open · 1 overdue". */
   protected followupWord(a: CanonicalAlert) {
-    const f = this.followups().get(a.id);
+    const f = this.followups().get(a.id),
+      todo = this.toCreate(a).length;
+    if (todo) return todo + ' to create' + (f ? ' · ' + f.open + ' open' + (f.overdue ? ' · ' + f.overdue + ' overdue' : '') : '');
     if (!f) return 'Not read';
     return f.open + ' open' + (f.overdue ? ' · ' + f.overdue + ' overdue' : '');
   }
@@ -400,7 +418,9 @@ export class SakunaAdvisoriesBoard {
         ? [
             {
               value: String(f.open),
-              label: f.overdue ? `Open follow-ups, ${f.overdue} overdue` : 'Open follow-ups',
+              label: ['Open follow-ups', f.create && f.create + ' to create', f.overdue && f.overdue + ' overdue']
+                .filter(Boolean)
+                .join(', '),
               ...(f.overdue ? { tone: 'danger' as const } : {}),
               link: BASE,
               query: { view: 'followups' },
@@ -711,7 +731,7 @@ export class SakunaAdvisoriesBoard {
   }
   /** Owner (14 Dec 2026): a row opens the advisory's own page; in Follow-ups, its follow-up step. */
   protected open(a: CanonicalAlert) {
-    if (this.view() === 'followups') void this.router.navigate([BASE, 'coverage', a.id], { queryParams: { step: 'Follow-up' } });
+    if (this.view() === 'followups') void this.router.navigate([BASE, 'coverage', a.id], { queryParams: this.followupQuery(a) });
     else void this.router.navigate([BASE, 'review', a.id]);
   }
   protected area(a: CanonicalAlert) {

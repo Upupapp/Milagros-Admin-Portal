@@ -170,7 +170,7 @@ export class UpkeepReader extends ListReader<UpkeepKind, UpkeepRow> {
     run('preparedness', () => this.readPreparedness(s, day(UPKEEP_DAYS.preparedness)));
     run('stock', () => this.readStock(s, names, day(UPKEEP_DAYS.stock)));
     run('catalogue', () => this.readCatalogue(s, names, now));
-    run('followups', () => this.readFollowups(s, today, day(UPKEEP_DAYS.followups)));
+    run('followups', () => this.readFollowups(s, today, day(UPKEEP_DAYS.followups), now));
   }
 
   /**
@@ -536,7 +536,7 @@ export class UpkeepReader extends ListReader<UpkeepKind, UpkeepRow> {
    * published ones: a withdrawn or replaced advisory's open follow-ups can still be completed, and an approved draft's
    * are made before it is published. The 30 most recently changed advisories are read.
    */
-  private async readFollowups(s: AbortSignal, today: string, limit: string) {
+  private async readFollowups(s: AbortSignal, today: string, limit: string, now: number) {
     const published = await everyAdvisory(this.alerts, {}, s);
     const changed = (a: CanonicalAlert) => a.updated_at ?? a.published_at ?? '';
     const want = [...published].sort((a, b) => changed(b).localeCompare(changed(a))).slice(0, 30);
@@ -564,6 +564,24 @@ export class UpkeepReader extends ListReader<UpkeepKind, UpkeepRow> {
         link: ['/sakuna/advisories-and-alerts/coverage', a.id],
         query: { step: 'Follow-up' },
       }));
+    // Owner (28 Dec 2026): an advisory goes out first; a community it can't fully reach waits here until somebody creates
+    // its follow-up, or the advisory ends. An older server names none.
+    const toCreate = published
+      .filter((a) => a.state === 'Published' && Date.parse(a.content.expires_at) > now)
+      .flatMap((a) =>
+        (a.publication?.followup_needed ?? []).map((n): UpkeepRow => ({
+          key: 'followups:new:' + a.id + ':' + n.community_id,
+          kind: 'followups',
+          item: a.content.title,
+          what: 'Follow-up to create: ' + plural(n.residents, 'resident', 'residents') + ' not reached',
+          where: 'Selected audiences',
+          barangays: [],
+          due: today,
+          link: ['/sakuna/advisories-and-alerts/coverage', a.id],
+          query: { step: 'Follow-up', for: n.community_id },
+        })),
+      );
+    rows.unshift(...toCreate);
     const over = published.length - want.length;
     const note = [
       unread ? plural(unread, 'advisory', 'advisories') + ' could not be read' : '',

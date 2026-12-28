@@ -560,6 +560,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         a: [
           'Not necessarily. Publishing, outreach and message delivery are separate steps. Publication does not prove delivery or acknowledgment. A municipality-wide advisory is counted separately and does not mark every community as covered.',
           "Queued means waiting to be processed; sent means handed to a provider; delivered needs the provider's receipt. Failed and unknown stay separate. A queued message, prepared text, an inbox notice from an older advisory, or no provider attempts is not proof of delivery, and a community focal person's confirmation never turns a provider status into delivered. While the message provider is not connected, nothing proves that a phone got the message.",
+          'When an advisory can’t reach everyone in a community, its page says so and asks for a follow-up: who tells them in person, and by when. Create the follow-up opens it filled in. Until then the advisory stays under Needs follow-up on [[Advisories & alerts]].',
         ],
         where: 'Advisories & alerts, Command overview',
       },

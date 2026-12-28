@@ -70,6 +70,8 @@ import { ContentApi } from '../../core/content-api';
 import { textHas } from '../../core/text-match';
 
 /** "1 resident", "1,204 residents". */
+/** The follow-up form with nothing in it. */
+const noFollowup = () => ({ community_id: '', owner_person_id: '', finding: '', action: '', due_on: '' });
 const people = (k: number) => num(k) + (k === 1 ? ' resident' : ' residents');
 /** "a", "a and b", "a, b and c". */
 const listed = (xs: string[]) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs.at(-1));
@@ -213,6 +215,8 @@ export class LiveAlertsPage {
   readonly view = this.route.snapshot.data['view'] as string;
   /** E2E (10 Dec 2026): a link may name the step to open (`?step=Follow-up`), by the start of its heading. */
   readonly step = this.route.snapshot.queryParamMap?.get('step') ?? '';
+  /** The community whose follow-up the link asks for (`?for=<id>`). */
+  private readonly followupFor = this.route.snapshot.queryParamMap?.get('for') ?? '';
   /** `?step=Withdraw` (the board's Withdraw) opens the review track with Withdraw and Replace unfolded under More. */
   readonly openStep = this.step === 'Withdraw' ? 'Review, approve, publish' : this.step;
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))));
@@ -293,7 +297,7 @@ export class LiveAlertsPage {
   readonly channels = signal<('push' | 'sms')[]>([]);
   readonly replacement = signal('');
   readonly outreachDraft = signal({ community_id: '', source: '', occurred_at: '' });
-  readonly followupDraft = signal({ community_id: '', owner_person_id: '', finding: '', action: '', due_on: '' });
+  readonly followupDraft = signal(noFollowup());
   /**
    * E2E (10 Dec 2026): the follow-up owner is picked from the staff the server accepts for the chosen community
    * (`GET /staff/alert-followup-owners`), read when the community is chosen; the signed-in person is picked when listed.
@@ -327,12 +331,22 @@ export class LiveAlertsPage {
    * Final run (11 Dec 2026): the server ties each follow-up to the content revision it was created for (`content_revision`
    * on POST …/followup) and counts only those of the current revision; it has no way to carry one over. `earlier` is the
    * open follow-up set for an earlier wording there, so the page can say why it no longer counts and offer it again.
+   * Owner (28 Dec 2026): a server that publishes first names them itself (`followup_needed`), before and after publishing.
    */
   readonly followupNeeds = computed(() => {
     const b = this.bundle();
     if (!b) return [];
     const today = manilaDay(this.now()),
-      revision = b.advisory.content_revision;
+      revision = b.advisory.content_revision,
+      earlier = (id: string) =>
+        this.tasks().find((t) => t.community_id === id && t.state === 'open' && t.content_revision !== revision) ?? null;
+    if (b.followup_needed)
+      return b.followup_needed.map((n) => ({
+        id: n.community_id,
+        name: this.communityName(n.community_id),
+        residents: n.residents,
+        earlier: earlier(n.community_id),
+      }));
     return (
       (b.audience.communities ?? [])
         // E2E (10 Dec 2026): each community by its own residents not reached, as the server's publish gate now does; a
@@ -347,17 +361,27 @@ export class LiveAlertsPage {
         .map((c) => ({
           id: c.community_id,
           name: this.communityName(c.community_id),
-          earlier:
-            this.tasks().find((t) => t.community_id === c.community_id && t.state === 'open' && t.content_revision !== revision) ?? null,
+          residents:
+            c.not_reached ?? (c.unresolved_registered ?? b.audience.unresolved_registered) + Math.max(c.missing_phone, c.missing_device),
+          earlier: earlier(c.community_id),
         }))
     );
   });
   readonly followupMissing = computed(() => this.followupNeeds().map((n) => n.name));
+  /** Owner (28 Dec 2026): this server publishes first and keeps the follow-ups to do; an older one refuses until they are made. */
+  readonly publishesFirst = computed(() => !!this.bundle()?.followup_needed);
+  /** What is still to do now it is out: a follow-up for each community it doesn't fully reach, until somebody creates one. */
+  readonly followupTodo = computed(() =>
+    this.publishesFirst() && this.bundle()?.advisory.state === 'Published' ? this.followupNeeds() : [],
+  );
+  todoWords(n: { name: string; residents: number }) {
+    return `Tell the ${people(n.residents)} this advisory can’t reach in ${n.name}.`;
+  }
   /** What Publish and Coverage say while a follow-up is missing before publishing: where, and why an earlier one no longer counts. */
   followupNeedWords() {
     const a = this.bundle()?.advisory,
       needs = this.followupNeeds();
-    if (!a || a.published_at || this.isEnded(a.state) || !needs.length) return '';
+    if (!a || this.publishesFirst() || a.published_at || this.isEnded(a.state) || !needs.length) return '';
     const earlier = needs.filter((n) => n.earlier).map((n) => n.name);
     return (
       `Before publishing, add a follow-up for residents this advisory can't reach in ${needs.map((n) => n.name).join(', ')}.` +
@@ -374,7 +398,9 @@ export class LiveAlertsPage {
       (t.content_revision === a.content_revision - 1
         ? 'Set for the earlier wording (before the latest edit)'
         : 'Set for an earlier wording (before later edits)') +
-      (t.state === 'open' && !a.published_at && !this.isEnded(a.state) ? '; it no longer counts for publishing' : '')
+      (t.state === 'open' && !a.published_at && !this.isEnded(a.state) && !this.publishesFirst()
+        ? '; it no longer counts for publishing'
+        : '')
     );
   }
   private offset = 0;
@@ -843,7 +869,8 @@ export class LiveAlertsPage {
     if (kind === 'publish' && !this.approvedNow())
       return 'Publishing needs a current approval of this content, a current audience and an advisory that is within its issue and expiry times.';
     // Test matrix F2.9 (24 Dec 2026): Publish waits, greyed, while a follow-up is missing; the line above it says where.
-    if (kind === 'publish' && this.followupNeeds().length) return 'Add the follow-up above first; then you can publish.';
+    if (kind === 'publish' && !this.publishesFirst() && this.followupNeeds().length)
+      return 'Add the follow-up above first; then you can publish.';
     return '';
   }
   /** Why the external push and SMS form is locked, or '' when it is open (Final-QA L-6). */
@@ -901,7 +928,7 @@ export class LiveAlertsPage {
     this.channels.set([]);
     this.replacement.set('');
     this.outreachDraft.set({ community_id: '', source: '', occurred_at: '' });
-    this.followupDraft.set({ community_id: '', owner_person_id: '', finding: '', action: '', due_on: '' });
+    this.followupDraft.set(noFollowup());
     this.ownersSeq++;
     this.owners.set([]);
     this.ownersFor.set('');
@@ -1051,6 +1078,7 @@ export class LiveAlertsPage {
         if (this.view === 'review') await this.readReplacing(false);
         if (epoch !== this.epoch) return;
         if (this.view !== 'compose' && this.typed.bringBack() && !this.error()) this.notice.set('What you typed before is back.');
+        this.startFollowup();
       } else if (this.view === 'registry') await this.loadList();
       if (this.view === 'compose') {
         const kept = this.stash.take<AlertContent>('api:' + (this.id() ?? ''));
@@ -1143,10 +1171,11 @@ export class LiveAlertsPage {
     }
   }
   /**
-   * FI-35: the open or standby centers with places left in the audience's barangays (every barangay for the whole
-   * municipality), open ones and the roomiest first, for the "Go to" picker under What to do.
+   * FI-35: the centers with places left in the audience's barangays (every barangay for the whole municipality), the
+   * roomiest first. 28 Dec 2026: "Point residents to an open center" offered one on standby too, and residents would have
+   * stood before a closed door. Only open ones can be picked; those on standby are named apart, as not open yet.
    */
-  readonly openCentres = computed(() => {
+  private readonly nearCentres = computed(() => {
     const d = this.draft(),
       key = (s: string) =>
         s
@@ -1164,10 +1193,22 @@ export class LiveAlertsPage {
               .map(key),
           );
     return this.centres()
-      .filter((c) => (c.status === 'Open' || c.status === 'Standby') && c.left !== 0 && (!names || names.has(key(c.barangay))))
-      .sort((a, b) => (a.status === 'Open' ? 0 : 1) - (b.status === 'Open' ? 0 : 1) || (b.left ?? 0) - (a.left ?? 0))
-      .slice(0, 6);
+      .filter((c) => c.left !== 0 && (!names || names.has(key(c.barangay))))
+      .sort((a, b) => (b.left ?? 0) - (a.left ?? 0));
   });
+  readonly openCentres = computed(() =>
+    this.nearCentres()
+      .filter((c) => c.status === 'Open')
+      .slice(0, 6),
+  );
+  /** "Sample school, Tawad · Sample hall, Tawad": on standby, so nobody is sent there yet. */
+  readonly standbyCentres = computed(() =>
+    this.nearCentres()
+      .filter((c) => c.status === 'Standby')
+      .slice(0, 6)
+      .map((c) => c.name + (c.barangay ? ', ' + c.barangay : ''))
+      .join(' · '),
+  );
   /** Why the center just pressed was not added; gone once What to do is changed. */
   private readonly centreAsked = signal<{ why: string; text: string } | null>(null);
   readonly centreNote = computed(() => {
@@ -1753,7 +1794,11 @@ export class LiveAlertsPage {
       this.apply(r, SENT_WITH[kind]);
       this.notice.set(this.nextStep(kind, r));
       if (kind === 'save' && this.view === 'compose') this.savedDraft.set(r.advisory.id);
-      if (kind === 'followup') this.madeFollowup.set(true);
+      if (kind === 'followup') {
+        this.madeFollowup.set(true);
+        // It is saved and in the list below: a form still filled with it would make it a second time.
+        this.followupDraft.set(noFollowup());
+      }
       saved = r;
     } catch (e) {
       if (epoch === this.epoch) {
@@ -1799,7 +1844,7 @@ export class LiveAlertsPage {
    * Test matrix F2.5: a review the server answered with an approval (the reviewer may approve) says Approved.
    */
   nextStep(kind: string, r: AlertBundle) {
-    const missing = this.followupMissing(),
+    const missing = this.publishesFirst() ? [] : this.followupMissing(),
       open = !r.advisory.published_at && !this.isEnded(r.advisory.state),
       approved = open && (r.advisory.state === 'Approved' || (kind === 'approve' && r.approval_current));
     if ((kind === 'approve' || kind === 'review') && approved && missing.length)
@@ -1810,8 +1855,10 @@ export class LiveAlertsPage {
       return 'Review recorded, but it is not approved yet. ' + (this.actionReason('approve') || 'Approve it again.');
     if (kind === 'publish' && (r.advisory.publication?.recipient_count ?? r.audience.known_registered_eligible) === 0)
       return 'Published. No residents in this audience can receive it yet. See Coverage & outreach.';
+    const todo = this.followupTodo().map((n) => n.name);
+    if (kind === 'followup' && todo.length) return `Follow-up created. Still to do: a follow-up for ${todo.join(', ')}.`;
     // FI-37: the follow-up that was the last one needed says publishing is next.
-    if (kind === 'followup' && !r.advisory.published_at && !this.isEnded(r.advisory.state) && !missing.length)
+    if (kind === 'followup' && !this.publishesFirst() && !r.advisory.published_at && !this.isEnded(r.advisory.state) && !missing.length)
       return 'Follow-up created. No other follow-up is needed before publishing.';
     // WA2 (25 Dec 2026): publishing ends no other advisory, so the person who published reads which ones residents still see.
     const old = this.replacing(),
@@ -2372,17 +2419,20 @@ export class LiveAlertsPage {
    * Final run (11 Dec 2026): start a follow-up for a community that needs one for the current wording. An open follow-up
    * set there for an earlier wording fills the form (owner, finding, action, a due date not yet past), since the server
    * can't carry it over; it is created only when Create is pressed.
+   * Owner (28 Dec 2026): without an earlier one it comes filled in too: who isn't reached, what to do, due today. The
+   * signed-in person is suggested as its owner when they can be (`loadOwners`). Everything can be changed.
    */
   addFollowupFor(communityId: string) {
-    const earlier = this.followupNeeds().find((n) => n.id === communityId)?.earlier ?? null,
+    const need = this.followupNeeds().find((n) => n.id === communityId),
+      earlier = need?.earlier ?? null,
       today = manilaDay(this.now());
     this.followupError.set('');
     this.followupDraft.set({
       community_id: communityId,
       owner_person_id: earlier?.owner_person_id ?? '',
-      finding: earlier?.finding ?? '',
-      action: earlier?.action ?? '',
-      due_on: earlier && earlier.due_on >= today ? earlier.due_on : '',
+      finding: earlier?.finding ?? (need ? `The advisory can’t reach ${people(need.residents)} in ${need.name}.` : ''),
+      action: earlier?.action ?? 'Tell them in person, through the barangay.',
+      due_on: earlier && earlier.due_on >= today ? earlier.due_on : today,
     });
     void this.loadOwners(communityId).then(() => {
       const owner = this.followupDraft().owner_person_id;
@@ -2390,6 +2440,18 @@ export class LiveAlertsPage {
         this.followupDraft.update((x) => ({ ...x, owner_person_id: '' }));
     });
     this.host.nativeElement.querySelector<HTMLElement>('select[name="followup-community"]')?.focus();
+  }
+  /**
+   * Owner (28 Dec 2026): "Create the follow-up" on the advisory's page and in the list names the community
+   * (`?step=Follow-up&for=<id>`), so the form is filled in when it opens. Nothing typed is replaced, and one that somebody
+   * created meanwhile says so.
+   */
+  private startFollowup() {
+    if (this.view !== 'coverage' || !this.followupFor || !this.permission('Manage advisory followup')) return;
+    if (this.followupTodo().some((n) => n.id === this.followupFor)) {
+      if (!this.followupDraft().community_id) this.addFollowupFor(this.followupFor);
+    } else if (this.bundle()?.advisory.state === 'Published' && this.tasks().some((t) => t.community_id === this.followupFor))
+      this.notice.set(`The follow-up for ${this.communityName(this.followupFor)} was created already. It is in the list below.`);
   }
   /** Why outreach and new follow-ups no longer apply on Coverage, or '' while they do. */
   coverageClosed() {

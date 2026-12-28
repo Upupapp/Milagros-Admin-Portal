@@ -532,6 +532,14 @@ input.auto {
 .fneed p {
   margin: 0;
 }
+/* Each community still to do on Coverage: its words, and the button at the end of the same line. */
+.ftodo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
 
 /* The title row of an advisory's pages (boards AdvSum-A, AdvRev-B, Push-B, AHist-A): an icon tile, the title and its section. */
 .crow {
@@ -1605,6 +1613,10 @@ input.switch:disabled {
 .ocpick .chint {
   color: var(--muted);
   font-size: var(--fs-sm);
+}
+/* The centers on standby: a line of their own under the ones that can be picked. */
+.ocpick .oclater {
+  flex: 1 0 100%;
 }
 /* FI-35: right after publishing, the next steps (send now, back to the disaster) under "Published". */
 .rvnext {

@@ -5,7 +5,7 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { AlertBundle, AlertDelivery, AlertSmsNeeds, AlertTask, AlertsApi, emptyAlertContent } from '../../core/alerts-api';
-import { dateTime } from '../../core/dates';
+import { dateTime, manilaDay } from '../../core/dates';
 import { LiveAlertsPage, joinDraft } from './alerts-live';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
@@ -2593,6 +2593,108 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
     expect(page.error()).toContain('Before publishing, add a follow-up');
   });
 
+  describe('Owner (28 Dec 2026): publish first, follow up after', () => {
+    const todo = [{ community_id: 'c1', residents: 14 }];
+    const listed = () => ({ owners: vi.fn().mockResolvedValue({ items: [{ person_id: 'staff', display_name: 'MDRRMO Staff 1' }] }) });
+
+    it('a server that names the follow-ups still to do lets Publish through, and the confirmation says what comes after', async () => {
+      const { page, el, fixture } = await open('review', live('Approved', { followup_needed: todo }));
+      expect(el.querySelector('#followup-needed')).toBeNull();
+      expect(el.querySelector('#publish-reason')).toBeNull();
+      const publish = el.querySelector<HTMLButtonElement>('.rvside .rvbtn')!;
+      expect([text(publish), publish.disabled]).toEqual(['Publish', false]);
+      expect(page.nextStep('approve', page.bundle()!)).toBe('Approved. You can publish it now.');
+      publish.click();
+      fixture.detectChanges();
+      expect(page.ask()).toBe('publish');
+      expect(text(el.querySelector('app-confirm-dialog'))).toContain(
+        'After publishing, a follow-up is still to do for the residents it can’t reach in Sample creekside.',
+      );
+    });
+
+    it('once published, the page says whom to tell, with one button to the follow-up of that community', async () => {
+      const { el } = await open('review', live('Published', { followup_needed: todo }));
+      const box = el.querySelector('#followup-todo')!;
+      expect(text(box)).toContain('Still to do');
+      expect(text(box)).toContain('Tell the 14 residents this advisory can’t reach in Sample creekside.');
+      expect(box.querySelector('a')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/coverage/a?step=Follow-up&for=c1');
+      expect(text(box.querySelector('a'))).toContain('Create the follow-up');
+    });
+
+    it('someone who can’t create one reads who does, with no button that leads nowhere', async () => {
+      const { el } = await open('review', live('Published', { followup_needed: todo }), ['View']);
+      const box = el.querySelector('#followup-todo')!;
+      expect(box.querySelector('a, button')).toBeNull();
+      expect(text(box)).toContain('Someone who manages follow-ups creates it in Coverage & outreach.');
+    });
+
+    it('nothing is left to do: no box; an older server, which sends no list, shows none either', async () => {
+      const none = await open('review', live('Published', { followup_needed: [] }));
+      expect(none.el.querySelector('#followup-todo')).toBeNull();
+      TestBed.resetTestingModule();
+      const older = await open('review', live('Published'));
+      expect(older.el.querySelector('#followup-todo')).toBeNull();
+    });
+
+    it('the link opens the follow-up filled in: community, owner, finding, action and today; creating it takes the box away', async () => {
+      const followup = vi.fn().mockResolvedValue(live('Published', { followup_needed: [] }));
+      const { page, el, api, fixture } = await open(
+        'coverage',
+        live('Published', { followup_needed: todo }),
+        undefined,
+        { step: 'Follow-up', for: 'c1' },
+        { ...listed(), followup },
+      );
+      await until(
+        () => page.followupDraft().owner_person_id === 'staff',
+        () => fixture.detectChanges(),
+      );
+      const today = manilaDay(page.now());
+      expect(page.followupDraft()).toEqual({
+        community_id: 'c1',
+        owner_person_id: 'staff',
+        finding: 'The advisory can’t reach 14 residents in Sample creekside.',
+        action: 'Tell them in person, through the barangay.',
+        due_on: today,
+      });
+      expect(page.followupProblems()).toEqual([]);
+      expect(text(el.querySelector('#followup-todo'))).toContain('Filled in under Follow-up');
+      // Filled in by the page, not typed: leaving it asks nothing.
+      expect(page.typed.dirty()).toBe(false);
+      api.get.mockResolvedValue(live('Published', { followup_needed: [] }));
+      Array.from(el.querySelectorAll('button'))
+        .find((b) => text(b) === 'Create the follow-up')!
+        .click();
+      await until(
+        () => !page.writing() && !page.busy() && !el.querySelector('#followup-todo'),
+        () => fixture.detectChanges(),
+      );
+      expect(followup.mock.calls[0][1]).toMatchObject({ community_id: 'c1', owner_person_id: 'staff', due_on: today });
+      expect(page.notice()).toBe('Follow-up created.');
+      // The form is empty again, so a second press can't create it twice.
+      expect(page.followupDraft().community_id).toBe('');
+    });
+
+    it('opened from anywhere else, Coverage names what is still to do above its steps and fills the form in on a press', async () => {
+      const { page, el, fixture } = await open('coverage', live('Published', { followup_needed: todo }), undefined, {}, listed());
+      expect(page.followupDraft().community_id).toBe('');
+      const box = el.querySelector('#followup-todo')!;
+      box.querySelector('button')!.click();
+      await until(
+        () => page.ownersFor() === 'c1',
+        () => fixture.detectChanges(),
+      );
+      expect(page.followupDraft()).toMatchObject({ community_id: 'c1', owner_person_id: 'staff' });
+      expect(el.querySelector('app-page-parts .steps .on')!.textContent).toContain('Follow-up');
+    });
+
+    it('a follow-up somebody created meanwhile is not offered again: the page says it is in the list', async () => {
+      const { page } = await open('coverage', live('Published', { followup_needed: [] }), undefined, { step: 'Follow-up', for: 'c1' });
+      expect(page.followupDraft().community_id).toBe('');
+      expect(page.notice()).toBe('The follow-up for Sample creekside was created already. It is in the list below.');
+    });
+  });
+
   it('F2.19: a published advisory offers Withdraw or replace beside it, opening the section at its reason', async () => {
     const { page, el, fixture } = await open('review', live('Published'));
     const btn = Array.from(el.querySelectorAll<HTMLButtonElement>('.rvside button')).find((b) => text(b) === 'Withdraw or replace')!;
@@ -2626,7 +2728,13 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
       { id: 'e4', name: 'Sample closed hall', barangay: 'Tawad', status: 'Closed', left: 50 },
       { id: 'e5', name: 'Sample far hall', barangay: 'Bacolod', status: 'Open', left: 50 },
     ]);
-    expect(page.openCentres().map((c) => c.id)).toEqual(['e1', 'e2']);
+    // 28 Dec 2026: one on standby can't be picked (residents would stand before a closed door); it is named apart.
+    expect(page.openCentres().map((c) => c.id)).toEqual(['e1']);
+    fixture.detectChanges();
+    const picker = () => el.querySelector('.ocpick')!;
+    expect(Array.from(picker().querySelectorAll('button')).map(text)).toEqual(['Sample covered court, Tawad · 40 places left']);
+    expect(text(picker())).toContain('Point residents to an open center:');
+    expect(text(picker().querySelector('.oclater'))).toBe('Not open yet: Sample school, Tawad');
     page.addCentre(page.openCentres()[0]);
     expect(page.centreNote()).toBe('');
     page.addCentre(page.openCentres()[0]);
@@ -2639,6 +2747,11 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
     expect(page.draft().protective_action).toBe('x'.repeat(1990));
     fixture.detectChanges();
     expect(text(el.querySelector('.ocpick [role=status]')!)).toBe('What to do has no room left. Shorten it, then press the center again.');
+    page.centres.update((all) => all.filter((c) => c.status !== 'Open'));
+    fixture.detectChanges();
+    expect(picker().querySelector('button')).toBeNull();
+    expect(text(picker())).toContain('No center is open here yet.');
+    expect(text(picker())).toContain('Not open yet: Sample school, Tawad');
   });
 
   it('matrix S S2.75: a published advisory offers Write its replacement, also where nothing can replace it yet', async () => {
