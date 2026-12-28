@@ -118,8 +118,6 @@ export interface Area {
   /** Barangay-scoped on the server: a barangay filter is offered within the person's scope. */
   scoped?: boolean;
   search?: boolean;
-  /** The server counts after the chosen status, so its other counts read 0: the page keeps the earlier ones. */
-  countsFollowStatus?: boolean;
   /**
    * The server sends the whole list and ignores the search and the status tab (Help & FAQ, owner 18 Dec 2026), so the
    * portal narrows the loaded list itself. The name is searched with these labelled texts; when only a text holds the
@@ -1088,7 +1086,6 @@ export const AREAS: Record<string, Area> = {
     scoped: true,
     search: true,
     statuses: ['All', 'Active', 'Suspended', 'Expired'],
-    countsFollowStatus: true,
     name: (x) => s(x['number']) + ' · ' + s(x['holder_name']),
     columns: [
       { label: 'Resident no.', keys: ['number'], value: (x) => s(x['number']) },

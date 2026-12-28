@@ -236,7 +236,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
       <app-confirm-dialog [title]="full.title" confirmLabel="" cancelLabel="OK" (cancel)="allMade.set(null)"><p>{{ full.body }}</p></app-confirm-dialog>
     }
     @if (acting(); as ac) {
-      <app-confirm-dialog [title]="ac.a.label + ': ' + (area.name(ac.x) || area.noun)" [confirmLabel]="ac.a.label" [danger]="!!ac.a.danger" [busy]="busy()" [disabled]="askMissing().length > 0" (confirm)="run(ac.x, ac.a)" (cancel)="acting.set(null)">
+      <app-confirm-dialog [title]="ac.a.label + ': ' + (area.name(ac.x) || area.noun)" [confirmLabel]="ac.a.label" [danger]="!!ac.a.danger" [busy]="busy()" [disabled]="askMissing().length > 0" [hintId]="askMissing().length ? 'ask-still' : ''" (confirm)="run(ac.x, ac.a)" (cancel)="closeAsk()">
         <p>{{ confirmText(ac.x, ac.a) }}</p>
         @for (f of ac.a.ask ?? []; track f.key) {
           <label class="field full">{{ f.label }}@if (f.required) {<span class="req-mark" aria-hidden="true">*</span>}
@@ -246,6 +246,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
             @if (tooShort(f)) { <span class="muted hint">Write at least {{ f.min }} characters.</span> }
           </label>
         }
+        @if (askMissing().length) { <p id="ask-still" class="muted hint" role="status">{{ stillNeeded() }}</p> }
       </app-confirm-dialog>
     }
   `,
@@ -423,6 +424,20 @@ export class LiveContentBoard {
   protected readonly panelBoxed = computed(() => !!this.area.openInBox && !!this.picked() && !this.editing());
   /** The form is open in the box over the page. */
   protected readonly boxed = computed(() => !!this.area.formInBox && !!this.editing());
+  /** Cancel or Escape on a question box: what was typed there (a reason) is not thrown away without asking. */
+  protected closeAsk() {
+    const typed = (this.acting()?.a.ask ?? []).some((f) => f.type !== 'select' && this.askStr(f).trim() !== '');
+    if (!typed || confirm('Close and discard what you typed?')) this.acting.set(null);
+  }
+  /** Why the box's button is grey: the answers still missing, by their own labels. */
+  protected stillNeeded() {
+    const list = (this.acting()?.a.ask ?? []).filter((f) => this.askMissing().includes(f.label));
+    const one = (f: Field) =>
+      (f.label.endsWith('?') ? `your answer to “${f.label}”` : f.label.toLowerCase()) +
+      ((f.min ?? 0) > 1 && f.type !== 'select' && f.type !== 'number' ? ` (at least ${f.min} characters)` : '');
+    return 'Still needed: ' + list.map(one).join(', ') + '.';
+  }
+
   /** What the form held when it was opened. */
   private opened = '';
   /** Escape: not while the picture or the record is being sent, and it asks before typed text or a new picture goes. */
@@ -532,13 +547,13 @@ export class LiveContentBoard {
       this.readAt.set(new Date().toISOString());
       const served = r.counts ? this.countsOf(r.counts) : null;
       this.countsServed = !!served;
+      // The server counts every choice, whichever one is chosen, so its numbers replace the old ones after each change.
       // Tabs the server sends no count for (advisories, privacy requests, FAQ drafts): counted when the full list is here.
       if (this.area.statuses && (this.area.localSearch || (this.status() === 'All' && !this.q().trim())) && !r.next_cursor) {
         const c: Record<string, number> = {};
         for (const st of this.area.statuses) if (st !== 'All') c[st] = rows.filter((x) => x.status === st).length;
         this.counts.set({ ...c, ...served });
-        this.countedFor = '';
-      } else if (served) this.counts.set(this.narrowed(served));
+      } else if (served) this.counts.set(served);
       const p = this.picked();
       if (p) this.picked.set(rows.find((x) => x.id === p.id) ?? null);
       const dl = this.deepLink;
@@ -606,24 +621,6 @@ export class LiveContentBoard {
   /** This record's row, as it is now. */
   private putRow(x: ContentItem) {
     this.items.update((all) => all.map((y) => (y.id === x.id ? { ...y, ...x } : y)));
-  }
-
-  /** The search the counts of the other choices belong to. */
-  private countedFor = '';
-  /**
-   * Where the server counts after the chosen status, every other choice would read 0 ("Active · 0" beside 3 active IDs,
-   * 27 Dec 2026): only the chosen one's number is new. Without a count for this search the others show no number.
-   */
-  private narrowed(served: Record<string, number>): Record<string, number> {
-    const q = this.q().trim(),
-      st = this.status();
-    if (!this.area.countsFollowStatus || st === 'All') {
-      this.countedFor = q;
-      return served;
-    }
-    const next = { ...(this.countedFor === q ? this.counts() : {}), [st]: served[st] };
-    this.countedFor = q;
-    return next;
   }
 
   /** Server counts keyed by status (lower or title case) → the filter labels, with All as the sum. */
@@ -1038,7 +1035,7 @@ export class LiveContentBoard {
       if (!current()) return;
       this.picked.set(fresh);
       this.notice.set(this.doneText(a, x));
-      this.toasts.success(this.doneText(a, x));
+      this.say(x.id, this.doneText(a, x));
       said = true;
     } catch (e) {
       if (!current()) return;
@@ -1079,8 +1076,14 @@ export class LiveContentBoard {
       // 26 Dec 2026: another tab or a search pressed while the report was read again left every button here grey until the
       // page was opened anew, and nothing said that the reply was sent.
       this.busy.set(false);
-      if (sent && !said && actor === this.access.signedIn() && person === this.access.current()) this.toasts.success(this.doneText(a, x));
+      if (sent && !said && actor === this.access.signedIn() && person === this.access.current()) this.say(x.id, this.doneText(a, x));
     }
+  }
+
+  /** The message about one record: it takes the place of the one before it about the same record. */
+  private say(id: string, done: string) {
+    const shown = this.toasts.success(done);
+    if (id) this.toasts.about(this.area.key + ':' + id, shown);
   }
 
   /** The version the person saw, sent as `expected_version` (v1.1.3); incident moves carry their own. */
@@ -1110,7 +1113,7 @@ export class LiveContentBoard {
       }
       this.picked.set(saved ? (this.items().find((x) => x.id === saved.id) ?? (saved.id ? saved : null)) : null);
       this.notice.set(done);
-      this.toasts.success(done);
+      this.say(saved?.id || seen.id, done);
     } catch (e) {
       this.acting.set(null);
       if (e instanceof StaleError || isConflict(e)) {

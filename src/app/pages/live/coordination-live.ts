@@ -1293,7 +1293,7 @@ export class LiveCoordinationPage {
           : staffOnly
             ? ' Only staff see it now.'
             : ' Out of the app until it is verified and put back.';
-      this.toasts.success((this.doneWords[action] ?? 'Contact saved.') + out);
+      this.toasts.about('contact:' + receipt.entity_id, this.toasts.success((this.doneWords[action] ?? 'Contact saved.') + out));
       try {
         const current = await this.api.get(receipt.entity_id, this.controller?.signal);
         if (g === this.generation) {

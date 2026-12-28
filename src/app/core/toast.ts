@@ -39,6 +39,7 @@ export class Toasts {
   private readonly timers = new Map<number, Timer>();
   private readonly holds = new Set<string>();
   private readonly shown = signal<Toast[]>([]);
+  private readonly latest = new Map<string, number>();
   /** Oldest first, so the newest sits at the bottom of the stack. */
   readonly list = this.shown.asReadonly();
 
@@ -65,6 +66,16 @@ export class Toasts {
     this.timers.set(id, { left: action ? TOAST_ACTION_MS : TOAST_MS[tone], started: 0, handle: null });
     if (!this.holds.size) this.run(id);
     return id;
+  }
+
+  /**
+   * A newer result about the same record takes the older message's place, so "The ID is suspended" never stands beside
+   * "The ID is valid again". Messages about other records stay. `id` is what `success()` or `show()` gave back.
+   */
+  about(record: string, id: number) {
+    const old = this.latest.get(record);
+    if (old && old !== id) this.dismiss(old);
+    if (id) this.latest.set(record, id);
   }
 
   dismiss(id: number) {

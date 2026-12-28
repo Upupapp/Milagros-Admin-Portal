@@ -865,7 +865,7 @@ describe('A4 content pages from the server (API mode)', () => {
     expect(ui.text()).not.toContain('Current report read');
   });
 
-  it('Resident IDs: a chosen status keeps the numbers of the other choices, though the server counts only the chosen one', async () => {
+  it('Resident IDs: after a suspension every choice has its new number, also the ones not opened; the box says what is missing', async () => {
     const card = (n: number, status: string) => ({
       id: 'card-' + n,
       version: 1,
@@ -877,24 +877,38 @@ describe('A4 content pages from the server (API mode)', () => {
       valid_until: '2029-01-01',
       issued_at: '2026-01-01T00:00:00Z',
     });
-    const cards = [card(1, 'Active'), card(2, 'Active'), card(3, 'Suspended')];
+    const cards = [card(1, 'Active'), card(2, 'Active')];
     api.on((c) => {
+      if (c.path === '/staff/resident-ids/card-1/suspend' && c.method === 'POST') {
+        cards[0] = { ...cards[0], status: 'Suspended', version: 2 };
+        return { status: 200, body: cards[0] };
+      }
+      if (c.path === '/staff/resident-ids/card-1' && c.method === 'GET') return { status: 200, body: cards[0] };
       if (c.path !== '/staff/resident-ids' || c.method !== 'GET') return undefined;
       const status = new URLSearchParams(c.search).get('status');
       const items = cards.filter((x) => !status || x.status === status);
-      const n = (st: string) => items.filter((x) => x.status === st).length;
+      const n = (st: string) => cards.filter((x) => x.status === st).length;
       return {
         status: 200,
         body: { items, counts: { Active: n('Active'), Suspended: n('Suspended'), Expired: n('Expired') }, next_cursor: null },
       };
     }, true);
-    const { settle, text, click } = await open('sa', '/digital-id/resident-ids');
+    const { settle, text, click, type, find } = await open('sa', '/digital-id/resident-ids');
     await settle(() => text().includes('Active · 2'));
-    click('Suspended · 1');
-    await settle(() => !text().includes('MM-RES-2024-9301') && text().includes('MM-RES-2024-9303'));
-    expect(text()).toContain('Active · 2');
-    expect(text()).toContain('Suspended · 1');
-    expect(text()).not.toContain('Active · 0');
+    click('Active · 2');
+    await settle(() => text().includes('MM-RES-2024-9301'));
+    click('MM-RES-2024-9301');
+    click('Suspend');
+    expect(text()).toContain('Still needed: your answer to “Why is it suspended?” (at least 5 characters).');
+    expect(find('Suspend', '[role=alertdialog] button')!.hasAttribute('disabled')).toBe(true);
+    type('Why is it suspended?', 'Reported lost by the holder.');
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    click('Cancel', '[role=alertdialog] button');
+    expect(ask).toHaveBeenCalledWith('Close and discard what you typed?');
+    expect(text()).toContain('Why is it suspended?');
+    ask.mockRestore();
+    click('Suspend', '[role=alertdialog] button');
+    await settle(() => text().includes('Suspended · 1') && text().includes('Active · 1'));
   });
 
   // The older-app incident board moved to its own register and record page (Sakuna v2 §2): incident-register.spec.ts.
