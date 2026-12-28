@@ -4809,13 +4809,15 @@ export class LiveCommandPage {
       }));
     if (key === 'severity') this.severityPicked.set(true);
   }
-  /** The "Some details need fixing" message is already listed above the step's button, so the top of the page skips it. */
+  /**
+   * The "Some details need fixing" message is already listed above the step's button, so the top of the page skips it. Also once
+   * the last one is filled in (28 Dec 2026): the old list then jumped to the top and asked for what stood in the boxes.
+   */
   errorShownInline() {
     const e = this.error();
     return (
       e.startsWith('Some details need fixing.') &&
-      ((this.view === 'validate' && this.verifyTried() && this.stillNeeded().length > 0) ||
-        (this.view === 'dispatch' && this.dispatchTried() && this.dispatchProblems().length > 0))
+      ((this.view === 'validate' && this.verifyTried()) || (this.view === 'dispatch' && this.dispatchTried()))
     );
   }
   /** Set after a save was refused for missing details, so the list shows above the button. */

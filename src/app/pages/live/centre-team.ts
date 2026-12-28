@@ -40,8 +40,8 @@ const COMES_BACK_WITHIN = 30 * 60_000;
       <ul>
         @for (r of rows(); track r.does) {
           <li>
-            @if (r.name) { <span class="avatar tone-brand-soft" aria-hidden="true">{{ r.initials }}</span> }
-            <span class="t"><b>{{ r.name || 'No one yet' }}</b><span>{{ r.does }}{{ r.role ? ' · ' + r.role : '' }}</span>@if (r.blind) { <span class="blind">{{ r.blind }}</span> } @if (r.needs && t.can_assign) { <span class="blind">{{ r.needs }}</span> }</span>
+            <span class="avatar tone-brand-soft" aria-hidden="true">{{ r.initials || '?' }}</span>
+            <span class="t"><b>{{ r.name || 'No one yet' }}</b><span>{{ r.does }}{{ r.role ? ' · ' + r.role : '' }}</span><span>{{ r.work }}</span>@if (r.blind) { <span class="blind">{{ r.blind }}</span> } @if (r.needs && t.can_assign) { <span class="blind">{{ r.needs }}</span> }</span>
           </li>
         }
       </ul>
@@ -97,10 +97,10 @@ const COMES_BACK_WITHIN = 30 * 60_000;
     .dlg h2 { font-size: var(--fs-xl); color: var(--ink); }
     .fine { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
     ul { list-style: none; margin: 0; padding: 0; }
-    li { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) 0; border-top: 1px solid var(--line); }
-    li:first-child { border-top: 0; padding-top: 0; }
-    /* No dead space: beside the taller Inside card, the manager and the approver share the card's height. */
-    :host > ul { flex: 1; display: flex; flex-direction: column; } :host > ul > li { flex: 1; }
+    li { display: flex; align-items: center; gap: var(--s-3); }
+    /* No dead space: beside a taller card the manager and the approver share the card's height, each on its own tile. */
+    :host > ul { flex: 1; display: flex; flex-direction: column; gap: var(--s-2); }
+    :host > ul > li { flex: 1; padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--brand-wash); }
     .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); overflow-wrap: anywhere; }
     .t b { font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
     .t > span { font-size: var(--fs-sm); color: var(--muted); }
@@ -166,8 +166,9 @@ export class CentreTeam {
     const t = this.team(),
       // The server's name for someone whose account is turned off or deleted: saving them again gives nothing.
       gone = (list: RTeam['managers']) => list.length > 0 && list.every((p) => p.name === 'Account turned off'),
-      row = (does: string, list: RTeam['managers'], lacks: string) => ({
+      row = (does: string, work: string, list: RTeam['managers'], lacks: string) => ({
         does,
+        work,
         name: list.map((p) => p.name).join(', '),
         role: list.length === 1 ? list[0].role : '',
         initials: list.length ? initialsOf(list[0].name) : '',
@@ -179,8 +180,13 @@ export class CentreTeam {
             : '',
       });
     return [
-      row('Sends for approval', t?.managers ?? [], 'Has no Center configuration access.'),
-      row('Approves', t?.approvers ?? [], 'Has no notification bell.'),
+      row(
+        'Sends for approval',
+        'Sends the rooms and what people need, and again after a change.',
+        t?.managers ?? [],
+        'Has no Center configuration access.',
+      ),
+      row('Approves', 'Checks what was sent, then approves it or asks for changes.', t?.approvers ?? [], 'Has no notification bell.'),
     ];
   });
   protected readonly managers = computed(() => this.choices('can_manage'));

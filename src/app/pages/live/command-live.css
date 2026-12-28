@@ -1270,6 +1270,12 @@ textarea.growing {
 .group > .seg {
   align-self: flex-start;
 }
+/* Decision and Severity are four short choices: on a narrow screen they go on a second line instead of out of sight. */
+@media (max-width: 720px) {
+  .tv .seg {
+    flex-wrap: wrap;
+  }
+}
 .seg button {
   font: inherit;
   font-size: var(--fs-sm);
@@ -2527,6 +2533,40 @@ textarea.growing {
 }
 .shiftlist tr.bad td {
   background: var(--rose-50);
+}
+/* 28 Dec 2026: on a phone the last two ticks stood outside the screen. Each team is its name, with its three ticks under it. */
+@media (max-width: 560px) {
+  .shiftlist {
+    min-width: 0;
+  }
+  .shiftlist thead {
+    display: none;
+  }
+  .shiftlist tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+    gap: var(--s-2);
+    padding: var(--s-3) 0;
+    border-top: 1px solid var(--line);
+  }
+  .shiftlist tbody td {
+    padding: 0;
+    border-top: 0;
+  }
+  .shiftlist tbody td:first-child {
+    grid-column: 1 / -1;
+  }
+  .shiftlist td[data-label] {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: var(--s-1);
+  }
+  .shiftlist td[data-label]::before {
+    content: attr(data-label);
+    font-size: var(--fs-xs);
+  }
 }
 /* DR-17 (24 Dec 2026): how long a queue row has waited; half an hour or more reads in gold. */
 .blist .wait.late {

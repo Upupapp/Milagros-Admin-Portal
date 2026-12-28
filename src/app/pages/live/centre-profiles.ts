@@ -384,6 +384,11 @@ const NEVER_READ = { profile: '', inside: '', setup: '', team: '', teams: '' };
     .cmgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 26rem); gap: var(--s-5); margin-top: var(--s-3); }
     .cmgrid > .stack { min-width: 0; gap: var(--s-3); }
     @media (max-width: 1180px) { .cnext { order: 1; } .cmgrid { grid-template-columns: minmax(0, 1fr); } }
+    /* Below the boxes the steps stand side by side over the whole width; one under the other left half of the card empty. */
+    @media (min-width: 701px) and (max-width: 1180px) {
+      .cnext .slist { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+      .cnext .slist li { flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); }
+    }
     /* What a center still needs first, across the top of its page. */
     .nextbar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-4); padding: var(--s-3) var(--s-4); background: var(--brand-50); }
     .nextbar .stext b { font-weight: 600; }`,
@@ -490,8 +495,8 @@ const NEVER_READ = { profile: '', inside: '', setup: '', team: '', teams: '' };
     .rstat.info { background: var(--sky-50); } .rstat.info b { color: var(--sky-700); }
     .rstat.warn { background: var(--gold-50); } .rstat.warn b, .rstat.warn .blist span { color: var(--gold-800); }
     .rstat b { font-weight: 500; }
-    .rsrow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-1) var(--s-2); }
-    .rst { flex: 1 1 14rem; display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; } .rst > span { color: var(--muted); }
+    .rsrow { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-1) var(--s-2); }
+    .rsub { color: var(--muted); }
     .rlinks { flex: none; display: flex; gap: var(--s-1); }
     .rlinks a.linkish { display: inline-flex; align-items: center; text-decoration: none; }
     .blist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s-0); }
@@ -525,7 +530,7 @@ const NEVER_READ = { profile: '', inside: '', setup: '', team: '', teams: '' };
     .srow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
     .check { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-md); }
     .check input { width: 1.25rem; height: 1.25rem; accent-color: var(--brand); margin: 0; flex: none; }
-    @media (max-width: 600px) { .rn4, .snav { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rsrow { flex-direction: column; align-items: flex-start; } .rst { flex: none; } }`,
+    @media (max-width: 600px) { .rn4, .snav { grid-template-columns: repeat(2, minmax(0, 1fr)); } }`,
   ],
 })
 export class LiveCentreProfiles {
@@ -1907,7 +1912,8 @@ export class LiveCentreProfiles {
    * a contradiction (owner, 16 Dec 2026). Otherwise it says what Setup is and what is missing.
    */
   approvalNote() {
-    if (approvalCounts(this.readiness())) return '';
+    // Sent, or sent back: somebody is there to approve it, so "who may approve isn’t set" was untrue (28 Dec 2026).
+    if (approvalCounts(this.readiness()) || ['submitted', 'changes'].includes(this.readyState())) return '';
     const reasons = this.setupView()?.approval.reasons ?? ['approver_policy_unset', 'source_authority_unverified'];
     const who = reasons.includes('approver_policy_unset') || reasons.includes('approval_policy_unset'),
       source = reasons.includes('source_authority_unverified');
