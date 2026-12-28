@@ -269,7 +269,7 @@ const FAQ_GROUPS: FaqGroup[] = [
           'Uploading or sharing a profile does not verify its coordinates, confirm safe admission, establish usable capacity, or approve admission, safety or navigation. Facilities and services are reported by staff, not independently verified or certified: "not confirmed" stays unknown, and a service reported unavailable is a gap, not a measure of capacity.',
           'The manager written in the profile is the contact person at the center. Who sends the center for approval, and who approves it, are staff accounts chosen under Manager and approver on the center’s page.',
         ],
-        where: 'Center profiles,Upload center profiles, Centers, Center configuration',
+        where: 'Center profiles, Upload center profiles, Centers, Center configuration',
       },
       {
         id: 'readiness-config',

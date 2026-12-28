@@ -343,6 +343,15 @@ describe('FI-29 Waiting for me', () => {
     for (const gone of ['Sample Center B', 'IR-2026-0104', 'Sample Lopez family']) expect(text).not.toContain(gone);
   });
 
+  it('28 Dec 2026: readiness to approve says whether check-in waits for it, or goes on with the last approval', async () => {
+    const a = apis(),
+      asRead = a.readiness.get;
+    expect((await renderList(undefined, a)).el.textContent).toContain('Sent for your approval · check-in waits for it');
+    TestBed.resetTestingModule();
+    a.readiness.get = vi.fn(async (id: string) => ({ ...(await asRead(id)), applicability: { available: true, reasons: [] } })) as never;
+    expect((await renderList(undefined, a)).el.textContent).toContain('Sent for your approval · check-in goes on meanwhile');
+  });
+
   it('26 Dec 2026: a family on its way to the thirtieth of one’s centers is listed too, and nothing says that more are coming', async () => {
     const a = apis(),
       ids = Array.from({ length: 30 }, (_, i) => 'c' + (i + 1)),

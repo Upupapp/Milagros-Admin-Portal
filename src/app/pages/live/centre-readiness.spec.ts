@@ -277,6 +277,45 @@ describe('normal center readiness boundaries', () => {
     fixture?.destroy();
     sessionStorage.clear();
   });
+  describe('28 Dec 2026: a newer version while check-in is open', () => {
+    /** A draft at a center that takes people in; a family came in since it was saved, so who is inside differs. */
+    const open = (over: Partial<RView> = {}): RView => {
+      const d = saved();
+      d.applicability = { ...d.applicability, available: true, reasons: [] };
+      d.basis!.basis_hash = 'basis-two';
+      return { ...d, ...over };
+    };
+    const inForce = { approved_at: stamp, expires: null, centre_limit: 80, setup_changed: false, rooms: [] };
+    async function on(d: RView) {
+      api.get.mockResolvedValue(d);
+      await mount();
+      await vi.waitFor(() => expect(page.detail()).not.toBeNull());
+      page.reviewed.set({ material: structuredClone(d.declaration!.material!), basis: 'x', version: 1, materialVersion: 1 });
+    }
+    it('a newer server: check-in goes on meanwhile, and a family that came in doesn’t ask for the draft again', async () => {
+      const d = open({ in_force: inForce });
+      await on(d);
+      expect(page.newerNote()).toContain('Check-in goes on with what was approved');
+      expect(page.submitBlock(d)).toBe('');
+      // A changed profile or setup does.
+      d.basis!.source_hash = 'another-source';
+      expect(page.submitBlock(d)).toContain('Save it again, then send it.');
+    });
+    it('today’s server: saving a draft is said to stop check-in, and a changed count asks for the draft again', async () => {
+      const d = open();
+      await on(d);
+      expect(page.newerNote()).toContain('Saving a draft here ends this approval: check-in stops');
+      expect(page.submitBlock(d)).toContain('Save it again, then send it.');
+    });
+    it('a room marked not accessible is no longer ready for people who need help', async () => {
+      await on(saved());
+      expect(page.draft().rooms[0].assisted).toBe('yes');
+      page.room(room, 'accessible', 'no');
+      expect(page.draft().rooms[0]).toMatchObject({ accessible: 'no', assisted: 'no' });
+      page.room(room, 'assisted', 'yes');
+      expect(page.draft().rooms[0].assisted).toBe('no');
+    });
+  });
   it('N24, N25: typed material asks before it is lost, and a refused list keeps it for when the center opens again', async () => {
     await mount();
     await vi.waitFor(() => expect(page.detail()).not.toBeNull());
