@@ -78,7 +78,7 @@ const NEED_THREE = 'Fill in the name, e-mail and phone first.';
         @if (recordProblem()) { <p class="note bad" role="alert">{{ recordProblem() }}</p> }
         <div class="wrap acts">
           <button type="button" class="btn primary" [disabled]="busy() || missing().length > 0" (click)="record()">{{ busy() ? 'Saving…' : 'Record request' }}</button>
-          <button type="button" class="btn" [disabled]="busy()" (click)="recording.set(false)">Cancel</button>
+          <button type="button" class="btn" [disabled]="busy()" (click)="closeRecord()">Cancel</button>
           @if (openId(); as open) { <button type="button" class="btn" [disabled]="busy()" (click)="show(open)">Open that request</button> }
         </div>
       </div>
@@ -299,6 +299,10 @@ export class PrivacyTools {
     }
   }
 
+  /** Cancel: typed details are not thrown away without asking. */
+  protected closeRecord() {
+    if (!this.details().trim() || confirm('Close and discard what you typed?')) this.recording.set(false);
+  }
   /** Opens the form empty, with the focus on its title. */
   start() {
     if (!this.canRecord()) return;

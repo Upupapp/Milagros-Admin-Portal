@@ -424,6 +424,10 @@ export class LiveDuplicates {
   scoreWidth(score: number) {
     return Math.max(0, Math.min(100, Number(score) || 0));
   }
+  /** Cancel or Escape on the question: a typed reason is not thrown away without asking. */
+  closeAsk() {
+    if (!this.reason().trim() || confirm('Close and discard what you typed?')) this.asking.set(null);
+  }
   prepare(action: Decision) {
     const d = this.detail();
     if (!d || !this.mayAct() || (action === 'reopen' ? !d.can_reopen || d.status !== 'settled' : d.status !== 'open')) return;
