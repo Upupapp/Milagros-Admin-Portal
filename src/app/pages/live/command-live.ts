@@ -4795,7 +4795,7 @@ export class LiveCommandPage {
   // says something else ("I compared it with the other report"), which nobody confirmed yet.
   setTriage<K extends keyof CommandTriage>(key: K, value: CommandTriage[K]) {
     const was = this.triage().decision;
-    if (key === 'decision' && value !== was && !(was === '' && value === 'validate')) this.setChecked(false, true);
+    if (key === 'decision' && value !== was && (was || value !== 'validate')) this.setChecked(false, true);
     this.triage.update((t) => ({ ...t, [key]: value, ...(key === 'decision' && value !== 'duplicate' ? { duplicate_of: null } : {}) }));
     if (key === 'decision' && value !== 'duplicate') this.dupRef.set('');
     // Owner (16 Dec 2026): Validate needs at least one need; choosing it starts one from the report's type and people,
