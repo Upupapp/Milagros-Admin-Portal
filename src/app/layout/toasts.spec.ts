@@ -235,4 +235,13 @@ describe('toasts', () => {
     const again = render();
     expect(again.el.classList.contains('still')).toBe(false);
   });
+
+  it('a newer message about the same record takes the older one’s place; other records keep theirs (28 Dec 2026)', () => {
+    const { f, el, toasts } = render();
+    toasts.about('ids:1', toasts.success('The ID is suspended.'));
+    toasts.about('ids:2', toasts.success('Another ID is suspended.'));
+    toasts.about('ids:1', toasts.success('The ID is valid again.'));
+    f.detectChanges();
+    expect(texts(el)).toEqual(['Another ID is suspended.', 'The ID is valid again.']);
+  });
 });
