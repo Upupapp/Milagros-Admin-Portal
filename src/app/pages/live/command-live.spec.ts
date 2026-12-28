@@ -967,6 +967,7 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
   });
   it('keeps the four review boxes when a capability requirement is added, changed or removed, or a triage choice changes', () => {
     const { page } = setup('validate');
+    page.setTriage('decision', 'validate');
     ticked(page);
     page.addNeed('triage');
     page.setNeed('triage', 0, 'quantity', 2);
@@ -1673,8 +1674,10 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     };
     page.selectedResources.set([]);
     page.resources.set([{ ...boat, readiness_current: true, reason: 'maintenance', resource: { ...boat.resource, readiness } }] as never);
-    fixture.detectChanges();
-    expect(part()!.querySelector<HTMLInputElement>('article.team input')!.disabled).toBe(true);
+    await until(
+      () => part()!.querySelector<HTMLInputElement>('article.team input')!.disabled,
+      () => fixture.detectChanges(),
+    );
     expect(part()!.querySelector('article.team')!.textContent).toContain('Recorded as being repaired');
   });
   it('Inc-A: after a save the page shows one bar with its Reload', async () => {
