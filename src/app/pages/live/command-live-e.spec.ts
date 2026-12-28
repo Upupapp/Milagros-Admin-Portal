@@ -1928,7 +1928,15 @@ describe('Check and send on one step', () => {
     expect(dispatch).toHaveBeenCalledTimes(step === 'dispatch' ? 1 : 0);
     expect(navigate).toHaveBeenLastCalledWith([PAGES, 'dispatch', 'case-1']);
     expect(TestBed.inject(DispatchDrafts).take('staff', 'case-1')).toMatchObject({
-      resources: [{ resource_id: 'a', quantity: 1 }],
+      // Named, with who said it is ready while that isn't saved: the next step can't tick a team without a check.
+      resources: [
+        {
+          resource_id: 'a',
+          quantity: 1,
+          name: 'Sample Team A',
+          ...(step === 'readiness' ? { source: 'Sample: team lead, by radio' } : {}),
+        },
+      ],
       instructions: 'Sample: bring the rubber boat.',
       lead: 'p1',
     });
@@ -1936,6 +1944,104 @@ describe('Check and send on one step', () => {
     expect(note.kind).toBe('not-sent');
     expect(note.text).toContain('Report IR-2026-0101 is checked and saved, but the team isn’t sent yet.');
     expect(note.text).toContain('changed');
+    expect(note.text.includes('Check the team below, then send it.')).toBe(step === 'dispatch');
+  });
+  it('28 Dec 2026: the team chosen here is named on Send a team, its check opens with who said it is ready, and saving it ticks the team', async () => {
+    const { page, navigate } = await open([rescue('a')]);
+    ready(page);
+    await page.verify();
+    await until(() => navigate.mock.calls.length > 0);
+    const kept = TestBed.inject(DispatchDrafts).peek('staff', 'case-1')!;
+    expect(kept.resources).toEqual([{ resource_id: 'a', quantity: 1, name: 'Sample Team A', source: 'Sample: team lead, by radio' }]);
+    TestBed.resetTestingModule();
+    const s = await loaded(setup('dispatch'));
+    const answered = {
+      state: 'available',
+      source: 'Sample: team lead, by radio',
+      checked_at: '2026-12-28T00:00:00Z',
+      expires_at: '2126-12-28T00:00:00Z',
+    };
+    const now = rescue('a', READY, { version: 5, readiness: answered });
+    Object.assign(s.api, {
+      getResource: vi.fn().mockResolvedValue(now),
+      resourceHistory: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    });
+    TestBed.inject(DispatchDrafts).keep(kept);
+    s.api.resources.mockResolvedValue({ items: [rescue('a'), rescue('b', READY)], next_cursor: null });
+    s.page['applyCase'](checked);
+    s.page['restoreDispatchDraft']('case-1');
+    await s.page.loadResources();
+    expect(s.page.selectedResources()).toEqual([]);
+    expect(s.page.keptLines()).toEqual([
+      'You chose Sample Team A. It has no check since it was added, changed or came back. Save its readiness check below; the team is then ticked.',
+    ]);
+    expect(s.page.checkingTeam()).toBe('a');
+    expect(s.page.readiness().source).toBe('Sample: team lead, by radio');
+    for (const k of ['roster_checked', 'equipment_checked', 'comms_checked'] as const) s.page.setReadiness(k, true);
+    s.api.readiness.mockResolvedValue(now.resource);
+    s.api.resources.mockResolvedValue({ items: [now, rescue('b', READY)], next_cursor: null });
+    await s.page.saveResource(true);
+    expect(s.api.readiness.mock.calls[0][1].readiness.source).toBe('Sample: team lead, by radio');
+    await until(() => s.page.selectedResources().length === 1);
+    expect(s.page.selectedResources()).toEqual([{ resource_id: 'a', expected_version: 5, quantity: 1 }]);
+    expect(s.page.keptLines()).toEqual([]);
+  });
+  it('28 Dec 2026: a chosen team that went out or left the list is said by name; ticking another one ends it', async () => {
+    const s = await loaded(setup('dispatch'));
+    s.page['applyCase'](checked);
+    const away = rescue('a', { allocated_to: [{ incident_id: 'other', reference: 'IR-2026-0003' }] }, { reserved_quantity: 1 });
+    s.api.resources.mockResolvedValue({ items: [away, rescue('b', READY)], next_cursor: null });
+    s.page['restoreSelection'] = [
+      { resource_id: 'a', quantity: 1 },
+      { resource_id: 'gone', quantity: 1, name: 'Sample Team G' },
+    ];
+    await s.page.loadResources();
+    expect(s.page.keptLines()).toEqual([
+      'You chose Sample Team A. On another incident: IR-2026-0003, so it can’t go. Choose another team.',
+      'You chose Sample Team G. It isn’t on this list now. Choose a team below.',
+    ]);
+    expect(s.page.checkingTeam()).toBeNull();
+    s.page.selectResource(s.page.resources()[1], true);
+    expect(s.page.keptLines()).toEqual([]);
+  });
+  it('28 Dec 2026: another decision asks for the tick again, as it then says something else', async () => {
+    const { page } = await open([rescue('a')]);
+    ready(page);
+    expect(page.checkedAll()).toBe(true);
+    page.setTriage('decision', 'duplicate');
+    page.setDupRef('IR-2026-0010');
+    expect(page.checkedWords()).toBe('I compared it with the other report');
+    expect(page.checkedAll()).toBe(false);
+    expect(page.stillNeeded()).toContain('I compared it with the other report: tick this box.');
+    page.setChecked(true);
+    expect(page.checkedAll()).toBe(true);
+    page.setTriage('decision', 'validate');
+    expect(page.checkedAll()).toBe(false);
+    expect(page.suitability()).toBe(false);
+    // The same answer pressed again changes nothing.
+    page.setChecked(true);
+    page.setTriage('decision', 'validate');
+    expect(page.checkedAll()).toBe(true);
+  });
+  it('28 Dec 2026: a team that can’t be ticked says why, and an old check says what it recorded', async () => {
+    const off = (state: string, expires_at: string) => ({
+      readiness: { state, source: 'Sample: mechanic', checked_at: '2026-12-24T00:00:00Z', expires_at },
+    });
+    const repaired = rescue('a', { readiness_current: true, reason: 'maintenance' }, off('maintenance', '2126-12-25T00:00:00Z')),
+      ranOut = rescue('b', { reason: 'readiness_missing_or_expired' }, off('unavailable', '2026-12-25T00:00:00Z')),
+      changed = rescue('c', { reason: 'readiness_dependency_changed' }, off('available', '2126-12-25T00:00:00Z'));
+    const { page } = await open([repaired, ranOut, changed, rescue('d', READY)]);
+    expect(page.tickable(repaired)).toBe(false);
+    expect(page.teamWhy(repaired)).toMatch(
+      /^Recorded as being repaired: .+, confirmed by Sample: mechanic\. Once it is ready, check it again on its own page\.$/,
+    );
+    expect(page.teamWhy(ranOut)).toMatch(
+      /^Its check ran out .+\. It was recorded as not available: .+, confirmed by Sample: mechanic\. Ask before you send it\.$/,
+    );
+    expect(page.teamWhy(changed)).toBe('Its people or barangays changed since its last check.');
+    expect(page.teamWhy(page.resources()[3])).toBe('');
+    // Being repaired is not "out on another incident".
+    expect(page.fitAway()).toBe(0);
   });
   it('no answer to the sending: the report counts as saved, and Send the same again sends only the team', async () => {
     const { page, api, dispatch, navigate } = await open([rescue('a')]);

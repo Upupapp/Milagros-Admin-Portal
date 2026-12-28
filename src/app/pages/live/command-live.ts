@@ -105,7 +105,7 @@ import { dateTime, dayLabel, dayTime, fmtDate, manilaDay, ManilaPipe, shownFrom,
 import { Toasts } from '../../core/toast';
 import { PHASE_LABELS, RESIDENT_PHASE, incidentState, noTeamOutcome, residentView } from '../../core/status';
 import { InfoTip } from '../info-tip';
-import { DispatchDrafts } from '../../core/dispatch-draft';
+import { DispatchDrafts, KeptTeam } from '../../core/dispatch-draft';
 import { CommandSavedNotes } from '../../core/command-saved-note';
 import { fileSize, fileType } from '../../core/files-api';
 import { plural } from '../../core/overview';
@@ -529,6 +529,12 @@ interface SendPlan {
 }
 /** The kind of the note Send a team opens with when the report was saved and its team was not sent. */
 const NOT_SENT = 'not-sent';
+/** Why a team's readiness check no longer counts, as the server names it, in words. */
+const STALE_WHY: Record<string, string> = {
+  readiness_dependency_changed: 'Its people or barangays changed since its last check.',
+  readiness_checks_missing: 'Its last check wasn’t complete.',
+  canonical_readiness_dependency_unavailable: 'Someone on it can’t be sent any more. Open the team and correct its people first.',
+};
 /** At most this many pages of a barangay's teams are read for the check page. */
 const TEAM_PAGES = 8;
 /** The teams that fit, shown before "Show more teams". */
@@ -746,7 +752,7 @@ export class LiveCommandPage {
   readonly showFiles = signal(this.route.snapshot.queryParamMap?.get('files') === '1');
   private readonly drafts = inject(DispatchDrafts);
   /** Selections from a kept dispatch draft, applied once the team list has loaded. */
-  private restoreSelection: { resource_id: string; quantity: number }[] | null = null;
+  private restoreSelection: KeptTeam[] | null = null;
   /** The incident whose Dispatch screen opened this resource page ("Check readiness"), so it can lead back there. */
   readonly fromIncident: string | null = this.route.snapshot.queryParamMap?.get('from') ?? null;
   /** History, teams sent, handover and (on Dispatch) the team list are still loading after the incident opened. */
@@ -1172,7 +1178,24 @@ export class LiveCommandPage {
         ? 'The readiness check expired ' + this.time(c.expires_at) + '. Check readiness again before the next dispatch.'
         : 'Check readiness again before the next dispatch.';
     }
-    return r.reason ? this.w(r.reason) : r.readiness_current ? 'Ready' : 'Not checked';
+    return r.reason ? (STALE_WHY[r.reason] ?? this.w(r.reason)) : r.readiness_current ? 'Ready' : 'Not checked';
+  }
+  /**
+   * Why a team can't go now, or what its last check said when that ran out, for its card; '' for a team that can go. A team
+   * recorded as being repaired read only "Can't go now", and once that check ran out only "Needs a quick check".
+   */
+  teamWhy(r: CommandResourceBundle): string {
+    const c = r.resource.readiness,
+      off = c?.state === 'maintenance' ? 'being repaired' : c?.state === 'unavailable' ? 'not available' : '',
+      said = c && off ? `${off}: ${this.time(c.checked_at)}${c.source ? ', confirmed by ' + c.source : ''}` : '';
+    if (r.readiness_current) {
+      if (this.freeNow(r) >= 1) return '';
+      return off ? `Recorded as ${said}. Once it is ready, check it again on its own page.` : 'All of it is out now.';
+    }
+    if (!c) return 'It has no check since it was added, changed or came back.';
+    const why =
+      Date.parse(c.expires_at) <= this.serverClock.near() ? 'Its check ran out ' + this.time(c.expires_at) + '.' : this.readinessWord(r);
+    return why + (off ? ` It was recorded as ${said}. Ask before you send it.` : '');
   }
   /** E2E (10 Dec 2026): "allocated:<id>" and "released:<id>" in words; the incident's reference when the server sends it. */
   resourceHistoryWord(h: ResourceHistory): string {
@@ -1208,7 +1231,7 @@ export class LiveCommandPage {
         person: this.access.current().id,
         incident: i.id,
         ref: i.ref,
-        resources: this.selectedResources().map((s) => ({ resource_id: s.resource_id, quantity: s.quantity })),
+        resources: this.chosenTeams(),
         lead: this.dispatchLead(),
         instructions: this.dispatchInstructions(),
         destination: this.destination(),
@@ -3526,6 +3549,7 @@ export class LiveCommandPage {
     this.plan = null;
     this.teamsUnread.set('');
     this.quickChecks.set({});
+    this.keptTeams.set([]);
     this.checking.set(false);
     this.meanwhile.set('');
     this.readPending();
@@ -3947,6 +3971,7 @@ export class LiveCommandPage {
     this.triage.set(this.triageOf(b));
     this.severityPicked.set(false);
     this.quickChecks.set({});
+    this.keptTeams.set([]);
     this.moreFit.set(false);
     this.teamsUnread.set('');
     this.verifyTried.set(false);
@@ -4109,7 +4134,9 @@ export class LiveCommandPage {
   readonly checkingTeam = signal<string | null>(null);
   openCheck(r: CommandResourceBundle) {
     this.applyResource(r.resource, r);
-    this.readiness.update((d) => ({ ...d, state: 'available' }));
+    // Who said it is ready was written on Check the report already.
+    const source = this.keptTeams().find((k) => k.resource_id === r.resource.id)?.source;
+    this.readiness.update((d) => ({ ...d, state: 'available', ...(source ? { source } : {}) }));
     this.checkingTeam.set(r.resource.id);
   }
   closeCheck() {
@@ -4128,6 +4155,58 @@ export class LiveCommandPage {
     this.formTouched = true;
     this.typed.touch();
   }
+  /**
+   * Teams chosen before this step opened that can't be ticked yet: they need a check, went out or left the list. They were
+   * dropped without a word, under a note that said to press Send.
+   */
+  readonly keptTeams = signal<KeptTeam[]>([]);
+  private readonly keptWaiting = computed(() => this.keptTeams().filter((k) => !this.resourceSelected(k.resource_id)));
+  /** One line for each: which team, why it isn't ticked, and what to do. */
+  readonly keptLines = computed(() =>
+    this.keptWaiting().map((k) => {
+      const r = this.resources().find((x) => x.resource.id === k.resource_id),
+        chosen = 'You chose ' + (r?.resource.name || k.name || 'a team') + '. ';
+      // The list can have more pages: it is only said to be missing once all of them were read.
+      if (!r)
+        return (
+          chosen +
+          (this.resourceCursor()
+            ? 'It is further down the list: press Load more resources.'
+            : 'It isn’t on this list now. Choose a team below.')
+        );
+      const away = this.busyElsewhere(r);
+      if (away) return chosen + away + ', so it can’t go. Choose another team.';
+      if (!r.readiness_current)
+        return (
+          chosen +
+          this.teamWhy(r) +
+          (r.reason === 'canonical_readiness_dependency_unavailable'
+            ? ''
+            : this.canCheckShift()
+              ? ' Save its readiness check below; the team is then ticked.'
+              : ' Ask staff who cover the whole municipality to check it, or choose another team.')
+        );
+      return chosen + (this.teamWhy(r) ? this.teamWhy(r) + ' Choose another team.' : 'It is ready now: tick it below.');
+    }),
+  );
+  /** A chosen team's card has to be in sight: the group of teams that need a check is open. */
+  readonly keptStale = computed(() => {
+    const ids = new Set(this.keptWaiting().map((k) => k.resource_id));
+    return this.staleTeams().find((r) => ids.has(r.resource.id)) ?? null;
+  });
+  private openKeptCheck() {
+    const r = this.keptStale();
+    if (r && this.view === 'dispatch' && this.canCheckShift()) this.openCheck(r);
+  }
+  /** The teams chosen, for the next step or a newer copy of the report: ticked ones, and those that wait to be ticked. */
+  private chosenTeams(): KeptTeam[] {
+    const ticked = this.selectedResources().map((s) => {
+      const r = this.resources().find((x) => x.resource.id === s.resource_id),
+        source = r && !r.readiness_current ? this.quickCheck(s.resource_id).source.trim() : '';
+      return { resource_id: s.resource_id, quantity: s.quantity, ...(r ? { name: r.resource.name } : {}), ...(source ? { source } : {}) };
+    });
+    return [...ticked, ...this.keptWaiting()];
+  }
   /** The kept draft's teams, once the list has loaded: each one still ready and free, at most as many as are free. */
   private applyKeptSelection() {
     const kept = this.restoreSelection;
@@ -4143,6 +4222,9 @@ export class LiveCommandPage {
     for (const { r } of rows) void this.resolveRoster(r);
     if (this.dispatchLead() && !this.dispatchLeads().includes(this.dispatchLead())) this.dispatchLead.set('');
     this.defaultLead();
+    // On Check the report the teams stand right there with their quick check, and saving says what is missing.
+    this.keptTeams.set(this.view === 'dispatch' ? kept.filter((k) => !rows.some((x) => x.r.resource.id === k.resource_id)) : []);
+    this.openKeptCheck();
   }
   /** Owner (17 Dec 2026): the team lead starts as the lead of the first team ticked (every team has one), not picked by hand. */
   private defaultLead() {
@@ -4709,8 +4791,11 @@ export class LiveCommandPage {
     }));
   }
   // The review boxes attest to the saved assessment, so triage choices and requirements keep them (Final-QA L-3);
-  // a change to the assessment itself (setFields) still clears them.
+  // a change to the assessment itself (setFields) still clears them, and so does another decision: the one tick then
+  // says something else ("I compared it with the other report"), which nobody confirmed yet.
   setTriage<K extends keyof CommandTriage>(key: K, value: CommandTriage[K]) {
+    const was = this.triage().decision;
+    if (key === 'decision' && value !== was && !(was === '' && value === 'validate')) this.setChecked(false, true);
     this.triage.update((t) => ({ ...t, [key]: value, ...(key === 'decision' && value !== 'duplicate' ? { duplicate_of: null } : {}) }));
     if (key === 'decision' && value !== 'duplicate') this.dupRef.set('');
     // Owner (16 Dec 2026): Validate needs at least one need; choosing it starts one from the report's type and people,
@@ -4801,14 +4886,13 @@ export class LiveCommandPage {
       (!this.sendsHere() || !this.selectedResources().length || this.suitability())
     );
   }
-  setChecked(on: boolean) {
-    const all = this.asksAllChecks();
+  setChecked(on: boolean, all = this.asksAllChecks()) {
     this.triage.update((t) => ({
       ...t,
       ...(all ? { location_reviewed: on, source_checked: on, needs_reviewed: on } : {}),
       duplicates_checked: on,
     }));
-    if (this.sendsHere()) this.suitability.set(on);
+    if (this.sendsHere() || !on) this.suitability.set(on);
   }
   /** What the list above the buttons names: with "Check and send the team" pressed, the team's part too. */
   stillNeeded(): string[] {
@@ -5010,7 +5094,7 @@ export class LiveCommandPage {
     this.moreFit() ? this.fitTeams() : this.fitTeams().filter((r, i) => i < FIT_SHOWN || !!this.resourceSelected(r.resource.id)),
   );
   /** Teams that could do it but are out on another incident. */
-  readonly fitAway = computed(() => this.inUseTeams().filter((r) => this.covers(r) > 0).length);
+  readonly fitAway = computed(() => this.inUseTeams().filter((r) => !!this.busyElsewhere(r) && this.covers(r) > 0).length);
   /** What "Check and send the team" still lacks for the team, in the form's order. */
   private sendMissing(): string[] {
     const picked = this.selectedResources(),
@@ -5162,7 +5246,12 @@ export class LiveCommandPage {
       person: this.access.current().id,
       incident: plan.incident,
       ref: plan.ref,
-      resources: plan.teams.map((t) => ({ resource_id: t.id, quantity: t.quantity })),
+      resources: plan.teams.map((t) => ({
+        resource_id: t.id,
+        quantity: t.quantity,
+        name: t.name,
+        ...(t.check ? { source: t.check } : {}),
+      })),
       lead: plan.lead,
       instructions: plan.instructions,
       destination: plan.destination,
@@ -5172,7 +5261,12 @@ export class LiveCommandPage {
       incident: plan.incident,
       kind: NOT_SENT,
       view: 'dispatch',
-      text: ['Report ' + plan.ref + ' is checked and saved, but the team isn’t sent yet.', why, 'Check the team below, then press Send.']
+      text: [
+        'Report ' + plan.ref + ' is checked and saved, but the team isn’t sent yet.',
+        why,
+        // A team that still needs its check is named on the page itself, with what to do (`keptLines`).
+        plan.teams.some((t) => t.check !== null) ? '' : 'Check the team below, then send it.',
+      ]
         .filter(Boolean)
         .join(' '),
     });
@@ -5190,6 +5284,9 @@ export class LiveCommandPage {
   }
   readonly notSent = NOT_SENT;
   selectResource(r: CommandResourceBundle, value: boolean) {
+    // Another team ticked instead: the one chosen before is not asked for any more.
+    if (!value) this.keptTeams.update((list) => list.filter((k) => k.resource_id !== r.resource.id));
+    else if (!this.keptTeams().some((k) => k.resource_id === r.resource.id)) this.keptTeams.set([]);
     this.selectedResources.update((rows) =>
       value
         ? [
@@ -5276,7 +5373,7 @@ export class LiveCommandPage {
     const where = this.inUseTeams().map((r) => this.busyElsewhere(r) ?? '');
     if (where.every((w) => w.startsWith('On another incident'))) return 'In use on other incidents';
     if (where.every((w) => w === 'Already sent to this incident')) return 'Already sent to this incident';
-    return 'In use';
+    return where.includes('') ? 'In use or not available' : 'In use';
   }
   readonly staleTeams = computed(() => this.resources().filter((r) => !r.readiness_current && !this.busyElsewhere(r)));
   staleNames() {
@@ -6557,7 +6654,7 @@ export class LiveCommandPage {
         decision: this.reviewDecision(),
         reason: this.reviewReason(),
         uploads: this.uploads(),
-        teams: this.selectedResources().map((s) => ({ resource_id: s.resource_id, quantity: s.quantity })),
+        teams: this.chosenTeams(),
         severityPicked: this.severityPicked(),
         quickChecks: this.quickChecks(),
       },
@@ -7528,7 +7625,13 @@ export class LiveCommandPage {
           await this.loadResources();
           const ready = this.resources().find((x) => x.resource.id === saved.id);
           if (ready && this.resourceSelected(saved.id)) this.keepSelectedVersion(saved.id, ready.resource.version);
-          else if (ready?.readiness_current && ready.available_quantity > 0) this.selectResource(ready, true);
+          else if (ready?.readiness_current && ready.available_quantity > 0) {
+            const many = this.keptTeams().find((k) => k.resource_id === saved.id)?.quantity ?? 1;
+            this.selectResource(ready, true);
+            if (many > 1) this.resourceQuantity(saved.id, Math.min(many, ready.available_quantity));
+            // The next chosen team that needs its check, if there is one.
+            this.openKeptCheck();
+          }
         }
       },
       (e) => {
