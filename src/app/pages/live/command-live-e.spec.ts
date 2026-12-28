@@ -8,11 +8,13 @@ import { ApiError } from '../../core/api-client';
 import { CommandApi, CommandBundle, CommandCase, CommandOverview, CommandResourceBundle, emptyCommandFields } from '../../core/command-api';
 import { DisastersApi } from '../../core/disasters-api';
 import { OfficeAccessApi } from '../../core/office-access-api';
+import { CommandSavedNotes } from '../../core/command-saved-note';
+import { DispatchDrafts } from '../../core/dispatch-draft';
 import { until } from '../../../testing/until';
 import { LiveCommandPage } from './command-live';
 import { emptyAdmissionDraft } from './command-admission';
 import { leaveCommandResource } from './command-leave';
-import { leaveTyped } from '../../core/typed-work';
+import { TypedKeep, leaveTyped } from '../../core/typed-work';
 import { routes } from '../../app.routes';
 import { apiMode } from '../../core/guards';
 
@@ -664,7 +666,7 @@ describe('Test matrix E and flow improvements on Command & response', () => {
   });
 
   describe('FI-17: teams checked for the shift in one go', () => {
-    it('ticks the teams that need a check, names what is missing, then saves each check', async () => {
+    it('starts with nothing ticked, names what is missing, then saves each check', async () => {
       const s = await loaded(setup('resources'));
       const reload = vi.spyOn(s.page, 'loadResources').mockResolvedValue();
       s.page.resources.set([
@@ -673,8 +675,11 @@ describe('Test matrix E and flow improvements on Command & response', () => {
         team('c', { reserved_quantity: 1 }, { available_quantity: 0 }),
       ]);
       s.page.openShift();
-      expect(s.page.shiftChosen().map((r) => r.resource.id)).toEqual(['a']);
+      // Nobody has to untick the teams they didn't check: with every barangay's teams listed that can be a dozen.
+      expect(s.page.shiftChosen()).toEqual([]);
+      expect(s.page.shiftMissing()).toEqual(['Tick at least one team', 'Who confirmed it']);
       expect(s.page.shiftOutNames()).toBe('Sample Team C');
+      s.page.setShift('a', 'on', true);
       await s.page.saveShift();
       expect(s.api.readiness).not.toHaveBeenCalled();
       expect(s.page.error()).toContain('Who confirmed it');
@@ -1095,6 +1100,26 @@ describe('Test matrix E and flow improvements on Command & response', () => {
         'About this team',
       ]);
     });
+    it('28 Dec 2026: one tick chooses all barangays or none, and says how many are chosen', async () => {
+      const s = await loaded(setup('resource-edit'));
+      expect(s.page.barangaysServed()).toBe(0);
+      s.page.toggleResourceBarangay('b2', true);
+      expect(s.page.barangaysServed()).toBe(1);
+      s.page.setAllBarangays(true);
+      expect(s.page.resourceFields().barangay_ids).toEqual(['b1', 'b2']);
+      expect(s.page.barangaysServed()).toBe(2);
+      s.page.setAllBarangays(false);
+      expect(s.page.resourceFields().barangay_ids).toEqual([]);
+      expect(s.page.resourceMissing().map((m) => m.key)).toContain('barangays');
+    });
+    it('28 Dec 2026: the staff list says who is on it; when the server can’t give it, a staff ID can still be typed', async () => {
+      const s = await loaded(setup('resource-edit'));
+      await until(() => s.page.staffListed());
+      expect(s.page.staffWhy()).toContain('Municipal Disaster Risk Reduction and Management Office for Command & response are listed.');
+      s.api.responders.mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'x'));
+      await s.page.loadStaffChoices();
+      expect(s.page.staffListed()).toBe(false);
+    });
     it('someone who covers one barangay gets it filled in', async () => {
       const s = await loaded(setup('resource-edit', ALL, { barangays: [BARANGAYS[1]] }));
       expect(s.page.resourceFields().barangay_ids).toEqual(['b2']);
@@ -1372,11 +1397,11 @@ describe('Edge cases N25 and N29 (25 Dec 2026): an incident’s step asks before
     expect(s.page.shiftOpen()).toBe(false);
     expect(s.page.shiftSource()).toBe('');
     await s.page.load();
-    // What was entered is over the check as it opens now: the teams that need a check are ticked.
+    // Only what was entered: team B was not touched, so it is not ticked.
     expect(s.page.shiftOpen()).toBe(true);
     expect(s.page.shiftSource()).toBe('Team leads, at the roll call');
     expect(s.page.shiftTick('a')).toEqual({ on: true, roster_checked: true, equipment_checked: false, comms_checked: false });
-    expect(s.page.shiftTick('b').on).toBe(true);
+    expect(s.page.shiftTick('b').on).toBe(false);
     expect(s.page.typed.dirty()).toBe(true);
     for (const id of ['a', 'b'])
       for (const k of ['roster_checked', 'equipment_checked', 'comms_checked'] as const) s.page.setShift(id, k, true);
@@ -1385,6 +1410,86 @@ describe('Edge cases N25 and N29 (25 Dec 2026): an incident’s step asks before
     expect(s.api.readiness).toHaveBeenCalledTimes(2);
     expect(s.page.shiftOpen()).toBe(false);
     expect(s.page.typed.dirty()).toBe(false);
+  });
+  describe('28 Dec 2026: Teams & assets on every barangay', () => {
+    type Rows = ReturnType<typeof team>[];
+    /** The server's two lists for one barangay (those that serve it, those that don't), in pages. */
+    const lists = (s: ReturnType<typeof setup>, serving: Rows[], other: Rows[]) =>
+      s.api.resources.mockImplementation(async (_b: string, cursor?: string, _s?: AbortSignal, area?: string) => {
+        const pages = area === 'other' ? other : serving,
+          at = Number(cursor ?? 0);
+        return { items: pages[at] ?? [], next_cursor: at + 1 < pages.length ? String(at + 1) : null };
+      });
+    const names = (s: ReturnType<typeof setup>) => s.page.resources().map((r) => r.resource.name);
+    it('opens on all teams, each once and by name, to the last page of both lists', async () => {
+      const s = setup('resources');
+      // A page can be empty and still have a next one.
+      lists(s, [[team('d')], [team('b')]], [[], [team('c'), team('b')], [team('a')]]);
+      await loaded(s);
+      expect(s.page.barangayId()).toBe('');
+      expect(s.page.allBarangays()).toBe(true);
+      expect(names(s)).toEqual(['Sample Team A', 'Sample Team B', 'Sample Team C', 'Sample Team D']);
+      expect(s.page.resourceCursor()).toBeNull();
+      expect(s.api.resources).toHaveBeenCalledTimes(5);
+    });
+    it('a cursor that repeats doesn’t read for ever', async () => {
+      const s = setup('resources');
+      s.api.resources.mockResolvedValue({ items: [team('a')], next_cursor: 'same' });
+      await loaded(s);
+      expect(names(s)).toEqual(['Sample Team A']);
+      expect(s.api.resources).toHaveBeenCalledTimes(4);
+    });
+    it('half a list is never shown as all: when the second list can’t be read the teams from before stay', async () => {
+      const s = setup('resources');
+      lists(s, [[team('a')]], [[team('b')]]);
+      await loaded(s);
+      s.api.resources.mockImplementation(async (_b: string, _c?: string, _s?: AbortSignal, area?: string) => {
+        if (area === 'other') throw new ApiError(503, 'UNAVAILABLE', 'x');
+        return { items: [team('a')], next_cursor: null };
+      });
+      await s.page.loadResources();
+      expect(names(s)).toEqual(['Sample Team A', 'Sample Team B']);
+      expect(s.page.error()).toContain('What you see is from');
+    });
+    it('one barangay lists its own teams, and All barangays brings everyone back', async () => {
+      const s = setup('resources');
+      lists(s, [[team('a')]], [[team('b')]]);
+      await loaded(s);
+      s.page.changeResourceBarangay('b1');
+      await until(() => !s.page.busy());
+      expect(names(s)).toEqual(['Sample Team A']);
+      s.page.changeResourceBarangay('');
+      await until(() => !s.page.busy());
+      expect(names(s)).toEqual(['Sample Team A', 'Sample Team B']);
+    });
+    it('someone with one barangay gets that one, with one read', async () => {
+      const s = setup('resources', ALL, { barangays: [BARANGAYS[1]] });
+      await loaded(s);
+      expect(s.page.barangayId()).toBe('b2');
+      expect(s.page.allBarangays()).toBe(false);
+      expect(s.api.resources).toHaveBeenCalledTimes(1);
+      expect(s.api.resources.mock.calls[0][3]).toBeUndefined();
+    });
+    it('the shift check takes the teams of every barangay, those that need a check first', async () => {
+      const s = setup('resources');
+      lists(s, [[team('a', {}, { readiness_current: true })]], [[team('b')]]);
+      await loaded(s);
+      s.page.openShift();
+      expect(s.page.shiftRows().map((r) => r.resource.id)).toEqual(['b', 'a']);
+      for (const k of ['roster_checked', 'equipment_checked', 'comms_checked'] as const) s.page.setShift('b', k, true);
+      s.page.shiftSource.set('Team leads, at the roll call');
+      s.api.readiness.mockResolvedValue({ id: 'b', version: 5 });
+      await s.page.saveShift();
+      expect(s.api.readiness.mock.calls.map((x) => x[0])).toEqual(['b']);
+      expect(s.page.shiftOpen()).toBe(false);
+    });
+    it('says which barangays a team serves, by name while they are few', async () => {
+      const s = await loaded(setup('resources'));
+      expect(s.page.servesShort(team('a'))).toBe('Tawad');
+      expect(s.page.servesShort(team('a', { barangay_ids: ['b1', 'b2'] }))).toBe('all barangays');
+      // One this person has no name for is counted, never shown as an id.
+      expect(s.page.servesShort(team('a', { barangay_ids: ['b2', 'b9'] }))).toBe('2 barangays');
+    });
   });
   it('P3-7 (26 Dec 2026): Reload resources that fails keeps the teams and says from when they are; another barangay’s never stand in', async () => {
     const s = await loaded(setup('resources')),
@@ -1663,5 +1768,291 @@ describe('Closure that could not be completed: who follows it up', () => {
       expect(s.page.typed.dirty()).toBe(true);
       TestBed.resetTestingModule();
     }
+  });
+});
+
+/**
+ * 28 Dec 2026: from a call to a team on its way took some twenty presses and eleven boxes over three pages. A report opens on
+ * the step that waits for the person, and Check the report checks it, records the team's quick check and sends the team in
+ * one press. What was saved is never sent again.
+ */
+describe('Check and send on one step', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+  const PAGES = '/sakuna/command-and-response';
+  const report = (over: Record<string, unknown> = {}) =>
+    bundle({
+      assessment: {
+        ...emptyCommandFields(),
+        type: 'flood',
+        title: 'Sample: family on a roof',
+        description: 'Sample: the water is still rising.',
+        reported_urgency: 'high',
+        people: 3,
+        location: { ...emptyCommandFields().location, description: 'Sample: Purok 2' },
+      },
+      ...over,
+    });
+  const needs = [{ capability: 'rescue', quantity: 3, unit: 'persons' }];
+  const checked = report({ version: 2, phase: 'validated', triage: { decision: 'validate', severity: 'high', requirements: needs } });
+  const sent = report({ version: 3, phase: 'dispatched', triage: { decision: 'validate', severity: 'high', requirements: needs } });
+  /** Set up for four people; without a current readiness check unless `status` says so. */
+  const rescue = (id: string, status: Record<string, unknown> = {}, over: Record<string, unknown> = {}) =>
+    team(id, { capabilities: [{ capability: 'rescue', quantity: 4, unit: 'persons' }], ...over }, { available_quantity: 0, ...status });
+  const READY = { readiness_current: true, available_quantity: 1 };
+  /** Check the report, marked a real request, with these teams read; who confirmed it and the note are filled in. */
+  const open = async (rows: CommandResourceBundle[], start = report()) => {
+    const s = await loaded(setup('validate')),
+      dispatch = vi.fn().mockResolvedValue(sent);
+    vi.spyOn(s.page, 'supporting').mockResolvedValue();
+    Object.assign(s.api, { dispatch });
+    s.api.resources.mockResolvedValue({ items: rows, next_cursor: null });
+    s.api.verify.mockResolvedValue(checked);
+    s.api.readiness.mockResolvedValue({ id: 'a', version: 5 });
+    s.page['applyCase'](start);
+    s.page.setTriage('decision', 'validate');
+    await until(
+      () => !!s.page.resourcesAt() || !!s.page.teamsUnread(),
+      () => s.fixture.detectChanges(),
+    );
+    s.page.setTriage('source', 'Sample: barangay tanod, by phone');
+    s.page.setTriage('notes', 'Sample: confirmed, three people.');
+    return { ...s, dispatch };
+  };
+  /** The team ticked, its quick check answered, and the one tick. */
+  const ready = (page: LiveCommandPage, id = 'a') => {
+    page.selectResource(
+      page.resources().find((r) => r.resource.id === id)!,
+      true,
+    );
+    page.setQuickCheck(id, { source: 'Sample: team lead, by radio', ready: true });
+    page.setChecked(true);
+  };
+
+  it('one press checks the report, records the team’s quick check and sends it, each on what the one before saved', async () => {
+    const { page, api, dispatch, navigate } = await open([rescue('a')]);
+    // The severity starts at what was reported, and says so until the person picks one.
+    expect(page.triage().severity).toBe('high');
+    expect(page.severityReported()).toBe(true);
+    page.selectResource(page.fitTeams()[0], true);
+    expect(page.dispatchInstructions()).toBe(
+      'Sample: family on a roof. Place: Sample: Purok 2. People: 3. They said: “Sample: the water is still rising.”',
+    );
+    await page.checkAndSend();
+    expect(api.verify).not.toHaveBeenCalled();
+    expect(page.stillNeeded()).toEqual([
+      'Sample Team A: who says it is ready and the tick that it is ready.',
+      'I checked the place, who reported it, what is needed, that it isn’t reported already and the team I send: tick this box.',
+    ]);
+    page.setQuickCheck('a', { source: 'Sample: team lead, by radio', ready: true });
+    page.setChecked(true);
+    expect(page.stillNeeded()).toEqual([]);
+    await page.checkAndSend();
+    expect(api.verify.mock.calls[0][1]).toMatchObject({
+      expected_version: 1,
+      triage: {
+        decision: 'validate',
+        severity: 'high',
+        location_reviewed: true,
+        source_checked: true,
+        needs_reviewed: true,
+        duplicates_checked: true,
+        requirements: needs,
+      },
+    });
+    expect(api.readiness).toHaveBeenCalledWith(
+      'a',
+      expect.objectContaining({
+        expected_version: 4,
+        readiness: expect.objectContaining({
+          state: 'available',
+          source: 'Sample: team lead, by radio',
+          roster_checked: true,
+          equipment_checked: true,
+          comms_checked: true,
+        }),
+      }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(
+      'case-1',
+      expect.objectContaining({
+        expected_version: 2,
+        resources: [{ resource_id: 'a', expected_version: 5, quantity: 1 }],
+        lead_person_id: 'p1',
+        proposed_destination: 'Sample: Purok 2',
+        suitability_attested: true,
+      }),
+    );
+    expect(navigate).toHaveBeenLastCalledWith([PAGES, 'response', 'case-1']);
+    expect(page.error()).toBe('');
+  });
+  it('a team that is ready needs no quick check: two requests, not three', async () => {
+    const { page, api, dispatch } = await open([rescue('a', READY)]);
+    page.selectResource(page.fitTeams()[0], true);
+    page.setChecked(true);
+    await page.checkAndSend();
+    expect(api.verify).toHaveBeenCalledTimes(1);
+    expect(api.readiness).not.toHaveBeenCalled();
+    expect(dispatch.mock.calls[0][1].resources).toEqual([{ resource_id: 'a', expected_version: 4, quantity: 1 }]);
+  });
+  it('the check refused: nothing else is sent, and everything stays on the page', async () => {
+    const { page, api, dispatch, navigate } = await open([rescue('a')]);
+    api.verify.mockRejectedValue(new ApiError(400, 'VALIDATION_FAILED', 'x'));
+    ready(page);
+    await page.checkAndSend();
+    expect(api.readiness).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(page.error()).not.toBe('');
+    expect(page.selectedResources()).toHaveLength(1);
+    expect(page.quickCheck('a').source).toBe('Sample: team lead, by radio');
+    // Pressed again once it can be saved: all three go.
+    api.verify.mockResolvedValue(checked);
+    await page.checkAndSend();
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    ['the team’s quick check', 'readiness'],
+    ['the team itself', 'dispatch'],
+  ])('%s refused: the report is saved, and Send a team opens with everything filled in and the reason', async (_what, step) => {
+    const { page, api, dispatch, navigate } = await open([rescue('a')]);
+    (step === 'readiness' ? api.readiness : dispatch).mockRejectedValue(new ApiError(409, 'VERSION_CONFLICT', 'changed'));
+    ready(page);
+    page.setDispatch('instructions', 'Sample: bring the rubber boat.');
+    page.setChecked(true);
+    await page.checkAndSend();
+    expect(api.verify).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledTimes(step === 'dispatch' ? 1 : 0);
+    expect(navigate).toHaveBeenLastCalledWith([PAGES, 'dispatch', 'case-1']);
+    expect(TestBed.inject(DispatchDrafts).take('staff', 'case-1')).toMatchObject({
+      resources: [{ resource_id: 'a', quantity: 1 }],
+      instructions: 'Sample: bring the rubber boat.',
+      lead: 'p1',
+    });
+    const note = TestBed.inject(CommandSavedNotes).on(page.actor(), 'case-1', 'dispatch')!;
+    expect(note.kind).toBe('not-sent');
+    expect(note.text).toContain('Report IR-2026-0101 is checked and saved, but the team isn’t sent yet.');
+    expect(note.text).toContain('changed');
+  });
+  it('no answer to the sending: the report counts as saved, and Send the same again sends only the team', async () => {
+    const { page, api, dispatch, navigate } = await open([rescue('a')]);
+    dispatch.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    ready(page);
+    await page.checkAndSend();
+    expect(page.pendingHere()).not.toBeNull();
+    expect(page.error()).toContain('Report IR-2026-0101 is checked and saved. It isn’t known yet whether the team was sent.');
+    expect(navigate).not.toHaveBeenCalled();
+    await page.retryPending();
+    expect(api.verify).toHaveBeenCalledTimes(1);
+    expect(api.readiness).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(dispatch.mock.calls[1]).toEqual(dispatch.mock.calls[0]);
+    expect(navigate).toHaveBeenLastCalledWith([PAGES, 'response', 'case-1']);
+  });
+  it('no answer to the check: sent again, the team follows by itself', async () => {
+    const { page, api, dispatch } = await open([rescue('a')]);
+    api.verify.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    ready(page);
+    await page.checkAndSend();
+    expect(api.readiness).not.toHaveBeenCalled();
+    await page.retryPending();
+    expect(api.verify.mock.calls[1]).toEqual(api.verify.mock.calls[0]);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+  it('Check only, send later saves the check alone; Send a team then opens with the instructions started from the report', async () => {
+    const { page, api, dispatch, navigate } = await open([rescue('a')]);
+    expect(page.verifyLabel()).toBe('Check only, send later');
+    page.setChecked(true);
+    await page.verify();
+    await until(() => navigate.mock.calls.length > 0);
+    expect(api.verify).toHaveBeenCalledTimes(1);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenLastCalledWith([PAGES, 'dispatch', 'case-1']);
+    // The page filled it in, so leaving Send a team without a change asks nothing.
+    const draft = TestBed.inject(DispatchDrafts).take('staff', 'case-1')!;
+    expect(draft.filled).toBe(true);
+    expect(draft.instructions).toContain('Sample: family on a roof.');
+  });
+  it('the teams that can do it stand first, to the last page; one that is out or can’t do it can’t be ticked', async () => {
+    const { page, api, current } = await open([]);
+    api.resources.mockReset();
+    api.resources
+      .mockResolvedValueOnce({ items: [rescue('a'), team('b', { capabilities: [] }, READY)], next_cursor: 'p2' })
+      .mockResolvedValueOnce({
+        items: [rescue('c', READY), rescue('d', READY, { reserved_quantity: 1 }), rescue('e', { ...READY, available_quantity: 0 })],
+        next_cursor: null,
+      });
+    await page.readTeamsHere();
+    expect(api.resources.mock.calls.map((c) => [c[0], c[1]])).toEqual([
+      ['b2', undefined],
+      ['b2', 'p2'],
+    ]);
+    expect(page.fitTeams().map((r) => r.resource.id)).toEqual(['c', 'd', 'a', 'e']);
+    expect(page.tickable(page.fitTeams().at(-1)!)).toBe(false);
+    // Someone who covers one barangay may not record a readiness check, so a team without one can't be ticked.
+    current.set(person(ALL, { scope: ['b2'] }));
+    expect(page.tickable(page.resources()[0])).toBe(false);
+  });
+  it('the teams can’t be read: it says so, and the report can still be checked', async () => {
+    const { page, api } = await open([]);
+    api.resources.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
+    await page.readTeamsHere();
+    expect(page.teamsUnread()).toContain("The server can't be reached");
+    expect(page.error()).toBe('');
+    page.setChecked(true);
+    await page.verify();
+    expect(api.verify).toHaveBeenCalledTimes(1);
+  });
+  it('a duplicate or a report nobody acts on is saved without a severity nobody chose', async () => {
+    const { page, api } = await open([]);
+    page.setTriage('decision', 'not_actionable');
+    expect(page.asksSeverity()).toBe(false);
+    expect(page.checkedWords()).toBe('I checked that it isn’t reported already');
+    page.setChecked(true);
+    await page.verify();
+    await until(() => api.verify.mock.calls.length === 1);
+    expect(api.verify.mock.calls[0][1].triage).toMatchObject({ decision: 'not_actionable', severity: 'unknown', location_reviewed: false });
+  });
+  it('someone else’s change in between: the teams, their quick check and the chosen severity come back with the rest', async () => {
+    const { page, fixture } = await open([rescue('a')]);
+    page.setTriage('severity', 'critical');
+    ready(page);
+    page.latest.set(report({ version: 2 }));
+    await page.keepMine();
+    await until(
+      () => page.selectedResources().length === 1,
+      () => fixture.detectChanges(),
+    );
+    expect(page.quickCheck('a')).toEqual({ source: 'Sample: team lead, by radio', ready: true });
+    expect(page.triage().severity).toBe('critical');
+    expect(page.severityReported()).toBe(false);
+    // The team was confirmed on the older copy, so the tick is asked again.
+    expect(page.checkedAll()).toBe(false);
+  });
+  it('a report opens on the step that waits for this person, not on “Continue”', async () => {
+    const s = await loaded(setup('incident')),
+      at = (over: Record<string, unknown> = {}) => s.page['turnStep'](report(over));
+    expect(at()).toBe('validate');
+    expect(at({ phase: 'validated' })).toBe('dispatch');
+    expect(at({ phase: 'responding' })).toBe('response');
+    // Who may approve is known only once the closure is read; a closed report has nothing to do.
+    expect(at({ phase: 'closure_review' })).toBeNull();
+    expect(at({ phase: 'closed' })).toBeNull();
+    // What was typed on the report before the page had to clear itself comes back there.
+    TestBed.inject(TypedKeep).put('staff', 'command:incident:case-1', []);
+    expect(at()).toBeNull();
+    TestBed.inject(TypedKeep).drop();
+    // "View" on step 1 and "View" at its files ask for the report itself.
+    const snapshot = TestBed.inject(ActivatedRoute).snapshot as unknown as { queryParamMap: unknown };
+    for (const asked of [{ view: 'report' }, { files: '1' }]) {
+      snapshot.queryParamMap = convertToParamMap(asked);
+      expect(at()).toBeNull();
+    }
+    snapshot.queryParamMap = convertToParamMap({});
+    s.current.set(person(['View']));
+    expect(at()).toBeNull();
   });
 });

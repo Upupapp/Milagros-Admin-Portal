@@ -39,7 +39,7 @@ describe('normal transfer transport', () => {
       query: { contract: 'S06-TRANSFER-1' },
       signal: undefined,
     });
-    const query: T.InboxQuery = { contract: 'S06-TRANSFER-1', centre_id: 'generated', state: 'in_transit', limit: 25, cursor: 'next' };
+    const query: T.InboxQuery = { contract: 'S06-TRANSFER-1', centre_id: 'generated', state: 'in_transit', limit: 20, cursor: 'next' };
     api.inbox(query);
     expect(get).toHaveBeenCalledWith('/staff/normal-transfer/receiving-inbox', { query, signal: undefined });
     TestBed.resetTestingModule();

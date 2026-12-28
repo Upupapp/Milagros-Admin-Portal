@@ -237,6 +237,13 @@ describe('R1: new reports are looked for while the officer has another tab in fr
   });
 });
 
+describe('28 Dec 2026: a report that waits for this person opens on its step', () => {
+  it('goes straight on, and Back does not return to the page in between', async () => {
+    const { navigate } = await render('incident');
+    expect(navigate).toHaveBeenCalledWith(['/sakuna/command-and-response', 'validate', 'a'], { replaceUrl: true });
+  });
+});
+
 describe('Browser test RG9b: a look-up the server refuses never empties the report', () => {
   const CHECK = 'Check the household on record';
   it('the household check is offered only to someone who may open Households', async () => {
@@ -681,12 +688,16 @@ describe('Review of the joined work: a hand-over that comes back, and the shift 
     const { el, page, tick } = await render('resources', { id: '', api: { resources } });
     const served = () => el.querySelector<HTMLSelectElement>('[aria-label="Barangay the teams serve"]')!;
     await until(() => !!served() && !served().disabled, tick);
+    // 28 Dec 2026: the list starts on every barangay, the first choice.
+    expect(Array.from(served().options).map((o) => o.textContent!.trim())).toEqual(['All barangays', 'Bacolod', 'Tawad']);
+    expect(served().selectedIndex).toBe(0);
+    expect(el.querySelector('.blist tbody')!.textContent).toContain('Serves Bacolod');
     button(el, 'Check teams for this shift')!.click();
     await until(() => page.shiftOpen() && served().disabled, tick);
     expect(el.querySelector('.shift')!.textContent).toContain('Save or close this check to choose another barangay.');
     button(el.querySelector('.shift')!, 'Close')!.click();
     await until(() => !page.shiftOpen() && !served().disabled, tick);
-    // Kept while signed out, and the list comes back on another barangay: its teams aren't there, so it stays closed.
+    // Kept while signed out, and its team is no longer on the list that comes back: it stays closed.
     page.openShift();
     page.setShift('t1', 'roster_checked', true);
     page.typed.touch();

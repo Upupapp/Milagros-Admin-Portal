@@ -104,7 +104,7 @@ export function gapWords(other: string, mine: string, call = false) {
           @for (x of shown(); track x.id) {
             <li>
               <span class="pd">
-                <a [routerLink]="route(x)" target="_blank" rel="noopener" [attr.aria-label]="'Open ' + x.ref + ' in a new tab'">{{ x.ref }}</a>
+                <a [routerLink]="route(x)" [queryParams]="{ view: 'report' }" target="_blank" rel="noopener" [attr.aria-label]="'Open ' + x.ref + ' in a new tab'">{{ x.ref }}</a>
                 · {{ typeLabel(x.type) }} · {{ x.title }}
                 <small>{{ gapWords(x.received_at) }} · {{ statusLabel(x) }}</small>
               </span>

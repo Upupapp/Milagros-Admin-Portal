@@ -11,6 +11,8 @@ export interface DispatchDraft {
   lead: string;
   instructions: string;
   destination: string;
+  /** Only what the page filled in from the report: nothing the person typed is in it, so leaving it asks nothing. */
+  filled?: boolean;
 }
 
 /**

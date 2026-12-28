@@ -1,3 +1,4 @@
+import { overLimit } from './server-limits';
 import { STAFF_ME } from './staff-me.fixtures';
 
 /** One call the portal made to the fake backend. */
@@ -65,6 +66,8 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
   let n = 0;
 
   const route: Handler = (c) => {
+    // As the real server: a page larger than it gives is refused, whatever a spec answers for that list.
+    if (c.method === 'GET' && overLimit(c.path, new URLSearchParams(c.search).get('limit'))) return envelope(400, 'VALIDATION_FAILED');
     for (const h of extra) {
       const r = h(c);
       if (r) return r;

@@ -1334,6 +1334,29 @@ textarea.growing {
   color: var(--brand-700);
   font-weight: 500;
 }
+/* One tick that names everything it stands for: a sentence, so it wraps inside a box instead of a pill. */
+.ichecked .chk.one {
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+}
+.ichecked .chk.one:has([aria-invalid='true']) {
+  border-color: var(--rose);
+}
+/* The severity's choices, with where the chosen one comes from beside them. */
+.sevcell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+}
+/* Check and send: who goes, inside the check's own form. */
+.sendpart.who {
+  margin: 0;
+  padding: var(--s-3) 0 0;
+}
+.sendpart.who > .linkbtn {
+  align-self: flex-start;
+}
 @media (max-width: 700px) {
   .tvrows {
     grid-template-columns: minmax(0, 1fr);
@@ -1669,9 +1692,11 @@ textarea.growing {
 .disp textarea[aria-invalid='true'] {
   border-color: var(--rose);
 }
+.tv .team:has(> .trow > input[aria-invalid='true']),
 .disp .team:has(> .trow > input[aria-invalid='true']) {
   border-color: var(--rose);
 }
+.tv label.check:has(> input[aria-invalid='true']),
 .disp label.check:has(> input[aria-invalid='true']) {
   color: var(--rose);
 }
@@ -2248,6 +2273,18 @@ textarea.growing {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   gap: var(--s-1) var(--s-3);
+}
+/* "All barangays" stands on its own line above the barangays. */
+.tbgrid .tball {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding-bottom: var(--s-2);
+  border-bottom: 1px solid var(--line);
+}
+.tball b {
+  font-weight: 500;
 }
 .tform {
   display: grid;

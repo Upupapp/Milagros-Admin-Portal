@@ -27,6 +27,8 @@ describe('FI-5: new reports are heard, and the urgent ones are on top', () => {
     expect(urgentCase(row('a', { urgency: 'critical', at: '2026-12-24T01:00:00Z' }))).toBe(true);
     expect(urgentCase(row('b', { urgency: 'critical', severity: 'moderate', at: '2026-12-24T01:00:00Z' }))).toBe(false);
     expect(urgentCase(row('c', { severity: 'critical', at: '2026-12-24T01:00:00Z' }))).toBe(true);
+    // Saved as needing more information without a rating: still what the caller said.
+    expect(urgentCase(row('f', { urgency: 'critical', severity: 'unknown', at: '2026-12-24T01:00:00Z' }))).toBe(true);
     expect(urgentCase(row('d', { type: 'sos', at: '2026-12-24T01:00:00Z' }))).toBe(true);
     // Already out with a team: no longer waiting, so not pushed to the top.
     expect(urgentCase(row('e', { type: 'sos', phase: 'dispatched', at: '2026-12-24T01:00:00Z' }))).toBe(false);

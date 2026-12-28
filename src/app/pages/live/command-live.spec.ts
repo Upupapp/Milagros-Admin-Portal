@@ -1010,7 +1010,7 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     page.verify();
     expect(execute).not.toHaveBeenCalled();
     expect(page.error()).toBe(
-      'Some details need fixing. Nothing was sent; your entries are kept. Severity: choose how serious it is. Who confirmed it: say who or what confirmed the report. Note for staff: add your notes. Before saving, I checked · Duplicates: tick this box. Before saving, I checked · Source: tick this box. Before saving, I checked · Needs: tick this box.',
+      'Some details need fixing. Nothing was sent; your entries are kept. Severity: choose how serious it is. Who confirmed it: say who or what confirmed the report. Note for staff: add your notes. I checked the place, who reported it, what is needed and that it isn’t reported already: tick this box.',
     );
     expect(page.triage().location_reviewed).toBe(true);
     ticked(page);
@@ -1044,7 +1044,7 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
         ),
       () => {},
     );
-    expect(page.error()).toBe('Some details need fixing. Before saving, I checked · Duplicates: confirm duplicates were checked.');
+    expect(page.error()).toBe('Some details need fixing. I checked that it isn’t reported already: confirm duplicates were checked.');
   });
   it("a new readiness check never starts before the resource's last change (QA, 10 Dec 2026)", () => {
     const now = Date.parse('2026-12-10T10:07:30.400Z');
@@ -1597,18 +1597,73 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(page.response().people).toBeNull();
   });
   const words = (nodes: Iterable<Element>) => Array.from(nodes).map((n) => n.textContent!.trim());
-  it('Inc-A: validate says it in fewer words, with Decision and Severity as two rows and short "I checked" chips', async () => {
+  it('Inc-A: validate says it in fewer words, with Decision and Severity as two rows and one tick that names what was checked', async () => {
     const { fixture, el } = await render(['View', 'Verify'], caseAt('received', null), 'validate');
     const card = el.querySelector('section.tv')!;
     expect(card.querySelector('.cardhead .muted')!.textContent).toBe('People not given · resident says High');
     expect(words(card.querySelectorAll('.tvrows > .lt'))).toEqual(['Decision', 'Severity']);
-    expect(words(card.querySelectorAll('.ichecked .chk'))).toEqual(['Location', 'Source', 'Needs', 'Duplicates']);
+    expect(words(card.querySelectorAll('.ichecked .chk'))).toEqual([
+      'I checked the place, who reported it, what is needed and that it isn’t reported already',
+    ]);
     expect(card.textContent).not.toContain('Choosing Duplicate');
     expect(card.querySelector('input[required]')).not.toBeNull();
     click(card as HTMLElement, 'Add need');
     fixture.detectChanges();
     expect(card.querySelectorAll('.needs .needrow').length).toBe(1);
     expect(card.querySelector('.needs .addneed')!.textContent!.trim()).toBe('Add another need');
+  });
+  it('28 Dec 2026: a real request shows who can go, with the quick check, lead and instructions in the same card', async () => {
+    const boat = {
+        resource: {
+          id: 't1',
+          version: 3,
+          name: 'Sample rescue boat',
+          kind: 'team',
+          office_id: 'office',
+          quantity: 1,
+          reserved_quantity: 0,
+          capabilities: [{ capability: 'rescue', quantity: 4, unit: 'persons' }],
+          lead_person_id: 'p1',
+          member_person_ids: ['p1'],
+          barangay_ids: ['b1'],
+          notes: '',
+          readiness: null,
+          updated_at: '2026-11-08T00:00:00Z',
+        },
+        readiness_current: false,
+        reason: 'readiness_missing_or_expired',
+        available_quantity: 0,
+      },
+      { fixture, el, page } = await render(['View', 'Verify', 'Dispatch'], caseAt('received', null), 'validate', 'section.tv', {
+        resources: vi.fn().mockResolvedValue({ items: [boat], next_cursor: null }),
+        person: vi.fn().mockResolvedValue({ person_id: 'p1', name: 'MDRRMO Staff 7' }),
+      }),
+      card = el.querySelector<HTMLElement>('section.tv')!,
+      part = () => card.querySelector<HTMLElement>('.sendpart.who');
+    // Nothing about a team before the report reads as a real request; the severity says where it comes from.
+    expect(part()).toBeNull();
+    expect(card.querySelector('.sevcell .hint')!.textContent).toBe('From the report. Change it if it is more or less serious.');
+    click(card, 'Validate');
+    await until(
+      () => !!part()?.querySelector('article.team'),
+      () => fixture.detectChanges(),
+    );
+    expect(part()!.textContent).toContain('Needs a quick check');
+    expect(words(card.querySelectorAll('.actions .btn'))).toEqual(['Check only, send later', 'Check and send the team']);
+    // Pressed with nothing ticked: it says what is missing, and which button does the other thing.
+    click(card, 'Check and send the team');
+    fixture.detectChanges();
+    expect(card.querySelector('.vmissing[role="alert"]')!.textContent).toContain('Team: tick the team that goes.');
+    expect(page.errorShownInline()).toBe(true);
+    const box = part()!.querySelector<HTMLInputElement>('input[aria-label="Send Sample rescue boat"]')!;
+    box.click();
+    await until(
+      () => (part()!.querySelector('.leadname')?.textContent ?? '').includes('MDRRMO Staff 7'),
+      () => fixture.detectChanges(),
+    );
+    expect(part()!.querySelector('.incheck')!.textContent).toContain('Its people, equipment and radio are ready');
+    expect(part()!.querySelectorAll('.formgrid, textarea')).toHaveLength(2);
+    expect(card.querySelector('.ichecked')!.textContent).toContain('and the team I send');
   });
   it('Inc-A: after a save the page shows one bar with its Reload', async () => {
     const { fixture, el, page, api } = await render(['View', 'Verify'], caseAt('received', null), 'validate');
@@ -1988,7 +2043,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
         fixture.detectChanges();
       },
     );
-    expect(el.querySelector<HTMLInputElement>('#tc-member')!.placeholder).toBe('Add a member: search by name or enter a staff ID');
+    expect(el.querySelector<HTMLInputElement>('#tc-member')!.placeholder).toBe('Add a member: search by name');
     expect(responders).toHaveBeenCalledWith('office', expect.anything());
     // The lead is already a member, so only the others are offered, with the person using the page as "You"; two with
     // one name are told apart by staff ID.
@@ -2416,7 +2471,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
         .map((a) => a.getAttribute('href'));
     };
     const duplicate = { decision: 'duplicate', duplicate_of: 'first', severity: 'unknown', requirements: [], notes: '' },
-      other = ['/sakuna/command-and-response/incident/first'];
+      other = ['/sakuna/command-and-response/incident/first?view=report'];
     expect(await links('received', 'validate', '#cl-disaster-now', duplicate)).toEqual(other);
     expect(await links('closure_review', 'validate', 'section.stepdone', duplicate)).toEqual(other);
     expect(await links('closure_review', 'closure-review', 'section.crev dl.ctiles', duplicate)).toEqual(other);
@@ -2476,7 +2531,10 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       await s.settle(() => s.line().includes('IR-2026-0012'));
       expect(s.line()).toBe('It repeats IR-2026-0012 · Responding');
       const a = Array.from(s.el.querySelectorAll('a')).find((x) => x.textContent === 'IR-2026-0012')!;
-      expect([a.getAttribute('href'), a.getAttribute('target')]).toEqual(['/sakuna/command-and-response/incident/' + ID, '_blank']);
+      expect([a.getAttribute('href'), a.getAttribute('target')]).toEqual([
+        '/sakuna/command-and-response/incident/' + ID + '?view=report',
+        '_blank',
+      ]);
       expect(s.api.get.mock.calls.every(([id]) => id === 'a')).toBe(true);
       // Its own barangay first, then the others; up to the day it was reviewed.
       const dates = { from: '2026-08-11', to: '2026-11-09' };
@@ -3488,8 +3546,8 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       fixture.detectChanges();
     };
     await press('Check teams for this shift');
-    // It opens with the teams that need a check already ticked: nobody is asked about that.
-    expect(el.querySelector<HTMLInputElement>('.shiftname input')!.checked).toBe(true);
+    // It opens with nothing ticked, so nobody is asked about that.
+    expect(el.querySelector<HTMLInputElement>('.shiftname input')!.checked).toBe(false);
     expect(page.typed.leave()).toBe(true);
     const who = el.querySelector<HTMLInputElement>('.shift label.field input')!;
     who.value = 'Team leads, at the roll call';
