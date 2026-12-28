@@ -22,6 +22,7 @@ import { sectorsOfClasses } from '../../core/sectors';
 import { SectorChips } from '../sector-chips';
 import { toneOf } from '../../core/status';
 import { BackLink } from '../back-link';
+import { typedWork } from '../../core/typed-work';
 
 const QUEUE = '/residents/verification-queue';
 const APPEALS = '/residents/rejected-and-appeals';
@@ -102,6 +103,7 @@ const RECORD = '/residents/verification/';
                 <label class="field">Message to the resident<span class="req-mark" aria-hidden="true">*</span><textarea rows="2" aria-required="true" [value]="infoMessage()" (input)="infoMessage.set($any($event.target).value)" placeholder="Please upload a clearer photo of your ID."></textarea></label>
                 <p class="muted">The resident gets a notice in the app and can answer or upload again. The verification shows as Info requested until then.</p>
                 <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="busy() || infoReason().trim().length < 3 || infoMessage().trim().length < 3" (click)="requestInfo()">{{ busy() ? 'Saving…' : 'Ask the resident' }}</button><button type="button" class="btn" (click)="asking.set(false)">Cancel</button></div>
+                @if (!busy() && (infoReason().trim().length < 3 || infoMessage().trim().length < 3)) { <p class="muted" role="status">Still needed: the short reason and the message to the resident (at least 3 characters each).</p> }
               </div>
             } @else if (!rejecting()) {
               <div class="wrap" style="gap: var(--s-2)">
@@ -118,6 +120,7 @@ const RECORD = '/residents/verification/';
                 @if (other()) { <label class="field">Reason<span class="req-mark" aria-hidden="true">*</span><input aria-required="true" [value]="reason()" (input)="reason.set($any($event.target).value)" /></label> }
                 <label class="field">What to fix (the resident sees this)<span class="req-mark" aria-hidden="true">*</span><textarea rows="2" aria-required="true" [value]="fixes()" (input)="fixes.set($any($event.target).value)"></textarea></label>
                 <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn danger solid" [disabled]="busy() || reason().trim().length < 3 || fixes().trim().length < 3" (click)="reject()">{{ busy() ? 'Saving…' : 'Reject and tell the resident' }}</button><button type="button" class="btn" (click)="rejecting.set(false)">Cancel</button></div>
+                @if (!busy() && (reason().trim().length < 3 || fixes().trim().length < 3)) { <p class="muted" role="status">Still needed: a reason and what to fix.</p> }
               </div>
             }
             @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
@@ -234,6 +237,15 @@ export class LiveVerifyReview {
   });
 
   private readonly recordTab = inject(RecordTab);
+  /** Leaving the page asks before a reason or a message to the resident is lost. */
+  readonly typed = typedWork({
+    read: () => ({
+      reject: this.rejecting() ? [this.reason(), this.fixes()].join('\n').trim() : '',
+      ask: this.asking() ? [this.infoReason(), this.infoMessage()].join('\n').trim() : '',
+    }),
+    ask: 'This isn’t saved yet. Leave it and discard what you entered?',
+    saved: () => this.busy(),
+  });
 
   constructor() {
     effect(() => {

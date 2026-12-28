@@ -121,6 +121,27 @@ describe('Households as a split page', () => {
     expect(s.el.querySelector('.panel form.mform h3')!.textContent).toBe('Add a member');
   });
 
+  it('asks before a half-filled member form goes, and says what is still missing', async () => {
+    const s = setup(person(['View', 'Edit']));
+    await s.settle(() => s.panelText().includes('Villanueva household') && !!s.el.querySelector('.panel-head button.primary:enabled'));
+    s.el.querySelector<HTMLButtonElement>('.panel-head button.primary')!.click();
+    s.fixture.detectChanges();
+    expect(s.panelText()).toContain('Still needed: full name, how they registered and relationship to the head.');
+    const name = s.el.querySelector<HTMLInputElement>('.panel form.mform input:not([placeholder])')!;
+    name.value = 'Sample New Member';
+    name.dispatchEvent(new Event('input'));
+    s.fixture.detectChanges();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    s.cards()[1].click();
+    s.fixture.detectChanges();
+    expect(ask).toHaveBeenCalledWith('This isn’t saved yet. Leave it and discard what you entered?');
+    expect(s.cards()[0].getAttribute('aria-current')).toBe('true');
+    ask.mockReturnValue(true);
+    s.cards()[1].click();
+    await s.settle(() => s.panelText().includes('Manalo household'));
+    ask.mockRestore();
+  });
+
   /** Opens "Add a member" in the panel, fills it in and presses "Add the member". */
   function addMember(s: ReturnType<typeof setup>) {
     s.el.querySelector<HTMLButtonElement>('.panel-head button.primary')!.click();

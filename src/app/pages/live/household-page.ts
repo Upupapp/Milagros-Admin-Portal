@@ -34,6 +34,7 @@ import {
   registryNo,
 } from '../../core/residents-api';
 import { ConfirmDialog } from './live-bits';
+import { typedWork } from '../../core/typed-work';
 import { Icon, initials as avatar } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { SPLIT_STYLES } from './split-styles';
@@ -78,6 +79,10 @@ import { BackLink } from '../back-link';
  * details as a strip of tiles. Each chart carries a text alternative (an aria-label sentence and a hidden table, from the chart
  * kit). The edit forms are the panel's, shown in place.
  */
+/** "Still needed: full name and relationship to the head." */
+const stillNeeded = (list: string[]) =>
+  'Still needed: ' + (list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1] : list.join('')) + '.';
+
 @Component({
   selector: 'app-live-household-page',
   imports: [
@@ -466,6 +471,7 @@ import { BackLink } from '../back-link';
           <label class="field">Monthly income<input [value]="home()['monthly_income']" (input)="setHome('monthly_income', $any($event.target).value)" placeholder="₱10,000 – ₱20,000" /></label>
         </div>
         <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !home()['family_name'].trim()">{{ busy() ? 'Saving…' : 'Save the household' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
+        @if (!busy() && !home()['family_name'].trim()) { <p class="muted" role="status">Still needed: family name.</p> }
       </form>
     </ng-template>
 
@@ -510,6 +516,7 @@ import { BackLink } from '../back-link';
           }
         </fieldset>
         <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !memberReady()">{{ busy() ? 'Saving…' : editing() === 'add' ? 'Add the member' : 'Save the member' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
+        @if (!busy() && !memberReady()) { <p class="muted" role="status">{{ memberNeeds() }}</p> }
       </form>
     </ng-template>
 
@@ -606,11 +613,37 @@ export class LiveHouseholdPage {
   protected readonly civil = CIVIL_STATUS;
   protected readonly classes = CLASSES;
 
+  /** The form as it was opened: only what the person changed since then counts as typed. */
+  private openedAs = '';
+  private formNow() {
+    const mode = this.editing();
+    return mode ? JSON.stringify(mode === 'home' ? this.home() : this.mf()) : '';
+  }
+  /** Back, a link, another form or another household asks before a changed form goes. */
+  readonly typed = typedWork({
+    read: () => ({ form: this.formNow() === this.openedAs ? '' : this.formNow() }),
+    ask: 'This isn’t saved yet. Leave it and discard what you entered?',
+    saved: () => !this.editing() || this.busy(),
+  });
+  /** Why the member's Save button is grey. */
+  protected memberNeeds() {
+    const f = this.mf();
+    const list: string[] = [];
+    if (this.editing() === 'add' && !f.link.trim()) {
+      if (!f.full_name.trim()) list.push('full name');
+      if (!f.channel) list.push('how they registered');
+    }
+    if (!f.relationship_to_head) list.push('relationship to the head');
+    return stillNeeded(list);
+  }
+
   protected cancel() {
+    if (!this.typed.leave()) return;
     this.editing.set('');
     this.failed.set('');
   }
   protected editHome() {
+    if (!this.typed.leave()) return;
     const d = this.h()!;
     const i = d.info;
     const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
@@ -653,11 +686,13 @@ export class LiveHouseholdPage {
   }
 
   protected addMember() {
+    if (!this.typed.leave()) return;
     this.mf.set(blankMember());
     this.member.set(null);
     this.start('add');
   }
   protected editMember(m: HouseholdMember) {
+    if (!this.typed.leave()) return;
     this.member.set(m);
     this.mf.set({
       ...blankMember(),
@@ -752,6 +787,7 @@ export class LiveHouseholdPage {
     this.conflict.set(false);
     this.updated.set(new Set());
     this.editing.set(mode);
+    this.openedAs = this.formNow();
     // The form opens where the person may not be looking (in the list's panel under the members): bring it into view.
     afterNextRender(() => document.getElementById(mode === 'home' ? 'he-h' : 'mf-h')?.scrollIntoView?.({ block: 'nearest' }), {
       injector: this.injector,

@@ -47,7 +47,7 @@ const LIMIT = 20;
           <label class="search">
             <span class="sr-only">Search households</span>
             <app-icon name="search" [size]="14" />
-            <input type="search" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Family, head or resident no." />
+            <input type="search" [value]="searchText()" (input)="type($any($event.target).value)" placeholder="Family, head or resident no." />
           </label>
           <app-barangay-pick />
           @if (sector()) { <app-sector-clear [sector]="sector()" (cleared)="clearSector()" /> }
@@ -133,7 +133,7 @@ export class LiveHouseholds {
       replaceUrl: true,
     });
   }
-  protected readonly typed = signal('');
+  protected readonly searchText = signal('');
   private readonly query = signal('');
   private timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -152,6 +152,12 @@ export class LiveHouseholds {
   /** The household in the panel: the first card when a page of the list loads, then the one clicked. */
   protected readonly selected = signal<string | null>(null);
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
+  private readonly shown = viewChild(LiveHouseholdPage);
+  /** The route's leave question is the panel's: what was typed there about a household or a member. */
+  readonly typed = {
+    leave: () => this.shown()?.typed.leave() ?? true,
+    keep: () => this.shown()?.typed.keep(),
+  };
   /** Member dots on a card: the head's initials, then one dot per other member (the rows carry only the count). */
   protected readonly maxDots = 6;
 
@@ -166,11 +172,15 @@ export class LiveHouseholds {
     });
     effect(() => {
       const rows = this.list.items();
-      untracked(() => this.selected.set(rows[0]?.id ?? null));
+      untracked(() => {
+        // A list read again never takes a half-filled form away: its household stays in the panel.
+        if (!this.shown()?.typed.dirty()) this.selected.set(rows[0]?.id ?? null);
+      });
     });
   }
 
   protected select(id: string) {
+    if (id !== this.selected() && !this.typed.leave()) return;
     this.selected.set(id);
     const el = this.panel()?.nativeElement;
     if (el && typeof matchMedia === 'function' && matchMedia('(max-width: 1000px)').matches) el.scrollIntoView?.({ block: 'start' });
@@ -187,13 +197,13 @@ export class LiveHouseholds {
   }
 
   protected type(v: string) {
-    this.typed.set(v);
+    this.searchText.set(v);
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.query.set(v.trim()), 300);
   }
   private find(words: string) {
     clearTimeout(this.timer);
-    this.typed.set(words);
+    this.searchText.set(words);
     this.query.set(words);
   }
   protected readonly emptyText = computed(

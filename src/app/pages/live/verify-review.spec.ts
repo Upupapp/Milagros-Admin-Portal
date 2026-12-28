@@ -349,7 +349,7 @@ function openForApproval(decide: () => Promise<unknown>) {
     return el.textContent ?? '';
   };
   const approve = () => Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Approve') as HTMLButtonElement;
-  return { api, text, approve };
+  return { api, text, approve, el, page: fixture.componentInstance };
 }
 
 it('sends one decision request when Approve is clicked twice', async () => {
@@ -380,4 +380,22 @@ it('a repeat refused as already decided, after the approval was saved, reads as 
   await until(() => s.text().includes('is now verified'));
   expect(s.text()).toContain('Approved. Synthetic citizen is now verified.');
   expect(s.text()).not.toContain('already');
+});
+
+it('says what Reject still needs, and asks before the typed reason is left behind', async () => {
+  const s = openForApproval(() => Promise.resolve());
+  await until(() => !!s.text() && !!s.approve());
+  const button = (label: string) =>
+    Array.from(s.el.querySelectorAll('button')).find((b) => b.textContent?.trim() === label) as HTMLButtonElement;
+  button('Reject').click();
+  expect(s.text()).toContain('Still needed: a reason and what to fix.');
+  expect(s.page.typed.leave()).toBe(true);
+  const box = s.el.querySelector('textarea')!;
+  box.dispatchEvent(new Event('pointerdown'));
+  box.value = 'Upload a clearer photo.';
+  box.dispatchEvent(new Event('input'));
+  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  expect(s.page.typed.leave()).toBe(false);
+  expect(ask).toHaveBeenCalledWith('This isn’t saved yet. Leave it and discard what you entered?');
+  ask.mockRestore();
 });

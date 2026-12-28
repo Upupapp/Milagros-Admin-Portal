@@ -1057,6 +1057,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'residents', sub: 'households' },
         title: 'Households · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/households').then((m) => m.LiveHouseholds),
       },
       {
@@ -1073,6 +1074,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'residents', sub: 'resident-registry' },
         title: 'Resident · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/resident-page').then((m) => m.LiveResidentPage),
       },
       {
@@ -1081,6 +1083,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'residents', sub: 'verification-queue' },
         title: 'Verification review · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/verify-review').then((m) => m.LiveVerifyReview),
       },
       {
@@ -1089,6 +1092,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'residents', sub: 'households' },
         title: 'Household · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/household-page').then((m) => m.LiveHouseholdPage),
       },
       // E2E2-04, FE-01 boards: Release & pickup reads the server's pickup list; Fees reads the published catalogue.

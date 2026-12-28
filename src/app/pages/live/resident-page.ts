@@ -12,6 +12,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { typedWork } from '../../core/typed-work';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -285,6 +286,7 @@ function verificationChanges(attempts: Submission[]): Change[] {
               <label class="field">Reason (kept in the record)<span class="req-mark" aria-hidden="true">*</span><textarea rows="2" aria-required="true" [value]="why()" (input)="why.set($any($event.target).value)"></textarea></label>
               @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
               <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !to() || why().trim().length < 3">{{ busy() ? 'Moving…' : 'Move the resident' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
+              @if (!busy() && (!to() || why().trim().length < 3)) { <p class="muted" role="status">Still needed: the new barangay and a reason.</p> }
             </form>
           }
           @case ('revoke') {
@@ -294,6 +296,7 @@ function verificationChanges(attempts: Submission[]): Change[] {
               <label class="field">Reason the resident reads (at least 10 characters)<span class="req-mark" aria-hidden="true">*</span><textarea rows="2" aria-required="true" [value]="why()" (input)="why.set($any($event.target).value)"></textarea></label>
               @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
               <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || why().trim().length < 10">{{ busy() ? 'Revoking…' : 'Revoke verification' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
+              @if (!busy() && why().trim().length < 10) { <p class="muted" role="status">Still needed: a reason of at least 10 characters.</p> }
             </form>
           }
         }
@@ -849,6 +852,10 @@ export class LiveResidentPage {
   }
 
   protected start(mode: Mode) {
+    if (this.typed.leave()) this.openForm(mode);
+  }
+  /** Opens a form afresh, without the question: after a conflict what was typed is put back on the latest details. */
+  private openForm(mode: Mode) {
     const p = this.r()!;
     this.saved.set('');
     this.failed.set('');
@@ -871,8 +878,22 @@ export class LiveResidentPage {
       fishr_no: p.fishrNo ?? null,
     });
     this.mode.set(mode);
+    this.openedAs = this.formNow();
   }
+  /** The open form as it was opened: only what the person changed since then counts as typed. */
+  private openedAs = '';
+  private formNow() {
+    const mode = this.mode();
+    return mode === 'view' ? '' : JSON.stringify([mode, this.f(), this.to(), this.why(), this.mobile()]);
+  }
+  /** Back or a link asks before a changed form (correct, move, revoke, mobile number) goes. */
+  readonly typed = typedWork({
+    read: () => ({ form: this.formNow() === this.openedAs ? '' : this.formNow() }),
+    ask: 'This isn’t saved yet. Leave it and discard what you entered?',
+    saved: () => this.mode() === 'view' || this.busy(),
+  });
   protected cancel() {
+    if (!this.typed.leave()) return;
     this.mode.set('view');
     this.failed.set('');
   }
@@ -1002,15 +1023,15 @@ export class LiveResidentPage {
           reason = this.why();
         await this.load();
         if (mine && this.r()) {
-          this.start('correct');
+          this.openForm('correct');
           this.f.update((f) => ({ ...f, ...mine }));
           this.failed.set(describeError(e) + ' The form now has their changes, with yours kept. Check it and save again.');
         } else if (was === 'mobile' && this.r() && !this.verifiedMobile()) {
-          this.start('mobile');
+          this.openForm('mobile');
           this.mobile.set(typed);
           this.failed.set(describeError(e) + ' The latest details are loaded. Check the number and save again.');
         } else if (was === 'unmobile' && this.r() && this.verifiedMobile()) {
-          this.start('unmobile');
+          this.openForm('unmobile');
           this.why.set(reason);
           this.failed.set(describeError(e) + ' The latest details are loaded. Check the number and remove it again.');
         } else this.failed.set(describeError(e) + ' The latest details are loaded.');
