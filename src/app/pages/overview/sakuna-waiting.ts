@@ -22,6 +22,8 @@ import { BlockState } from '../../core/overview';
 import { PreparednessApi } from '../../core/preparedness-api';
 import { ReliefCoverageApi } from '../../core/relief-coverage-api';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { noTeamOutcome } from '../../core/status';
+import { urgentCase } from '../live/arrival-alert';
 import { Pager, pageOf } from '../pager';
 import { ListReader, RunList } from './list-reader';
 import { OverviewBlock } from './overview-block';
@@ -36,10 +38,14 @@ import { OverviewBlock } from './overview-block';
  * DMG-4 (25 Dec 2026): damage reports returned for correction wait here too, for the staff who edit them: until one is fixed and
  * validated again its families are in no total. They are their own kind and group, so the Approvals figure still counts its own list.
  *
+ * 28 Dec 2026: so do the reports nobody has checked yet, for the staff who validate: this list read "Incidents 0" while the
+ * dashboard said that four reports wait for validation. Urgent ones stand above everything else.
+ *
  * C10 (25 Dec 2026): so does help a family asked for in the app, for the staff who record assistance: it showed on that one family's
  * page only, so nobody was told.
  */
 export type WaitingKind =
+  | 'reports'
   | 'closures'
   | 'handovers'
   | 'advisories'
@@ -60,6 +66,7 @@ export const WAITING_KINDS: {
   word: string;
   group: 'incidents' | 'approvals' | 'corrections' | 'evacuees';
 }[] = [
+  { key: 'reports', label: 'Reports to check', word: 'Incident report', group: 'incidents' },
   { key: 'closures', label: 'Incident closures to review', word: 'Closure review', group: 'incidents' },
   { key: 'handovers', label: 'Handovers sent to you', word: 'Handover', group: 'incidents' },
   { key: 'advisories', label: 'Advisories to review, approve or publish', word: 'Advisory', group: 'approvals' },
@@ -76,8 +83,9 @@ export const WAITING_KINDS: {
 const KIND = Object.fromEntries(WAITING_KINDS.map((k) => [k.key, k])) as Record<WaitingKind, (typeof WAITING_KINDS)[number]>;
 /** At most this many centers' readiness records, and make-up packs' decisions, are read (one read each). */
 export const WAITING_MAX_READS = 40;
-/** The server lists the oldest first, 25 handovers, 20 relief or 50 help requests a page: read on until the newest are in, up to these. */
-const HANDOVER_PAGES = 20,
+/** The server lists the oldest first, 50 reports, 25 handovers, 20 relief or 50 help requests a page: read on until the newest are in, up to these. */
+const REPORT_PAGES = 20,
+  HANDOVER_PAGES = 20,
   REQUEST_PAGES = 25,
   HELP_PAGES = 20;
 /** The receiving inbox gives at most 20 families a page, and refuses a call that asks for more. */
@@ -101,6 +109,8 @@ export interface WaitingRow {
   barangays: string[];
   /** Since when it has waited (an instant), or '' when the list does not say. */
   since: string;
+  /** An unchecked SOS or critical report ("SOS", "Critical"): it stands above everything else. */
+  urgent?: string;
   link: string[];
   query?: Record<string, string>;
   fragment?: string;
@@ -150,6 +160,7 @@ export function waitingAccess(me: Person, mode: 'api' | 'local'): Record<Waiting
   const sub = (s: string) => canOpenSub(me, 'sakuna', s),
     may = (item: string, ...actions: string[]) => can(me, 'sakuna', item, 'View') && actions.some((a) => can(me, 'sakuna', item, a));
   return {
+    reports: sub('command-and-response') && may('Command & response', 'Verify'),
     closures: sub('command-and-response') && may('Command & response', 'Close'),
     handovers: sub('command-and-response') && may('Command & response', 'Respond'),
     advisories: sub('advisories-and-alerts') && may('Advisories & alerts', 'Review advisory', 'Approve advisory', 'Publish'),
@@ -230,6 +241,7 @@ export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
       .byName()
       .then((m) => new Map([...m].map(([name, id]) => [id, name])))
       .catch(() => new Map<string, string>());
+    run('reports', () => this.readReports(s));
     run('closures', () => this.readClosures(s, user));
     run('handovers', () => this.readHandovers(s));
     run('advisories', () => this.readAdvisories(s, me));
@@ -242,6 +254,41 @@ export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
     run('makeup', () => this.readMakeup(s));
     run('transfers', () => this.readTransfers(s));
     run('help', () => this.readHelp(s));
+  }
+
+  /**
+   * The reports still to validate, as the dashboard and the Response figures count them: received, without those already
+   * reviewed as a duplicate or not actionable, which only wait to be closed. Each opens on Check the report.
+   */
+  private async readReports(s: AbortSignal) {
+    const rows: WaitingRow[] = [];
+    let cursor: string | undefined,
+      more = false;
+    for (let page = 0; page < REPORT_PAGES; page++) {
+      const p = await this.command.list({ phase: 'received', limit: 50, cursor }, s);
+      for (const c of p.items) {
+        if (c.phase !== 'received' || noTeamOutcome(c.triage?.decision)) continue;
+        const type = c.assessment?.type ?? c.intake?.type;
+        rows.push({
+          key: 'reports:' + c.id,
+          kind: 'reports',
+          item: c.ref + ' · ' + typeLabel(type),
+          what:
+            c.triage?.decision === 'needs_information'
+              ? 'Needs more information: check it again once they reply'
+              : 'Check the report: is it real, and what is needed',
+          where: c.barangay ? barangayShort(c.barangay) : 'Not recorded',
+          barangays: c.barangay ? [bareBarangay(c.barangay)] : [],
+          since: c.created_at,
+          ...(urgentCase(c) ? { urgent: type === 'sos' ? 'SOS' : 'Critical' } : {}),
+          link: ['/sakuna/command-and-response', 'validate', c.id],
+        });
+      }
+      if (!p.next_cursor) break;
+      cursor = p.next_cursor;
+      more = page === REPORT_PAGES - 1;
+    }
+    return { rows, note: more ? 'Reports to check: only the oldest ' + REPORT_PAGES * 50 + ' were read.' : '' };
   }
 
   /** Closures proposed by someone else (the person who proposed one may not approve it). */
@@ -680,7 +727,7 @@ export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
   }
 }
 
-/** The rows a filter keeps: one barangay (rows for the whole LGU stay), and the Show choice; oldest first, `last` ones below. */
+/** The rows a filter keeps: one barangay (rows for the whole LGU stay), and the Show choice; urgent reports first, then the oldest. */
 export function waitingShown(rows: WaitingRow[], barangay: string, show: string, now: number): WaitingRow[] {
   const group = WAITING_KINDS.find((k) => k.group === show) ? show : '';
   return rows
@@ -694,17 +741,23 @@ export function waitingShown(rows: WaitingRow[], barangay: string, show: string,
             ? KIND[r.kind].group === group
             : r.kind === show,
     )
-    .sort((a, b) => (a.since || '9999').localeCompare(b.since || '9999') || a.kind.localeCompare(b.kind) || a.item.localeCompare(b.item));
+    .sort(
+      (a, b) =>
+        Number(!!b.urgent) - Number(!!a.urgent) ||
+        (a.since || '9999').localeCompare(b.since || '9999') ||
+        a.kind.localeCompare(b.kind) ||
+        a.item.localeCompare(b.item),
+    );
 }
 
-/** The "Waiting for me" list on the overview: one card, oldest first, ten rows a page, each row opening its page. */
+/** The "Waiting for me" list on the overview: one card, urgent reports and then the oldest first, ten rows a page, each row opening its page. */
 @Component({
   selector: 'app-sakuna-waiting',
   imports: [OverviewBlock, RouterLink, Pager],
   host: { style: 'display: contents' },
   template: `
     <app-overview-block heading="Waiting for me" span="full" subject="Work waiting for you" [state]="state()" [notes]="notes()" [filteredOut]="filteredOut()"
-      aside="Waiting longest first" [emptyText]="emptyText()" (retry)="reader().retry()">
+      [aside]="anyUrgent() ? 'Urgent reports first, then waiting longest' : 'Waiting longest first'" [emptyText]="emptyText()" (retry)="reader().retry()">
       <span head class="show"><label>Show
         <select (change)="setShow($any($event.target).value)">
           <option value="" [selected]="show() === ''">Everything ({{ count('') }})</option>
@@ -714,10 +767,10 @@ export function waitingShown(rows: WaitingRow[], barangay: string, show: string,
       @if (paged().rows.length) {
         <!-- FI-57: below 60rem each row is a short card (styles.css, table.as-cards.wide). -->
         <table class="as-cards wide wt">
-          <caption class="sr-only">Work waiting for you, waiting longest first</caption>
+          <caption class="sr-only">Work waiting for you, urgent reports first, then waiting longest</caption>
           <thead><tr><th scope="col">Item</th><th scope="col">What is asked</th><th scope="col">Where</th><th scope="col">Waiting</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
           <tbody>@for (r of paged().rows; track r.key) {
-            <tr><td><span class="nm"><span class="it">{{ r.item }}</span><span class="kw">{{ word(r) }}</span></span></td>
+            <tr><td><span class="nm"><span class="it">{{ r.item }}</span><span class="kw">{{ word(r) }}@if (r.urgent) { <span class="pill plain tone-rose">{{ r.urgent }}</span> }</span></span></td>
               <td data-label="What is asked"><span class="wd">{{ r.what }}</span></td><td data-label="Where">{{ r.where }}</td>
               <td data-label="Waiting">@if (r.since) { @if (old(r)) { <span class="pill plain tone-gold">{{ since(r) }}</span> } @else { {{ since(r) }} } } @else { <span class="muted">Now</span> }</td>
               <td class="act"><a class="btn small" [routerLink]="r.link" [queryParams]="r.query ?? null" [fragment]="r.fragment" [attr.aria-label]="'Open ' + r.item">Open</a></td></tr>
@@ -737,7 +790,7 @@ export function waitingShown(rows: WaitingRow[], barangay: string, show: string,
     .wt td { text-align: left; padding: var(--s-2); border-top: 1px solid var(--slate-50); color: var(--text); vertical-align: top; }
     .wt .nm { display: flex; flex-direction: column; gap: var(--s-0); }
     .wt .it { font-weight: 500; color: var(--ink); }
-    .wt .kw { font-size: var(--fs-xs); color: var(--muted); }
+    .wt .kw { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
     /* A family's own words can hold a long run without a space (a link). */
     .wt .wd { overflow-wrap: anywhere; }
     .wt td.act { text-align: right; white-space: nowrap; }
@@ -773,7 +826,8 @@ export class SakunaWaitingList {
   protected readonly paged = computed(() => pageOf(this.shown(), this.page()));
   protected readonly filteredOut = computed(() => !this.shown().length && !!this.reader().rows().length);
   protected readonly notes = computed(() => this.reader().notes());
-  /** Only what these lists cover is called clear: a new SOS and a family's relief request wait on their own pages. */
+  protected readonly anyUrgent = computed(() => this.shown().some((r) => !!r.urgent));
+  /** Only what these lists cover is called clear: a team to send and a family's relief request wait on their own pages. */
   protected readonly emptyText = computed(() => {
     const r = this.reader(),
       me = this.access.current();
@@ -781,7 +835,11 @@ export class SakunaWaitingList {
     if (r.loading().length || r.failed()) return 'Nothing is waiting for you in the lists read so far.';
     return (
       'Nothing is waiting for you in the lists under Show.' +
-      (canOpenSub(me, 'sakuna', 'command-and-response') ? ' New SOS and reports, and teams to send, are in Command & response.' : '') +
+      (canOpenSub(me, 'sakuna', 'command-and-response')
+        ? r.kinds().some((k) => k.key === 'reports')
+          ? ' Teams to send are in Command & response.'
+          : ' New SOS and reports, and teams to send, are in Command & response.'
+        : '') +
       (canOpenSub(me, 'sakuna', 'relief-and-logistics') ? ' Relief requests are in Relief & logistics.' : '')
     );
   });

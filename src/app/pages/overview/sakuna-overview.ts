@@ -595,7 +595,7 @@ export class SakunaOverview {
   );
 
   // ------------------------------------------------------------ FI-29: the "Waiting for me" part
-  /** The lists are read only when the part is open (eight sources, some one read per center or request). */
+  /** The lists are read only when the part is open (a dozen sources, some one read per center or request). */
   readonly waiting = new WaitingReader();
   /** Each figure opens the list below on the rows it counts. */
   private waitingKpi(key: string, label: string, kinds: WaitingKind[] | null, show: string, sub: string): Kpi {
@@ -619,7 +619,13 @@ export class SakunaOverview {
   readonly waitingKpis = computed<Kpi[]>(() => [
     this.waitingKpi('mine-all', 'Waiting for me', null, '', 'In the list below'),
     this.waitingKpi('mine-old', 'Waiting over a day', null, 'old', 'Oldest first in the list'),
-    this.waitingKpi('mine-incidents', 'Incidents', ['closures', 'handovers'], 'incidents', 'Closures to review and handovers'),
+    this.waitingKpi(
+      'mine-incidents',
+      'Incidents',
+      ['reports', 'closures', 'handovers'],
+      'incidents',
+      'Reports to check, closures and handovers',
+    ),
     this.waitingKpi(
       'mine-approvals',
       'Approvals',

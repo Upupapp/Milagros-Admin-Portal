@@ -654,7 +654,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'Choose what to look at',
       target: 'app-overview-frame .fbar',
-      body: 'Response, Trends and response times, or Evacuation and relief. Upkeep lists what is due, such as contacts and stock. Waiting for me lists what waits for you. Narrow by barangay or incident type.',
+      body: 'Response, Trends and response times, or Evacuation and relief. Upkeep lists what is due, such as contacts and stock. Waiting for me lists what waits for you, with urgent reports to check on top. Narrow by barangay or incident type.',
     },
     {
       title: 'Key figures',

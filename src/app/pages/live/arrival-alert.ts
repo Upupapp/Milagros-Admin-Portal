@@ -22,7 +22,8 @@ export function urgentCase(c: Ranked): boolean {
   if (c.phase !== 'received' && c.phase !== 'validated') return false;
   if (c.assessment.type === 'sos') return true;
   const rated = c.triage?.severity;
-  return rated ? rated === 'critical' : c.assessment.reported_urgency === 'critical';
+  // "Not sure" is not a rating: a report saved as needing more information keeps what the caller said.
+  return rated && rated !== 'unknown' ? rated === 'critical' : c.assessment.reported_urgency === 'critical';
 }
 
 /**
