@@ -15,11 +15,24 @@
   @if (addedNote()) { <p class="did-note" role="status">{{ addedNote() }}</p> }
   @switch (stage()) {
     @case ('center') {
-      <section class="card">
+      <!-- 28 Dec 2026: the centers to press, with their free places, or that check-in isn't open there yet: a list box stood alone on an empty page and said nothing of it. -->
+      <ng-template #desk let-c><button type="button" class="desk" [class.on]="c.id === centreId()" [class.shut]="c.desk && !c.desk.open" [attr.aria-current]="c.id === centreId() || null" (click)="chooseCentre(c.id)">
+        <span class="dtop"><span class="t grow"><b>{{ c.name }}</b>@if (c.where) { <span>{{ c.where }}</span> }</span>@if (c.status) { <span [class]="'pill plain tone-' + (c.status === 'Open' ? 'green' : c.status === 'Standby' ? 'gold' : 'slate')">{{ c.status }}</span> }</span>
+        @if (c.desk?.free) { <span class="dfree"><b>{{ c.desk.free }}</b>{{ c.desk.free === 1 ? 'place free' : 'places free' }}</span> } @else { <span class="dsay">{{ c.say }}</span> }
+        <span class="dgo">{{ c.desk && !c.desk.open ? 'See this center' : 'Check in here' }}</span>
+      </button></ng-template>
+      <section class="card" aria-labelledby="ci-where">
         @if (linkNote()) { <p class="fine" role="status">{{ linkNote() }}</p> }
-        <label class="field">Which center are you at?<select name="ci-center" [ngModel]="centreId()" (ngModelChange)="chooseCentre($event)"><option value="" disabled>Choose a center</option>@for (c of centres(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
-        <div class="row"><p class="fine grow">This computer remembers it for next time.</p>@if (choosing() && centreId()) { <button type="button" class="btn" (click)="choosing.set(false)">Cancel</button> }</div>
+        <div class="row"><div class="t grow"><h2 id="ci-where">Which center are you at?</h2><span>Press it. This computer remembers it for next time.</span></div>@if (choosing() && centreId()) { <button type="button" class="btn" (click)="choosing.set(false)">Cancel</button> }</div>
+        <ul class="desks">@for (c of deskCards().open; track c.id) { <li><ng-container [ngTemplateOutlet]="desk" [ngTemplateOutletContext]="{ $implicit: c }" /></li> }</ul>
       </section>
+      @if (deskCards().rest.length) {
+        <section class="card" aria-labelledby="ci-rest">
+          <h2 id="ci-rest">Other centers <span class="fine">on standby, full or closed</span></h2>
+          <ul class="desks small">@for (c of deskCards().rest; track c.id) { <li><ng-container [ngTemplateOutlet]="desk" [ngTemplateOutletContext]="{ $implicit: c }" /></li> }</ul>
+          @if (deskCards().more) { <div><button type="button" class="linkish" (click)="allDesks.set(true)">Show {{ deskCards().more }} more</button></div> }
+        </section>
+      }
     }
     @case ('warn') {
       <section class="card warn" role="alert"><div class="row">
@@ -30,7 +43,7 @@
     }
     @case ('search') {
       <!-- FI-1 (24 Dec 2026): who approves it again, and its readiness page, beside the reason check-in is closed. -->
-      @if (notReady(); as why) { <p class="note warn" role="status">{{ why }}@if (approverWords(); as who) { {{ ' ' + who }} }@if (readinessLink(); as l) { {{ ' ' }}<a [routerLink]="l">Open its readiness</a> }@if (stopped()) { {{ ' ' }}<a routerLink="/sakuna/evacuee-monitoring" [queryParams]="{ center: centreId(), status: 'inside' }">See who is inside</a> }</p> }
+      @if (notReady(); as why) { <p class="note warn" role="status">{{ why }}@if (approverWords(); as who) { {{ ' ' + who }} }@if (readinessLink(); as l) { {{ ' ' }}<a [routerLink]="l">Open its readiness</a> }@if (centres().length > 1) { {{ ' ' }}<button type="button" class="linkish" (click)="choosing.set(true)">Choose another center</button> }@if (stopped()) { {{ ' ' }}<a routerLink="/sakuna/evacuee-monitoring" [queryParams]="{ center: centreId(), status: 'inside' }">See who is inside</a> }</p> }
       @if (attention(); as who) { <p class="note warn" role="status">{{ who }}{{ ' ' }}<a routerLink="/sakuna/evacuee-monitoring" [queryParams]="{ center: centreId(), status: 'inside' }">See who is inside</a></p> }
       <section class="card">
         @if (!canSearch()) { <p class="fine">Finding a family needs Register evacuees on Evacuee monitoring. Ask an administrator, or open the family from Evacuees.</p> } @else {
@@ -104,6 +117,7 @@
           @if (!canArrive() && aggregateId(); as id) { <a class="btn small" [routerLink]="['/sakuna/evacuee-monitoring/family', id]">Open family</a> }
           @if (canSearch()) { <button type="button" class="linkish" [disabled]="recording()" (click)="searchAgain()">Search again</button> }</div>
           @if (!canManage()) { <p class="note">You can look, but recording an arrival needs Manage evacuation.</p> }
+          @if (canManage() && canCome().length > 1) { <div><button type="button" [class]="'btn pick' + (allHere() ? ' on' : '')" [attr.aria-pressed]="allHere()" [disabled]="recording() || !!pending()" (click)="tickAll()">{{ allHere() ? '✓ All are here' : 'All are here' }}</button></div> }
           <fieldset class="list" [disabled]="recording() || !canManage() || !!pending()">
             <legend class="sr-only">Who is here{{ canArrive() ? ' (required)' : '' }}</legend>
             @for (m of members(); track m.id) {

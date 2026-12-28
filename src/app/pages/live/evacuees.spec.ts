@@ -10,6 +10,7 @@ import { EvacuationApi, EvacBundle, EvacAssistance, EvacHistory, EvacPreparation
 import { Toasts } from '../../core/toast';
 import { BarangayIds } from '../../core/incident-register-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
+import { NormalCheckoutApi } from '../../core/normal-checkout-api';
 import {
   LiveEvacuees,
   aidNow,
@@ -139,6 +140,12 @@ async function setup(view = 'family', read?: ApiError) {
     preparation: vi.fn().mockResolvedValue(preparation()),
     command: vi.fn(),
   };
+  /** Where the people checked in are, by the room each is in. */
+  const checkout = {
+    options: vi.fn(async (_id: string, ids: string[]) => ({
+      source: { centre_label: 'Sample hall', room_label: ids.includes('member-b') ? 'Room 2' : 'Main room' },
+    })),
+  };
   TestBed.configureTestingModule({
     imports: [LiveEvacuees],
     providers: [
@@ -150,6 +157,7 @@ async function setup(view = 'family', read?: ApiError) {
       },
       { provide: SakunaAnalyticsApi, useValue: { centres: vi.fn().mockReturnValue(new Promise(() => {})) } },
       { provide: EvacuationApi, useValue: api },
+      { provide: NormalCheckoutApi, useValue: checkout },
     ],
   });
   const router = TestBed.inject(Router),
@@ -158,7 +166,7 @@ async function setup(view = 'family', read?: ApiError) {
   fixture.detectChanges();
   await fixture.whenStable();
   await vi.waitFor(() => expect(fixture.componentInstance.busy()).toBe(false));
-  return { page: fixture.componentInstance, fixture, api, params, current, signedIn, viewingAs, navigate };
+  return { page: fixture.componentInstance, fixture, api, checkout, params, current, signedIn, viewingAs, navigate };
 }
 const waitIdle = async (page: LiveEvacuees) => vi.waitFor(() => expect(page.busy()).toBe(false));
 describe('S06-I connected staff workflow', () => {
@@ -764,13 +772,50 @@ describe('family registry: two columns, the three next steps on the left', () =>
       () => fixture.detectChanges(),
     );
     const aside = fixture.nativeElement.querySelector('.fsplit > aside.fam') as HTMLElement;
-    expect(aside.querySelector('.fstate')!.textContent).toBe('1 member checked in · center and room in Check out');
+    // 28 Dec 2026: the center and the room right there; it sent staff to Check out to read them.
+    await until(
+      () => aside.querySelector('.fstate')!.textContent === '1 member checked in · Sample hall, Main room',
+      () => fixture.detectChanges(),
+    );
     expect(aside.textContent).not.toContain('Physical state not shown here');
     const steps = Array.from(aside.querySelectorAll('.fsteps a')) as HTMLAnchorElement[];
     expect(steps[0].textContent).toBe('Check out');
     expect(steps[0].getAttribute('href')).toBe('/sakuna/evacuee-monitoring/checkout/registry-a');
     expect(steps[0].classList.contains('primary')).toBe(true);
     expect(steps.find((a) => a.textContent === 'Check in')!.classList.contains('primary')).toBe(false);
+  });
+  it('28 Dec 2026: names who is in which room when a family is in two, and only counts them when that can’t be read', async () => {
+    const { page, fixture, checkout } = await setup('family');
+    const two = checkedIn(),
+      line = () => fixture.nativeElement.querySelector('.fstate')?.textContent ?? '';
+    two.display = {
+      ...two.display,
+      members: [
+        { member_id: 'member-a', name: 'Ana Sample', is_head: true },
+        { member_id: 'member-b', name: 'Ben Sample', is_head: false },
+      ],
+    };
+    two.aggregate.state.stays.push({
+      member_id: 'member-b',
+      family_id: 'family-a',
+      placement: { centre_id: 'centre-a', room_id: 'room-b' },
+      state: 'present',
+    } as never);
+    page.record.set(two);
+    await until(
+      () => /Ana.*: Sample hall, Main room; Ben.*: Sample hall, Room 2$/.test(line()),
+      () => fixture.detectChanges(),
+    );
+    checkout.options.mockRejectedValue(new ApiError(409, 'EVAC_CENTRE_AUTHORITY_UNAVAILABLE', ''));
+    page.record.set({ ...two, aggregate: { ...two.aggregate, version: two.aggregate.version + 1 } });
+    fixture.detectChanges();
+    await until(
+      () => checkout.options.mock.calls.length >= 4,
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    expect(line()).toContain('checked in');
+    expect(line()).not.toContain('Sample hall');
   });
   it('shows no Check out while viewing as someone else, and none when no one is checked in', async () => {
     const { fixture, api, viewingAs } = await setup('family');

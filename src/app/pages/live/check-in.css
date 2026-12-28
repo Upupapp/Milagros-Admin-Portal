@@ -103,6 +103,96 @@ h2[tabindex]:focus-visible {
 .fine .linkish {
   font-size: inherit;
 }
+.note .linkish {
+  min-height: 0;
+  font-size: inherit;
+  text-decoration: underline;
+}
+/* 28 Dec 2026: the centers to press. They share each row evenly, also the last one, so no part of it is empty. */
+.desks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.desks li {
+  flex: 1 1 17rem;
+  min-width: 0;
+  display: flex;
+}
+.desk {
+  flex: 1;
+  min-width: 0;
+  min-height: 12rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--white);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.small .desk {
+  min-height: 9rem;
+}
+.desk:hover,
+.desk.on {
+  border-color: var(--brand);
+}
+.desk.on {
+  background: var(--brand-50);
+}
+.dtop {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+.dtop .pill {
+  flex: none;
+}
+.dfree,
+.dsay {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.dfree {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+}
+.dfree b {
+  font-size: var(--fs-3xl);
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.shut .dsay {
+  color: var(--gold-800);
+}
+.dgo {
+  margin-top: auto;
+  display: grid;
+  place-items: center;
+  min-height: var(--ctl);
+  border: 1px solid var(--brand);
+  border-radius: var(--r-md);
+  background: var(--brand);
+  color: var(--white);
+  font-size: var(--fs-md);
+  font-weight: 500;
+}
+.small .dgo,
+.shut .dgo {
+  border-color: var(--line);
+  background: var(--white);
+  color: var(--brand-700);
+}
 .find {
   display: flex;
   flex-direction: column;

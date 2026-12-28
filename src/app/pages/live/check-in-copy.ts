@@ -1,3 +1,32 @@
+import { approvalCounts, factsInForce, type RView } from '../../core/centre-readiness-api';
+import { centreStop, shutReasons } from '../../core/centre-readiness-copy';
+import { plural } from '../../core/overview';
+
+/** The center's own page says it with the same words. */
+export const OPENS_WITH_APPROVAL = 'Check-in opens once its readiness is approved.';
+/**
+ * 28 Dec 2026: what a center's card says before any family is looked up: whether it takes people in now, and the places free.
+ * A center that isn't approved has no free places, whatever limit was sent for it.
+ */
+export interface Desk {
+  open: boolean;
+  free: number | null;
+  text: string;
+}
+export function deskOf(v: RView): Desk {
+  const shut = (text: string): Desk => ({ open: false, free: null, text });
+  if (!approvalCounts(v)) return shut(OPENS_WITH_APPROVAL);
+  if (centreStop(v)) return shut('Check-in is stopped for now.');
+  if (!v.applicability.available && shutReasons(v).length) return shut('Check-in opens once its readiness is approved again.');
+  const limit = factsInForce(v)?.centre_limit,
+    c = v.basis?.counts ?? v.counter?.counts,
+    free = limit === null || limit === undefined || !c ? null : Math.max(0, limit - c.present - c.reserved);
+  return {
+    open: true,
+    free,
+    text: free === null ? 'Check-in is open.' : free ? plural(free, 'place', 'places') + ' free' : 'Full: no place is free.',
+  };
+}
 /**
  * Why a center or a room can't take these people now, and what to do, by the server's reason. The center codes come from
  * the server's readiness check of each center (normal-arrival/authority.ts and centre-readiness/basis.ts).
