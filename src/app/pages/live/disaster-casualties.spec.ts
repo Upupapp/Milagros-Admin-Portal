@@ -181,6 +181,8 @@ describe('the dead, injured and missing people of a disaster', () => {
       s.press('Add a person');
       // Nothing to tick before it is known what happened.
       expect(offered(s)).toEqual([]);
+      // The boxes answer to a press just after they are drawn.
+      await new Promise((r) => setTimeout(r));
       s.box('Dead')!.click();
       expect(offered(s)).toEqual([
         'Death certificate',
@@ -188,7 +190,6 @@ describe('the dead, injured and missing people of a disaster', () => {
         'Police report',
         'Identification of the body by the police or NBI',
       ]);
-      // The boxes answer to a press just after they are drawn.
       await new Promise((r) => setTimeout(r));
       s.box('Death certificate')!.click();
       s.box('Police report')!.click();
