@@ -696,7 +696,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'SitRep schedule',
       target: 'app-disasters section:has(#dz-sched-h)',
-      body: 'How often a situation report is due while a disaster is open, by storm signal. Save schedule shows when your access allows changing it.',
+      body: 'How often a situation report is due while a disaster is open, by storm signal. Save schedule shows when your access allows changing it; hours you typed count only after you press it.',
     },
   ],
 

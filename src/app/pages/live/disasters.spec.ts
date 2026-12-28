@@ -1051,6 +1051,90 @@ describe('Sakuna step 2: Disasters', () => {
     expect(ask).toHaveBeenCalledTimes(2);
   });
 
+  describe('28 Dec 2026: the start form and the SitRep schedule on one page', () => {
+    type Page = Awaited<ReturnType<typeof setup>>;
+    const type = (s: Page, id: string, value: string) => {
+      const box = s.el().querySelector<HTMLInputElement>('#' + id)!;
+      box.value = value;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      s.harness.fixture.detectChanges();
+    };
+    const press = (s: Page, t: string) => {
+      Array.from(s.el().querySelectorAll<HTMLButtonElement>('button'))
+        .find((b) => b.textContent!.trim() === t)!
+        .click();
+      s.harness.fixture.detectChanges();
+    };
+    const HOURS = 'The SitRep schedule isn’t saved yet. Leave this page and discard the hours you typed?';
+
+    it('a double-click on Start a disaster record leaves the form open, with what was typed; Cancel closes it', async () => {
+      const s = await setup();
+      press(s, 'Start a disaster record');
+      press(s, 'Start a disaster record');
+      expect(s.el().querySelector('#dz-form')).not.toBeNull();
+      type(s, 'dz-name', 'Sample typhoon');
+      press(s, 'Start a disaster record');
+      expect(s.el().querySelector<HTMLInputElement>('#dz-name')!.value).toBe('Sample typhoon');
+      press(s, 'Cancel');
+      expect(s.el().querySelector('#dz-form')).toBeNull();
+    });
+
+    it('hours typed in the schedule ask before they are lost, not once they are put back or saved', async () => {
+      const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const s = await setup({ list: [item(disaster())] });
+      expect(s.page.typed.leave()).toBe(true);
+      type(s, 'dz-h-highest', '2');
+      expect(s.page.typed.leave()).toBe(false);
+      expect(ask).toHaveBeenLastCalledWith(HOURS);
+      type(s, 'dz-h-highest', '1');
+      expect(s.page.typed.leave()).toBe(true);
+      // An emptied box is a change too.
+      type(s, 'dz-h-highest', '');
+      expect(s.page.typed.leave()).toBe(false);
+      type(s, 'dz-h-highest', '2');
+      s.el().querySelector<HTMLFormElement>('form.sched')!.dispatchEvent(new Event('submit'));
+      await until(() => s.api.setSchedule.mock.calls.length === 1);
+      await new Promise((r) => setTimeout(r));
+      expect(s.page.typed.leave()).toBe(true);
+      expect(ask).toHaveBeenCalledTimes(2);
+    });
+
+    it('opening and canceling the start form doesn’t make the typed hours count as saved', async () => {
+      const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const s = await setup({ list: [item(disaster())] });
+      type(s, 'dz-h-middle', '4');
+      press(s, 'Start a disaster record');
+      expect(s.page.typed.leave()).toBe(false);
+      expect(ask).toHaveBeenLastCalledWith(HOURS);
+      type(s, 'dz-name', 'Sample typhoon');
+      expect(s.page.typed.leave()).toBe(false);
+      expect(ask).toHaveBeenLastCalledWith(
+        'This disaster isn’t started yet, and the SitRep schedule isn’t saved. Leave this page and discard both?',
+      );
+      press(s, 'Cancel');
+      expect(s.page.typed.leave()).toBe(false);
+      expect(ask).toHaveBeenLastCalledWith(HOURS);
+    });
+
+    it('the list read again keeps the hours being typed, and a colleague’s newer schedule is said before it is replaced', async () => {
+      const s = await setup({ list: [item(disaster())] });
+      type(s, 'dz-h-highest', '3');
+      s.api.schedule.mockResolvedValue({ version: 4, highest_hours: 2, middle_hours: 6, monitoring_hours: 24, levels: {} });
+      await s.page.load();
+      expect(s.el().querySelector<HTMLInputElement>('#dz-h-highest')!.value).toBe('3');
+      const send = () => s.el().querySelector<HTMLFormElement>('form.sched')!.dispatchEvent(new Event('submit'));
+      s.api.setSchedule.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'x'));
+      send();
+      await until(() => s.text().includes('Not saved: a colleague changed the schedule first.'));
+      expect(s.api.setSchedule.mock.calls[0][0].expected_version).toBe(0);
+      expect(s.text()).toContain('No signal or monitoring: 24 hours');
+      expect(s.el().querySelector<HTMLInputElement>('#dz-h-highest')!.value).toBe('3');
+      send();
+      await until(() => s.api.setSchedule.mock.calls.length === 2);
+      expect(s.api.setSchedule.mock.calls[1][0]).toMatchObject({ expected_version: 4, highest_hours: 3 });
+    });
+  });
+
   it('S2, N5 (25 Dec 2026): Cancel returns focus to the button and drops ?start=1; someone who can’t start one is told who can', async () => {
     const s = await setup({ url: '/sakuna/disasters?start=1' });
     expect(s.el().querySelector('#dz-form')).not.toBeNull();

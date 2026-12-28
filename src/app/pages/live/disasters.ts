@@ -802,8 +802,29 @@ export class Disasters {
     this.hoursDraft.update((d) => ({ ...d, [t]: v.trim() === '' ? NaN : Number(v) }));
   }
   private showSchedule(s: SitrepSchedule) {
+    // What was typed for a new disaster above it stays unsaved work.
+    const start = this.typed.carry(['start', 'ended']);
     this.schedule.set(s);
     this.hoursDraft.set({ highest: s.highest_hours, middle: s.middle_hours, monitoring: s.monitoring_hours });
+    this.typed.settled();
+    start();
+  }
+  /** A colleague saved other hours first: theirs are said, the typed ones stay, and Save schedule goes over their version. */
+  private async otherSchedule(e: unknown) {
+    const now = await this.api.schedule().catch(() => null);
+    if (!now) return this.scheduleError.set(describeError(e));
+    this.schedule.set(now);
+    if (!this.scheduleChanged()) {
+      this.showSchedule(now);
+      this.toasts.success('A colleague already saved these hours.');
+      return;
+    }
+    const theirs = { highest: now.highest_hours, middle: now.middle_hours, monitoring: now.monitoring_hours };
+    this.scheduleError.set(
+      'Not saved: a colleague changed the schedule first. It is now ' +
+        this.tiers.map((t) => this.tierLabel[t] + ': ' + this.hours(theirs[t])).join('; ') +
+        '. To use your hours instead, press Save schedule again.',
+    );
   }
   protected async saveSchedule() {
     const s = this.schedule();
@@ -823,7 +844,8 @@ export class Disasters {
       this.toasts.success('SitRep schedule saved.');
       void this.load();
     } catch (e) {
-      this.scheduleError.set(describeError(e));
+      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') await this.otherSchedule(e);
+      else this.scheduleError.set(describeError(e));
     } finally {
       this.saving.set(false);
     }
@@ -840,19 +862,32 @@ export class Disasters {
   protected readonly endError = signal('');
   protected readonly ends = inject(DisasterEnds);
   /**
-   * Leaving asks first when the disaster being started, or the day it ended, was filled in and not saved. Opening or closing
-   * either form is where the next change starts, so what the page fills in itself never asks.
+   * Leaving asks first when the disaster being started, the day it ended or the hours of the SitRep schedule were filled in
+   * and not saved. Opening or closing a form is where its next change starts, so what the page fills in itself never asks.
    */
   readonly typed = typedWork({
     read: () => {
       const { name, hazard, level, started_on, state } = this.draft();
-      return { start: { name, hazard, level, started_on, state }, ended: this.endDraft() };
+      return { start: { name, hazard, level, started_on, state }, ended: this.endDraft(), hours: this.hoursDraft() };
     },
-    ask: () =>
-      this.formOpen()
+    ask: () => {
+      const hours = this.scheduleChanged(),
+        start = this.formOpen() && (!hours || !!this.draft().name.trim() || !!this.draft().hazard);
+      if (hours)
+        return start
+          ? 'This disaster isn’t started yet, and the SitRep schedule isn’t saved. Leave this page and discard both?'
+          : 'The SitRep schedule isn’t saved yet. Leave this page and discard the hours you typed?';
+      return start
         ? 'This disaster isn’t started yet. Leave this page and discard what you entered?'
-        : 'This disaster isn’t marked as completed yet. Leave this page and discard the end date you chose?',
+        : 'This disaster isn’t marked as completed yet. Leave this page and discard the end date you chose?';
+    },
   });
+  /** The start form opened, closed or was saved. Hours typed in the SitRep schedule under it are still not saved. */
+  private startSettled() {
+    const hours = this.typed.carry(['hours']);
+    this.typed.settled();
+    hours();
+  }
   protected setEnd(v: string) {
     this.endDraft.set(v);
     this.endError.set('');
@@ -1868,7 +1903,8 @@ export class Disasters {
         if (epoch === this.epoch) {
           this.items.set(r.items);
           this.pinned.set(r.items.map((i) => i.disaster));
-          if (sc) this.showSchedule(sc);
+          // Hours being typed stay, with the version they were typed over: a colleague's change is said at the save.
+          if (sc && !this.scheduleChanged()) this.showSchedule(sc);
         }
       }
     } catch (e) {
@@ -1894,16 +1930,17 @@ export class Disasters {
       return this.router.navigate(['/sakuna/damage-and-needs'], { queryParams: { event: id } });
     return this.router.navigate([BASE, id]);
   }
+  /** The button only opens the form (28 Dec 2026: a double-click opened and closed it again); Cancel closes it. */
   protected openForm() {
+    this.focusOn('dz-name');
+    if (this.formOpen()) return;
     this.formError.set('');
     this.started.set(null);
     // J1 (25 Dec 2026): opened again on a later day, a start day nobody picked is today, not the day the page opened.
-    if (!this.formOpen()) {
-      const today = this.todayNow();
-      this.draft.update((d) => ({ ...d, ...freshDisasterStart(d, today, true), client_uuid: crypto.randomUUID() }));
-    }
-    this.formOpen.set(!this.formOpen());
-    this.typed.settled();
+    const today = this.todayNow();
+    this.draft.update((d) => ({ ...d, ...freshDisasterStart(d, today, true), client_uuid: crypto.randomUUID() }));
+    this.formOpen.set(true);
+    this.startSettled();
   }
   protected set(k: 'state', v: 'active' | 'monitoring') {
     this.draft.update((d) => ({ ...d, [k]: v }));
@@ -1917,7 +1954,7 @@ export class Disasters {
   protected cancelForm() {
     this.formOpen.set(false);
     this.tried.set(false);
-    this.typed.settled();
+    this.startSettled();
     if (this.then === 'damage' && this.opens('damage-and-needs')) void this.router.navigate(['/sakuna/damage-and-needs']);
     else if (this.then === 'evacuees' && this.canImport())
       void this.router.navigate(['/sakuna/imports/new'], { queryParams: { kind: 'evacuees' } });
@@ -1950,7 +1987,7 @@ export class Disasters {
       this.formOpen.set(false);
       this.tried.set(false);
       this.draft.set(blankDraft(this.today()));
-      this.typed.settled();
+      this.startSettled();
       void this.pinned.refresh(true);
       this.toasts.success('Disaster record started: ' + saved.name + '.');
       // Its own step: the record is saved by now, so a page that doesn't open (weak line, new version) is not a failed save.
