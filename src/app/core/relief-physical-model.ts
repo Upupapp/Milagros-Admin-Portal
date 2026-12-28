@@ -97,6 +97,8 @@ function heldBatchGone(before: T.B2Context, now: T.B2Context, changes: string[])
 export function physicalStockBasis(p: T.B2StockOptions) {
   return canonicalAssessmentJSON([p.items.map(stockRowBasis), p.next_cursor !== null]);
 }
+/** Signed out, not allowed any more, or gone: what is on screen is taken away. */
+const refusedStatus = (error: unknown) => error instanceof ApiError && [401, 403, 404].includes(error.status);
 /** How many stock pages a reservation re-reads to find its chosen batch again. */
 const STOCK_PAGES = 10;
 
@@ -197,6 +199,10 @@ export class ReliefPhysicalModel {
   readonly sending = signal(false);
   readonly busy = signal(false);
   readonly conflict = signal(false);
+  /** The further pages of batches couldn't be read, also not from the first page on: the batches on screen can still be given. */
+  readonly moreStopped = signal(false);
+  /** The list was already started over once while its further pages were read. */
+  private stockRestarted = false;
   readonly storageError = signal(false);
   readonly blockingEarlier = signal(false);
   readonly error = signal('');
@@ -243,7 +249,7 @@ export class ReliefPhysicalModel {
           ? describeError(error)
           : 'The physical records could not be verified. Refresh and review before another action.',
     );
-    if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+    if (refusedStatus(error)) {
       this.context.set(null);
       this.options.set(null);
       this.history.set(null);
@@ -265,6 +271,8 @@ export class ReliefPhysicalModel {
     this.id = '';
     this.busy.set(false);
     this.conflict.set(false);
+    this.moreStopped.set(false);
+    this.stockRestarted = false;
     this.storageError.set(false);
     this.blockingEarlier.set(false);
     this.error.set('');
@@ -333,60 +341,79 @@ export class ReliefPhysicalModel {
   }
   async loadStock(more = false) {
     const c = this.context(),
-      old = this.options(),
-      cursor = more ? old?.next_cursor : undefined;
-    if (this.busy() || this.pending() || !c || (more && !cursor)) return;
+      old = this.options();
+    if (this.busy() || this.pending() || !c || (more && !old?.next_cursor)) return;
     const epoch = this.epoch;
     this.busy.set(true);
     // The further pages are read by themselves (28 Dec 2026): why the last step was not sent stays on screen meanwhile.
     if (!more) this.error.set('');
+    // A list read anew, or a press after the further pages stopped, may start over once again.
+    if (!more || this.moreStopped()) this.stockRestarted = false;
+    this.moreStopped.set(false);
     try {
-      const page = await this.api.stock(
-        this.id,
-        c.approved.policy.program_key,
-        c.approved.item_id,
-        cursor ?? undefined,
-        this.controller.signal,
-      );
-      if (epoch !== this.epoch) return;
-      requireOperation(
-        this.context() === c &&
-          page.contract === 'S07-RELIEF-STOCK-OPTIONS-1' &&
-          sameOperationValue(page.actor, this.actor) &&
-          page.complete_page === true &&
-          Array.isArray(page.items) &&
-          page.items.length <= 20 &&
-          !!page.binding &&
-          operationDate(page.valid_until) &&
-          operationDate(page.server_time) &&
-          (page.next_cursor === null || (typeof page.next_cursor === 'string' && !!page.next_cursor)),
-      );
-      requireOperation(
-        page.items.every(
-          (r) =>
-            operationUUID(r.lot_id) &&
-            operationVersion(r.lot_version) &&
-            operationUUID(r.warehouse.id) &&
-            operationVersion(r.warehouse.version) &&
-            r.item.id === c.approved.item_id &&
-            physicalUnit(r.unit) &&
-            r.expected_claim_version === c.current_claim.version &&
-            !!r.selection_binding,
-        ),
-      );
-      if (more)
-        requireOperation(!!old && page.binding === old.binding && page.valid_until === old.valid_until && page.next_cursor !== cursor);
-      const items = more ? [...old!.items, ...page.items] : page.items;
-      requireOperation(new Set(items.map((r) => r.lot_id)).size === items.length);
-      this.options.set({ ...page, items });
+      const page = more ? await this.furtherStock(c, old!, epoch) : await this.stockPage(c, null);
+      if (epoch === this.epoch) this.options.set(page);
     } catch (error) {
-      if (epoch === this.epoch) {
+      if (epoch !== this.epoch) return;
+      // Nobody asked for the further pages: without them the batches on screen can still be given, so nothing locks.
+      if (more && !refusedStatus(error)) this.moreStopped.set(true);
+      else {
         this.conflict.set(true);
         this.fail(error);
       }
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+  }
+  /**
+   * The page after the ones on screen. The server ties a list's pages to the minute and to every batch in it, so a new
+   * minute or another desk's hand-out refuses the next page: the list is then read once more from its first page, as far
+   * as it was and one page on, and takes the place of the old one in one go.
+   */
+  private async furtherStock(c: T.B2Context, old: T.B2StockOptions, epoch: number): Promise<T.B2StockOptions> {
+    try {
+      return await this.stockPage(c, old);
+    } catch (error) {
+      if (epoch !== this.epoch || refusedStatus(error) || this.stockRestarted) throw error;
+      this.stockRestarted = true;
+      let page = await this.stockPage(c, null);
+      while (epoch === this.epoch && page.next_cursor && page.items.length <= old.items.length) page = await this.stockPage(c, page);
+      return page;
+    }
+  }
+  /** One page of the batches: the first, or the one after `old` joined to it. */
+  private async stockPage(c: T.B2Context, old: T.B2StockOptions | null): Promise<T.B2StockOptions> {
+    const cursor = old?.next_cursor ?? undefined,
+      page = await this.api.stock(this.id, c.approved.policy.program_key, c.approved.item_id, cursor, this.controller.signal);
+    requireOperation(
+      this.context() === c &&
+        page.contract === 'S07-RELIEF-STOCK-OPTIONS-1' &&
+        sameOperationValue(page.actor, this.actor) &&
+        page.complete_page === true &&
+        Array.isArray(page.items) &&
+        page.items.length <= 20 &&
+        !!page.binding &&
+        operationDate(page.valid_until) &&
+        operationDate(page.server_time) &&
+        (page.next_cursor === null || (typeof page.next_cursor === 'string' && !!page.next_cursor)),
+    );
+    requireOperation(
+      page.items.every(
+        (r) =>
+          operationUUID(r.lot_id) &&
+          operationVersion(r.lot_version) &&
+          operationUUID(r.warehouse.id) &&
+          operationVersion(r.warehouse.version) &&
+          r.item.id === c.approved.item_id &&
+          physicalUnit(r.unit) &&
+          r.expected_claim_version === c.current_claim.version &&
+          !!r.selection_binding,
+      ),
+    );
+    if (old) requireOperation(page.binding === old.binding && page.valid_until === old.valid_until && page.next_cursor !== cursor);
+    const items = old ? [...old.items, ...page.items] : page.items;
+    requireOperation(new Set(items.map((r) => r.lot_id)).size === items.length);
+    return { ...page, items };
   }
   async loadHistory() {
     const c = this.context(),

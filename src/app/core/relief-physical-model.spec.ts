@@ -420,22 +420,83 @@ describe('normal physical transport and recovery boundaries', () => {
     expect(f.m.pending()).not.toBeNull();
     expect(f.rows.size).toBe(1);
   });
-  it('does not merge pages from changed inventory generations', async () => {
+  /** A list of batches as the server sends it: one batch a page, all of one generation. */
+  const generation = (c: ReturnType<typeof physicalFixture>, name: string, lots: number[]) =>
+    lots.map((n, i) => {
+      const p = physicalStockFixture(c);
+      p.binding = 'SYNTHETIC generation ' + name;
+      p.items[0].lot_id = id(n);
+      p.next_cursor = i < lots.length - 1 ? `SYNTHETIC cursor ${name} ${i}` : null;
+      return p;
+    });
+  const moved = () => new ApiError(409, 'PHYSICAL_CURSOR_CHANGED', 'SYNTHETIC');
+  it('does not merge pages from changed inventory generations: the list is read once more from its first page', async () => {
     const c = physicalFixture(),
       f = fixture(c),
-      first = physicalStockFixture(c),
-      second = physicalStockFixture(c);
-    first.next_cursor = 'SYNTHETIC scoped cursor';
-    second.binding += ' changed';
-    second.items[0].lot_id = id(70);
-    f.api.stock.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+      [first] = generation(c, 'A', [60, 61]),
+      [, stray] = generation(c, 'B', [60, 61]),
+      again = generation(c, 'C', [60, 61, 62]);
+    f.api.stock
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(stray)
+      .mockResolvedValueOnce(again[0])
+      .mockResolvedValueOnce(again[1])
+      .mockResolvedValueOnce(again[2]);
     await f.m.initialize(actor.person_id, c.intake.id);
     await f.m.loadStock();
     await f.m.loadStock(true);
-    expect(f.m.conflict()).toBe(true);
-    expect(f.m.options()?.items).toHaveLength(1);
-    expect(f.m.options()?.binding).toBe(first.binding);
+    // As far as the old list was, and one page on: never a mix, never shorter than before.
+    expect(f.m.options()?.items.map((r) => r.lot_id)).toEqual([id(60), id(61)]);
+    expect(f.m.options()?.binding).toBe(again[0].binding);
+    await f.m.loadStock(true);
+    expect(f.m.options()?.items.map((r) => r.lot_id)).toEqual([id(60), id(61), id(62)]);
+    expect([f.m.conflict(), f.m.moreStopped(), f.m.error()]).toEqual([false, false, '']);
     expect(f.api.command).not.toHaveBeenCalled();
+  });
+  it('28 Dec 2026: a new minute or another desk while the further batches load starts over once, then keeps what is listed', async () => {
+    const c = physicalFixture(),
+      f = fixture(c),
+      a = generation(c, 'A', [60, 61]),
+      b = generation(c, 'B', [60, 61, 62]);
+    f.api.stock
+      .mockResolvedValueOnce(a[0])
+      .mockRejectedValueOnce(moved())
+      .mockResolvedValueOnce(b[0])
+      .mockResolvedValueOnce(b[1])
+      .mockRejectedValueOnce(moved());
+    await f.m.initialize(actor.person_id, c.intake.id);
+    await f.m.loadStock();
+    await f.m.loadStock(true);
+    expect(f.m.options()?.items).toHaveLength(2);
+    expect([f.m.moreStopped(), f.m.locked()]).toEqual([false, false]);
+    // Refused a second time: nobody pressed anything, so nothing locks and the batches stay.
+    await f.m.loadStock(true);
+    expect(f.api.stock).toHaveBeenCalledTimes(5);
+    expect(f.m.options()?.items).toHaveLength(2);
+    expect([f.m.moreStopped(), f.m.conflict(), f.m.locked(), f.m.error()]).toEqual([true, false, false, '']);
+    // A press reads them again, from the first page if it has to.
+    const d = generation(c, 'D', [60, 61, 62]);
+    f.api.stock.mockRejectedValueOnce(moved()).mockResolvedValueOnce(d[0]).mockResolvedValueOnce(d[1]).mockResolvedValueOnce(d[2]);
+    await f.m.loadStock(true);
+    expect(f.m.options()?.items).toHaveLength(3);
+    expect([f.m.moreStopped(), f.m.conflict()]).toEqual([false, false]);
+  });
+  it('28 Dec 2026: the first page stays when the list can’t be read again either; without the right any more, it goes', async () => {
+    const c = physicalFixture(),
+      f = fixture(c),
+      a = generation(c, 'A', [60, 61]);
+    f.api.stock
+      .mockResolvedValueOnce(a[0])
+      .mockRejectedValueOnce(moved())
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'SYNTHETIC'));
+    await f.m.initialize(actor.person_id, c.intake.id);
+    await f.m.loadStock();
+    await f.m.loadStock(true);
+    expect(f.m.options()?.binding).toBe(a[0].binding);
+    expect([f.m.moreStopped(), f.m.conflict(), f.m.locked()]).toEqual([true, false, false]);
+    f.api.stock.mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', 'SYNTHETIC'));
+    await f.m.loadStock(true);
+    expect([f.m.options(), f.m.context(), f.m.conflict()]).toEqual([null, null, true]);
   });
   it('28 Dec 2026: the next page of batches keeps why the last step was not sent; reading the list anew clears it', async () => {
     const c = physicalFixture(),
