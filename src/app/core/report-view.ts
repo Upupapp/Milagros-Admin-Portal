@@ -379,14 +379,14 @@ function evacuation(f: Figures): ReportView {
 }
 
 /**
- * F4.4: "From 2 of 3 centers: …" when the places leave centers out, so a smaller figure than on Evacuation centers is
- * explained where it is read; '' when every center counted or the report has no such figures.
+ * F4.4: "From 2 of 3 centers: …" when the places leave centers out, so the figure is explained
+ * where it is read; '' when every center counted or the report has no such figures.
  */
 export function centresWords(counted: string | null, checked: string | null): string {
   const c = Number(counted),
     all = Number(checked);
   if (counted === null || checked === null || !Number.isFinite(c) || !Number.isFinite(all) || c >= all) return '';
-  return `From ${c} of ${all} centers. Test centers and centers whose readiness is not approved are left out, so this can be lower than on Evacuation centers.`;
+  return `From ${c} of ${all} centers. Test centers and centers whose readiness is not approved are left out, as on Evacuation centers.`;
 }
 
 /** A need's unit in words, from the units a damage report records a need in. */

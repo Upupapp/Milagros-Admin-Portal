@@ -53,7 +53,7 @@
 <!-- Owner's pick (Family registry A, 8 Dec 2026): the family card with its members and the three next steps on the left; assistance, requests and history stacked on the right. -->
 <div class="fsplit">@if(shown();as c){<aside class="bcard fam" aria-labelledby="fam-h"><div class="lhead"><h2 id="fam-h">{{c.display.family_name}}</h2><button type="button" class="btn small" [disabled]="busy()" (click)="refreshFamily()" title="Reads the family again. What you typed stays.">Refresh</button></div>
  <p class="fine">{{c.office.name}} · last checked {{when(c.server_time)}}</p>
- <p class="fstate">{{stateText(c)}}@if(present(c)&&canCheckout()){ · center and room in Check out}</p>
+ <p class="fstate">{{stateText(c)}}@if(whereText(c);as at){ · {{at}}}</p>
  @if(!c.identity_current){<p class="note warn">The family record changed. Check the family before another action.</p>}
  <h3 class="sub">Current members</h3><ul class="mlist">@for(m of c.display.members;track m.member_id){<li><span class="av" aria-hidden="true">{{m.name.charAt(0)}}</span><span class="t">{{m.name}}</span>@if(m.is_head){<span class="pill plain tone-brand-soft">family head</span>}</li>}</ul>
  @if(can('View evacuee needs')&&c.private_needs){@if(needs();as n){<details class="needs"><summary>Support needs · staff only <span class="fine">{{n.headline}}</span></summary>

@@ -181,6 +181,19 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     ).toBe('now');
   });
 
+  it('28 Dec 2026: a newer server goes on with the last approval while the next one waits; today’s stops', () => {
+    const sent = (reasons: string[], in_force?: object | null) =>
+      ({
+        declaration: { state: 'submitted', decision: null },
+        counter: { counts: counts(3) },
+        applicability: { available: !reasons.length, reasons },
+        ...(in_force === undefined ? {} : { in_force }),
+      }) as never;
+    expect(readinessNow(sent([], { centre_limit: 80, rooms: [] }))).toBe('now');
+    expect(readinessNow(sent(['CENTRE_OVER_CAPACITY'], { centre_limit: 2, rooms: [] }))).toBe('stopped');
+    expect(readinessNow(sent(['EXPLICIT_MDRRMO_APPROVAL_REQUIRED', 'SOURCE_ENDED'], { centre_limit: 80, rooms: [] }))).toBe('lapsed');
+    expect(readinessNow(sent(['EXPLICIT_MDRRMO_APPROVAL_REQUIRED']))).toBe('lapsed');
+  });
   it('R13: says why an approval lapsed, and who can get it back on the readiness page', () => {
     const lapsed = (reasons: string[], state = 'approved') =>
       ({
@@ -493,7 +506,11 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     expect(two).toContain('60of 100 · 60%');
     expect(two).toContain('14 families · 0 places held for arrivals');
     expect(card('Two').querySelector('a.inlink')!.textContent!.trim()).toBe('People inside (60)');
-    expect(t.body.textContent).toContain('1 center has no readiness count, so it is left out of the places used.');
+    expect(t.body.textContent).toContain('The count of 1 center isn’t in your access, so it is left out of the places used.');
+    // The meter adds up the centers that take families now, as Reports does, and says who is inside the others.
+    const meter = t.body.querySelector('[aria-label="Places used"]')!.textContent!.replace(/\s+/g, ' ');
+    expect(meter).toContain('12of 100');
+    expect(meter).toContain('2 other centers aren’t counted: check-in isn’t open there. 60 people are inside.');
     // Center Four was refused: nothing is known about who is inside. Center Three was read and never had anyone.
     t.select().value = '';
     t.select().dispatchEvent(new Event('change'));

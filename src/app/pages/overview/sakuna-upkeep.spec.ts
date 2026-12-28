@@ -463,6 +463,27 @@ describe('FI-49 upkeep list', () => {
     expect(r.el.textContent).toContain('Could not update since ');
   });
 
+  it('28 Dec 2026: a center goes on with its last approval while a newer version waits: listed only when that approval ends', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T06:00:00Z') }); // 2:00 PM in Milagros
+    try {
+      const a = apis(),
+        // The newer version's own end is months away; what counts is the end of the approval in force.
+        waits = (expires: string) => ({
+          applicability: { available: true, reasons: [] },
+          declaration: { state: 'submitted', material: { expires: '2027-06-30T00:00:00Z', evidence: [] } },
+          in_force: { approved_at: '2026-12-01T00:00:00Z', expires, centre_limit: 80, setup_changed: false, rooms: [] },
+          basis: null,
+        });
+      a.readiness.get = vi.fn(async (id: string) => waits(id === 'c1' ? '2026-12-28T13:00:00Z' : '2027-03-31T00:00:00Z')) as never;
+      const { el, items } = await renderList(ADMIN, a);
+      expect(items()).toContain('Sample Center A');
+      expect(items()).not.toContain('Sample Center B');
+      expect(el.textContent).toContain('Approval ends 28 Dec, 9:00 PM');
+      expect(el.textContent).not.toContain('waiting for MDRRMO approval');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('C9 (25 Dec 2026): a center whose approval ends within a day is listed before check-in stops there, with the time', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:00:00Z') }); // 2:00 PM in Milagros
     try {

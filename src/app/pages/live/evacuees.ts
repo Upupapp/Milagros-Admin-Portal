@@ -10,6 +10,7 @@ import { map, of } from 'rxjs';
 import { barangayShort } from '../../core/barangays';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
+import { NormalCheckoutApi } from '../../core/normal-checkout-api';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { checkInStart } from '../../core/check-in-access';
 import { keepInAddress } from '../../core/address-filters';
@@ -62,7 +63,7 @@ import {
   EvacCommandReceipt,
   EvacKey,
 } from '../../core/evacuation-api';
-import { givenName } from './centre-inside';
+import { givenName, nameList } from './centre-inside';
 import { OfficeAssignmentHint } from './office-hint';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
@@ -684,7 +685,46 @@ export class LiveEvacuees {
   readonly aidBad = computed<ReadonlySet<string>>(() => new Set(this.aidTried() ? this.aidMissing().map((m) => m[0]) : []));
   /** What the assistance form says under its fields: what is missing, or why the server refused it (nothing was saved). */
   readonly aidProblem = signal('');
+  /** 28 Dec 2026: "Tawad Covered Court, Main room" for the family on the page, as Check out names it; for one saved version. */
+  private readonly places = signal<{ of: string; text: string } | null>(null);
+  private static version(c: EvacBundle) {
+    return c.aggregate.id + ' ' + c.aggregate.version;
+  }
+  whereText(c: EvacBundle): string {
+    const p = this.places();
+    return p?.of === LiveEvacuees.version(c) ? p.text : '';
+  }
+  /** Asked room by room, as Check out does. When it can't be read, the line only says how many are checked in. */
+  private async readPlaces(c: EvacBundle) {
+    const rooms = new Map<string, string[]>();
+    for (const s of c.aggregate.state.stays as { member_id: string; placement?: { centre_id: string; room_id: string } | null }[]) {
+      if (stayState(s) !== 'present' || !s.placement) continue;
+      const at = s.placement.centre_id + ' ' + s.placement.room_id;
+      rooms.set(at, [...(rooms.get(at) ?? []), s.member_id]);
+    }
+    try {
+      const api = this.injector.get(NormalCheckoutApi),
+        found = await Promise.all(
+          [...rooms.values()].map(async (ids) => ({ ids, at: (await api.options(c.aggregate.id, ids, this.controller.signal)).source })),
+        );
+      const now = this.record();
+      if (!now || LiveEvacuees.version(now) !== LiveEvacuees.version(c)) return;
+      const name = (id: string) =>
+        givenName(c.display.members.find((m) => m.member_id === id)?.name ?? '', c.display.family_name) || 'Someone';
+      const said = found.flatMap(({ ids, at }) =>
+        at ? [(found.length > 1 ? nameList(ids.map(name)) + ': ' : '') + at.centre_label + ', ' + at.room_label] : [],
+      );
+      this.places.set({ of: LiveEvacuees.version(c), text: said.join('; ') });
+    } catch {
+      // The number of people checked in stands without it, and Check out is one press away.
+    }
+  }
   constructor() {
+    effect(() => {
+      const c = this.view === 'family' ? this.record() : null;
+      if (!c || !this.canCheckout() || !this.present(c)) return;
+      untracked(() => void this.readPlaces(c));
+    });
     // A4 (25 Dec 2026): a refused "Mark follow-up done" or plan, and a newer version, are said above the family, often off
     // the screen of the button that was pressed.
     revealRefusals(() => this.error() || (this.conflict() ? 'clash' : ''));

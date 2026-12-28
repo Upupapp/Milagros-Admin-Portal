@@ -45,6 +45,7 @@ const COMES_BACK_WITHIN = 30 * 60_000;
           </li>
         }
       </ul>
+      @if (contactNote(); as note) { <p class="fine">{{ note }}</p> }
       @if (!assigned() && !t.can_assign) { <p class="fine">Ask an administrator to choose them. Readiness can’t be approved before that.</p> }
     } @else { <p class="fine" role="status">{{ error() || 'Loading…' }}</p> }
     @if (picking()) {
@@ -124,6 +125,8 @@ const COMES_BACK_WITHIN = 30 * 60_000;
 export class CentreTeam {
   readonly centre = input.required<string>();
   readonly name = input('');
+  /** The manager typed in the center's profile: a name on paper, not a staff account. */
+  readonly contact = input('');
   /** Read again when this changes (the readiness record was read again). */
   readonly seen = input<unknown>(null);
   /** The two were saved: what this person may do here can have changed. */
@@ -152,6 +155,13 @@ export class CentreTeam {
   private generation = 0;
 
   readonly assigned = computed(() => !!this.team()?.managers.length && !!this.team()?.approvers.length);
+  /** 28 Dec 2026: "No one yet" stood here right after a manager was typed in the profile, as if it had not been saved. */
+  protected readonly contactNote = computed(() => {
+    const typed = this.contact().trim(),
+      t = this.team();
+    if (!typed || !t || t.managers.length) return '';
+    return typed + ' is the contact person written in the profile. Who sends for approval is a staff account, chosen here.';
+  });
   protected readonly rows = computed(() => {
     const t = this.team(),
       // The server's name for someone whose account is turned off or deleted: saving them again gives nothing.

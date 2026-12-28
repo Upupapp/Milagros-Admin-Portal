@@ -747,7 +747,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'Places used',
       target: 'app-sakuna-centres-board app-page-frame .meter',
-      body: 'Places used across all centers, the families inside, and places held for families on their way. A center with no readiness count is left out.',
+      body: 'Places used in the centers that can take families now, the families inside, and places held for families on their way. A line under it says which centers aren’t counted.',
     },
     {
       title: 'Add, upload or check in',

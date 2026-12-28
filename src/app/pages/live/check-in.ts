@@ -11,14 +11,16 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
+import { barangayShort } from '../../core/barangays';
 import { CentreProfile, CentreProfilesApi } from '../../core/centre-profiles-api';
-import { CentreReadinessApi, RView } from '../../core/centre-readiness-api';
+import { CentreReadinessApi, RView, approvalCounts, factsInForce } from '../../core/centre-readiness-api';
 import { centreAttentionText, centreStopText, shutReasons } from '../../core/centre-readiness-copy';
 import { admissionReference, rememberAdmission } from '../../core/command-admission-api';
 import { dateTime } from '../../core/dates';
@@ -40,11 +42,14 @@ import { AddFamily, AddedFamily } from './add-family';
 import { AdmissionReference } from './admission-reference';
 import { SHOWN, familiesInside, givenName, nameList } from './centre-inside';
 import {
+  Desk,
   NeedKind,
+  OPENS_WITH_APPROVAL,
   blockingReasons,
   canLeave,
   centreTrouble,
   checkInReason,
+  deskOf,
   heldElsewhereText,
   matchParts,
   roomLacks,
@@ -96,6 +101,24 @@ interface OtherCentre {
   suits: string;
 }
 const GIVES: Record<NeedKind, string> = { medical: 'medical support', mobility: 'accessible', assisted: 'assisted-evacuation support' };
+/** A center of this person's. `barangay` is the server's id, or its name (`named`) from the readiness list. */
+interface CentreRow {
+  id: string;
+  name: string;
+  barangay?: string;
+  named?: boolean;
+  status?: string;
+}
+/** 28 Dec 2026: a center to press, before one is chosen. */
+interface DeskCard {
+  id: string;
+  name: string;
+  where: string;
+  status: string;
+  /** Null while its readiness is read, or for someone who may not read it. */
+  desk: Desk | null;
+  say: string;
+}
 interface Done {
   family: string;
   who: string;
@@ -116,6 +139,10 @@ const OTHERS_SHOWN = 5;
 const OTHER_PAGES = 10;
 const SEARCH_WAIT = 300;
 const READ_WAIT = 150;
+/** Readiness records read for the cards, so many at a time; and the other centers shown before Show all. */
+const DESKS_READ = 40;
+const DESKS_AT_ONCE = 6;
+const DESKS_SHOWN = 8;
 /** Said when Record arrival is pressed before a room shows; it goes away once the rooms are read. */
 const OTHER_CHECK = 'Others';
 const ID_CHECKS = [
@@ -143,7 +170,16 @@ const said = (e: unknown) => (e instanceof Error && e.constructor === Error ? e.
  */
 @Component({
   selector: 'app-check-in',
-  imports: [AddFamily, AdmissionReference, DialogKeys, FamilyRecordCapture, FormsModule, OfficeAssignmentHint, RouterLink],
+  imports: [
+    AddFamily,
+    AdmissionReference,
+    DialogKeys,
+    FamilyRecordCapture,
+    FormsModule,
+    NgTemplateOutlet,
+    OfficeAssignmentHint,
+    RouterLink,
+  ],
   templateUrl: './check-in.html',
   styleUrl: './check-in.css',
 })
@@ -213,7 +249,7 @@ export class CheckInPage {
 
   // ---- The center ----
   readonly centreId = signal('');
-  readonly centres = signal<{ id: string; name: string; barangay?: string }[]>([]);
+  readonly centres = signal<CentreRow[]>([]);
   readonly centresRead = signal(false);
   readonly choosing = signal(false);
   private readonly profile = signal<{
@@ -248,7 +284,8 @@ export class CheckInPage {
     const limit = this.limit(),
       now = this.after(),
       c = this.readiness()?.basis?.counts ?? this.readiness()?.counter?.counts;
-    if (limit === null) return null;
+    // A center that takes no one in has no free places, whatever limit was sent for it (28 Dec 2026).
+    if (limit === null || this.notReady()) return null;
     if (now) return Math.max(0, limit - now.people - now.reserved);
     if (c) return Math.max(0, limit - c.present - c.reserved);
     const o = this.centreOption()?.counts.available;
@@ -263,7 +300,7 @@ export class CheckInPage {
   readonly notReady = computed(() => {
     const v = this.readiness();
     if (!v || v.applicability.available) return '';
-    if (v.declaration?.state !== 'approved') return checkInReason('ARRIVAL_APPROVAL_REQUIRED');
+    if (!approvalCounts(v)) return OPENS_WITH_APPROVAL;
     // EC-4 (25 Dec 2026): one person's need read "Its readiness approval has lapsed", and so did a center whose private
     // details this person isn't shown.
     if (this.stopped()) return this.stopped();
@@ -289,6 +326,53 @@ export class CheckInPage {
   readonly readinessLink = computed(() =>
     this.notReady() && !this.stopped() && this.canOpenReadiness() && this.centreId() ? ['/sakuna/centre-readiness', this.centreId()] : null,
   );
+
+  // ---- The centers as cards, before one is chosen (28 Dec 2026) ----
+  private readonly desks = signal<ReadonlyMap<string, Desk>>(new Map());
+  private readonly desksBusy = signal(false);
+  readonly allDesks = signal(false);
+  /** The open centers, then the others. They stand by name, so no card moves under a finger while the places are read. */
+  readonly deskCards = computed(() => {
+    const names = this.barangayNames(),
+      cards = this.centres().map((c): DeskCard => {
+        const at = c.barangay ? (names.get(c.barangay) ?? (c.named ? c.barangay : '')) : '',
+          desk = this.desks().get(c.id) ?? null;
+        return {
+          id: c.id,
+          name: c.name,
+          where: at ? barangayShort(at) : '',
+          status: c.status ?? '',
+          desk,
+          say: desk?.text ?? (this.desksBusy() ? 'Reading its places…' : this.canOpenReadiness() ? 'Its places couldn’t be read.' : ''),
+        };
+      }),
+      open = cards.filter((c) => !c.status || c.status === 'Open');
+    if (!open.length) return { open: cards, rest: [], more: 0 };
+    const rest = cards.filter((c) => !open.includes(c)),
+      shown = this.allDesks() ? rest : rest.slice(0, DESKS_SHOWN);
+    return { open, rest: shown, more: rest.length - shown.length };
+  });
+  /** Every center's readiness, the open ones first. What was read before stays when one can't be read again. */
+  private async readDesks() {
+    if (!this.canOpenReadiness() || this.desksBusy()) return;
+    const epoch = this.epoch,
+      api = this.injector.get(CentreReadinessApi),
+      isOpen = (c: { status?: string }) => !c.status || c.status === 'Open',
+      want = [...this.centres()].sort((a, b) => Number(isOpen(b)) - Number(isOpen(a))).slice(0, DESKS_READ);
+    this.desksBusy.set(true);
+    for (let i = 0; i < want.length && epoch === this.epoch; i += DESKS_AT_ONCE)
+      await Promise.all(
+        want.slice(i, i + DESKS_AT_ONCE).map((c) =>
+          api.get(c.id).then(
+            (v) => {
+              if (epoch === this.epoch) this.desks.update((m) => new Map(m).set(c.id, deskOf(v)));
+            },
+            () => undefined,
+          ),
+        ),
+      );
+    if (epoch === this.epoch) this.desksBusy.set(false);
+  }
 
   // ---- Who is here already (Kim, 16 Dec 2026) ----
   readonly shown = SHOWN;
@@ -598,6 +682,10 @@ export class CheckInPage {
         void this.begin(allowed);
       });
     });
+    // Read again each time the cards show: places go fast on such a night.
+    effect(() => {
+      if (this.stage() === 'center' && this.centres().length) untracked(() => void this.readDesks());
+    });
     const hidden = () => document.hidden && this.camera.update((n) => n + 1);
     document.addEventListener('visibilitychange', hidden);
     inject(DestroyRef).onDestroy(() => {
@@ -622,6 +710,9 @@ export class CheckInPage {
     this.officesReader = null;
     this.office.set('');
     this.centres.set([]);
+    this.desks.set(new Map());
+    this.desksBusy.set(false);
+    this.allDesks.set(false);
     this.centresRead.set(false);
     this.choosing.set(false);
     this.opening.set('');
@@ -634,7 +725,7 @@ export class CheckInPage {
     const family = this.params()?.get('id');
     if (family) void this.openRegistration(family);
     if (this.canSearch()) void this.readOffices();
-    if (this.canAddFamily()) void this.readBarangays();
+    if (this.canAddFamily() || this.canOpenCentre()) void this.readBarangays();
     await this.readCentres();
   }
   /** FI-25: the barangays' names, so Add family can start on the center's. Without them it starts empty, as before. */
@@ -654,17 +745,19 @@ export class CheckInPage {
   }
   private async readCentres() {
     const epoch = this.epoch,
-      found: { id: string; name: string; barangay?: string }[] = [];
+      found: CentreRow[] = [];
     try {
       for (let cursor: string | undefined, n = 0; n < 25; n++) {
         let next: string | null = null;
         if (this.canOpenCentre()) {
           const p = await this.injector.get(CentreProfilesApi).list(cursor);
-          found.push(...p.items.map((c) => ({ id: c.id, name: c.state.profile.name, barangay: c.state.profile.barangay_id })));
+          found.push(
+            ...p.items.map(({ id, state: { profile: c } }) => ({ id, name: c.name, barangay: c.barangay_id, status: c.reported_status })),
+          );
           next = p.next_cursor;
         } else if (this.canOpenReadiness()) {
           const p = await this.injector.get(CentreReadinessApi).centres('', cursor);
-          found.push(...p.items.map((c) => ({ id: c.id, name: c.name, barangay: c.barangay })));
+          found.push(...p.items.map((c) => ({ id: c.id, name: c.name, barangay: c.barangay, named: true })));
           next = p.next_cursor;
         }
         if (!next || next === cursor) break;
@@ -764,7 +857,7 @@ export class CheckInPage {
         if (epoch !== this.centreEpoch || read !== this.readinessEpoch) return;
         this.readiness.set(v);
         this.after.set(null);
-        this.limit.update((n) => n ?? v.declaration?.material?.centre_limit ?? null);
+        this.limit.update((n) => factsInForce(v)?.centre_limit ?? n);
         this.readApprovers(v, epoch, read);
       })
       .catch(() => {
@@ -1091,6 +1184,17 @@ export class CheckInPage {
     this.inPerson.set(false);
     // "No one needs help" was said about the people ticked then.
     if (on) this.noneNeeds.set(false);
+    this.problem.set('');
+    this.readRooms();
+  }
+  /** 28 Dec 2026: most families come whole. One press ticks everyone who can still be checked in; one more takes it back. */
+  readonly canCome = computed(() => this.members().filter((m) => m.eligible));
+  readonly allHere = computed(() => this.canCome().every((m) => this.picked().includes(m.id)));
+  tickAll() {
+    if (this.recording()) return;
+    this.picked.set(this.allHere() ? [] : this.canCome().map((m) => m.id));
+    this.inPerson.set(false);
+    this.noneNeeds.set(false);
     this.problem.set('');
     this.readRooms();
   }

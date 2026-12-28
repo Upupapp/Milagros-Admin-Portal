@@ -277,6 +277,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         a: [
           'Only what an administrator reported. Declared status and capacity do not confirm safe admission, current occupancy, usable space or navigation: reported capacity is a claim. A supplied location or map point is not a reviewed destination: it does not confirm safety, open admissions, available space or a safe route, and does not authorize navigation or admission.',
           'Uploading or sharing a profile does not verify its coordinates, confirm safe admission, establish usable capacity, or approve admission, safety or navigation. Facilities and services are reported by staff, not independently verified or certified: "not confirmed" stays unknown, and a service reported unavailable is a gap, not a measure of capacity.',
+          'The manager written in the profile is the contact person at the center. Who sends the center for approval, and who approves it, are staff accounts chosen under Manager and approver on the center’s page.',
         ],
         where: 'Center profiles, Upload center profiles, Centers, Center configuration',
       },
@@ -286,6 +287,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         a: [
           'No. Approving a readiness declaration does not admit, move or reserve anyone; arrivals are still recorded in the arrival screen. [[Center configuration]] is administrative only: it is not official approval or certification, and usable capacity and physical admission are not part of it.',
           'Saving a file as evidence does not mean that what it says is true or official. Someone still has to check it.',
+          'Sending an open center for approval again can stop its check-in until someone else approves it. The box says so, and who approves it, before you send.',
         ],
         where: 'Center readiness, Center configuration',
       },

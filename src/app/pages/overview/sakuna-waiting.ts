@@ -476,7 +476,8 @@ export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
         key: 'readiness:' + c.id,
         kind: 'readiness',
         item: c.name,
-        what: 'Sent for your approval · check-in waits for it',
+        // 28 Dec 2026: with a newer server the last approval stays in force meanwhile.
+        what: 'Sent for your approval · ' + (v.applicability?.available ? 'check-in goes on meanwhile' : 'check-in waits for it'),
         where: c.barangay ? barangayShort(c.barangay) : 'Not recorded',
         barangays: c.barangay ? [c.barangay] : [],
         since: d.submission?.recorded_at ?? '',

@@ -287,6 +287,8 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     signedIn = signal<Person | null>(person()),
     viewingAs = signal<string | null>(null);
   let evacuation: Record<'offices' | 'identities' | 'identity' | 'register', ReturnType<typeof vi.fn>>;
+  /** The status in the list of centers, and what differs in a center's readiness. */
+  let listed: Record<string, string>, over: Record<string, object>;
   let status: string, approved: boolean, lapsed: string[], inside: Pick<RView, 'basis' | 'families_inside'>;
   const el = () => f.nativeElement as HTMLElement;
   const text = () => el().textContent!.replace(/\s+/g, ' ');
@@ -312,8 +314,11 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
           useValue: {
             list: async () => ({
               items: [
-                { id: 'centre-1', state: { profile: { name: 'Sample hall', barangay_id: 'b-tawad' } } },
-                { id: 'centre-2', state: { profile: { name: 'Sample gym', barangay_id: 'b-bara' } } },
+                {
+                  id: 'centre-1',
+                  state: { profile: { name: 'Sample hall', barangay_id: 'b-tawad', reported_status: listed['centre-1'] } },
+                },
+                { id: 'centre-2', state: { profile: { name: 'Sample gym', barangay_id: 'b-bara', reported_status: listed['centre-2'] } } },
               ],
               next_cursor: null,
             }),
@@ -338,6 +343,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
               counter: { counts: { present: 0, reserved: 0 } },
               declaration: approved ? { state: 'approved', material: { centre_limit: 10 } } : null,
               applicability: { available: approved && !lapsed.length, reasons: lapsed },
+              ...over[id],
             }),
             team: async () => ({ approvers: [{ person_id: 'p2', name: 'MDRRMO Staff 2' }] }),
           },
@@ -368,6 +374,8 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     signedIn.set(current());
     viewingAs.set(null);
     status = 'Open';
+    listed = {};
+    over = {};
     approved = true;
     lapsed = [];
     inside = { basis: null };
@@ -393,6 +401,50 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(page.centreId()).toBe('centre-1');
   });
 
+  it('28 Dec 2026: before a center is chosen, each open one says its free places or that check-in isn’t open there', async () => {
+    listed = { 'centre-1': 'Open', 'centre-2': 'Open' };
+    over = {
+      'centre-1': { counter: { counts: { present: 3, reserved: 1 } } },
+      // Sent again: with today's server its approval ended, and the limit that was sent is no free place.
+      'centre-2': {
+        declaration: { state: 'submitted', material: { centre_limit: 60 } },
+        applicability: { available: false, reasons: ['EXPLICIT_MDRRMO_APPROVAL_REQUIRED'] },
+      },
+    };
+    await open({});
+    await shows('6places free');
+    await shows('Check-in opens once its readiness is approved.');
+    const card = (name: string) => Array.from(el().querySelectorAll('.desk')).find((d) => d.textContent!.includes(name))!;
+    const said = (name: string) => card(name).textContent!.replace(/\s+/g, ' ');
+    expect(said('Sample hall')).toContain('Brgy. Tawad');
+    expect(said('Sample hall')).toContain('6places free');
+    expect(said('Sample gym')).not.toContain('places free');
+    // Its page says so too, before the search and without free places, with the way to another center.
+    (card('Sample gym') as HTMLButtonElement).click();
+    await shows('Its approver is MDRRMO Staff 2.');
+    expect(text()).toContain('Check-in opens once its readiness is approved.');
+    expect(text()).not.toContain('places free');
+    button('Choose another center')!.click();
+    await shows('Which center are you at?');
+    expect(card('Sample gym').getAttribute('aria-current')).toBe('true');
+  });
+  it('28 Dec 2026: a newer server goes on with the last approval, so the card and the page keep the approved places', async () => {
+    listed = { 'centre-1': 'Open', 'centre-2': 'Standby' };
+    const waiting = {
+      counter: { counts: { present: 5, reserved: 0 } },
+      declaration: { state: 'submitted', material: { centre_limit: 60 } },
+      in_force: { approved_at: stamp, expires: null, centre_limit: 40, setup_changed: false, rooms: [] },
+      applicability: { available: true, reasons: [] },
+    };
+    over = { 'centre-1': waiting };
+    await open({});
+    await shows('35places free');
+    // The one on standby stands apart, and can be pressed too.
+    expect(el().querySelector('[aria-labelledby="ci-rest"]')!.textContent).toContain('Sample gym');
+    (el().querySelector('.desk') as HTMLButtonElement).click();
+    await shows('Sample hall · 35 places free');
+    expect(text()).not.toContain('Check-in opens once');
+  });
   it('N16: a link to a center that is not theirs says so and does not replace the one they last used', async () => {
     await open();
     await until(
@@ -414,6 +466,28 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     page.chooseCentre('centre-2');
     expect(page.linkNote()).toBe('');
     expect(load(key, '')).toBe('centre-2');
+  });
+  it('28 Dec 2026: "All are here" ticks everyone who can still come in, and one more press takes it back', async () => {
+    await openFamily();
+    button('All are here')!.click();
+    tick();
+    expect(page.picked()).toEqual(['juan', 'ana']);
+    expect(button('✓ All are here')!.getAttribute('aria-pressed')).toBe('true');
+    // Single ticks stay.
+    page.tick('ana', false);
+    tick();
+    expect(page.picked()).toEqual(['juan']);
+    button('All are here')!.click();
+    tick();
+    button('✓ All are here')!.click();
+    tick();
+    expect(page.picked()).toEqual([]);
+    // Someone inside already is never ticked again, and one person alone needs no such button.
+    f.destroy();
+    TestBed.resetTestingModule();
+    api.s.inside.push('ana');
+    await openFamily();
+    expect(button('All are here')).toBeUndefined();
   });
   it('finds a family by any member, marks the match, registers it and opens it in one click', async () => {
     await open();
@@ -1749,7 +1823,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
   it('says before any search that the center has no approval', async () => {
     approved = false;
     await open();
-    await shows('Not open for check-in yet: the MDRRMO has not approved its readiness.');
+    await shows('Check-in opens once its readiness is approved.');
     // FI-1 (24 Dec 2026): who approves it, by name, and its readiness page, where it is sent for approval.
     await shows('Its approver is MDRRMO Staff 2.');
     const link = el().querySelector('p.note.warn a')!;
