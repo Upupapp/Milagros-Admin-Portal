@@ -98,12 +98,14 @@ const NONE_YET = [
     .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); overflow-wrap: anywhere; }
     .t b { font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
     .t span { font-size: var(--fs-sm); color: var(--muted); }
+    /* The room starts at the middle of the row, not against the button: one family alone left half of the card empty. */
+    .room { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .btn { flex: none; }
     .more { align-self: flex-start; min-height: var(--ctl-sm); padding: 0; border: 0; background: none; color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
     .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-md); background: var(--brand-wash); font-size: var(--fs-sm); color: var(--muted); text-align: center; }
     .empty p { margin: 0; }
     .acts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); }
-    @media (max-width: 600px) { li { flex-wrap: wrap; } .t { flex-basis: 60%; } }
+    @media (max-width: 600px) { li { flex-wrap: wrap; } .t { flex-basis: 60%; } .room { flex: 1 1 60%; } }
   `,
 })
 export class CentreInside {
