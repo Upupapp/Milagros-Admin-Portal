@@ -841,6 +841,76 @@ describe('FI-13 (24 Dec 2026): the hand-out counter keeps moving', () => {
     expect(page.handLot()).toBe(physicalId(50) + '|' + sooner.warehouse.id);
   });
 
+  it('28 Dec 2026: when the further batches can’t be read, the ones listed can be given and a press reads the rest', async () => {
+    const c = counter();
+    c.recipients = [c.recipients[0]];
+    const { fixture, page } = await setup(c),
+      host = fixture.nativeElement as HTMLElement,
+      emitted: string[] = [];
+    page.action.subscribe((x) => emitted.push(x.kind));
+    fixture.componentRef.setInput('stockStopped', true);
+    fixture.componentRef.setInput('options', { ...physicalStockFixture(c), next_cursor: 'SYNTHETIC cursor' });
+    page.setHand('source', 'SYNTHETIC logbook page 12');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    // Not asked for again by itself, or it would never stop.
+    expect(emitted).toEqual([]);
+    const card = host.querySelector('section.handover')!;
+    expect(card.textContent).toContain(
+      'More batches couldn’t be read, so one that expires sooner may be missing. You can give from the ones listed.',
+    );
+    page.handSeen.set(true);
+    expect(page.canHandOver()).toBe(true);
+    [...card.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Read the rest')!.click();
+    expect(emitted).toEqual(['stock_more']);
+  });
+
+  it('28 Dec 2026: says why the start warehouse has no batch to give today, once all its batches are read', async () => {
+    const c = counter(),
+      p = physicalStockFixture(c),
+      base = p.items[0],
+      other = {
+        ...physicalClone(base),
+        lot_id: physicalId(50),
+        lot_label: 'SYNTHETIC lot 50',
+        selection_binding: 'SYNTHETIC selection 50',
+        warehouse: { ...base.warehouse, id: physicalId(51), label: 'SYNTHETIC store 51' },
+      },
+      expired = { ...physicalClone(base), recorded_available: '500.000', expiry_kind: 'known' as const, expires_on: '2020-01-15' },
+      held = { ...physicalClone(base), lot_id: physicalId(52), recorded_available: '0.000' },
+      odd = { ...physicalClone(base), lot_id: physicalId(53), physical_operation: { allowed: false, reasons: [] } };
+    keepWarehouse(c.actor.person_id, base.warehouse.id, null);
+    const { fixture, page } = await setup(c),
+      note = async (items: (typeof base)[], next_cursor: string | null = null, stopped = false) => {
+        // Another desk's choice is not this test: each list starts with nothing chosen.
+        page.handLot.set('');
+        page.handNote.set('');
+        fixture.componentRef.setInput('stockStopped', stopped);
+        fixture.componentRef.setInput('options', { ...p, items, next_cursor });
+        fixture.detectChanges();
+        await fixture.whenStable();
+        return page.handNote();
+      };
+    const chosen = ' Chosen now: SYNTHETIC lot 50 from SYNTHETIC store 51.';
+    // 500 are there, all past their date: "not enough left" was untrue.
+    expect(await note([other, expired])).toBe('SYNTHETIC warehouse has no batch that can be given today (expired).' + chosen);
+    expect(await note([other, expired, held])).toBe(
+      'SYNTHETIC warehouse has no batch that can be given today (expired; too little is free, not counting what is on hold).' + chosen,
+    );
+    // A reason the page can't name: none is named, rather than half of them.
+    expect(await note([other, expired, odd])).toBe('SYNTHETIC warehouse has no batch that can be given today.' + chosen);
+    expect(await note([other, expired], 'SYNTHETIC cursor', true)).toBe(
+      'None of the batches read so far from SYNTHETIC warehouse can be given today (expired).' + chosen,
+    );
+    // Its good batch may be on the next page: nothing is said until that is known, then it is, with the same batch chosen.
+    expect(await note([other, expired], 'SYNTHETIC cursor')).toBe('');
+    fixture.componentRef.setInput('options', { ...p, items: [other, expired] });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.handNote()).toBe('SYNTHETIC warehouse has no batch that can be given today (expired).' + chosen);
+  });
+
   it('without a scan, two family members are left for staff to choose', async () => {
     const { page } = await setup(counter());
     expect(page.handRecipient()).toBe('');

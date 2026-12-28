@@ -2688,6 +2688,41 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
       expect(el.querySelector('app-page-parts .steps .on')!.textContent).toContain('Follow-up');
     });
 
+    it('28 Dec 2026: leaving after that press asks nothing, until something on the page was typed', async () => {
+      const { page, el, fixture } = await open('coverage', live('Published', { followup_needed: todo }), undefined, {}, listed());
+      const press = () => el.querySelector<HTMLButtonElement>('#followup-todo button')!.click();
+      press();
+      await until(
+        () => page.followupDraft().owner_person_id === 'staff',
+        () => fixture.detectChanges(),
+      );
+      expect(page.typed.dirty()).toBe(false);
+      // One word changed in the filled-in form is the person's own.
+      const filled = () =>
+        [...el.querySelectorAll<HTMLTextAreaElement>('textarea')].find((b) => b.value === 'Tell them in person, through the barangay.');
+      await until(
+        () => !!filled(),
+        () => fixture.detectChanges(),
+      );
+      const action = filled()!;
+      action.value = 'Tell them in person, with the barangay captain.';
+      action.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(page.followupDraft().action).toBe('Tell them in person, with the barangay captain.');
+      expect(page.typed.dirty()).toBe(true);
+    });
+
+    it('28 Dec 2026: outreach typed before that press is still asked about', async () => {
+      const { page, el, fixture } = await open('coverage', live('Published', { followup_needed: todo }), undefined, {}, listed());
+      page.outreachDraft.update((d) => ({ ...d, source: 'SYNTHETIC barangay hall log' }));
+      page.typed.touch();
+      el.querySelector<HTMLButtonElement>('#followup-todo button')!.click();
+      await until(
+        () => page.followupDraft().owner_person_id === 'staff',
+        () => fixture.detectChanges(),
+      );
+      expect(page.typed.dirty()).toBe(true);
+    });
+
     it('a follow-up somebody created meanwhile is not offered again: the page says it is in the list', async () => {
       const { page } = await open('coverage', live('Published', { followup_needed: [] }), undefined, { step: 'Follow-up', for: 'c1' });
       expect(page.followupDraft().community_id).toBe('');

@@ -9,6 +9,7 @@ import type { StockSelectionIntent } from './relief-stock-selector';
 import { batchExpired, firstExpiryFirst, stockChoiceReservable } from '../core/relief-stock-selection';
 import type { PhysicalStockSelectionView } from '../core/relief-stock-selection';
 import { exactDecimalValid } from '../core/relief-stock-api';
+import { toUnits } from '../core/relief-plan';
 import { reliefLocalTime, reliefTimeFromPHT } from '../core/relief-time';
 import { serverNow, stepLatest, stepStart } from '../core/relief-step-time';
 import { sameOperationValue } from '../core/relief-operation-checks';
@@ -78,6 +79,8 @@ export class ReliefPhysicalEditor {
   readonly busy = input(false);
   readonly blocked = input(false);
   readonly conflict = input(false);
+  /** The further batches couldn't be read (`ReliefPhysicalModel.moreStopped`): they are not asked for again by themselves. */
+  readonly stockStopped = input(false);
   readonly uncertain = input('');
   readonly error = input('');
   /**
@@ -407,23 +410,63 @@ export class ReliefPhysicalEditor {
     const start = this.startWarehouse(),
       first = rows.find((r) => r.warehouse.id === start) ?? rows[0],
       next = first ? batchKey(first) : '';
-    if (next === now) return;
+    const none = first && first.warehouse.id !== start ? this.noneAt(start) : '';
+    if (next === now) {
+      // The last batches have come: only now is it known that the start warehouse has none to give.
+      if (none && !this.handNote()) this.handNote.set(`${none} Chosen now: ${this.handName}.`);
+      return;
+    }
     const gone = !!now && !still,
-      empty = first && first.warehouse.id !== start ? this.options()?.items.find((r) => r.warehouse.id === start)?.warehouse.label : '',
       name = first ? `${batchName(first.lot_label)} from ${first.warehouse.label}` : '';
     this.handNote.set(
       !first
         ? ''
         : gone
           ? `The stock changed: ${this.handName || 'the batch chosen before'} can’t be given to this family any more. Chosen now: ${name}. Check it, then tick the box.`
-          : empty
-            ? `${empty} has no batch with enough left. Chosen now: ${name}.`
+          : none
+            ? `${none} Chosen now: ${name}.`
             : '',
     );
     if (now) this.handSeen.set(false);
     this.ownBatch = false;
     this.handName = name;
     this.handLot.set(next);
+  }
+  /** Every batch is in, or no more are read by themselves. */
+  private readonly stockSettled = computed(() => {
+    const p = this.options();
+    return !p?.next_cursor || this.stockStopped() || p.items.length >= BATCHES;
+  });
+  /**
+   * That the start warehouse has no batch to give today, and why when every one of its batches says so: 500 packs can be
+   * there and all be expired or on hold (28 Dec 2026). '' while batches are still being read, or when it has none listed.
+   */
+  private noneAt(warehouse: string): string {
+    const s = this.stock(),
+      its = s?.options.filter((r) => r.warehouse.id === warehouse) ?? [];
+    if (!s || !its.length || !this.stockSettled()) return '';
+    const p = s.claim.unit.precision,
+      need = toUnits(s.claim.quantity, p) ?? 0n,
+      why = [
+        ...new Set(
+          its.map((r) =>
+            r.opening !== 'declared' || r.recorded_available === null
+              ? 'not counted yet'
+              : batchExpired(r, s.checked_at)
+                ? 'expired'
+                : r.expiry_kind === 'unknown'
+                  ? 'expiry date not recorded'
+                  : (toUnits(r.recorded_available, p) ?? need) < need
+                    ? 'too little is free, not counting what is on hold'
+                    : '',
+          ),
+        ),
+      ],
+      because = why.includes('') ? '' : ` (${why.join('; ')})`,
+      label = its[0]!.warehouse.label;
+    return s.has_next_page
+      ? `None of the batches read so far from ${label} can be given today${because}.`
+      : `${label} has no batch that can be given today${because}.`;
   }
   /**
    * Hand over now starts with the batch that expires first and the only family member chosen (owner, 17 Dec 2026;
@@ -438,6 +481,7 @@ export class ReliefPhysicalEditor {
       people = this.context().recipients,
       prefer = this.preferRecipient(),
       person = this.context().actor.person_id;
+    this.stockSettled();
     untracked(() => {
       if (id !== this.handFor) {
         // Another family on the same page: nothing chosen for the last one stays.
@@ -472,11 +516,11 @@ export class ReliefPhysicalEditor {
   });
   /**
    * 28 Dec 2026: the server lists the batches 20 at a time and not by their date, so the one that expires first can be on a
-   * later page. The rest are read by themselves, before anyone relies on the choice.
+   * later page. The rest are read by themselves, before anyone relies on the choice. Once that failed, a press tries again.
    */
   private readonly restOfStock = effect(() => {
     const p = this.stock() ? this.options() : null,
-      more = !!p?.next_cursor && p.items.length < BATCHES && this.context().capabilities.reserve.allowed,
+      more = !!p?.next_cursor && !this.stockSettled() && this.context().capabilities.reserve.allowed,
       locked = this.locked();
     untracked(() => {
       if (more && !locked) this.action.emit({ kind: 'stock_more' });

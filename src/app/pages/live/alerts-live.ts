@@ -2426,6 +2426,7 @@ export class LiveAlertsPage {
     const need = this.followupNeeds().find((n) => n.id === communityId),
       earlier = need?.earlier ?? null,
       today = manilaDay(this.now());
+    const typed = this.typed.dirty();
     this.followupError.set('');
     this.followupDraft.set({
       community_id: communityId,
@@ -2434,6 +2435,8 @@ export class LiveAlertsPage {
       action: earlier?.action ?? 'Tell them in person, through the barangay.',
       due_on: earlier && earlier.due_on >= today ? earlier.due_on : today,
     });
+    // The page filled this in, though a press asked for it: leaving asks only about what the person typed (28 Dec 2026).
+    if (!typed) this.typed.settled();
     void this.loadOwners(communityId).then(() => {
       const owner = this.followupDraft().owner_person_id;
       if (this.ownersFor() === communityId && owner && !this.owners().some((o) => o.person_id === owner))
