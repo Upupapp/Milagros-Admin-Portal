@@ -166,6 +166,76 @@ describe('the dead, injured and missing people of a disaster', () => {
     expect(s.text()).toContain('The Municipal Health Officer checks the dead and the injured.');
   });
 
+  describe('28 Dec 2026: only the papers that fit what happened', () => {
+    type Open = Awaited<ReturnType<typeof open>>;
+    const offered = (s: Open) => [...s.el().querySelectorAll('.papers label')].map((l) => l.textContent!.trim());
+    const ticked = (s: Open) =>
+      [...s.el().querySelectorAll<HTMLInputElement>('.papers input')]
+        .filter((b) => b.checked)
+        .map((b) => b.closest('label')!.textContent!.trim());
+    const fill = (s: Open, v: object) => (s.page as unknown as { set(v: object): void }).set(v);
+    const today = (s: Open) => (s.page['clock'].tick = () => '2026-12-26');
+
+    it('no death certificate for someone injured or missing; one ticked before the change is not sent', async () => {
+      const s = await open(list([], { record: true }));
+      s.press('Add a person');
+      // Nothing to tick before it is known what happened.
+      expect(offered(s)).toEqual([]);
+      s.box('Dead')!.click();
+      expect(offered(s)).toEqual([
+        'Death certificate',
+        'Medical certificate',
+        'Police report',
+        'Identification of the body by the police or NBI',
+      ]);
+      // The boxes answer to a press just after they are drawn.
+      await new Promise((r) => setTimeout(r));
+      s.box('Death certificate')!.click();
+      s.box('Police report')!.click();
+      s.box('Injured')!.click();
+      expect(offered(s)).toEqual(['Medical certificate', 'Police report']);
+      s.box('Missing')!.click();
+      expect(offered(s)).toEqual(['Police report']);
+      today(s);
+      fill(s, { barangay_id: 'b1', happened_on: '2026-12-25', place: 'Purok 3', source: 'family', what_happened: 'Went fishing' });
+      s.api.add.mockResolvedValue(list([row({ kind: 'missing' })], { record: true }));
+      s.press('Add to the list');
+      await until(() => s.api.add.mock.calls.length === 1);
+      expect(s.api.add.mock.calls[0][1]).toMatchObject({ kind: 'missing', papers: ['police_report'] });
+    });
+
+    it('a paper saved before stays in sight with a word about it, and is kept until it is unticked', async () => {
+      const saved = row({ status: 'returned', return_reason: 'Check the papers' });
+      saved.person!.papers = ['death_certificate', 'medical_certificate'];
+      const s = await open(list([saved], { record: true }));
+      (s.page as unknown as { correct(r: Casualty): void }).correct(saved);
+      await until(() => ticked(s).length === 2);
+      expect(offered(s)).toEqual(['Death certificate', 'Medical certificate', 'Police report']);
+      expect(ticked(s)).toEqual(['Death certificate', 'Medical certificate']);
+      expect(s.text()).toContain('Saved before, but not for someone who is injured: Death certificate. Untick what isn’t right.');
+      today(s);
+      s.api.correct.mockResolvedValue(list([saved], { record: true }));
+      s.box('Death certificate')!.click();
+      expect(s.text()).not.toContain('Saved before, but not for');
+      s.press('Save the correction');
+      await until(() => s.api.correct.mock.calls.length === 1);
+      expect(s.api.correct.mock.calls[0][1].papers).toEqual(['medical_certificate']);
+    });
+  });
+
+  it('28 Dec 2026: the buttons All, For you, Dead, Injured and Missing are as wide as their words', async () => {
+    const s = await open(list([row()], { record: true }));
+    const shared = document.createElement('style');
+    shared.textContent = '.chip { width: 44px; height: 44px; }';
+    document.head.prepend(shared);
+    const chip = [...s.el().querySelectorAll<HTMLElement>('.chip')].find((b) => b.textContent!.includes('Injured'))!;
+    // The shared .chip is a round icon with one fixed width, and "Injured 1" ran out of it.
+    expect(getComputedStyle(chip).width).toBe('auto');
+    expect(getComputedStyle(chip).height).toBe('auto');
+    expect(getComputedStyle(chip).whiteSpace).toBe('nowrap');
+    shared.remove();
+  });
+
   it('asks once about the same name, and sends a lost answer again under the same number', async () => {
     const s = await open(list([row()], { record: true }));
     s.press('Add a person');

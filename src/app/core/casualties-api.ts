@@ -73,11 +73,12 @@ export const CASUALTY_SOURCES: readonly { value: CasualtySource; label: string }
   { value: 'barangay', label: 'The barangay' },
   { value: 'family', label: 'The family' },
 ];
-export const CASUALTY_PAPERS: readonly { value: CasualtyPaper; label: string }[] = [
-  { value: 'death_certificate', label: 'Death certificate' },
-  { value: 'medical_certificate', label: 'Medical certificate' },
-  { value: 'police_report', label: 'Police report' },
-  { value: 'identification', label: 'Identification of the body by the police or NBI' },
+/** The papers, and for whom each one can exist: nobody has a death certificate of a person who is injured or missing. */
+export const CASUALTY_PAPERS: readonly { value: CasualtyPaper; label: string; fits: readonly CasualtyKind[] }[] = [
+  { value: 'death_certificate', label: 'Death certificate', fits: ['dead'] },
+  { value: 'medical_certificate', label: 'Medical certificate', fits: ['dead', 'injured'] },
+  { value: 'police_report', label: 'Police report', fits: ['dead', 'injured', 'missing'] },
+  { value: 'identification', label: 'Identification of the body by the police or NBI', fits: ['dead'] },
 ];
 
 @Injectable({ providedIn: 'root' })

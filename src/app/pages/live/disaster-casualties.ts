@@ -142,10 +142,11 @@ const people = (n: number) => num(n) + (n === 1 ? ' person' : ' people');
             <label class="field full">What happened<span class="req-mark" aria-hidden="true">*</span><textarea name="cs-what" rows="2" aria-required="true" maxlength="1000" [ngModel]="f.fields.what_happened" (ngModelChange)="set({ what_happened: $event })"></textarea></label>
             @if (f.fields.kind === 'injured') { <label class="field full">Where they are treated<input name="cs-care" maxlength="1000" autocomplete="off" placeholder="Hospital, health unit or at home" [ngModel]="f.fields.care" (ngModelChange)="set({ care: $event })" /></label> }
           </fieldset>
-          <fieldset [disabled]="sending()"><legend>Papers you saw</legend>
-            <div class="papers">@for (p of papers; track p.value) { <label class="field check"><input type="checkbox" [name]="'cs-paper-' + p.value" [ngModel]="f.fields.papers.includes(p.value)" (ngModelChange)="paper(p.value, $event)" />{{ p.label }}</label> }</div>
+          @if (f.fields.kind) { <fieldset [disabled]="sending()"><legend>Papers you saw</legend>
+            <div class="papers">@for (p of papers(); track p.value) { <label class="field check"><input type="checkbox" [name]="'cs-paper-' + p.value" [ngModel]="f.fields.papers.includes(p.value)" (ngModelChange)="paper(p.value, $event)" />{{ p.label }}</label> }</div>
+            @if (oddPapers(); as odd) { <p class="note warn" role="status">{{ odd }}</p> }
             <p class="bnote">Only tick them. The papers stay with the office that keeps them.</p>
-          </fieldset>
+          </fieldset> }
           <div class="bfoot"><button type="submit" class="btn primary" [disabled]="sending()">{{ sending() ? 'Saving…' : unsure() ? 'Send again' : f.id ? 'Save the correction' : 'Add to the list' }}</button><button type="button" class="btn" [disabled]="sending()" (click)="closeForm()">Cancel</button></div>
         </form>
       } @else {
@@ -257,7 +258,8 @@ const people = (n: number) => num(n) + (n === 1 ? ' person' : ' people');
     @media (max-width: 480px) { .g3, .g4 { grid-template-columns: minmax(0, 1fr); } }
     .listbar { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
     .listbar > div { flex: 1 1 18rem; min-width: 0; } .listbar .why { flex: 0 1 22rem; }
-    .chip { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--white); color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+    /* The shared .chip is a round icon of one size; these are words, so they are as wide as their words. */
+    .chip { width: auto; height: auto; display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--white); color: var(--text); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
     .chip.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; } .chip .n { color: var(--muted); font-size: var(--fs-xs); }
     .plist, .hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
     .plist button { width: 100%; text-align: left; border: 1px solid var(--line); background: var(--white); border-radius: var(--r-md); padding: var(--s-2) var(--s-3); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1) var(--s-2); font: inherit; color: var(--ink); cursor: pointer; }
@@ -283,7 +285,6 @@ export class DisasterCasualtiesPage {
   protected readonly word = CASUALTY_WORD;
   protected readonly tone = CASUALTY_TONE;
   protected readonly sources = CASUALTY_SOURCES;
-  protected readonly papers = CASUALTY_PAPERS;
   protected readonly num = num;
   protected readonly people = people;
   protected readonly day = (v: string | null | undefined) => fmtDate(v);
@@ -309,8 +310,13 @@ export class DisasterCasualtiesPage {
   protected readonly reason = signal('');
   protected readonly box = signal<Box | null>(null);
   protected readonly note = signal('');
-  /** The open form: whose entry it corrects ('' for a new person), the version it was opened from, and the request's own number. */
-  protected readonly form = signal<{ id: string; version: number; key: string; fields: Draft } | null>(null);
+  /**
+   * The open form: whose entry it corrects ('' for a new person), the version it was opened from, the request's own number,
+   * and the papers the entry was saved with.
+   */
+  protected readonly form = signal<{ id: string; version: number; key: string; fields: Draft; saved: readonly CasualtyPaper[] } | null>(
+    null,
+  );
   protected readonly problem = signal('');
   protected readonly sameName = signal(false);
   /** The last save got no clear answer: the same details are sent again under the same number. */
@@ -554,7 +560,7 @@ export class DisasterCasualtiesPage {
     this.problem.set('');
     this.sameName.set(false);
     this.unsure.set(false);
-    this.form.set({ id, version, key: crypto.randomUUID(), fields });
+    this.form.set({ id, version, key: crypto.randomUUID(), fields, saved: [...fields.papers] });
     this.typed.settled();
     void this.readPlaces();
   }
@@ -573,6 +579,20 @@ export class DisasterCasualtiesPage {
     const now = this.form()?.fields.papers ?? [];
     this.set({ papers: on ? [...now.filter((x) => x !== p), p] : now.filter((x) => x !== p) });
   }
+  /** The papers that fit what happened, and those this entry was saved with, so none of them goes unseen. */
+  protected readonly papers = computed(() => {
+    const f = this.form();
+    return f ? CASUALTY_PAPERS.filter((p) => p.fits.some((k) => k === f.fields.kind) || f.saved.includes(p.value)) : [];
+  });
+  /** A paper saved before that doesn't fit what happened now, still ticked; '' when all of them fit. */
+  protected readonly oddPapers = computed(() => {
+    const f = this.form(),
+      kind = f?.fields.kind;
+    if (!f || !kind) return '';
+    const odd = this.papers().filter((p) => !p.fits.includes(kind) && f.fields.papers.includes(p.value));
+    if (!odd.length) return '';
+    return `Saved before, but not for someone who is ${CASUALTY_WORD[kind].toLowerCase()}: ${odd.map((p) => p.label).join(', ')}. Untick what isn’t right.`;
+  });
   /** What is still missing on the form, in the order of the form; '' when it can be sent. */
   private lacks(f: Draft): string {
     if (!f.kind) return 'Choose dead, injured or missing.';
@@ -601,7 +621,8 @@ export class DisasterCasualtiesPage {
       what_happened: f.what_happened.trim(),
       care: f.kind === 'injured' ? f.care.trim() : '',
       source: f.source as CasualtySource,
-      papers: f.papers,
+      // One ticked before "what happened" was changed is off the form, so it isn't sent either.
+      papers: f.papers.filter((p) => this.papers().some((x) => x.value === p)),
     };
   }
   async save(sameNameOk = false) {
