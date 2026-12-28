@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { AlertBundle, AlertDelivery, AlertSmsNeeds, AlertTask, AlertsApi, emptyAlertContent } from '../../core/alerts-api';
+import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { dateTime, manilaDay } from '../../core/dates';
 import { LiveAlertsPage, joinDraft } from './alerts-live';
 import { API_CONFIG } from '../../core/api-config';
@@ -2787,6 +2788,40 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
     expect(picker().querySelector('button')).toBeNull();
     expect(text(picker())).toContain('No center is open here yet.');
     expect(text(picker())).toContain('Not open yet: Sample school, Tawad');
+  });
+
+  it('28 Dec 2026: a center made with Add center is offered once its check-in takes people, and named as not open yet before', async () => {
+    const { page } = await open('compose', live('Draft'));
+    page.draft.update((d) => ({ ...d, audience: 'municipality_public', community_ids: [] }));
+    const made = (id: string, name: string, reported_status: string) => ({
+      id,
+      state: { profile: { name, barangay_id: 'b1', reported_status } },
+    });
+    const said = (approved: boolean) => ({
+      declaration: { state: approved ? 'approved' : 'draft', material: { centre_limit: 60, rooms: [] } },
+      basis: { counts: { present: 10, reserved: 5, rooms: [] } },
+      counter: null,
+      applicability: approved ? { available: true, reasons: [] } : { available: false, reasons: ['EXPLICIT_MDRRMO_APPROVAL_REQUIRED'] },
+    });
+    const profiles = {
+      list: vi.fn(async (cursor?: string) =>
+        cursor
+          ? { items: [made('m3', 'Sample hall', 'Open'), made('m4', 'Sample annex', 'Closed')], next_cursor: null }
+          : { items: [made('m1', 'Sample gym', 'Open'), made('m2', 'Sample chapel', 'Standby')], next_cursor: 'p2' },
+      ),
+      barangays: vi.fn().mockResolvedValue({ items: [{ id: 'b1', name: 'Tawad' }] }),
+    };
+    const readiness = { get: vi.fn(async (id: string) => said(id !== 'm3')) };
+    vi.spyOn(page['injector'], 'get').mockImplementation(((t: unknown) => (t === CentreProfilesApi ? profiles : readiness)) as never);
+    await page['loadManagedCentres'](page['epoch']);
+    expect(page.openCentres()).toEqual([{ id: 'm1', name: 'Sample gym', barangay: 'Tawad', status: 'Open', left: 45 }]);
+    expect(page.standbyCentres()).toBe('Sample chapel, Tawad · Sample hall, Tawad');
+    // Only the open ones are looked up, and one whose readiness can't be read isn't offered.
+    expect(readiness.get.mock.calls.map(([id]) => id)).toEqual(['m1', 'm3']);
+    page.centres.set([]);
+    readiness.get.mockRejectedValue(new ApiError(403, 'FORBIDDEN', 'x'));
+    await page['loadManagedCentres'](page['epoch']);
+    expect(page.openCentres()).toEqual([]);
   });
 
   it('matrix S S2.75: a published advisory offers Write its replacement, also where nothing can replace it yet', async () => {

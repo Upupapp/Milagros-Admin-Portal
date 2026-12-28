@@ -67,6 +67,9 @@ import { BackLink } from '../back-link';
 import { AdvisoryPhone, AdvisoryPhoneView, MOST_SMS_TEXTS, smsTexts, smsWideMarks } from './advisory-phone';
 import { NotHere } from '../not-here';
 import { ContentApi } from '../../core/content-api';
+import { CentreProfilesApi, type ManagedCentre } from '../../core/centre-profiles-api';
+import { CentreReadinessApi } from '../../core/centre-readiness-api';
+import { deskOf } from './check-in-copy';
 import { textHas } from '../../core/text-match';
 
 /** "1 resident", "1,204 residents". */
@@ -1149,11 +1152,12 @@ export class LiveAlertsPage {
     const me = this.access.current();
     if (!canOpenSub(me, 'sakuna', 'evacuation-centres') || !can(me, 'sakuna', 'Evacuation centres', 'View')) return;
     const epoch = this.epoch;
+    void this.loadManagedCentres(epoch);
     try {
       const r = await this.content.list('/staff/evacuation-centres');
       if (epoch !== this.epoch) return;
       const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-      this.centres.set(
+      this.addCentres(
         r.items.map((x) => {
           const cap = n(x['total_capacity']),
             inside = n(x['current_occupancy']) ?? 0;
@@ -1168,6 +1172,51 @@ export class LiveAlertsPage {
       );
     } catch {
       // No picker: What to do is still typed by hand.
+    }
+  }
+  private addCentres(more: { id: string; name: string; barangay: string; status: string; left: number | null }[]) {
+    this.centres.update((all) => [...all.filter((c) => !more.some((m) => m.id === c.id)), ...more]);
+  }
+  /**
+   * 28 Dec 2026: the list above leaves out every center made with "Add center", so an advisory could never point to one. These come
+   * from their own records. An open one is offered with its free places once its readiness says that check-in takes people;
+   * until then, or when that can't be read, it is named as not open yet, so that nobody stands before a closed door.
+   */
+  private async loadManagedCentres(epoch: number) {
+    try {
+      const profiles = this.injector.get(CentreProfilesApi),
+        readiness = this.injector.get(CentreReadinessApi);
+      const found: ManagedCentre[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < 20; page++) {
+        const r = await profiles.list(cursor);
+        found.push(...r.items);
+        if (!r.next_cursor) break;
+        cursor = r.next_cursor;
+      }
+      const names = new Map((await profiles.barangays()).items.map((b) => [b.id, b.name]));
+      if (epoch !== this.epoch) return;
+      const rows = found.map(({ id, state: { profile: p } }) => ({
+        id,
+        name: p.name,
+        barangay: names.get(p.barangay_id) ?? '',
+        status: p.reported_status === 'Open' ? 'Standby' : p.reported_status,
+        left: null as number | null,
+      }));
+      this.addCentres(rows);
+      const open = rows.filter((c) => found.some((f) => f.id === c.id && f.state.profile.reported_status === 'Open'));
+      for (let i = 0; i < open.length; i += 6) {
+        const read = await Promise.all(
+          open.slice(i, i + 6).map(async (c) => {
+            const desk = await readiness.get(c.id).then(deskOf, () => null);
+            return desk?.open ? [{ ...c, status: 'Open', left: desk.free }] : [];
+          }),
+        );
+        if (epoch !== this.epoch) return;
+        this.addCentres(read.flat());
+      }
+    } catch {
+      // Not offered: What to do is still typed by hand.
     }
   }
   /**
