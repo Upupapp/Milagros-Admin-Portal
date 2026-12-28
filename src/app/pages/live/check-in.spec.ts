@@ -16,7 +16,16 @@ import { arrivalRequestHash } from '../../core/normal-arrival-model';
 import { load } from '../../core/persist';
 import { VulnerabilityApi } from '../../core/vulnerability-api';
 import { CheckInPage } from './check-in';
-import { blockingReasons, checkInReason, heldElsewhereText, matchParts, roomLacks, roomUnrecorded, supportGap } from './check-in-copy';
+import {
+  blockingReasons,
+  checkInReason,
+  deskOf,
+  heldElsewhereText,
+  matchParts,
+  roomLacks,
+  roomUnrecorded,
+  supportGap,
+} from './check-in-copy';
 
 const actor = { user_id: 'staff-user', person_id: 'staff-person' },
   stamp = '2026-12-16T02:00:00.000Z',
@@ -289,6 +298,8 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
   let evacuation: Record<'offices' | 'identities' | 'identity' | 'register', ReturnType<typeof vi.fn>>;
   /** The status in the list of centers, and what differs in a center's readiness. */
   let listed: Record<string, string>, over: Record<string, object>;
+  /** More open centers in the list, and those whose readiness can't be read. */
+  let more: number, unread: string[];
   let status: string, approved: boolean, lapsed: string[], inside: Pick<RView, 'basis' | 'families_inside'>;
   const el = () => f.nativeElement as HTMLElement;
   const text = () => el().textContent!.replace(/\s+/g, ' ');
@@ -319,6 +330,10 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
                   state: { profile: { name: 'Sample hall', barangay_id: 'b-tawad', reported_status: listed['centre-1'] } },
                 },
                 { id: 'centre-2', state: { profile: { name: 'Sample gym', barangay_id: 'b-bara', reported_status: listed['centre-2'] } } },
+                ...Array.from({ length: more }, (_, i) => ({
+                  id: 'more-' + i,
+                  state: { profile: { name: 'Sample center ' + i, barangay_id: 'b-bara', reported_status: 'Open' } },
+                })),
               ],
               next_cursor: null,
             }),
@@ -337,14 +352,17 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
         {
           provide: CentreReadinessApi,
           useValue: {
-            get: async (id: string) => ({
-              centre: { id, name: 'Sample hall' },
-              ...inside,
-              counter: { counts: { present: 0, reserved: 0 } },
-              declaration: approved ? { state: 'approved', material: { centre_limit: 10 } } : null,
-              applicability: { available: approved && !lapsed.length, reasons: lapsed },
-              ...over[id],
-            }),
+            get: async (id: string) => {
+              if (unread.includes(id)) throw new ApiError(503, 'UNAVAILABLE', 'x');
+              return {
+                centre: { id, name: 'Sample hall' },
+                ...inside,
+                counter: { counts: { present: 0, reserved: 0 } },
+                declaration: approved ? { state: 'approved', material: { centre_limit: 10 } } : null,
+                applicability: { available: approved && !lapsed.length, reasons: lapsed },
+                ...over[id],
+              };
+            },
             team: async () => ({ approvers: [{ person_id: 'p2', name: 'MDRRMO Staff 2' }] }),
           },
         },
@@ -376,6 +394,8 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     status = 'Open';
     listed = {};
     over = {};
+    more = 0;
+    unread = [];
     approved = true;
     lapsed = [];
     inside = { basis: null };
@@ -433,7 +453,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     const waiting = {
       counter: { counts: { present: 5, reserved: 0 } },
       declaration: { state: 'submitted', material: { centre_limit: 60 } },
-      in_force: { approved_at: stamp, expires: null, centre_limit: 40, setup_changed: false, rooms: [] },
+      in_force: { approved_at: stamp, expires: null, centre_limit: 40, rooms: [] },
       applicability: { available: true, reasons: [] },
     };
     over = { 'centre-1': waiting };
@@ -444,6 +464,36 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     (el().querySelector('.desk') as HTMLButtonElement).click();
     await shows('Sample hall · 35 places free');
     expect(text()).not.toContain('Check-in opens once');
+  });
+  it('28 Dec 2026: with more than 40 centers the cards that aren’t read say how to see their places, not that a read failed', async () => {
+    more = 43;
+    unread = ['more-1'];
+    await open({});
+    const saying = (what: string) => Array.from(el().querySelectorAll('.desk')).filter((d) => d.textContent!.includes(what)).length;
+    await until(
+      () => saying('places free') === 39 && !saying('Reading its places'),
+      () => f.detectChanges(),
+    );
+    expect(saying('Its places couldn’t be read.')).toBe(1);
+    expect(saying('Open it to see its places.')).toBe(5);
+  });
+  it('28 Dec 2026: the card never says “open” of a center whose approval has ended to someone who isn’t shown its private details', () => {
+    const seen = (reasons: string[], server: object = {}) =>
+      deskOf({
+        declaration: { state: 'approved', material: null },
+        basis: null,
+        counter: null,
+        applicability: { available: false, reasons: ['READINESS_PRIVATE_REQUIRED', ...reasons] },
+        ...server,
+      } as unknown as RView);
+    // A newer server says whether the approval holds; an older one can't, so the card promises nothing.
+    expect(seen([], { in_force: null })).toEqual({ open: true, free: null, text: 'Check-in is open.' });
+    expect(seen(['EXPLICIT_MDRRMO_APPROVAL_REQUIRED'], { in_force: null })).toEqual({
+      open: false,
+      free: null,
+      text: 'Check-in opens once its readiness is approved.',
+    });
+    expect(seen([])).toEqual({ open: true, free: null, text: 'Open it to see its places.' });
   });
   it('N16: a link to a center that is not theirs says so and does not replace the one they last used', async () => {
     await open();

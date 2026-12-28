@@ -1035,15 +1035,11 @@ describe('Full page: Save names the empty boxes by their labels and sends nothin
     c.readiness.set(approved(['APPROVED_MATERIAL_CHANGED']));
     f.detectChanges();
     expect(f.nativeElement.textContent).not.toContain('ends its readiness approval');
-    // 28 Dec 2026: a newer server goes on with the approval, so it is no warning: what counts at once, and what waits.
-    c.readiness.set({
-      ...approved([]),
-      in_force: { approved_at: '2026-12-01T00:00:00Z', expires: null, centre_limit: 80, setup_changed: false, rooms: [] },
-    });
+    // 28 Dec 2026: a newer server goes on with the approval behind a version that waits, but a changed setup ends it there too.
+    const inForce = { approved_at: '2026-12-01T00:00:00Z', expires: null, centre_limit: 80, rooms: [] };
+    c.readiness.set({ ...approved([]), declaration: { state: 'submitted', decision: null }, in_force: inForce });
     f.detectChanges();
-    expect(c.goesOn()).toBe(true);
-    expect(f.nativeElement.textContent).toContain('Check-in goes on. A lower limit or a room taken out of use counts at once');
-    expect([...f.nativeElement.querySelectorAll('p.note.warn')].map(txt)).not.toContain(c.approvalNote());
+    expect([...f.nativeElement.querySelectorAll('p.note.warn')].map(txt)).toContain(said);
     // In the center page's Setup pop-up the center page says it.
     f.componentRef.setInput('centre', centre);
     f.componentRef.setInput('endsNote', said);

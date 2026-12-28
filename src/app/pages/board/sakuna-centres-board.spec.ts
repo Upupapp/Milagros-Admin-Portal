@@ -193,6 +193,15 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     expect(readinessNow(sent(['CENTRE_OVER_CAPACITY'], { centre_limit: 2, rooms: [] }))).toBe('stopped');
     expect(readinessNow(sent(['EXPLICIT_MDRRMO_APPROVAL_REQUIRED', 'SOURCE_ENDED'], { centre_limit: 80, rooms: [] }))).toBe('lapsed');
     expect(readinessNow(sent(['EXPLICIT_MDRRMO_APPROVAL_REQUIRED']))).toBe('lapsed');
+    // Someone who isn't shown the private details: an approved version whose approval has ended isn't open, nor new.
+    const ended = {
+      declaration: { state: 'approved', decision: null },
+      counter: null,
+      in_force: null,
+      applicability: { available: false, reasons: ['READINESS_PRIVATE_REQUIRED', 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED'] },
+    } as never;
+    expect(readinessNow(ended)).toBe('lapsed');
+    expect(lapseReason(ended)).toBe('The approval no longer applies.');
   });
   it('R13: says why an approval lapsed, and who can get it back on the readiness page', () => {
     const lapsed = (reasons: string[], state = 'approved') =>

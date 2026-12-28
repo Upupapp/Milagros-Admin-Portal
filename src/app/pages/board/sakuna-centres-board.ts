@@ -59,7 +59,7 @@ const LAPSED = ['APPROVED_MATERIAL_CHANGED', 'OPENING_GENERATION_CHANGED', 'CANO
  * A center's readiness from its record. An approved one whose record lists reasons other than "private details not
  * shown" has lapsed (its setup, count or evidence changed); one approved before (an opening count is on record) and not
  * approved now is being approved again, so it is lapsed too. 28 Dec 2026: with a newer server the last approval stays in force
- * while the next one waits, and the center goes on taking people.
+ * while the next one waits, and the center goes on taking people; an approved one that has ended says so to everyone.
  */
 export function readinessNow(v: Pick<RView, 'declaration' | 'counter' | 'in_force'> & { applicability?: RView['applicability'] }): Ready {
   const d = v.declaration,
@@ -68,7 +68,7 @@ export function readinessNow(v: Pick<RView, 'declaration' | 'counter' | 'in_forc
     if (centreStop(v)) return 'stopped';
     return reasons.some((r) => LAPSED.includes(r)) || (v.applicability?.available === false && reasons.length) ? 'lapsed' : 'now';
   }
-  if (v.counter || v.in_force || d?.decision?.kind === 'approved') return 'lapsed';
+  if (v.counter || v.in_force || d?.state === 'approved' || d?.decision?.kind === 'approved') return 'lapsed';
   return d?.state === 'submitted' ? 'waiting' : 'not-set-up';
 }
 /**

@@ -22,7 +22,7 @@ const actions: Record<string, string> = {
 const reasons: Record<string, string> = {
   EXPLICIT_MDRRMO_APPROVAL_REQUIRED: 'MDRRMO approval required. The center’s MDRRMO approver has to approve it.',
   READINESS_BASIS_CHANGED:
-    'The source or opening details changed. Compare the latest center details, check what you entered and send it again.',
+    'The center changed since you opened this: someone was checked in or out, a need was saved or its setup changed. Compare the latest center details and check them, then try again.',
   READINESS_MATERIAL_CONFLICT: 'Someone saved newer details. Compare the latest center details before saving again.',
   READINESS_NOT_APPLICABLE: 'Readiness can’t be confirmed yet. Fix these first.',
   READINESS_ASSIGNMENT_REQUIRED: 'You aren’t assigned to this center. Ask an administrator to assign you to it.',
@@ -46,8 +46,6 @@ const reasons: Record<string, string> = {
   EVIDENCE_BINDING_CHANGED: 'The evidence no longer matches the center as it is now. Check it before sending again.',
   EVIDENCE_ENDED: 'The evidence’s period has ended. Tick current evidence.',
   EVIDENCE_NOT_EFFECTIVE: 'The evidence’s start date is still ahead. Check its dates.',
-  ASSESSMENT_GOT_WORSE:
-    'An assessment in Setup now says Attention or Unavailable. Check that the center is safe, then send it for approval again.',
   READINESS_ROOM_NOT_ACCESSIBLE:
     'A room that isn’t accessible can’t be ready for people who need help to evacuate. Untick it, or correct the room in Setup.',
   EVIDENCE_WITHDRAWN: 'The evidence was withdrawn. Tick current evidence before sending again.',
@@ -107,6 +105,8 @@ export function readinessReasonLabel(code: string, state?: string): string {
   if (code === 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED' && state === 'submitted') return 'Submitted. Waiting for the MDRRMO decision.';
   if (code === 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED' && state === 'draft')
     return 'The saved draft hasn’t been sent yet. Check it, then send it for approval.';
+  if (code === 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED' && state === 'approved')
+    return 'The approval no longer applies. The center has to be approved again.';
   if (code === 'APPROVED_MATERIAL_CHANGED' && (state === 'draft' || state === 'submitted'))
     return 'The earlier approval no longer applies: newer details were saved.';
   // A refusal this page has no words of its own for (the newer server's READINESS_SELF_DECISION) reads as everywhere else.

@@ -1,12 +1,15 @@
-import { approvalCounts, factsInForce, type RView } from '../../core/centre-readiness-api';
+import { approvalCounts, factsInForce, keepsApproval, type RView } from '../../core/centre-readiness-api';
 import { centreStop, shutReasons } from '../../core/centre-readiness-copy';
 import { plural } from '../../core/overview';
 
 /** The center's own page says it with the same words. */
 export const OPENS_WITH_APPROVAL = 'Check-in opens once its readiness is approved.';
+/** On the card of a center whose places aren't read here, or aren't known: choosing it shows them. */
+export const OPEN_FOR_PLACES = 'Open it to see its places.';
 /**
  * 28 Dec 2026: what a center's card says before any family is looked up: whether it takes people in now, and the places free.
- * A center that isn't approved has no free places, whatever limit was sent for it.
+ * A center that isn't approved has no free places, whatever limit was sent for it. To someone who isn't shown the private details
+ * an older server doesn't say that an approval has ended, so nothing is promised there.
  */
 export interface Desk {
   open: boolean;
@@ -21,6 +24,8 @@ export function deskOf(v: RView): Desk {
   const limit = factsInForce(v)?.centre_limit,
     c = v.basis?.counts ?? v.counter?.counts,
     free = limit === null || limit === undefined || !c ? null : Math.max(0, limit - c.present - c.reserved);
+  if (!keepsApproval(v) && v.applicability.reasons.includes('READINESS_PRIVATE_REQUIRED'))
+    return { open: true, free: null, text: OPEN_FOR_PLACES };
   return {
     open: true,
     free,

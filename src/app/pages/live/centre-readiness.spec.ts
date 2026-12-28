@@ -285,7 +285,7 @@ describe('normal center readiness boundaries', () => {
       d.basis!.basis_hash = 'basis-two';
       return { ...d, ...over };
     };
-    const inForce = { approved_at: stamp, expires: null, centre_limit: 80, setup_changed: false, rooms: [] };
+    const inForce = { approved_at: stamp, expires: null, centre_limit: 80, rooms: [] };
     async function on(d: RView) {
       api.get.mockResolvedValue(d);
       await mount();
@@ -300,6 +300,43 @@ describe('normal center readiness boundaries', () => {
       // A changed profile or setup does.
       d.basis!.source_hash = 'another-source';
       expect(page.submitBlock(d)).toContain('Save it again, then send it.');
+      // Saying that the center isn't ready stops check-in at once, and only a new approval opens it: said before the save.
+      page.update('ready', 'no');
+      expect(page.newerNote()).toContain('Saving the whole center as not ready stops it until a new version is approved.');
+    });
+    it('approving goes on when somebody was checked in while the approver read it; a changed setup is refused by the server', async () => {
+      const d = { ...submitted('sender-user', 'sender-person'), in_force: inForce, submission_current: true };
+      const approve = async (now: RView) => {
+        page.detail.set(d);
+        page.reason.set('Generated approval explanation');
+        page.decisionReviewed.set(true);
+        api.get.mockResolvedValue(now);
+        await page.decide('approved');
+        return (api.decide.mock.lastCall![1] as { expected_basis_hash: string }).expected_basis_hash;
+      };
+      const read = (over: object) => ({ ...d, basis: { ...d.basis!, basis_hash: 'count-now', ...over } });
+      api.get.mockResolvedValue(d);
+      await mount();
+      await vi.waitFor(() => expect(page.detail()).not.toBeNull());
+      api.decide.mockImplementation((_id, body) => Promise.resolve(outcome(body.client_uuid, 'decision', d)));
+      expect(await approve(read({}))).toBe('count-now');
+      api.decide.mockRejectedValue(new ApiError(409, 'READINESS_BASIS_CHANGED', 'Changed'));
+      expect(await approve(read({ source_hash: 'another-source' }))).toBe('basis-one');
+      expect(page.error()).toContain('someone was checked in or out, a need was saved or its setup changed');
+    });
+    it('no approval is sent when the center can’t be read right before it, and nothing stays locked', async () => {
+      const d = { ...submitted('sender-user', 'sender-person'), in_force: inForce, submission_current: true };
+      api.get.mockResolvedValue(d);
+      await mount();
+      await vi.waitFor(() => expect(page.detail()).not.toBeNull());
+      page.reason.set('Generated approval explanation');
+      page.decisionReviewed.set(true);
+      api.get.mockRejectedValue(new ApiError(0, 'NETWORK', 'Network'));
+      await page.decide('approved');
+      expect(api.decide).not.toHaveBeenCalled();
+      expect(page.error()).not.toBe('');
+      expect(page.notice()).toBe('Nothing was saved.');
+      expect(page.locked()).toBe(false);
     });
     it('today’s server: saving a draft is said to stop check-in, and a changed count asks for the draft again', async () => {
       const d = open();

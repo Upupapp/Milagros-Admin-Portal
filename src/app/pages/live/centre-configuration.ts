@@ -56,7 +56,7 @@ import {
   saidNo,
 } from '../../core/centre-originals-api';
 import { OTHER_UPLOAD_OPEN, UnfinishedUpload } from '../../core/unfinished-upload';
-import { CentreReadinessApi, RView, SETUP_WAITS, approvalCounts, approvalEndsNote, setupWaitsNote } from '../../core/centre-readiness-api';
+import { CentreReadinessApi, RView, approvalEndsNote } from '../../core/centre-readiness-api';
 import { LiveConfigurationSummary } from './configuration-summary';
 import { dateTime, fmtDate, fromManilaInput, manilaDay, manilaInput, timeOfDay } from '../../core/dates';
 import { Icon } from '../../core/ui';
@@ -189,7 +189,7 @@ export class LiveCentreConfiguration {
     if (!r) return null;
     const counts = r.basis?.counts ?? r.counter?.counts;
     return {
-      approved: !!approvalEndsNote(r) || (approvalCounts(r) && r.applicability.available),
+      approved: !!approvalEndsNote(r),
       receiving: r.applicability.available,
       present: counts?.present ?? null,
       reserved: counts?.reserved ?? null,
@@ -1088,14 +1088,11 @@ export class LiveCentreConfiguration {
   }
   /**
    * Test matrix D2.11, D4.2: the MDRRMO approves the center's setup as it is, so any save here ends an approval in force and
-   * stops check-in. Said beside each Save, with how many people are inside. 28 Dec 2026: a newer server goes on with the
-   * approval; then it says what counts at once and what waits.
+   * stops check-in. Said beside each Save, with how many people are inside.
    */
   approvalNote(): string {
-    return this.embedded() ? (this.endsNote() ?? '') : approvalEndsNote(this.readiness(), 'setup') || setupWaitsNote(this.readiness());
+    return this.embedded() ? (this.endsNote() ?? '') : approvalEndsNote(this.readiness());
   }
-  /** Check-in goes on while this is changed, so what is said about it is no warning. */
-  readonly goesOn = () => this.approvalNote() === SETUP_WAITS;
   /** The full page reads the center's readiness for that note, when this person can open readiness; quietly none if not. */
   private async readApproval(n: number) {
     this.readiness.set(null);
@@ -1207,14 +1204,11 @@ export class LiveCentreConfiguration {
       this.resetFrom(fresh);
       this.history.set([]);
       this.resolved();
-      const next = this.goesOn()
-        ? ' Check-in goes on. Send the center for approval again, so new rooms and higher limits count too.'
-        : ' The center still can’t receive evacuees until it is approved.';
-      this.notice.set('Saved.' + next);
+      this.notice.set('Saved. The center still can’t receive evacuees until it is approved.');
       if (file && receipt.resource_kind === 'evidence') {
         const failed = await this.attachFile(file, fresh, receipt.resource_id, n);
         if (!this.valid(n)) return;
-        this.notice.set(failed || 'Saved with the file attached.' + next);
+        this.notice.set(failed || 'Saved with the file attached. The center still can’t receive evacuees until it is approved.');
       }
       // The save ended any approval in force, so the note beside Save is read again.
       void this.readApproval(n);

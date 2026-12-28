@@ -146,6 +146,7 @@ describe('staff readiness guidance', () => {
     // E2E 10 Dec 2026: after a save or a submission the reasons say what comes next, not "submit a new revision".
     expect(readinessReasonLabel('EXPLICIT_MDRRMO_APPROVAL_REQUIRED', 'submitted')).toBe('Submitted. Waiting for the MDRRMO decision.');
     expect(readinessReasonLabel('EXPLICIT_MDRRMO_APPROVAL_REQUIRED', 'draft')).toContain('hasn’t been sent yet');
+    expect(readinessReasonLabel('EXPLICIT_MDRRMO_APPROVAL_REQUIRED', 'approved')).toContain('has to be approved again');
     for (const state of ['draft', 'submitted']) {
       expect(readinessReasonLabel('APPROVED_MATERIAL_CHANGED', state)).toBe(
         'The earlier approval no longer applies: newer details were saved.',
