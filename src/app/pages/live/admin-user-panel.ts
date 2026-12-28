@@ -439,7 +439,7 @@ export class AdminUserPanel {
   /** Decided 26 Dec 2026: whoever changes accounts sees which ones nobody uses any more. '' when the server doesn't say. */
   protected readonly lastIn = computed(() => {
     const at = this.u()?.last_in_at;
-    return at === undefined ? '' : at ? 'Last in the portal ' + dateTime(at) : 'Not in the portal yet since this is recorded';
+    return at === undefined ? '' : at ? 'Last in the portal ' + dateTime(at) : 'No sign-in on record yet';
   });
   private readonly mayPermissions = computed(() => canOpenSub(this.me(), 'access', 'permissions'));
   /**

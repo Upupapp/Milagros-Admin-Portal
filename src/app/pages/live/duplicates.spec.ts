@@ -131,7 +131,7 @@ describe('canonical duplicate review and write recovery', () => {
     expect(s.api.resolve).toHaveBeenCalledExactlyOnceWith('pair-a', 'same', 1, false, expect.any(Function));
     expect(s.page.detail()?.version).toBe(2);
     expect(s.page.pending()).toBeNull();
-    expect(s.page.notice()).toContain('Saved response received');
+    expect(s.page.notice()).toContain('Saved. The record and its history below are up to date.');
     await s.page.submit();
     expect(s.api.resolve).toHaveBeenCalledTimes(1);
   });

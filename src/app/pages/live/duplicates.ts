@@ -505,11 +505,11 @@ export class LiveDuplicates {
           if (currentContext()) this.failure(e);
         }
         if (!currentContext()) return;
-        this.notice.set('Saved response received. Current record and history are shown below.');
+        this.notice.set('Saved. The record and its history below are up to date.');
       } catch (e) {
         if (currentContext()) {
           this.failure(e);
-          this.notice.set('Saved response received, but the current read failed. No action was repeated.');
+          this.notice.set('Saved, but the record could not be read again. Nothing was sent twice.');
         }
       }
     } catch (e) {
