@@ -8,6 +8,7 @@ import {
   groupExpiry,
   groupStatus,
   heldLine,
+  itemStock,
   LedgerTooLong,
   matchesTally,
   movedSince,
@@ -171,6 +172,37 @@ describe('Inventory as a plain stock tally: the rows (Ella, 22 Dec 2026)', () =>
     expect(groupExpiry([on('a', null, 'unknown'), on('b', null, 'not_applicable')])).toBe('Not known');
     expect(groupExpiry([on('a', null, 'not_applicable')])).toBe('No expiry');
     expect(groupExpiry([on('a', '2027-01-01', 'known', '0')])).toBe('—');
+  });
+
+  it('sums one item over its warehouses for its card on Items, each warehouse with its own amount and status (28 Dec 2026)', () => {
+    const kg = { unit: { unit_code: 'kg', precision: 1, item_version: 1 } };
+    const rows = tallyRows(
+      [north, south, annex],
+      [
+        lot('a', north, 'Food pack', { on_hand: '1200', reserved: '5' }),
+        lot('b', south, 'Food pack', { on_hand: '1', available: '1', low_stock: true }),
+        lot('c', annex, 'Rice', { on_hand: '10' }),
+        lot('d', annex, 'Rice', { on_hand: '2.5' }, kg),
+        lot('e', annex, 'Soap', { on_hand: null, available: null }, { opening: { state: 'unknown', declaration: null } }),
+      ],
+    );
+    expect(itemStock(rows, 'i-Food pack')).toEqual({
+      total: '1,201 packs',
+      places: [
+        expect.objectContaining({
+          id: 'w1',
+          name: 'North warehouse',
+          amount: '1,200 packs',
+          held: '5 held for hand-out',
+          status: 'available',
+        }),
+        expect.objectContaining({ id: 'w2', name: 'South warehouse', amount: '1 pack', held: '', status: 'low' }),
+      ],
+    });
+    // Two units are never added up into one figure.
+    expect(itemStock(rows, 'i-Rice')!.total.split(', ').sort()).toEqual(['10 packs', '2.5 kg']);
+    expect(itemStock(rows, 'i-Soap')).toMatchObject({ total: 'Not counted yet', places: [{ amount: '', status: 'uncounted' }] });
+    expect(itemStock(rows, 'i-Blanket')).toBeNull();
   });
 
   it('filters by search (item, warehouse or barangay), warehouse and status; a status hides Nothing here yet', () => {

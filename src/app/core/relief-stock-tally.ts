@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { fmtDate, manilaDay } from './dates';
 import { fromUnits, toUnits } from './relief-plan';
-import { plainQty } from './relief-qty';
+import { plainQty, unitFor } from './relief-qty';
 import type { ItemSummary, LedgerEntry, ReliefStockApi, StockLot, WarehouseSummary } from './relief-stock-api';
 import { stockStatus, useFirst, type StockStatus } from './relief-stock-status';
 import type { StockQuery } from './relief-stock-table';
@@ -233,6 +233,37 @@ export function tallyLines(t: Tally, precision: number): string[] {
 /** "20 held for hand-out", or '' when nothing is held. */
 export function heldLine(row: Pick<ItemRow, 'held' | 'precision'>): string {
   return row.held > 0n ? countText(row.held, row.precision) + ' held for hand-out' : '';
+}
+
+/** One item over the warehouses that have it, for its card on Inventory's Items page (28 Dec 2026). */
+export interface ItemStock {
+  /** "1,250 packs"; "10 packs, 3 kg" when older batches are in a unit the item no longer uses; "Not counted yet". */
+  total: string;
+  /** The same rows as Inventory's table: one per warehouse, with its own status. */
+  places: { key: string; id: string; name: string; amount: string; held: string; status: StockStatus }[];
+}
+/** What the tally's rows say of one item; null when no warehouse has a batch of it. */
+export function itemStock(rows: readonly TallyRow[], itemId: string): ItemStock | null {
+  const mine = rows.filter((r): r is ItemRow => r.kind === 'item' && r.item.id === itemId);
+  if (!mine.length) return null;
+  const amount = (n: bigint, unit: string, precision: number) => countText(n, precision) + ' ' + unitFor(fromUnits(n, precision), unit);
+  const sums = new Map<string, { n: bigint; unit: string; precision: number }>();
+  for (const r of mine) {
+    if (r.inStock === null) continue;
+    const key = r.unit + '|' + r.precision;
+    sums.set(key, { n: (sums.get(key)?.n ?? 0n) + r.inStock, unit: r.unit, precision: r.precision });
+  }
+  return {
+    total: [...sums.values()].map((s) => amount(s.n, s.unit, s.precision)).join(', ') || 'Not counted yet',
+    places: mine.map((r) => ({
+      key: r.key,
+      id: r.warehouse.id,
+      name: r.warehouse.name,
+      amount: r.inStock === null ? '' : amount(r.inStock, r.unit, r.precision),
+      held: heldLine(r),
+      status: r.status,
+    })),
+  };
 }
 
 /** At most this many pages (50 entries each) of one row's stock record are read; a longer record is not counted. */

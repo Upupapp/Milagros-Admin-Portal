@@ -18,6 +18,8 @@ import {
   warehouseHoldsStock,
   warehouseInUse,
 } from '../../core/relief-warehouse-remove';
+import { STOCK_STATUS } from '../../core/relief-stock-status';
+import { itemStock, tallyRows, type ItemStock } from '../../core/relief-stock-tally';
 import { RELIEF_ITEM_CATEGORIES, type ReliefItemCategory, ReliefApi, reliefOfficeChoices, reliefStageB } from '../../core/relief-api';
 import type {
   ReliefBarangayOption,
@@ -77,6 +79,10 @@ export type ReferencePending =
   | { kind: ReliefReferenceKind; op: 'edit'; id: string; body: { client_uuid: string; expected_version: number; data: ReferenceData } };
 /** A warehouse as the relief context lists it. */
 type WarehouseRow = ReliefContextInventory['warehouses'][number];
+/** The Items page shows this many items, at most, as cards with their stock; more are a plain list. */
+const FEW_ITEMS = 6;
+/** A card names this many warehouses; the item's own page has them all. */
+const PLACES_SHOWN = 4;
 /** Fields the server keeps fixed while other records use this one. */
 export interface ReferenceLock {
   fields: DraftField[];
@@ -365,6 +371,14 @@ export function lockMessage(kind: ReliefReferenceKind, lock: ReferenceLock) {
     ul.records li>span{display:flex;flex-direction:column;min-width:0}ul.records b{font-size:var(--fs-sm);font-weight:500;color:var(--ink)}ul.records small{font-size:var(--fs-xs);color:var(--muted)}
     ul.records .recname{color:inherit;text-decoration:none}ul.records .recname:hover{color:var(--brand-700);text-decoration:underline}
     ul.records .btn{display:inline-flex;align-items:center;gap:var(--s-1);flex:none}ul.records li>.racts{flex:none;flex-wrap:nowrap}
+    /* 28 Dec 2026: a few items left a third of the screen blank. Each is a card with its stock, all in a row one height;
+       a card alone in its row fills it, with its figures side by side. Four stand two by two. */
+    ul.records.few{display:flex;flex-wrap:wrap;gap:var(--s-3)}
+    ul.records.few li{flex:1 1 min(100%,20rem);box-sizing:border-box;min-width:0;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:var(--s-4);container-type:inline-size}
+    ul.records.few li:first-child:nth-last-child(4),ul.records.few li:first-child:nth-last-child(4)~li{flex-basis:max(min(100%,20rem),calc(50% - var(--s-3)))}
+    ul.records.few b{font-size:var(--fs-md);font-weight:600}ul.records.few li>.racts{flex-wrap:wrap}
+    .few .rrows .big{font-size:var(--fs-xl);font-weight:600;font-variant-numeric:tabular-nums}.few .rrows small{display:block}
+    @container (min-width: 38rem){.few .rrows{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:var(--s-2) var(--s-5)}.few .rrows>div{display:flex;flex-direction:column;gap:var(--s-0);padding:0;border-top:0}}
     .sub{display:flex;flex-direction:column;gap:var(--s-3);padding:var(--s-3);border-radius:var(--r-md);background:var(--paper);border:1px solid var(--line);container-type:inline-size}
     /* 19 Dec 2026: beside the stock list the form is narrow, so each field takes the whole width there: the Office names and
        the date-and-time fields ("am" included) are no longer cut or wrapped. A wide form keeps two fields a row. */
@@ -483,6 +497,22 @@ export class ReliefReferencesPanel {
   readonly shownWarehouses = computed(() => (this.warehouseView() === 'removed' ? this.removedWarehouses() : this.inUseWarehouses()));
   /** Whether each warehouse in use still holds stock, once read; one not read yet is not offered for removal. */
   readonly holding = signal<ReadonlyMap<string, boolean>>(new Map());
+  /**
+   * The Items page with a few items (28 Dec 2026): each is a card that says how much there is and where, read as Inventory
+   * reads it. More than six stay a plain list, to find one at a glance.
+   */
+  readonly fewItems = computed(() => this.only() === 'item' && this.items().length > 0 && this.items().length <= FEW_ITEMS);
+  /** Each item's stock on those cards, once read: null when no warehouse has any; an item not read yet is not in it. */
+  private readonly itemStocks = signal<ReadonlyMap<string, ItemStock | null>>(new Map());
+  readonly stockOf = (id: string) => this.itemStocks().get(id);
+  readonly stockReading = computed(() => !!this.context()?.inventory?.capabilities?.['view_inventory'] && !this.holdingError());
+  readonly stockPill = STOCK_STATUS;
+  readonly placesShown = PLACES_SHOWN;
+  /** Receive stock of it: for someone who can receive, once its office has a warehouse in use (goods stay in one office). */
+  canReceive(i: ReliefContextInventory['items'][number]) {
+    const may = !!this.context()?.inventory?.capabilities?.['receive_stock'] && !this.access.viewingAs();
+    return may && i.active && this.inUseWarehouses().some((w) => w.office_id === i.office_id);
+  }
   /** When the lists, and the stock behind Remove, were last read (ISO; '' before that), and why not again since. */
   private readonly listsAt = signal('');
   private readonly listsError = signal('');
@@ -495,6 +525,10 @@ export class ReliefReferencesPanel {
   readonly listsNote = computed(() => {
     if (this.listsError()) return 'The list could not be read again. ' + this.listsError() + shownFrom(this.listsAt());
     if (!this.holdingError()) return '';
+    if (this.only() === 'item')
+      return this.holdingAt()
+        ? 'How much there is of each item could not be read again. ' + this.holdingError() + shownFrom(this.holdingAt())
+        : 'How much there is of each item could not be read. ' + this.holdingError();
     return this.holdingAt()
       ? 'Which warehouses still hold stock could not be read again. ' + this.holdingError() + shownFrom(this.holdingAt())
       : 'Which warehouses still hold stock could not be read, so none can be removed yet. ' + this.holdingError();
@@ -632,6 +666,7 @@ export class ReliefReferencesPanel {
     this.list.set(this.only() ?? 'warehouse');
     this.view.set('in-use');
     this.holding.set(new Map());
+    this.itemStocks.set(new Map());
     this.listsAt.set('');
     this.listsError.set('');
     this.holdingAt.set('');
@@ -708,22 +743,32 @@ export class ReliefReferencesPanel {
     await this.readHolding(last);
   }
   /**
-   * Which warehouses in use still hold stock (not on the Items page). Never read: none is offered for removal. What was
-   * read before stays when it can't be read again: Remove reads the warehouse's stock once more before it removes anything.
+   * Which warehouses in use still hold stock or, on the Items page, how much there is of each item and where (only while
+   * the items are few enough for cards). Never read: no warehouse is offered for removal. What was read before stays when
+   * it can't be read again: Remove reads the warehouse's stock once more before it removes anything.
    */
   private async readHolding(last: () => boolean) {
-    const inv = this.context()?.inventory;
-    if (this.only() === 'item' || !inv?.capabilities?.['view_inventory']) return this.holding.set(new Map());
+    const inv = this.context()?.inventory,
+      cards = this.fewItems();
+    if ((this.only() === 'item' && !cards) || !inv?.capabilities?.['view_inventory']) {
+      this.itemStocks.set(new Map());
+      return this.holding.set(new Map());
+    }
     try {
-      const ids = inv.warehouses.filter(warehouseInUse).map((w) => w.id),
+      // A removed warehouse that still holds stock counts too, as in Inventory's table.
+      const ids = (cards ? inv.warehouses : inv.warehouses.filter(warehouseInUse)).map((w) => w.id),
         lots = await Promise.all(ids.map((id) => readAllLots(this.stock, id, undefined, this.controller?.signal)));
       if (!last()) return;
-      this.holding.set(new Map(ids.map((id, i) => [id, lots[i]!.some(lotHoldsStock)])));
+      if (cards) {
+        const rows = tallyRows(inv.warehouses, lots.flat(), this.serverClock.near());
+        this.itemStocks.set(new Map(inv.items.map((i) => [i.id, itemStock(rows, i.id)])));
+      } else this.holding.set(new Map(ids.map((id, i) => [id, lots[i]!.some(lotHoldsStock)])));
       this.holdingAt.set(new Date().toISOString());
     } catch (e) {
       if (!last()) return;
       if (isRefused(e)) {
         this.holding.set(new Map());
+        this.itemStocks.set(new Map());
         this.holdingAt.set('');
       }
       this.holdingError.set(describeError(e));

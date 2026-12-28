@@ -1065,3 +1065,133 @@ describe('Remove warehouse on the Warehouses list (Ella, 22 Dec 2026)', () => {
     await vi.waitFor(() => expect(x.panel.notice()).toBe('Brought back Old warehouse. It shows in Inventory and the pick-lists again.'));
   });
 });
+
+describe('A few items: each card says how much there is and where (28 Dec 2026)', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const wh = (id: string, name: string, over: object = {}) => ({
+    id,
+    version: 2,
+    office_id: office,
+    barangay_id: barangay,
+    name,
+    active: true,
+    ...over,
+  });
+  const north = wh('w-north', 'North warehouse'),
+    south = wh('w-south', 'South warehouse');
+  const packs = item({ id: 'i-packs', name: 'Family food pack', unit_code: 'pack', precision: 0 }),
+    kits = item({ id: 'i-kits', name: 'Hygiene kit', unit_code: 'kit', precision: 0 });
+  const lot = (id: string, w: typeof north, i: ReliefItem, on_hand: string, over: object = {}) => ({
+    lot_id: id,
+    warehouse: w,
+    item: { id: i.id, name: i.name },
+    unit: { unit_code: i.unit_code, precision: i.precision, item_version: 1 },
+    expiry_kind: 'not_applicable',
+    expires_on: null,
+    opening: { state: 'declared', declaration: {} },
+    balance: { on_hand, reserved: '0', quarantined: '0', available: on_hand, low_stock: false, ...over },
+  });
+  const ctx = (items: ReliefItem[] = [packs, kits], over: Partial<ReliefContext> = {}) =>
+    context({
+      warehouse_ids: null,
+      inventory: { warehouses: [north, south], items, capabilities: { view_inventory: true, receive_stock: true } },
+      ...over,
+    });
+  type Opened = Awaited<ReturnType<typeof setup>>;
+  /** What each warehouse holds; the items' cards are read again with Refresh lists. */
+  const stockIs = (x: Opened, lots: ReturnType<typeof lot>[]) =>
+    x.stock.inventory.mockImplementation(
+      async (w: string) => ({ items: lots.filter((l) => l.warehouse.id === w), next_cursor: null, server_time: at(0) }) as never,
+    );
+  const refresh = (x: Opened) => x.el().querySelector<HTMLButtonElement>('[aria-label="Refresh lists"]')!.click();
+  const card = (x: Opened, name: string) =>
+    [...x.el().querySelectorAll<HTMLLIElement>('ul.records li')].find((li) => li.querySelector('b')!.textContent!.trim() === name)!;
+  const facts = (li: HTMLElement) =>
+    [...li.querySelectorAll('.rrows > div')].map((d) => [
+      d.querySelector('dt')!.textContent!.trim(),
+      d.querySelector('dd')!.textContent!.replace(/\s+/g, ' ').trim(),
+    ]);
+
+  it('sums an item over its warehouses, names each with its amount, and leads to Receive stock and Edit', async () => {
+    const x = await setup({ only: 'item', ctx: ctx() });
+    stockIs(x, [
+      lot('a', north, packs, '1200', { reserved: '20', available: '1180' }),
+      lot('b', north, packs, '50'),
+      lot('c', south, packs, '1', { low_stock: true }),
+    ]);
+    refresh(x);
+    await until(
+      () => facts(card(x, 'Family food pack')).length > 1,
+      () => x.render(),
+    );
+    expect(x.el().querySelector('ul.records')!.classList.contains('few')).toBe(true);
+    const food = card(x, 'Family food pack');
+    expect(facts(food)).toEqual([
+      ['In stock', '1,251 packs'],
+      ['North warehouse', '1,250 packs 20 held for hand-out'],
+      ['South warehouse', '1 pack Low'],
+    ]);
+    expect(food.querySelector('dt a')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/warehouses/w-north');
+    expect([...food.querySelectorAll('.racts a, .racts button')].map((b) => b.textContent!.trim())).toEqual([
+      'Receive stock of it',
+      'Edit',
+    ]);
+    expect(food.querySelector('.racts a')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-receive?item=i-packs');
+    expect(facts(card(x, 'Hygiene kit'))).toEqual([['In stock', 'None yet']]);
+  });
+
+  it('says "None in your warehouses" to staff with their own warehouses, and offers no Receive stock without the right', async () => {
+    const own = ctx([packs], {
+      warehouse_ids: ['w-north'],
+      inventory: { warehouses: [north], items: [packs], capabilities: { view_inventory: true, receive_stock: false } },
+    });
+    const x = await setup({ only: 'item', ctx: own });
+    await until(
+      () => facts(card(x, 'Family food pack')).length > 0,
+      () => x.render(),
+    );
+    expect(facts(card(x, 'Family food pack'))).toEqual([['In stock', 'None in your warehouses']]);
+    expect(x.text()).not.toContain('Receive stock of it');
+  });
+
+  it('keeps the figures and says since when, if the stock cannot be read again', async () => {
+    const x = await setup({ only: 'item', ctx: ctx() });
+    stockIs(x, [lot('a', north, packs, '40')]);
+    refresh(x);
+    await until(
+      () => x.text().includes('40 packs'),
+      () => x.render(),
+    );
+    x.stock.inventory.mockRejectedValue(new ApiError(0, 'NETWORK', 'x'));
+    refresh(x);
+    await until(
+      () => !!x.panel.listsNote() && !x.panel.busy(),
+      () => x.render(),
+    );
+    expect(x.panel.listsNote()).toContain('How much there is of each item could not be read again.');
+    expect(facts(card(x, 'Family food pack'))[0]).toEqual(['In stock', '40 packs']);
+  });
+
+  it('an item whose stock was never read shows no figure, not "None yet"', async () => {
+    const x = await setup({ only: 'item', ctx: ctx() });
+    // An item a colleague added since, while the stock can't be read.
+    x.stock.inventory.mockRejectedValue(new ApiError(0, 'NETWORK', 'x'));
+    x.api.context.mockResolvedValue(ctx([packs, kits, item({ id: 'i-new', name: 'Blanket', unit_code: 'piece', precision: 0 })]));
+    refresh(x);
+    await until(
+      () => !!x.panel.listsNote() && !x.panel.busy(),
+      () => x.render(),
+    );
+    expect(facts(card(x, 'Blanket'))).toEqual([]);
+    expect(card(x, 'Blanket').textContent).not.toContain('Reading its stock');
+  });
+
+  it('stays a plain list for more than six items, without reading any stock', async () => {
+    const many = Array.from({ length: 7 }, (_, n) => item({ id: 'i-' + n, name: 'Item ' + n }));
+    const x = await setup({ only: 'item', ctx: ctx(many) });
+    x.render();
+    expect(x.el().querySelector('ul.records')!.classList.contains('few')).toBe(false);
+    expect(x.el().querySelectorAll('ul.records li').length).toBe(7);
+    expect(x.stock.inventory).not.toHaveBeenCalled();
+  });
+});
