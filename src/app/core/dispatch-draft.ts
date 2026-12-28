@@ -1,5 +1,12 @@
 import { Injectable } from '@angular/core';
 
+/** A team chosen for a dispatch. Its name and who said it is ready, so a team that still needs its check isn't lost without a word. */
+export interface KeptTeam {
+  resource_id: string;
+  quantity: number;
+  name?: string;
+  source?: string;
+}
 /** What a person had entered on an incident's Dispatch screen. */
 export interface DispatchDraft {
   /** The signed-in person it belongs to: another person never gets it back. */
@@ -7,7 +14,7 @@ export interface DispatchDraft {
   incident: string;
   /** The incident's reference, for "Back to dispatch IR-2026-0004". */
   ref: string;
-  resources: { resource_id: string; quantity: number }[];
+  resources: KeptTeam[];
   lead: string;
   instructions: string;
   destination: string;

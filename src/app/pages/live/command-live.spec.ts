@@ -1664,6 +1664,18 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(part()!.querySelector('.incheck')!.textContent).toContain('Its people, equipment and radio are ready');
     expect(part()!.querySelectorAll('.formgrid, textarea')).toHaveLength(2);
     expect(card.querySelector('.ichecked')!.textContent).toContain('and the team I send');
+    // A grey tick says why.
+    const readiness = {
+      state: 'maintenance',
+      source: 'Sample: mechanic',
+      checked_at: '2026-11-08T00:00:00Z',
+      expires_at: '2126-11-09T00:00:00Z',
+    };
+    page.selectedResources.set([]);
+    page.resources.set([{ ...boat, readiness_current: true, reason: 'maintenance', resource: { ...boat.resource, readiness } }] as never);
+    fixture.detectChanges();
+    expect(part()!.querySelector<HTMLInputElement>('article.team input')!.disabled).toBe(true);
+    expect(part()!.querySelector('article.team')!.textContent).toContain('Recorded as being repaired');
   });
   it('Inc-A: after a save the page shows one bar with its Reload', async () => {
     const { fixture, el, page, api } = await render(['View', 'Verify'], caseAt('received', null), 'validate');
@@ -1731,6 +1743,13 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     fixture.detectChanges();
     expect(card.querySelector('.sendhead .muted')!.textContent).toBe('1 team · Sample medical team');
     expect(card.querySelector('.sendpart button.primary')!.textContent!.trim()).toBe('Send the team');
+    // A team chosen on Check the report that still needs its check is named, and its group stands open.
+    expect(card.textContent).not.toContain('You chose');
+    expect(fold!.hasAttribute('open')).toBe(false);
+    page.keptTeams.set([{ resource_id: 't1', quantity: 1 }]);
+    fixture.detectChanges();
+    expect(card.querySelector(':scope > p.note.warn[role="status"]')!.textContent).toContain('You chose Sample rescue boat.');
+    expect(fold!.hasAttribute('open')).toBe(true);
   });
   it('Edge matrix M13 (25 Dec 2026): limited staff with Verify are told why they can’t check a team on Dispatch, before pressing', async () => {
     const team = {
