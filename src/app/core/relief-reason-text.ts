@@ -16,7 +16,7 @@ const TEXT: Record<string, string> = {
   RULE_ACTION_REQUIRED: `You need the relief Approve permission and a review assignment for this program. ${ASK_ADMIN}`,
   RULE_ASSIGNMENT_REQUIRED: `You need an assignment to this program. ${ASK_ADMIN}`,
   RULE_OFFICE_OUT_OF_SCOPE: `You need an assignment to this program's office. ${ASK_ADMIN}`,
-  INTAKE_PERMISSION_REQUIRED: `You need the relief permission and a review assignment for this program. ${ASK_ADMIN}`,
+  INTAKE_PERMISSION_REQUIRED: 'The Super Admin can make you a reviewer: Admin users, your name, Relief reviews.',
   INTAKE_ASSIGNMENT_REQUIRED: `You need a review assignment for this program, or for all of Tulong. ${ASK_ADMIN}`,
   INTAKE_START_UNAVAILABLE: `Only a new request can be started, and you need the relief Approve permission. ${ASK_ADMIN}`,
   INTAKE_ACTUAL_ACTOR_REQUIRED: 'Sign in with your own staff account. You cannot do this while viewing as someone else.',

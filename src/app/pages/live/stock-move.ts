@@ -14,6 +14,7 @@ import { warehouseInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
+import { WhoCanNote } from './who-can';
 
 interface Draft {
   quantity: string;
@@ -55,7 +56,7 @@ export function changedSince(was: StockLot, now: StockLot): boolean {
  */
 @Component({
   selector: 'app-stock-move',
-  imports: [FormsModule, RouterLink, ReliefTabs, Icon, BackLink],
+  imports: [FormsModule, RouterLink, ReliefTabs, Icon, BackLink, WhoCanNote],
   template: `
     <app-relief-tabs scope="none" active="inventory" desc="Move stock to another warehouse." />
     <header class="rhead">
@@ -73,8 +74,13 @@ export function changedSince(was: StockLot, now: StockLot): boolean {
       </div>
     } @else if (!ctx()) {
       <p class="rhint" role="status">Reading your warehouses…</p>
+    } @else if (!canMove() && !ctx()!.warehouses.length) {
+      <section class="rcard">
+        <h2>You aren’t assigned to a warehouse yet</h2>
+        <p>Ask the Super Admin.</p>
+      </section>
     } @else if (!canMove()) {
-      <p class="rnote" role="status">Moving stock is not available for your account yet. Ask the Super Admin.</p>
+      <app-who-can tab="sakuna" item="Relief & logistics" action="Adjust stock" lead="You can’t move stock yourself." verb="move it" orElse="whoever may correct stock in this warehouse" />
     } @else if (done(); as o) {
       <section class="rcard" aria-labelledby="move-done">
         <h3 id="move-done">{{ doneTitle() }}</h3>

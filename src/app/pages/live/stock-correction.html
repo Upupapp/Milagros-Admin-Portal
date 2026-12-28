@@ -20,12 +20,13 @@
     <p>Counts open with your own staff account and access to this warehouse.</p>
   </section>
 } @else {
-  @if (context() && !canAdjust()) {
-    <p class="rnote warn rline lockline">
-      <app-icon name="lock" [size]="16" /><span
-        ><b>You can read, not record.</b> A correction needs Adjust stock and an assignment to this office and warehouse, administrators too.</span
-      >
-    </p>
+  @if (noWarehouse()) {
+    <section class="rcard">
+      <h2>You aren’t assigned to a warehouse yet</h2>
+      <p>Ask the Super Admin.</p>
+    </section>
+  } @else if (context() && !canAdjust()) {
+    <app-who-can tab="sakuna" item="Relief & logistics" action="Adjust stock" lead="You can read this stock, but not correct a count." verb="correct it" orElse="whoever may correct stock in this warehouse" />
   }
   @if (!context() && !busy()) {
     <section class="rcard">
@@ -66,7 +67,7 @@
       </div>
     </section>
   }
-  @if (context(); as c) {
+  @if (!noWarehouse() && context(); as c) {
     <div class="cogrid">
       @if (selected()) {
       <section class="rcard batch" aria-labelledby="batch-heading">

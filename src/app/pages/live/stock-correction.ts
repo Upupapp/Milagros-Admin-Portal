@@ -31,6 +31,7 @@ import { ServerClock } from '../../core/server-clock';
 import { BackLink } from '../back-link';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { StockHistory } from './stock-history';
+import { WhoCanNote } from './who-can';
 
 type Input = { count: string; occurred: string; source: string; reason: string };
 type Pending = {
@@ -118,7 +119,7 @@ function validCorrectionPending(value: unknown, actor: string): value is Pending
 }
 @Component({
   selector: 'app-stock-correction',
-  imports: [DidNote, FormsModule, RouterLink, Icon, ReliefTabs, StockHistory, SavedCard, BackLink],
+  imports: [DidNote, FormsModule, RouterLink, Icon, ReliefTabs, StockHistory, SavedCard, BackLink, WhoCanNote],
   templateUrl: './stock-correction.html',
   styles: [
     RELIEF_STYLES,
@@ -127,7 +128,6 @@ function validCorrectionPending(value: unknown, actor: string): value is Pending
        narrow card beside the step its figures were stretched to the step's height. */
     .cogrid{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s-3)}
     .who{display:flex;flex-direction:column;gap:var(--s-0)}.who b{font-size:var(--fs-md);font-weight:500;color:var(--ink)}
-    .lockline{align-items:center}.lockline app-icon{margin-top:0}
     .count{display:flex;flex-direction:column;gap:var(--s-3);flex:1 1 auto}
     .steps .rrows>div{grid-template-columns:10rem minmax(0,1fr)}
     .reasons{margin:0;padding-left:var(--s-5);font-size:var(--fs-sm);color:var(--gold-800)}
@@ -213,6 +213,8 @@ export class StockCorrectionPage {
       can(this.access.current(), 'sakuna', 'Relief & logistics', 'Adjust stock') &&
       this.context()?.capabilities.adjust_stock === true,
   );
+  /** Nobody gave this person a warehouse: there is nothing to choose from, so the steps would only be empty boxes. */
+  readonly noWarehouse = computed(() => !!this.context()?.unassigned && !this.context()!.warehouses.length);
   readonly preview = computed(() => previewCount(this.selected(), this.input().count));
   /** End-to-end run (22 Dec 2026): a count above 100,000 is a typing slip, refused here (Receive stock does the same). */
   readonly tooMany = computed(() => !!this.preview() && aboveStockEntryMax(this.input().count.trim()));

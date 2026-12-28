@@ -226,6 +226,12 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
       () => none.f.detectChanges(),
     );
     expect(none.el.textContent).toContain('Ask the Super Admin.');
+    // 29 Dec 2026: refused isn't "could not be counted", also on Ready to hand out.
+    await until(
+      () => !none.el.textContent!.includes('Could not be counted'),
+      () => none.f.detectChanges(),
+    );
+    expect(none.el.textContent!.split('Only reviewers see them.').length - 1).toBe(2);
     // 19 Dec 2026: no Waiting card for someone who can't see the requests list.
     expect(none.el.querySelectorAll('app-kpi-card').length).toBe(4);
     expect(none.el.querySelector('.kpis')!.classList).not.toContain('five');

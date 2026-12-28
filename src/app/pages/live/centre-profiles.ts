@@ -158,6 +158,10 @@ const SETUP = [
   ['assessment', 'Assessments'],
 ] as const;
 export type SetupPart = (typeof SETUP)[number][0];
+/** The page has no center to show, and trying again changes nothing. */
+const noCentre = (e: unknown): '' | 'gone' | 'outside' =>
+  noSuchRecord(e) ? 'gone' : e instanceof ApiError && e.code === 'OUT_OF_SCOPE' ? 'outside' : '';
+
 /** What is still missing before readiness can be sent, and which setup part fixes it. */
 export interface SendBlocker {
   text: string;
@@ -869,7 +873,8 @@ export class LiveCentreProfiles {
     this.clearPublic();
   }
   /** N14: the address leads to no center: `app-not-here` in place of the page, with the way back to the list. */
-  readonly missing = signal(false);
+  /** Why there is no center to show: it isn't there, or it is in a barangay outside this person's access (29 Dec 2026). */
+  readonly missing = signal<'' | 'gone' | 'outside'>('');
   /** Add a center: "More details" is open. Closed at first (28 Dec 2026): on a typhoon night six boxes are enough. */
   readonly more = signal(false);
   /** Something was typed or chosen under "More details". */
@@ -892,7 +897,7 @@ export class LiveCentreProfiles {
     this.generation++;
     this.controller?.abort();
     this.controller = new AbortController();
-    this.missing.set(false);
+    this.missing.set('');
     this.more.set(false);
     this.clearProtected();
     this.barangays.set([]);
@@ -995,8 +1000,9 @@ export class LiveCentreProfiles {
         try {
           c = await this.api.get(this.id, this.controller?.signal);
         } catch (e) {
-          if (!noSuchRecord(e)) throw e;
-          if (g === this.generation) this.missing.set(true);
+          const why = noCentre(e);
+          if (!why) throw e;
+          if (g === this.generation) this.missing.set(why);
           return;
         }
         if (g === this.generation) {
@@ -1057,8 +1063,11 @@ export class LiveCentreProfiles {
       this.historyNext.set(next);
     } catch (e) {
       if (g !== this.generation) return;
-      if (noSuchRecord(e)) this.missing.set(true);
-      else if (e instanceof ApiError && [401, 403].includes(e.status)) {
+      const why = noCentre(e);
+      if (why) {
+        if (why === 'outside') this.clearProtected();
+        this.missing.set(why);
+      } else if (e instanceof ApiError && [401, 403].includes(e.status)) {
         this.clearProtected();
         this.error.set(describeError(e));
       } else this.profileError.set(describeError(e));

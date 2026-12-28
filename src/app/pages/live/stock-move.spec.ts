@@ -53,6 +53,7 @@ describe('what is wrong with a move before it is sent (relief stage B, 21 Dec 20
 async function setup(
   opts: {
     caps?: object;
+    warehouses?: object[];
     transfer?: () => Promise<unknown>;
     balance?: () => Promise<StockLot>;
     /** Every batch of the warehouse, oldest first, and the batch the address names. */
@@ -66,7 +67,7 @@ async function setup(
       contract: 'S07-STOCK-1',
       capabilities: { view_inventory: true, transfer_stock: true, quarantine_stock: true, ...opts.caps },
       dependencies: { stock_recording: 'available' },
-      warehouses: [wA, wB, wOther],
+      warehouses: opts.warehouses ?? [wA, wB, wOther],
     }),
     // 50 batches to a page at most, as the server sends them.
     inventory: vi.fn(async (_warehouse: string, _item?: string, cursor?: string) => {
@@ -99,7 +100,9 @@ async function setup(
     return el.textContent ?? '';
   };
   await until(
-    () => fixture.componentInstance.lots().length > 0 && !fixture.componentInstance.busy(),
+    () =>
+      (opts.warehouses?.length === 0 ? !render().includes('Reading your warehouses') : fixture.componentInstance.lots().length > 0) &&
+      !fixture.componentInstance.busy(),
     () => render(),
   );
   render();
@@ -259,8 +262,12 @@ describe('Move stock (relief stage B, 21 Dec 2026)', () => {
     ]);
   });
 
-  it('says moving is not open when the server does not allow this account to move stock', async () => {
+  it('names who can move stock when this account may not, and says it when no warehouse is theirs', async () => {
     const x = await setup({ caps: { transfer_stock: false } });
-    expect(x.render()).toContain('Moving stock is not available for your account yet.');
+    expect(x.render()).toContain('You can’t move stock yourself. Who can move it: ');
+    TestBed.resetTestingModule();
+    const none = await setup({ caps: { transfer_stock: false }, warehouses: [] });
+    expect(none.render()).toContain('You aren’t assigned to a warehouse yet');
+    expect(none.render()).not.toContain('Who can move it');
   });
 });

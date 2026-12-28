@@ -604,7 +604,9 @@ export class ReliefBoard {
         ? 'None to hand out'
         : 'Approved, not handed out yet'
       : r
-        ? 'Could not be counted'
+        ? this.family()?.state === 'no_assignment'
+          ? 'Only reviewers see them. Ask the Super Admin.'
+          : 'Could not be counted'
         : '';
   }
   /** Beside the figure: approved, and with stock reserved; both shown at zero too, so the card has no empty half. */

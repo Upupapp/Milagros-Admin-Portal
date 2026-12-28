@@ -401,7 +401,7 @@ describe('board 35 A: the correction stepper', () => {
     expect(t).toContain('Count everything in the batch, held goods included.');
     expect(t).not.toMatch(/set aside|set-aside|quarantin/i);
     expect([...el.querySelectorAll('.rkv dt')].map((d) => d.textContent!.trim())).toEqual(['On hand', 'Held', 'Free to give']);
-    expect(t).not.toContain('You can read, not record.');
+    expect(t).not.toContain('You can read this stock');
     s.page.choosing.set(true);
     expect(s.page.step()).toBe(1);
     expect(s.page.selected()?.lot_id).toBe('lot');
@@ -424,6 +424,25 @@ describe('board 35 A: the correction stepper', () => {
     s.page.review.set(false);
     expect(s.page.step()).toBe(2);
   });
+  it('without a warehouse of their own there is nothing to count: it says so, with no empty steps (29 Dec 2026)', async () => {
+    const s = setup();
+    await until(
+      () => !!s.page.context() && !s.page.busy(),
+      () => s.fixture.detectChanges(),
+    );
+    expect(s.page.noWarehouse()).toBe(false);
+    s.page.context.set({
+      ...s.page.context()!,
+      unassigned: true,
+      warehouses: [],
+      capabilities: { ...s.page.context()!.capabilities, adjust_stock: false },
+    });
+    const t = text(s);
+    expect(t).toContain('You aren’t assigned to a warehouse yet');
+    expect(t).toContain('Ask the Super Admin.');
+    expect(t).not.toContain('Choose batch');
+    expect(t).not.toContain('You can read this stock');
+  });
   it('says in one line why a person without Adjust stock can read but not record, and keeps the count locked', async () => {
     const s = setup();
     s.who.set({
@@ -435,7 +454,7 @@ describe('board 35 A: the correction stepper', () => {
       () => !!s.page.context() && !s.page.busy(),
       () => s.fixture.detectChanges(),
     );
-    expect(text(s)).toContain('You can read, not record.');
+    expect(text(s)).toContain('You can read this stock, but not correct a count. Who can correct it: ');
     await s.page.pickBatch('lot');
     expect(s.page.step()).toBe(2);
     text(s);

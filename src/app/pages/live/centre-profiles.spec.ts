@@ -2136,6 +2136,17 @@ describe('Edge case N14 (25 Dec 2026): a link to a center that is not there', ()
     expect(el.querySelector('app-not-here a')!.getAttribute('href')).toBe('/sakuna/centre-profiles');
     expect(el.querySelectorAll('h1').length).toBe(1);
   });
+  it('a center outside one’s access says so once, and whom to ask, without a Try again that does nothing (29 Dec 2026)', async () => {
+    const { page, fixture } = await setup(new ApiError(403, 'OUT_OF_SCOPE', 'x'));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(page.error()).toBe('');
+    const said = el.querySelector('app-not-here')!.textContent!;
+    expect(said).toContain('It belongs to a barangay outside your access.');
+    expect(said).toContain('The Super Admin gives access.');
+    expect(el.textContent).not.toContain('couldn’t be read');
+    expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent!.trim() === 'Try again')).toBe(false);
+  });
   it('a read that failed for another reason says it in plain words and offers Try again', async () => {
     const { fixture } = await setup(new ApiError(500, 'INTERNAL', 'x'));
     fixture.detectChanges();

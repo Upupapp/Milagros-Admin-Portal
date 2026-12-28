@@ -128,6 +128,18 @@ describe('ReliefIntakesPage', () => {
     expect(one.page.stepParam()).toBe('coverage');
   });
 
+  it('somebody who reviews nothing reads why, how to become a reviewer, and who can review them now (29 Dec 2026)', async () => {
+    const x = await setup();
+    x.page.list.context.set({
+      assignments: [],
+      capabilities: { view_queue: { allowed: false, reasons: [{ code: 'INTAKE_PERMISSION_REQUIRED', detail: '' }] } },
+    } as never);
+    const t = x.render();
+    expect(t).toContain('You don’t review relief requests yet');
+    expect(t).toContain('The Super Admin can make you a reviewer: Admin users, your name, Relief reviews.');
+    expect(t).toContain('Who can review them now: the relief reviewers of the MSWDO and the Super Admins.');
+  });
+
   it('live run H1.15: the open request is scrolled into the list beside it, inside the list, not the page', async () => {
     const x = await setup({ url: '/sakuna/relief-and-logistics/needs/i9' });
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
