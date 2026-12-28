@@ -235,9 +235,9 @@ function needsLines(v: Seen, why: readonly string[]): string[] {
  */
 export function centreAttentionText(v: Seen): string {
   if (!approvalCounts(v)) return '';
-  const say = needsLines(v, v.applicability?.attention ?? []);
+  const say = needsLines(v, v?.applicability?.attention ?? []);
   if (!say.length) return '';
-  return (v.applicability?.available ? 'Check-in stays open, but ' : 'Someone inside needs attention: ') + say.join(' Also: ');
+  return (v?.applicability?.available ? 'Check-in stays open, but ' : 'Someone inside needs attention: ') + say.join(' Also: ');
 }
 /** What stops check-in at an approved center, who it is about and what opens it again; '' when nothing does. */
 export function centreStopText(v: Seen): string {
