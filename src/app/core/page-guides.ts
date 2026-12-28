@@ -41,6 +41,11 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
       target: 'app-live-dashboard section:has(#ovb-3)',
       body: 'The records waiting for you, oldest first. Open one from here, or use Open my work queue to see them all.',
     },
+    {
+      title: 'Drafts, posts and your pages',
+      target: 'app-live-dashboard app-dashboard-home',
+      body: 'Without figures to show, this has the drafts waiting, the latest posts and a button for each page in your menu.',
+    },
   ],
 
   'dashboard/my-work-queue': [

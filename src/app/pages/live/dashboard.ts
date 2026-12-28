@@ -12,6 +12,7 @@ import { DonutChart } from '../overview/charts';
 import { waitDays } from '../../core/service-analytics-api';
 import { Icon } from '../../core/ui';
 import { KpiCard, KpiPart } from '../kpi-card';
+import { DashboardHome } from './dashboard-home';
 import { peso, num } from '../../core/money';
 import { dateTime } from '../../core/dates';
 
@@ -56,7 +57,19 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
 
 @Component({
   selector: 'app-live-dashboard',
-  imports: [PageFrame, RouterLink, NgTemplateOutlet, LiveUpdates, UrgentBanner, NeedsAction, RequestCharts, DonutChart, Icon, KpiCard],
+  imports: [
+    PageFrame,
+    RouterLink,
+    NgTemplateOutlet,
+    LiveUpdates,
+    UrgentBanner,
+    NeedsAction,
+    RequestCharts,
+    DonutChart,
+    Icon,
+    KpiCard,
+    DashboardHome,
+  ],
   template: `
     <!-- UX-10: a plain head; the urgent task is the page's first banner (Kim's Merged board). -->
     <app-page-frame [tab]="tab" active="overview" title="Dashboard" [live]="true" [plain]="true" [pill]="snapshot()?.test_data ? 'Test data' : ''" desc="" />
@@ -104,6 +117,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
               <app-donut-chart name="Open work by section" unit="open items" [parts]="openWork()" [size]="180" /></section>
           }
         </ng-template>
+        @if (!kpis().length && !canQueue() && !hasRequests() && !openWork().length) { <app-dashboard-home /> }
         <!-- Q-63 interim: the old per-section totals, folded at the bottom (UX-11). -->
         <details class="card all" aria-labelledby="totals-heading">
           <summary id="totals-heading">All current totals</summary>
