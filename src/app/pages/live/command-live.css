@@ -2536,13 +2536,13 @@ textarea.growing {
 }
 /* 28 Dec 2026: on a phone the last two ticks stood outside the screen. Each team is its name, with its three ticks under it. */
 @media (max-width: 560px) {
-  .shiftlist {
+  table.blist.shiftlist {
     min-width: 0;
   }
-  .shiftlist thead {
+  table.blist.shiftlist thead {
     display: none;
   }
-  .shiftlist tbody tr {
+  table.blist.shiftlist tbody tr {
     display: grid;
     grid-template-columns: repeat(3, auto);
     justify-content: space-between;
@@ -2550,20 +2550,20 @@ textarea.growing {
     padding: var(--s-3) 0;
     border-top: 1px solid var(--line);
   }
-  .shiftlist tbody td {
+  table.blist.shiftlist tbody td {
     padding: 0;
     border-top: 0;
   }
-  .shiftlist tbody td:first-child {
+  table.blist.shiftlist tbody td:first-child {
     grid-column: 1 / -1;
   }
-  .shiftlist td[data-label] {
+  table.blist.shiftlist td[data-label] {
     display: flex;
     flex-direction: row-reverse;
     align-items: center;
     gap: var(--s-1);
   }
-  .shiftlist td[data-label]::before {
+  table.blist.shiftlist td[data-label]::before {
     content: attr(data-label);
     font-size: var(--fs-xs);
   }
