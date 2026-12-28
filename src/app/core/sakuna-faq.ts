@@ -203,6 +203,15 @@ const FAQ_GROUPS: FaqGroup[] = [
     title: 'Incidents & response',
     items: [
       {
+        id: 'check-and-send',
+        q: 'How do I check a new report and send a team?',
+        a: [
+          'Open the report: it opens on Check the report. Choose Validate, say who confirmed it, write a note, and tick the team that goes. A team without a current readiness check has a short check right there. Then press "Check and send the team".',
+          'To choose the team later, or to look for one in other barangays, press "Check only, send later". If the report is saved but the team can’t be sent, Send a team opens with what you entered and says why.',
+        ],
+        where: 'Incident queue, Dispatch',
+      },
+      {
         id: 'resource-ready',
         q: 'A response resource shows as ready or available. Is it assigned and fit for the job?',
         a: [

@@ -237,6 +237,13 @@ describe('R1: new reports are looked for while the officer has another tab in fr
   });
 });
 
+describe('28 Dec 2026: a report that waits for this person opens on its step', () => {
+  it('goes straight on, and Back does not return to the page in between', async () => {
+    const { navigate } = await render('incident');
+    expect(navigate).toHaveBeenCalledWith(['/sakuna/command-and-response', 'validate', 'a'], { replaceUrl: true });
+  });
+});
+
 describe('Browser test RG9b: a look-up the server refuses never empties the report', () => {
   const CHECK = 'Check the household on record';
   it('the household check is offered only to someone who may open Households', async () => {

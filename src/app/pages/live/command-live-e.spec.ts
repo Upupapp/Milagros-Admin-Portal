@@ -8,11 +8,13 @@ import { ApiError } from '../../core/api-client';
 import { CommandApi, CommandBundle, CommandCase, CommandOverview, CommandResourceBundle, emptyCommandFields } from '../../core/command-api';
 import { DisastersApi } from '../../core/disasters-api';
 import { OfficeAccessApi } from '../../core/office-access-api';
+import { CommandSavedNotes } from '../../core/command-saved-note';
+import { DispatchDrafts } from '../../core/dispatch-draft';
 import { until } from '../../../testing/until';
 import { LiveCommandPage } from './command-live';
 import { emptyAdmissionDraft } from './command-admission';
 import { leaveCommandResource } from './command-leave';
-import { leaveTyped } from '../../core/typed-work';
+import { TypedKeep, leaveTyped } from '../../core/typed-work';
 import { routes } from '../../app.routes';
 import { apiMode } from '../../core/guards';
 
@@ -1663,5 +1665,291 @@ describe('Closure that could not be completed: who follows it up', () => {
       expect(s.page.typed.dirty()).toBe(true);
       TestBed.resetTestingModule();
     }
+  });
+});
+
+/**
+ * 28 Dec 2026: from a call to a team on its way took some twenty presses and eleven boxes over three pages. A report opens on
+ * the step that waits for the person, and Check the report checks it, records the team's quick check and sends the team in
+ * one press. What was saved is never sent again.
+ */
+describe('Check and send on one step', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+  const PAGES = '/sakuna/command-and-response';
+  const report = (over: Record<string, unknown> = {}) =>
+    bundle({
+      assessment: {
+        ...emptyCommandFields(),
+        type: 'flood',
+        title: 'Sample: family on a roof',
+        description: 'Sample: the water is still rising.',
+        reported_urgency: 'high',
+        people: 3,
+        location: { ...emptyCommandFields().location, description: 'Sample: Purok 2' },
+      },
+      ...over,
+    });
+  const needs = [{ capability: 'rescue', quantity: 3, unit: 'persons' }];
+  const checked = report({ version: 2, phase: 'validated', triage: { decision: 'validate', severity: 'high', requirements: needs } });
+  const sent = report({ version: 3, phase: 'dispatched', triage: { decision: 'validate', severity: 'high', requirements: needs } });
+  /** Set up for four people; without a current readiness check unless `status` says so. */
+  const rescue = (id: string, status: Record<string, unknown> = {}, over: Record<string, unknown> = {}) =>
+    team(id, { capabilities: [{ capability: 'rescue', quantity: 4, unit: 'persons' }], ...over }, { available_quantity: 0, ...status });
+  const READY = { readiness_current: true, available_quantity: 1 };
+  /** Check the report, marked a real request, with these teams read; who confirmed it and the note are filled in. */
+  const open = async (rows: CommandResourceBundle[], start = report()) => {
+    const s = await loaded(setup('validate')),
+      dispatch = vi.fn().mockResolvedValue(sent);
+    vi.spyOn(s.page, 'supporting').mockResolvedValue();
+    Object.assign(s.api, { dispatch });
+    s.api.resources.mockResolvedValue({ items: rows, next_cursor: null });
+    s.api.verify.mockResolvedValue(checked);
+    s.api.readiness.mockResolvedValue({ id: 'a', version: 5 });
+    s.page['applyCase'](start);
+    s.page.setTriage('decision', 'validate');
+    await until(
+      () => !!s.page.resourcesAt() || !!s.page.teamsUnread(),
+      () => s.fixture.detectChanges(),
+    );
+    s.page.setTriage('source', 'Sample: barangay tanod, by phone');
+    s.page.setTriage('notes', 'Sample: confirmed, three people.');
+    return { ...s, dispatch };
+  };
+  /** The team ticked, its quick check answered, and the one tick. */
+  const ready = (page: LiveCommandPage, id = 'a') => {
+    page.selectResource(
+      page.resources().find((r) => r.resource.id === id)!,
+      true,
+    );
+    page.setQuickCheck(id, { source: 'Sample: team lead, by radio', ready: true });
+    page.setChecked(true);
+  };
+
+  it('one press checks the report, records the team’s quick check and sends it, each on what the one before saved', async () => {
+    const { page, api, dispatch, navigate } = await open([rescue('a')]);
+    // The severity starts at what was reported, and says so until the person picks one.
+    expect(page.triage().severity).toBe('high');
+    expect(page.severityReported()).toBe(true);
+    page.selectResource(page.fitTeams()[0], true);
+    expect(page.dispatchInstructions()).toBe(
+      'Sample: family on a roof. Place: Sample: Purok 2. People: 3. They said: “Sample: the water is still rising.”',
+    );
+    await page.checkAndSend();
+    expect(api.verify).not.toHaveBeenCalled();
+    expect(page.stillNeeded()).toEqual([
+      'Sample Team A: who says it is ready and the tick that it is ready.',
+      'I checked the place, who reported it, what is needed, that it isn’t reported already and the team I send: tick this box.',
+    ]);
+    page.setQuickCheck('a', { source: 'Sample: team lead, by radio', ready: true });
+    page.setChecked(true);
+    expect(page.stillNeeded()).toEqual([]);
+    await page.checkAndSend();
+    expect(api.verify.mock.calls[0][1]).toMatchObject({
+      expected_version: 1,
+      triage: {
+        decision: 'validate',
+        severity: 'high',
+        location_reviewed: true,
+        source_checked: true,
+        needs_reviewed: true,
+        duplicates_checked: true,
+        requirements: needs,
+      },
+    });
+    expect(api.readiness).toHaveBeenCalledWith(
+      'a',
+      expect.objectContaining({
+        expected_version: 4,
+        readiness: expect.objectContaining({
+          state: 'available',
+          source: 'Sample: team lead, by radio',
+          roster_checked: true,
+          equipment_checked: true,
+          comms_checked: true,
+        }),
+      }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(
+      'case-1',
+      expect.objectContaining({
+        expected_version: 2,
+        resources: [{ resource_id: 'a', expected_version: 5, quantity: 1 }],
+        lead_person_id: 'p1',
+        proposed_destination: 'Sample: Purok 2',
+        suitability_attested: true,
+      }),
+    );
+    expect(navigate).toHaveBeenLastCalledWith([PAGES, 'response', 'case-1']);
+    expect(page.error()).toBe('');
+  });
+  it('a team that is ready needs no quick check: two requests, not three', async () => {
+    const { page, api, dispatch } = await open([rescue('a', READY)]);
+    page.selectResource(page.fitTeams()[0], true);
+    page.setChecked(true);
+    await page.checkAndSend();
+    expect(api.verify).toHaveBeenCalledTimes(1);
+    expect(api.readiness).not.toHaveBeenCalled();
+    expect(dispatch.mock.calls[0][1].resources).toEqual([{ resource_id: 'a', expected_version: 4, quantity: 1 }]);
+  });
+  it('the check refused: nothing else is sent, and everything stays on the page', async () => {
+    const { page, api, dispatch, navigate } = await open([rescue('a')]);
+    api.verify.mockRejectedValue(new ApiError(400, 'VALIDATION_FAILED', 'x'));
+    ready(page);
+    await page.checkAndSend();
+    expect(api.readiness).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(page.error()).not.toBe('');
+    expect(page.selectedResources()).toHaveLength(1);
+    expect(page.quickCheck('a').source).toBe('Sample: team lead, by radio');
+    // Pressed again once it can be saved: all three go.
+    api.verify.mockResolvedValue(checked);
+    await page.checkAndSend();
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    ['the team’s quick check', 'readiness'],
+    ['the team itself', 'dispatch'],
+  ])('%s refused: the report is saved, and Send a team opens with everything filled in and the reason', async (_what, step) => {
+    const { page, api, dispatch, navigate } = await open([rescue('a')]);
+    (step === 'readiness' ? api.readiness : dispatch).mockRejectedValue(new ApiError(409, 'VERSION_CONFLICT', 'changed'));
+    ready(page);
+    page.setDispatch('instructions', 'Sample: bring the rubber boat.');
+    page.setChecked(true);
+    await page.checkAndSend();
+    expect(api.verify).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledTimes(step === 'dispatch' ? 1 : 0);
+    expect(navigate).toHaveBeenLastCalledWith([PAGES, 'dispatch', 'case-1']);
+    expect(TestBed.inject(DispatchDrafts).take('staff', 'case-1')).toMatchObject({
+      resources: [{ resource_id: 'a', quantity: 1 }],
+      instructions: 'Sample: bring the rubber boat.',
+      lead: 'p1',
+    });
+    const note = TestBed.inject(CommandSavedNotes).on(page.actor(), 'case-1', 'dispatch')!;
+    expect(note.kind).toBe('not-sent');
+    expect(note.text).toContain('Report IR-2026-0101 is checked and saved, but the team isn’t sent yet.');
+    expect(note.text).toContain('changed');
+  });
+  it('no answer to the sending: the report counts as saved, and Send the same again sends only the team', async () => {
+    const { page, api, dispatch, navigate } = await open([rescue('a')]);
+    dispatch.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    ready(page);
+    await page.checkAndSend();
+    expect(page.pendingHere()).not.toBeNull();
+    expect(page.error()).toContain('Report IR-2026-0101 is checked and saved. It isn’t known yet whether the team was sent.');
+    expect(navigate).not.toHaveBeenCalled();
+    await page.retryPending();
+    expect(api.verify).toHaveBeenCalledTimes(1);
+    expect(api.readiness).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(dispatch.mock.calls[1]).toEqual(dispatch.mock.calls[0]);
+    expect(navigate).toHaveBeenLastCalledWith([PAGES, 'response', 'case-1']);
+  });
+  it('no answer to the check: sent again, the team follows by itself', async () => {
+    const { page, api, dispatch } = await open([rescue('a')]);
+    api.verify.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    ready(page);
+    await page.checkAndSend();
+    expect(api.readiness).not.toHaveBeenCalled();
+    await page.retryPending();
+    expect(api.verify.mock.calls[1]).toEqual(api.verify.mock.calls[0]);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+  it('Check only, send later saves the check alone; Send a team then opens with the instructions started from the report', async () => {
+    const { page, api, dispatch, navigate } = await open([rescue('a')]);
+    expect(page.verifyLabel()).toBe('Check only, send later');
+    page.setChecked(true);
+    await page.verify();
+    await until(() => navigate.mock.calls.length > 0);
+    expect(api.verify).toHaveBeenCalledTimes(1);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenLastCalledWith([PAGES, 'dispatch', 'case-1']);
+    // The page filled it in, so leaving Send a team without a change asks nothing.
+    const draft = TestBed.inject(DispatchDrafts).take('staff', 'case-1')!;
+    expect(draft.filled).toBe(true);
+    expect(draft.instructions).toContain('Sample: family on a roof.');
+  });
+  it('the teams that can do it stand first, to the last page; one that is out or can’t do it can’t be ticked', async () => {
+    const { page, api, current } = await open([]);
+    api.resources.mockReset();
+    api.resources
+      .mockResolvedValueOnce({ items: [rescue('a'), team('b', { capabilities: [] }, READY)], next_cursor: 'p2' })
+      .mockResolvedValueOnce({
+        items: [rescue('c', READY), rescue('d', READY, { reserved_quantity: 1 }), rescue('e', { ...READY, available_quantity: 0 })],
+        next_cursor: null,
+      });
+    await page.readTeamsHere();
+    expect(api.resources.mock.calls.map((c) => [c[0], c[1]])).toEqual([
+      ['b2', undefined],
+      ['b2', 'p2'],
+    ]);
+    expect(page.fitTeams().map((r) => r.resource.id)).toEqual(['c', 'd', 'a', 'e']);
+    expect(page.tickable(page.fitTeams().at(-1)!)).toBe(false);
+    // Someone who covers one barangay may not record a readiness check, so a team without one can't be ticked.
+    current.set(person(ALL, { scope: ['b2'] }));
+    expect(page.tickable(page.resources()[0])).toBe(false);
+  });
+  it('the teams can’t be read: it says so, and the report can still be checked', async () => {
+    const { page, api } = await open([]);
+    api.resources.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
+    await page.readTeamsHere();
+    expect(page.teamsUnread()).toContain("The server can't be reached");
+    expect(page.error()).toBe('');
+    page.setChecked(true);
+    await page.verify();
+    expect(api.verify).toHaveBeenCalledTimes(1);
+  });
+  it('a duplicate or a report nobody acts on is saved without a severity nobody chose', async () => {
+    const { page, api } = await open([]);
+    page.setTriage('decision', 'not_actionable');
+    expect(page.asksSeverity()).toBe(false);
+    expect(page.checkedWords()).toBe('I checked that it isn’t reported already');
+    page.setChecked(true);
+    await page.verify();
+    await until(() => api.verify.mock.calls.length === 1);
+    expect(api.verify.mock.calls[0][1].triage).toMatchObject({ decision: 'not_actionable', severity: 'unknown', location_reviewed: false });
+  });
+  it('someone else’s change in between: the teams, their quick check and the chosen severity come back with the rest', async () => {
+    const { page, fixture } = await open([rescue('a')]);
+    page.setTriage('severity', 'critical');
+    ready(page);
+    page.latest.set(report({ version: 2 }));
+    await page.keepMine();
+    await until(
+      () => page.selectedResources().length === 1,
+      () => fixture.detectChanges(),
+    );
+    expect(page.quickCheck('a')).toEqual({ source: 'Sample: team lead, by radio', ready: true });
+    expect(page.triage().severity).toBe('critical');
+    expect(page.severityReported()).toBe(false);
+    // The team was confirmed on the older copy, so the tick is asked again.
+    expect(page.checkedAll()).toBe(false);
+  });
+  it('a report opens on the step that waits for this person, not on “Continue”', async () => {
+    const s = await loaded(setup('incident')),
+      at = (over: Record<string, unknown> = {}) => s.page['turnStep'](report(over));
+    expect(at()).toBe('validate');
+    expect(at({ phase: 'validated' })).toBe('dispatch');
+    expect(at({ phase: 'responding' })).toBe('response');
+    // Who may approve is known only once the closure is read; a closed report has nothing to do.
+    expect(at({ phase: 'closure_review' })).toBeNull();
+    expect(at({ phase: 'closed' })).toBeNull();
+    // What was typed on the report before the page had to clear itself comes back there.
+    TestBed.inject(TypedKeep).put('staff', 'command:incident:case-1', []);
+    expect(at()).toBeNull();
+    TestBed.inject(TypedKeep).drop();
+    // "View" on step 1 and "View" at its files ask for the report itself.
+    const snapshot = TestBed.inject(ActivatedRoute).snapshot as unknown as { queryParamMap: unknown };
+    for (const asked of [{ view: 'report' }, { files: '1' }]) {
+      snapshot.queryParamMap = convertToParamMap(asked);
+      expect(at()).toBeNull();
+    }
+    snapshot.queryParamMap = convertToParamMap({});
+    s.current.set(person(['View']));
+    expect(at()).toBeNull();
   });
 });

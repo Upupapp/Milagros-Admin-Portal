@@ -100,7 +100,7 @@ describe('FI-40 (24 Dec 2026): reports that may be the same, offered while a rep
     expect(t.text()).toContain('1 hour before this one');
     expect(t.text()).not.toContain('IR-2026-0104');
     const a = t.el.querySelector('.pdup a')!;
-    expect(a.getAttribute('href')).toBe('/sakuna/command-and-response/incident/0101');
+    expect(a.getAttribute('href')).toBe('/sakuna/command-and-response/incident/0101?view=report');
     expect(a.getAttribute('target')).toBe('_blank');
     t.el.querySelector<HTMLButtonElement>('.pdup li button')!.click();
     await t.settle(() => t.text().includes('Marked as the one it repeats'));
