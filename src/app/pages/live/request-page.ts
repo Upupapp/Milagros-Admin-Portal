@@ -196,7 +196,7 @@ export function requestError(e: unknown): string {
               <dl class="facts">
                 <div><dt>Resident</dt><dd>{{ d.applicant_name }} @if (d.imported && !d.imported.linked) { <span class="muted"> · not linked to a resident yet</span> }</dd></div>
                 <div><dt>Barangay</dt><dd>{{ d.barangay }}</dd></div>
-                @if (d.request?.purpose && !purposeInAnswers()) { <div><dt>Purpose</dt><dd>{{ d.request?.purpose }}</dd></div> }
+                @if (d.request?.purpose && !purposeInAnswers()) { <div><dt>Purpose</dt><dd class="lines">{{ d.request?.purpose }}</dd></div> }
                 <div><dt>Handled by</dt><dd>{{ d.handled_by === 'barangay' ? 'Barangay hall' : d.request?.office || 'Municipal office' }}</dd></div>
                 @if (amountApproved(); as amt) { <div><dt>Amount approved</dt><dd>{{ amt }}</dd></div> }
                 @if (amountReleased(); as amt) { <div><dt>Amount released</dt><dd>{{ amt }}</dd></div> }
@@ -346,6 +346,7 @@ export function requestError(e: unknown): string {
   styleUrl: '../request-page.css',
   styles: [
     `
+      .lines { white-space: pre-line; }
     .fill { margin: 0; font-size: var(--fs-sm); color: var(--gold-800); }
     .upd-list { list-style: none; margin: var(--s-1) 0 0; padding: 0; display: grid; gap: var(--s-0); }
     input[type='radio'] { width: 18px; height: 18px; accent-color: var(--brand); }

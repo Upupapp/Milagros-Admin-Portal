@@ -146,7 +146,7 @@ interface FileState {
     .name { font-size: var(--fs-md); font-weight: 500; overflow-wrap: anywhere; }
     .file { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
-    .said { color: var(--text); }
+    .said { color: var(--text); white-space: pre-line; }
     .why { font-size: var(--fs-xs); color: var(--gold-800); overflow-wrap: anywhere; }
     .problem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-xs); color: var(--rose); }
     .end { display: contents; }
