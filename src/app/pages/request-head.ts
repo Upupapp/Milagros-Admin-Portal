@@ -2,6 +2,7 @@ import { Component, computed, input } from '@angular/core';
 import { Icon } from '../core/ui';
 import { REQUEST_STAGES, stageOf } from '../core/workflow';
 import { statusText } from '../core/status';
+import { WITHDRAW_LABEL } from '../core/withdrawn';
 import { BackLink } from './back-link';
 
 /** What the resident is told after a step, said after the new status (the request page's confirmation line). */
@@ -13,7 +14,8 @@ function afterStep(to: string): string {
 }
 
 /** "Approved. The resident sees it in the app.": the new status first, as the owner's design reads. */
-export const stepDone = (_label: string, to: string) => statusText(to) + '. ' + afterStep(to);
+export const stepDone = (label: string, to: string) =>
+  (label === WITHDRAW_LABEL ? 'Approval withdrawn' : statusText(to)) + '. ' + afterStep(to);
 
 /**
  * FE-15: the top of a request's own page, in both builds: the link back to its list, the compact green band (service,

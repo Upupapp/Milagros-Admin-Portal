@@ -37,7 +37,7 @@ const context = {
   media: {
     citizen: files,
     staff: files,
-    video: { max_seconds: 60, max_pixels: 1, codec: 'h264', decoder: 'sample' },
+    video: { per_file_bytes: 25 * 1024 * 1024, max_seconds: 60, max_pixels: 1, codec: 'h264', decoder: 'sample' },
     originals: 'private',
     malware_scan: 'sample',
   },
@@ -556,7 +556,7 @@ describe('Browser test RG10b: a photo that is not on the report is seen where th
     await choose(page, photo('IMG_2041.HEIC', 'image/heic'));
     await until(() => !!page.error() && document.activeElement === el.querySelector('[data-reveal]'), tick);
     expect(document.activeElement!.textContent).toBe(
-      'Not added: IMG_2041.HEIC. Proof can be a JPEG, PNG, WebP, MP4 or PDF file of up to 10 MB. ' +
+      'Not added: IMG_2041.HEIC. Proof can be a JPEG, PNG, WebP, MP4 or PDF file of up to 10 MB, and a video up to 25 MB. ' +
         'For an iPhone photo (HEIC), add a screenshot of it instead.',
     );
   });

@@ -393,7 +393,7 @@ describe('services (S2, S4, S5, S6, S11, S15)', () => {
 });
 
 describe('requests (S8, S9, S16, S18, S19)', () => {
-  it('brings back only the flagged requirement, locks ticks after approval, and can still reject an approved request', async () => {
+  it('brings back only the flagged requirement, locks ticks after approval, and can still withdraw the approval', async () => {
     const t = await start();
     const rec = t.requests.create(
       {
@@ -437,7 +437,8 @@ describe('requests (S8, S9, S16, S18, S19)', () => {
     // FE-15: after the approval the list shows each state with no checkbox left to press.
     expect(t.q('.req input')).toHaveLength(0);
     expect(t.q('.req .mark').map((m) => m.getAttribute('aria-label'))).toEqual(['Received', 'Received', 'Received']);
-    expect(t.button('Reject').disabled).toBe(false);
+    expect(t.button('Withdraw approval').disabled).toBe(false);
+    expect(t.button('Reject')).toBeUndefined();
   });
 
   it('takes only whole pesos for an assessed fee, and lets it be corrected before payment', async () => {

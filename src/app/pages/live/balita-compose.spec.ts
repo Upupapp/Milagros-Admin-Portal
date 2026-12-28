@@ -521,7 +521,7 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
       ],
     });
     input.dispatchEvent(new Event('change'));
-    await o.settle(() => o.text().includes('parade.png') && o.text().includes('long.mp4: That file is over 50 MB.'));
+    await o.settle(() => o.text().includes('parade.png') && o.text().includes('long.mp4: That video is over 25 MB.'));
     expect(o.q('.fname b').map((x) => x.textContent!.trim())).toEqual(['parade.png', 'cleanup.mp4', 'ordinance.pdf']);
     expect(o.text()).toContain('3 of 10 files');
     expect(o.q('app-balita-phone .pfile').map((x) => x.textContent!.trim())).toEqual(['ordinance.pdf']);

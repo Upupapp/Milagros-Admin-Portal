@@ -12,6 +12,12 @@ describe('request workflow', () => {
     expect(path).toEqual(['Pending Review', 'Under Verification', 'Approved', 'Mark to Release', 'Released']);
     expect(nextSteps('dokyu', 'Released')).toEqual([]);
     expect(nextSteps('tulong', 'Rejected')).toEqual([]);
+    // Kim, 28 Dec 2026: before approval it is rejected, after it the approval is withdrawn; the status is Rejected either way.
+    for (const s of ['Submitted', 'Under Verification', 'Under Review'])
+      expect(nextSteps('dokyu', s).find((x) => x.to === 'Rejected')?.label).toBe('Reject');
+    for (const s of ['Approved', 'Mark to Release'])
+      expect(nextSteps('dokyu', s).find((x) => x.to === 'Rejected')?.label).toBe('Withdraw approval');
+    expect(nextSteps('dokyu', 'Released')).toEqual([]);
   });
 
   it('asks for the right action at each step', () => {

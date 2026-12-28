@@ -349,7 +349,7 @@ export class CommandPage {
     if (!list) return;
     for (const file of Array.from(files)) {
       if (!this.validFile(file) || list.length >= 5) {
-        this.errors.set(['Use up to five JPEG/PNG/WebP photos or MP4/WebM videos, each at most 10 MB.']);
+        this.errors.set(['Use up to five JPEG/PNG/WebP photos (at most 10 MB each) or MP4/WebM videos (at most 25 MB each).']);
         continue;
       }
       list.push(this.store.createMedia(file));
@@ -357,7 +357,10 @@ export class CommandPage {
     this.evidenceChanged();
   }
   private validFile(f: File) {
-    return ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'].includes(f.type) && f.size <= 10 * 1024 * 1024;
+    return (
+      ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'].includes(f.type) &&
+      f.size <= (f.type.startsWith('video/') ? 25 : 10) * 1024 * 1024
+    );
   }
   editableMedia() {
     const d = this.draft();
@@ -376,7 +379,7 @@ export class CommandPage {
   replaceMedia(index: number, file: File | undefined) {
     if (!file || !this.editableMedia()) return;
     if (!this.validFile(file)) {
-      this.errors.set(['Replacement must be a supported photo/video of at most 10 MB.']);
+      this.errors.set(['Replacement must be a supported photo of at most 10 MB, or a video of at most 25 MB.']);
       return;
     }
     this.mediaList().splice(index, 1, this.store.createMedia(file));

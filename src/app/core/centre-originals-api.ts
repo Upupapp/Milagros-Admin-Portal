@@ -18,7 +18,7 @@ export interface OriginalLimits {
   declared_intents_total: number;
   all_intents_per_configuration: number;
   all_intents_total: number;
-  scan_status: 'skipped';
+  scan_status: 'skipped' | 'metadefender';
   purge_available: false;
   os_memory_sandbox: false;
 }
@@ -50,7 +50,7 @@ export interface OriginalFile {
   original_name: string | null;
   uploaded_at: string;
   uploaded_by: string;
-  scan_status: 'skipped';
+  scan_status: 'skipped' | 'clean' | 'infected' | 'pending';
   available: boolean;
   retention_policy: 'unknown_no_purge';
 }

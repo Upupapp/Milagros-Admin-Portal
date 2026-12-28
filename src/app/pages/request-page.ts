@@ -12,6 +12,7 @@ import { QUEUE_SLUG, RequestRecord, RequestStore, APPEAL_DAYS, appealDeadline } 
 import { roleByKey } from '../core/roles';
 import { DEFAULT_REJECTION_REASONS, todayIso } from '../core/service-def';
 import { DecisionContext, DecisionKind } from '../core/action-remarks';
+import { isWithdrawal, wasWithdrawn, WITHDRAW_LABEL } from '../core/withdrawn';
 import { ServiceStore } from '../core/service-store';
 import { statusText, toneOf } from '../core/status';
 import { nextSteps } from '../core/workflow';
@@ -54,9 +55,9 @@ type Decision = null | { kind: DecisionKind; preselect: string };
                 <div><dt>Barangay</dt><dd>{{ r.barangay }}</dd></div>
                 @for (a of r.answers; track a[0]) { <div><dt>{{ a[0] }}</dt><dd>{{ a[1] || 'Not answered' }}</dd></div> }
               </dl>
-              @if (status() === 'Rejected' && !r.appeal && appealUntil()) { <p class="note">{{ appealClosed() ? 'The time to appeal has passed: it ended on ' + appealUntil() + '.' : 'Can be appealed until ' + appealUntil() + ' (' + appealDays + ' days from the rejection).' }}</p> }
+              @if (status() === 'Rejected' && !r.appeal && appealUntil()) { <p class="note">{{ appealClosed() ? 'The time to appeal has passed: it ended on ' + appealUntil() + '.' : 'Can be appealed until ' + appealUntil() + ' (' + appealDays + ' days from the ' + (withdrawn() ? 'withdrawal' : 'rejection') + ').' }}</p> }
               @if (r.adminRemarks) {
-                <div class="note warn"><b>Reason given to the resident:</b> {{ r.adminRemarks }}@if (r.guidance) { <br /><b>What they can do:</b> {{ r.guidance }} }</div>
+                <div class="note warn"><b>{{ withdrawn() && status() === 'Rejected' ? 'Approval withdrawn. ' : '' }}Reason given to the resident:</b> {{ r.adminRemarks }}@if (r.guidance) { <br /><b>What they can do:</b> {{ r.guidance }} }</div>
               }
               @if (r.claimedBy) { <div class="note ok">Released to {{ r.claimedBy }}.</div> }
             }
@@ -77,7 +78,7 @@ type Decision = null | { kind: DecisionKind; preselect: string };
                 @if (r.payment.reference && status() !== 'Released') { <button type="button" class="btn danger" [disabled]="!canDo('Approve')" (click)="reason.set(''); ask.set({ kind: 'reverse' })">Reverse the payment</button> }
               </div>
               @if (needsFee()) { <p class="muted">The office assesses this fee for each request. Set it before the resident pays.</p> }
-              @if (r.payment.reference && status() === 'Rejected') { <p class="note warn">This request was rejected after it was paid. Reverse the payment so the money is returned.</p> }
+              @if (r.payment.reference && status() === 'Rejected') { <p class="note warn">{{ withdrawn() ? 'The approval was withdrawn' : 'This request was rejected' }} after it was paid. Reverse the payment so the money is returned.</p> }
               <p class="muted">Sample fees. Nothing is charged: the LGU has no payment provider set up yet.</p>
             }
             @case ('appeal') {
@@ -85,10 +86,10 @@ type Decision = null | { kind: DecisionKind; preselect: string };
                 <dl class="facts">
                   <div><dt>Grounds given by the resident</dt><dd>{{ a.grounds }}</dd></div>
                   <div><dt>Recorded</dt><dd>{{ a.at }} · by {{ a.by }}</dd></div>
-                  <div><dt>Rejected by</dt><dd>{{ a.rejectedBy || 'Not recorded' }}</dd></div>
+                  <div><dt>{{ withdrawn() ? 'Approval withdrawn by' : 'Rejected by' }}</dt><dd>{{ a.rejectedBy || 'Not recorded' }}</dd></div>
                   <div><dt>Outcome</dt><dd>{{ a.state === 'Open' ? 'Waiting for a decision' : a.state + ' by ' + a.decidedBy + ': ' + a.decision }}</dd></div>
                 </dl>
-                <p class="muted" style="line-height: 1.5">One appeal per request. Someone other than the person who rejected it decides, or a Super Admin. Granted, the request goes back to verification; denied, the rejection is final and the resident may file a new request.</p>
+                <p class="muted" style="line-height: 1.5">One appeal per request. Someone other than the person who {{ withdrawn() ? 'withdrew the approval' : 'rejected it' }} decides, or a Super Admin. Granted, the request goes back to verification; denied, the {{ withdrawn() ? 'withdrawal' : 'rejection' }} is final and the resident may file a new request.</p>
               }
             }
             @case ('chat') {
@@ -97,7 +98,7 @@ type Decision = null | { kind: DecisionKind; preselect: string };
             @case ('history') {
               <ol class="hist">
                 @for (h of r.history; track $index) {
-                  <li><span class="pill" [class]="'pill tone-' + tone(h.status)">{{ statusText(h.status) }}</span><span><b>{{ h.actor }}</b>@if (h.remarks) { · {{ statusText(h.remarks) }} }</span><span class="muted">{{ h.at }}</span></li>
+                  <li><span class="pill" [class]="'pill tone-' + tone(h.status)">{{ statusText(h.status) }}</span><span><b>{{ h.actor }}</b>@if (isWithdrawal(r.history, $index)) { · Approval withdrawn }@if (h.remarks) { · {{ statusText(h.remarks) }} }</span><span class="muted">{{ h.at }}</span></li>
                 }
               </ol>
             }
@@ -109,7 +110,7 @@ type Decision = null | { kind: DecisionKind; preselect: string };
           @if (ask(); as a) {
             @switch (a.kind) {
               @case ('appeal') {
-                <label class="field">Why the resident says the rejection was wrong<span class="req-mark" aria-hidden="true">*</span><textarea class="remarks" rows="4" aria-required="true" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="The enrollment certificate was for the current term; a clearer copy is attached."></textarea></label>
+                <label class="field">Why the resident says the {{ withdrawn() ? 'withdrawal' : 'rejection' }} was wrong<span class="req-mark" aria-hidden="true">*</span><textarea class="remarks" rows="4" aria-required="true" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="The enrollment certificate was for the current term; a clearer copy is attached."></textarea></label>
                 <span class="muted">Use the resident's own words. The request waits as Under Review until the appeal is decided.</span>
                 <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="reason().trim().length < 10" (click)="fileAppeal()">Record the appeal</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
               }
@@ -255,9 +256,14 @@ export class RequestPage {
   );
   /** The step a decision runs, while it can still be taken. */
   private stepFor(kind: DecisionKind) {
-    const label = { approve: 'Approve', reject: 'Reject', flag: 'Flag a requirement', grant: 'Grant the appeal', deny: 'Deny the appeal' }[
-      kind
-    ];
+    const label = {
+      approve: 'Approve',
+      reject: 'Reject',
+      withdraw: WITHDRAW_LABEL,
+      flag: 'Flag a requirement',
+      grant: 'Grant the appeal',
+      deny: 'Deny the appeal',
+    }[kind];
     return this.steps().find((s) => s.label === label && s.allowed && !s.blocked) ?? null;
   }
   protected openDecision(kind: DecisionKind, preselect = '') {
@@ -278,6 +284,7 @@ export class RequestPage {
         this.requests.change(r, {}, { to: 'Approved', actor, remarks: v.text });
         break;
       case 'reject':
+      case 'withdraw':
         if (v.text.length < 10) return;
         this.requests.change(
           r,
@@ -318,6 +325,10 @@ export class RequestPage {
     return def?.handledBy === 'lgu' && !me.superAdmin && roleByKey(me.roleKey ?? '')?.group === 'Barangay';
   });
 
+  /** The latest rejection took an approval back (Kim, 28 Dec 2026). */
+  protected readonly withdrawn = computed(() => wasWithdrawn(this.rec()?.history ?? []));
+  protected readonly isWithdrawal = isWithdrawal;
+
   protected readonly steps = computed(() => {
     const r = this.rec();
     if (!r) return [];
@@ -325,7 +336,9 @@ export class RequestPage {
     if (r.appeal?.state === 'Open') {
       const same =
         !this.access.current()?.superAdmin && this.actor() === r.appeal.rejectedBy
-          ? 'The person who rejected it cannot decide its appeal.'
+          ? this.withdrawn()
+            ? 'The person who withdrew the approval cannot decide its appeal.'
+            : 'The person who rejected it cannot decide its appeal.'
           : '';
       return [
         { label: 'Grant the appeal', action: 'Approve', to: 'Under Verification', allowed: this.canDo('Approve'), blocked: same },
@@ -375,7 +388,7 @@ export class RequestPage {
     if (s.label === 'Record an appeal') return this.ask.set({ kind: 'appeal' });
     if (s.label === 'Grant the appeal') return this.openDecision('grant');
     if (s.label === 'Deny the appeal') return this.openDecision('deny');
-    if (s.to === 'Rejected') return this.openDecision('reject');
+    if (s.to === 'Rejected') return this.openDecision(s.label === WITHDRAW_LABEL ? 'withdraw' : 'reject');
     if (s.to === 'Under Review') return this.openDecision('flag');
     if (s.to === 'Approved') return this.openDecision('approve');
     if (s.to === 'Released') {

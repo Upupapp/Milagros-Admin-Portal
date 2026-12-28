@@ -54,6 +54,7 @@ import {
   CommandUploaded,
   emptyCommandFields,
   emptyCommandTriage,
+  proofLimit,
 } from '../../core/command-api';
 import { IncidentRegisterApi, RegisterItem, statusLabel, typeLabel } from '../../core/incident-register-api';
 import { DisastersApi, canReadDisasters as readsDisasters } from '../../core/disasters-api';
@@ -6834,11 +6835,13 @@ export class LiveCommandPage {
     let files = Array.from(input.files ?? []);
     input.value = '';
     // Test matrix A8: a file of the wrong kind or too big is named at once, not dropped without a word.
-    const policy = this.context()?.media.staff;
-    const bad = policy ? files.filter((f) => !policy.mimes.includes(f.type) || f.size > policy.per_file_bytes) : [];
-    if (policy && bad.length) {
+    const media = this.context()?.media;
+    const bad = media ? files.filter((f) => !media.staff.mimes.includes(f.type) || f.size > proofLimit(media, f.type)) : [];
+    if (media && bad.length) {
+      const mb = (type: string) => Math.round(proofLimit(media, type) / 1048576);
+      const limit = mb('video/mp4') === mb('') ? '' : `, and a video up to ${mb('video/mp4')} MB`;
       this.error.set(
-        `Not added: ${bad.map((f) => f.name).join(', ')}. Proof can be a JPEG, PNG, WebP, MP4 or PDF file of up to ${Math.round(policy.per_file_bytes / 1048576)} MB.` +
+        `Not added: ${bad.map((f) => f.name).join(', ')}. Proof can be a JPEG, PNG, WebP, MP4 or PDF file of up to ${mb('')} MB${limit}.` +
           (bad.some((f) => /\.hei[cf]$/i.test(f.name)) ? ' For an iPhone photo (HEIC), add a screenshot of it instead.' : ''),
       );
       // RG10b (25 Dec 2026): choosing a file presses no button, so nothing brought these words into view on a phone.
@@ -6863,9 +6866,10 @@ export class LiveCommandPage {
     try {
       for (const job of this.uploads().filter((j) => j.state !== 'uploaded')) {
         try {
-          const policy = this.context()!.media.staff,
+          const media = this.context()!.media,
+            policy = media.staff,
             ids = this.stageIds(job.stage);
-          if (job.file.size > policy.per_file_bytes || !policy.mimes.includes(job.file.type))
+          if (job.file.size > proofLimit(media, job.file.type) || !policy.mimes.includes(job.file.type))
             throw new Error('This kind of file, or its size, is not allowed.');
           if (ids.length >= policy.count)
             throw new Error('Only ' + policy.count + ' files can be added here. Remove one, then press Retry the uploads.');

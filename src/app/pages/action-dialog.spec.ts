@@ -404,7 +404,8 @@ function live(over: Partial<RequestDetail> = {}) {
     box.dispatchEvent(new Event(box.tagName === 'SELECT' ? 'change' : 'input'));
     tick();
   };
-  const done = (status: string) => answer({ ...d, status, version: d.version + 1, steps: [] } as RequestDetail);
+  const done = (status: string, more: Partial<RequestDetail> = {}) =>
+    answer({ ...d, status, version: d.version + 1, steps: [], ...more } as RequestDetail);
   const fail = (e: Error) => answer(e);
   return { el, tick, dialog, button, press, type, services, done, fail, d };
 }
@@ -463,6 +464,50 @@ describe('FE-13 confirmation dialog, API build', () => {
     );
     t.done('Rejected');
     await until(() => !t.dialog(), t.tick);
+  });
+
+  // Kim, 28 Dec 2026: what was approved is not rejected; its approval is withdrawn. The status sent is still Rejected.
+  it.each(['Approved', 'Mark to Release'])('withdraws the approval of a request that is %s, with a reason', async (status) => {
+    const history = ['Submitted', 'Under Verification', status].map((s) => ({
+      status: s,
+      at: '2026-11-09T01:00:00Z',
+      remarks: null,
+      actor: 'A',
+    }));
+    const t = live({
+      status,
+      history,
+      steps: [{ label: 'Withdraw approval', action: 'Approve', to: 'Rejected', danger: true, allowed: true, blocked: '' }],
+    } as unknown as Partial<RequestDetail>);
+    await until(() => !!t.button('Withdraw approval'), t.tick);
+    expect(t.button('Reject')).toBeUndefined();
+    t.press('Withdraw approval');
+    expect(text(t.dialog()!)).toContain('Withdraw the approval of this application');
+    expect(text(t.dialog()!)).toContain('the resident is told the approval was withdrawn');
+    // The suggested words have a [part] to fill in first.
+    t.press('Withdraw approval', t.dialog()!);
+    expect(t.services.transition).not.toHaveBeenCalled();
+    const box = t.dialog()!.querySelector('textarea')!;
+    box.value = 'The certificate was issued to someone else.';
+    box.dispatchEvent(new Event('input'));
+    t.tick();
+    t.press('Withdraw approval', t.dialog()!);
+    expect(t.services.transition).toHaveBeenCalledWith(
+      'tul-9',
+      expect.objectContaining({ to: 'Rejected', version: 7, reason: 'The certificate was issued to someone else.' }),
+      expect.any(Function),
+    );
+    t.done('Rejected', {
+      history: [
+        ...history,
+        { status: 'Rejected', at: '2026-11-10T01:00:00Z', remarks: 'The certificate was issued to someone else.', actor: 'B' },
+      ],
+      rejection: { reason: 'The certificate was issued to someone else.', guidance: null, rejected_at: '2026-11-10T01:00:00Z' },
+      steps: [],
+    } as unknown as Partial<RequestDetail>);
+    await until(() => !t.dialog(), t.tick);
+    expect(text(t.el)).toContain('Approval withdrawn. The resident was told why.');
+    expect(text(t.el)).toContain('Approval withdrawn. Reason given to the resident:');
   });
 
   it('sends the flagged requirement and reason, opened from that requirement', async () => {

@@ -284,7 +284,11 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   FILE_FORBIDDEN: "You can't use this file: it was uploaded by someone else, or it belongs to a record outside your access.",
   FILE_INVALID:
     "That file can't be used here: it is missing, was uploaded by someone else, or is the wrong kind of file. Upload it again from this form.",
+  FILE_INFECTED: 'The safety check found a problem in this file, so it was not saved. Choose another file.',
   FILE_MISSING: 'No file was attached, or the file is empty. Choose the file again and upload it.',
+  FILE_NOT_CHECKED:
+    'This file could not be checked for viruses, so it was not saved. If it has a password, remove it, then upload it again.',
+  FILE_SCAN_UNAVAILABLE: 'Files cannot be checked for viruses right now, so this one was not saved. Try again in a few minutes.',
   FILE_TOO_LARGE: 'This file is too large. Make it smaller, or split it into parts, and upload it again.',
   FILE_TYPE_NOT_ALLOWED:
     "This kind of file isn't accepted here. Use a photo (JPEG, PNG or WebP), or a PDF or MP4 video where the form allows one.",
