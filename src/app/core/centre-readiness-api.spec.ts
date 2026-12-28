@@ -7,9 +7,14 @@ import {
   RSave,
   RSubmit,
   RView,
+  SETUP_WAITS,
+  approvalCounts,
   approvalEndsNote,
+  factsInForce,
   isReadinessPhysicalExecution,
+  keepsApproval,
   sentByThisPerson,
+  setupWaitsNote,
 } from './centre-readiness-api';
 
 function setup() {
@@ -165,5 +170,56 @@ describe('approvalEndsNote (test matrix D2.11, D4.2)', () => {
     expect(approvalEndsNote(view('submitted'))).toBe('');
     expect(approvalEndsNote(view('changes_requested'))).toBe('');
     expect(approvalEndsNote(view('approved', ['APPROVED_MATERIAL_CHANGED'], 3))).toBe('');
+  });
+});
+
+describe('28 Dec 2026: the last approval stays in force while a newer version waits', () => {
+  const inForce = {
+    approved_at: '2026-12-15T01:00:00.000Z',
+    expires: null,
+    centre_limit: 80,
+    setup_changed: false,
+    rooms: [{ room_id: 'r1', name: 'Hall', limit: 80, usable: true, accessible: 'yes', medical: 'no', assisted: 'no' }],
+  };
+  /** A center as a server answers it: today's one sends no `in_force`. */
+  const view = (state: string, reasons: string[] = [], over: object = {}) =>
+    ({
+      declaration: { state, decision: null, material: { centre_limit: 200, rooms: [{ room_id: 'r1', limit: 200, ready: 'yes' }] } },
+      applicability: { available: !reasons.length, reasons },
+      basis: null,
+      counter: null,
+      ...over,
+    }) as unknown as RView;
+  const APPROVE = 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED';
+  it('today’s server: only the approved version itself counts', () => {
+    expect(keepsApproval(view('approved'))).toBe(false);
+    expect(approvalCounts(view('approved'))).toBe(true);
+    for (const state of ['draft', 'submitted', 'changes_requested']) expect(approvalCounts(view(state, [APPROVE]))).toBe(false);
+    expect(factsInForce(view('approved'))?.centre_limit).toBe(200);
+    expect(factsInForce(view('submitted', [APPROVE]))).toBeNull();
+  });
+  it('a newer server: the approval behind a version that waits counts, with its own numbers', () => {
+    for (const state of ['draft', 'submitted', 'changes_requested']) {
+      const v = view(state, [], { in_force: inForce });
+      expect(approvalCounts(v)).toBe(true);
+      expect(factsInForce(v)?.centre_limit).toBe(80);
+    }
+    // Never approved, or the approval ended by itself: a new one is needed.
+    expect(approvalCounts(view('submitted', [APPROVE], { in_force: null }))).toBe(false);
+    expect(approvalCounts(view('draft', [APPROVE, 'SOURCE_ENDED'], { in_force: inForce }))).toBe(false);
+    // Someone who isn't shown the private details still learns that an approval counts.
+    expect(approvalCounts(view('submitted', ['READINESS_PRIVATE_REQUIRED'], { in_force: null }))).toBe(true);
+    expect(approvalCounts(view('submitted', ['READINESS_PRIVATE_REQUIRED', APPROVE], { in_force: null }))).toBe(false);
+  });
+  it('a setup change ends the approval with today’s server only; a profile change ends it with both', () => {
+    const today = view('approved'),
+      newer = view('approved', [], { in_force: inForce });
+    expect(approvalEndsNote(today, 'setup')).toContain('check-in stops');
+    expect(setupWaitsNote(today)).toBe('');
+    expect(approvalEndsNote(newer, 'setup')).toBe('');
+    expect(setupWaitsNote(newer)).toBe(SETUP_WAITS);
+    expect(approvalEndsNote(newer)).toContain('check-in stops');
+    // Nothing goes on at a center where check-in isn't open.
+    expect(setupWaitsNote(view('submitted', [APPROVE], { in_force: null }))).toBe('');
   });
 });

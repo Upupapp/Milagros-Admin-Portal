@@ -195,6 +195,18 @@ export interface FamilyInside {
   members?: number;
   not_checked_in?: string[];
 }
+/**
+ * 28 Dec 2026: the approval check-in goes by, with its numbers as they count now. It stays in force while a newer version is
+ * prepared, waits or was returned, and while the setup changes; whatever changed since can only have made it stricter.
+ */
+export interface RInForce {
+  approved_at: string;
+  expires: string | null;
+  centre_limit: number | null;
+  /** The setup is no longer the one that was approved: new rooms and higher limits count once they are approved too. */
+  setup_changed: boolean;
+  rooms: { room_id: string; name: string; limit: number | null; usable: boolean; accessible: RFact; medical: RFact; assisted: RFact }[];
+}
 export interface RView {
   contract: 'S05-READINESS-1';
   centre: { id: string; name: string; profile_revision: number; configuration_id: string | null };
@@ -211,6 +223,10 @@ export interface RView {
    * say. Older servers omit it.
    */
   submission_current?: boolean | null;
+  /** 28 Dec 2026: null when no approval counts, or when this person isn't shown it. An older server omits it (`keepsApproval`). */
+  in_force?: RInForce | null;
+  /** What a version that isn't approved yet still lacks. It closes nothing, so it isn't one of `applicability.reasons`. */
+  newer_reasons?: string[] | null;
   applicability: {
     available: boolean;
     reasons: string[];
@@ -372,18 +388,48 @@ export class CentreReadinessApi {
   }
 }
 
+type Approvable = Partial<Pick<RView, 'declaration' | 'applicability' | 'in_force'>> | null | undefined;
 /**
- * Test matrix D2.11 and D4.2: the MDRRMO approves a center's profile and setup as they were (the server hashes both into
- * the approved source), so saving a change to either ends the approval and stops check-in. The line said before such a
- * save, with how many people are inside; empty when no approval is in force (none yet, or it already lapsed).
+ * 28 Dec 2026: whether this server keeps the last approval in force until the next one is given. With an older one, saving or
+ * sending a new version ends the approval at once and the desk refuses the next family, so the portal warns before it.
  */
-export function approvalEndsNote(r: RView | null | undefined): string {
+export function keepsApproval(v: Approvable): boolean {
+  return v?.in_force !== undefined;
+}
+/** Whether a center goes by an approval, also while a newer version waits. `applicability.available` says if check-in is open. */
+export function approvalCounts(v: Approvable): boolean {
+  if (!v?.declaration) return false;
+  if (v.declaration.state === 'approved') return true;
+  return keepsApproval(v) && !v.applicability?.reasons.includes('EXPLICIT_MDRRMO_APPROVAL_REQUIRED');
+}
+/** The limits and rooms check-in goes by now; null when none are approved or this person isn't shown them. */
+export function factsInForce(
+  v: Approvable,
+): (Pick<RInForce, 'centre_limit'> & { rooms: Omit<RInForce['rooms'][number], 'name'>[] }) | null {
+  if (v?.in_force) return v.in_force;
+  const m = v?.declaration?.state === 'approved' ? v.declaration.material : null;
+  return m ? { centre_limit: m.centre_limit, rooms: (m.rooms ?? []).map((r) => ({ ...r, usable: r.ready === 'yes' })) } : null;
+}
+/**
+ * Test matrix D2.11 and D4.2: the MDRRMO approves a center's profile and setup as they were, so a change to either ends the
+ * approval and stops check-in. The line said before such a save, with how many people are inside; empty when no approval is
+ * in force (none yet, or it already lapsed). 28 Dec 2026: a newer server goes on with the approval when only the setup
+ * changes, so nothing ends there; `setupWaitsNote` says what waits.
+ */
+export function approvalEndsNote(r: RView | null | undefined, what: 'profile' | 'setup' = 'profile'): string {
   const d = r?.declaration;
-  if (!r || d?.state !== 'approved' || d.decision?.kind === 'changes_requested') return '';
+  if (!r || !approvalCounts(r) || (d?.state === 'approved' && d.decision?.kind === 'changes_requested')) return '';
+  if (what === 'setup' && keepsApproval(r)) return '';
   if (r.applicability.reasons.some((x) => x === 'APPROVED_MATERIAL_CHANGED' || x === 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED')) return '';
   const inside = (r.basis?.counts ?? r.counter?.counts)?.present ?? 0;
   return (
     'Saving this change ends its readiness approval: check-in stops until it is approved again.' +
     (inside > 0 ? ' ' + inside + (inside === 1 ? ' person is' : ' people are') + ' inside now.' : '')
   );
+}
+/** A setup change at a center that takes people in: what counts at once, and what waits for the approval. */
+export const SETUP_WAITS =
+  'Check-in goes on. A lower limit or a room taken out of use counts at once; a new room or a higher limit counts once it is approved.';
+export function setupWaitsNote(r: RView | null | undefined): string {
+  return r && keepsApproval(r) && r.applicability.available ? SETUP_WAITS : '';
 }

@@ -67,9 +67,13 @@ import {
   ROutcome,
   RTotals,
   RView,
+  approvalCounts,
   approvalEndsNote,
+  factsInForce,
+  keepsApproval,
   sentByThisPerson,
   sentChanged,
+  setupWaitsNote,
 } from '../../core/centre-readiness-api';
 import { CentreConfigurationApi, OHistory, OView, SETUP_PART_COUNT, resultOf, setupParts } from '../../core/centre-configuration-api';
 import { LiveCentreConfiguration } from './centre-configuration';
@@ -1143,6 +1147,8 @@ export class LiveCentreProfiles {
   }
   /** Test matrix D2.11, D4.2: a profile or setup change ends an approval in force; said before the save. */
   readonly approvalEnds = computed(() => approvalEndsNote(this.readiness()));
+  /** The same beside each Save in Setup. A newer server goes on with the approval there (28 Dec 2026), and says what waits. */
+  readonly setupEnds = computed(() => approvalEndsNote(this.readiness(), 'setup') || setupWaitsNote(this.readiness()));
   /** What was changed in the form ends that approval; a corrected name, manager, phone number or map pin doesn't (26 Dec 2026). */
   readonly profileEndsApproval = computed(() => {
     const c = this.record();
@@ -1690,14 +1696,20 @@ export class LiveCentreProfiles {
     return r?.basis?.counts ?? r?.counter?.counts ?? null;
   });
   readonly readyCap = computed(() => {
-    const m = this.readiness()?.declaration?.material;
-    return m?.centre_limit ?? this.sendLimit()?.limit ?? this.record()?.state.profile.reported_capacity ?? null;
+    const r = this.readiness();
+    return (
+      factsInForce(r)?.centre_limit ??
+      r?.declaration?.material?.centre_limit ??
+      this.sendLimit()?.limit ??
+      this.record()?.state.profile.reported_capacity ??
+      null
+    );
   });
   readyOf() {
     const cap = this.readyCap(),
       k = this.readyCounts();
     if (!k) return '';
-    const places = this.readiness()?.declaration?.state === 'approved' ? ' approved places · ' : ' places · ';
+    const places = approvalCounts(this.readiness()) ? ' approved places · ' : ' places · ';
     return cap ? 'of ' + cap + places + Math.round((k.present / cap) * 100) + '% used' : 'inside · capacity not recorded';
   }
   freeOf(cap: number, k: RTotals) {
@@ -1714,8 +1726,9 @@ export class LiveCentreProfiles {
   readonly readyRooms = computed(() => {
     const r = this.readiness();
     if (!r?.basis) return [];
-    const counts = new Map((r.basis.counts.rooms ?? []).map((x) => [x.room_id, x])),
-      limits = new Map((r.declaration?.material?.rooms ?? []).map((x) => [x.room_id, x.limit])),
+    const facts: readonly { room_id: string; limit: number | null }[] = (factsInForce(r) ?? r.declaration?.material)?.rooms ?? [],
+      counts = new Map((r.basis.counts.rooms ?? []).map((x) => [x.room_id, x])),
+      limits = new Map(facts.map((x) => [x.room_id, x.limit])),
       setup = new Map((this.setupView()?.inventory.rooms ?? []).map((x) => [x.id, x.people]));
     return r.basis.rooms.map((room) => {
       const k = counts.get(room.room_id),
@@ -1733,10 +1746,9 @@ export class LiveCentreProfiles {
     });
   });
   accessibleRooms() {
-    const m = this.readiness()?.declaration?.material;
-    const names = (m?.rooms ?? [])
-      .filter((x) => x.accessible === 'yes')
-      .map((x) => this.readyRooms().find((r) => r.id === x.room_id)?.name ?? '');
+    const r = this.readiness(),
+      rooms: readonly { room_id: string; accessible: RFact }[] = (factsInForce(r) ?? r?.declaration?.material)?.rooms ?? [];
+    const names = rooms.filter((x) => x.accessible === 'yes').map((x) => this.readyRooms().find((r) => r.id === x.room_id)?.name ?? '');
     const list = names.filter(Boolean);
     if (!list.length) return '';
     return (list.length === 1 ? list[0] : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]) + ' accessible';
@@ -1817,7 +1829,7 @@ export class LiveCentreProfiles {
    * a contradiction (owner, 16 Dec 2026). Otherwise it says what Setup is and what is missing.
    */
   approvalNote() {
-    if (this.readiness()?.declaration?.state === 'approved') return '';
+    if (approvalCounts(this.readiness())) return '';
     const reasons = this.setupView()?.approval.reasons ?? ['approver_policy_unset', 'source_authority_unverified'];
     const who = reasons.includes('approver_policy_unset') || reasons.includes('approval_policy_unset'),
       source = reasons.includes('source_authority_unverified');
@@ -1981,7 +1993,7 @@ export class LiveCentreProfiles {
           part: 'rooms',
         },
       ];
-    if (!r.basis) return [{ text: 'The center’s rooms can’t be read yet. Start its setup first.', part: 'rooms' }];
+    if (!r.basis) return [{ text: 'No rooms yet. Set up the rooms first.', part: 'rooms' }];
     // Room limits and access are read from Setup, so whoever sends needs to see it.
     if (!this.setupView())
       return [
@@ -2024,7 +2036,7 @@ export class LiveCentreProfiles {
     const r = this.readiness(),
       m = r?.declaration?.material;
     if (!r || !m) return false;
-    if (this.profileChanged()) return true;
+    if (this.profileChanged() || (r.in_force?.setup_changed && r.declaration?.state === 'approved')) return true;
     if (r.applicability.reasons.some((x) => ['APPROVED_MATERIAL_CHANGED', 'EVIDENCE_NOT_CURRENT', 'ROOM_SET_CHANGED'].includes(x)))
       return true;
     if (this.staleEvidence().length) return true;
@@ -2058,7 +2070,7 @@ export class LiveCentreProfiles {
   readonly checkInShut = computed<'' | 'approval' | 'stopped'>(() => {
     const r = this.readiness();
     if (r?.applicability?.available !== false) return '';
-    if (r.declaration?.state !== 'approved') return 'approval';
+    if (!approvalCounts(r)) return 'approval';
     return shutReasons(r).length ? 'stopped' : '';
   });
   readyTone() {
@@ -2085,7 +2097,16 @@ export class LiveCentreProfiles {
         return '';
     }
   }
+  /** The line under it. 28 Dec 2026: while something newer waits, it starts with what the door goes by. */
   readySub() {
+    return [this.goesOn(), this.readyLine()].filter(Boolean).join(' ');
+  }
+  readonly goesOn = computed(() => {
+    const r = this.readiness();
+    if (!r?.in_force || !r.applicability.available || this.readyState() === 'approved') return '';
+    return 'Check-in goes on with what was approved ' + this.dateOnly(r.in_force.approved_at) + '.';
+  });
+  private readyLine() {
     const s = this.readyState(),
       d = this.readiness()?.declaration,
       fix = this.sendBlockers().length;
@@ -2149,7 +2170,9 @@ export class LiveCentreProfiles {
   openSend() {
     const prev = new Map((this.readiness()?.declaration?.material?.rooms ?? []).map((x) => [x.room_id, x]));
     this.sendMedical.set(Object.fromEntries(this.sendRooms().map((x) => [x.id, prev.get(x.id)?.medical === 'yes'])));
-    this.sendAssisted.set(Object.fromEntries(this.sendRooms().map((x) => [x.id, prev.get(x.id)?.assisted === 'yes'])));
+    this.sendAssisted.set(
+      Object.fromEntries(this.sendRooms().map((x) => [x.id, prev.get(x.id)?.assisted === 'yes' && x.accessible !== 'no'])),
+    );
     this.sendChecked.set(false);
     this.sendError.set('');
     this.sendReasons.set([]);
@@ -2164,6 +2187,29 @@ export class LiveCentreProfiles {
   readonly sendPeople = computed(() => (this.needsAreNotes() ? sendNotes(this.readiness()?.basis, this.sendCentre()) : []));
   private readonly needsAreNotes = computed(() => Array.isArray(this.readiness()?.applicability?.attention));
   private readonly sendCentre = computed(() => ({ centre_limit: this.sendLimit()?.limit ?? null, rooms: this.sendFacts() }));
+  private readonly teamCard = viewChild(CentreTeam);
+  /**
+   * 28 Dec 2026: what sending does to a center that takes people in now. Today's server ends its approval at once, so the desk
+   * refuses the next family until somebody else approves; a newer one goes on with the last approval.
+   */
+  readonly sendEffect = computed<{ stops: boolean; text: string } | null>(() => {
+    const r = this.readiness();
+    if (!r?.applicability?.available) return null;
+    if (keepsApproval(r))
+      return { stops: false, text: 'Check-in goes on with the last approval until this one is approved. A lower limit counts at once.' };
+    const team = this.teamCard()?.team(),
+      names = (team?.approvers ?? []).map((p) => p.name),
+      inside = this.readyCounts()?.present ?? 0;
+    return {
+      stops: true,
+      text:
+        'Check-in stops as soon as you send this. It opens again when ' +
+        (names.length ? names.join(' or ') + ' approves it' : team ? 'an approver approves it' : 'the center’s approver approves it') +
+        '. Make sure they can do that right away, or send it when no family is waiting.' +
+        (team && !names.length ? ' This center has no approver yet: choose one under Manager and approver first.' : '') +
+        (inside ? ' ' + plural(inside, 'person', 'people') + ' inside ' + (inside === 1 ? 'stays' : 'stay') + ' on record.' : ''),
+    };
+  });
   /** Who inside to move or ask, while check-in stays open. */
   readonly attention = computed(() => centreAttentionText(this.readiness()));
   /** The rooms as they are sent: limits and access from Setup, and the two ticks. */
@@ -2174,7 +2220,7 @@ export class LiveCentreProfiles {
       ready: 'yes' as RFact,
       accessible: x.accessible,
       medical: (this.sendMedical()[x.id] ? 'yes' : 'no') as RFact,
-      assisted: (this.sendAssisted()[x.id] ? 'yes' : 'no') as RFact,
+      assisted: (this.sendAssisted()[x.id] && x.accessible !== 'no' ? 'yes' : 'no') as RFact,
     })),
   );
   /** What is sent: every fact comes from Setup, the evidence and the check-ins; only the two ticks are chosen here. */
@@ -2217,12 +2263,14 @@ export class LiveCentreProfiles {
     this.sendReasons.set([]);
     const g = this.generation;
     try {
+      const now = await this.stillThat(r, c.id);
+      if (g !== this.generation) return;
       const d = r.declaration;
       const saved = await this.readinessApi.save(c.id, {
         client_uuid: crypto.randomUUID(),
         expected_version: d?.version ?? 0,
         expected_material_version: d?.material_version ?? 0,
-        expected_basis_hash: r.basis.basis_hash,
+        expected_basis_hash: now,
         material,
       });
       if (g !== this.generation) return;
@@ -2232,7 +2280,7 @@ export class LiveCentreProfiles {
         client_uuid: crypto.randomUUID(),
         expected_version: nd.version,
         expected_material_version: nd.material_version,
-        expected_basis_hash: saved.current.basis?.basis_hash ?? r.basis.basis_hash,
+        expected_basis_hash: saved.current.basis?.basis_hash ?? now,
       });
       if (g !== this.generation) return;
       this.accepted(sent, 'Sent for approval.');
@@ -2242,6 +2290,21 @@ export class LiveCentreProfiles {
     } finally {
       if (g === this.generation) this.sending.set(false);
     }
+  }
+  /**
+   * 28 Dec 2026: families keep arriving while a box is open, since the last approval stays in force, and each of them made the
+   * press answer "changed, tick again". Read once more right before it: with the same setup and the same version, only who is
+   * inside is newer, and the server checks them against the limits itself. An older server closes the door, so nobody comes.
+   */
+  private async stillThat(r: RView, id: string): Promise<string> {
+    const old = r.basis!.basis_hash;
+    if (!keepsApproval(r)) return old;
+    const f = await this.readinessApi.get(id, this.controller?.signal);
+    return f.basis?.source_hash === r.basis!.source_hash &&
+      f.declaration?.version === r.declaration?.version &&
+      f.declaration?.submission?.id === r.declaration?.submission?.id
+      ? f.basis!.basis_hash
+      : old;
   }
   openReview() {
     this.reviewChecked.set(false);
@@ -2331,11 +2394,13 @@ export class LiveCentreProfiles {
     this.sendReasons.set([]);
     const g = this.generation;
     try {
+      const now = await this.stillThat(r, c.id);
+      if (g !== this.generation) return;
       const out = await this.readinessApi.decide(c.id, {
         client_uuid: crypto.randomUUID(),
         expected_version: d.version,
         expected_material_version: d.material_version,
-        expected_basis_hash: r.basis.basis_hash,
+        expected_basis_hash: now,
         submission_id: d.submission.id,
         decision,
         reason,

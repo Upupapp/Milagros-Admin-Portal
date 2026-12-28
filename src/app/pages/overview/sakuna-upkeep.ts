@@ -8,7 +8,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { canManageAudiences } from '../../core/audiences';
 import { bareBarangay, barangayShort } from '../../core/barangays';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
-import { CentreReadinessApi, RView } from '../../core/centre-readiness-api';
+import { CentreReadinessApi, RView, approvalCounts } from '../../core/centre-readiness-api';
 import { centreAttentionText, centreStop, shutReasons } from '../../core/centre-readiness-copy';
 import { CommandApi, CommandResourceBundle } from '../../core/command-api';
 import { CoordinationApi, CoordinationContact } from '../../core/coordination-api';
@@ -210,7 +210,7 @@ export class UpkeepReader extends ListReader<UpkeepKind, UpkeepRow> {
     const rows: UpkeepRow[] = [];
     for (const [c, v] of views)
       // An approved center whose private details this person isn't shown is no center that can't take people (EC-4).
-      if (v && !v.applicability.available && (v.declaration?.state !== 'approved' || shutReasons(v).length))
+      if (v && !v.applicability.available && (!approvalCounts(v) || shutReasons(v).length))
         rows.push({
           key: 'readiness:' + c.id,
           kind: 'readiness',
@@ -577,10 +577,12 @@ export class UpkeepReader extends ListReader<UpkeepKind, UpkeepRow> {
 
 /** When this approval ends by itself: its own end, or the first of the checks it was approved on that runs out. Null for no end. */
 function approvalEnds(v: RView): number | null {
-  const m = v.declaration?.material,
-    used = new Set(m?.evidence?.map((e) => e.id)),
+  // While a newer version waits, the approval in force says when it ends itself (28 Dec 2026).
+  const newer = !!v.in_force && v.declaration?.state !== 'approved',
+    m = v.declaration?.material,
+    used = new Set(newer ? [] : m?.evidence?.map((e) => e.id)),
     checks = (v.basis?.evidence ?? []).filter((e) => used.has(e.id)).map((e) => e.expires);
-  const ends = [m?.expires, ...checks].map((x) => instant(x)).filter((t) => t !== null);
+  const ends = [newer ? v.in_force!.expires : m?.expires, ...checks].map((x) => instant(x)).filter((t) => t !== null);
   return ends.length ? Math.min(...ends) : null;
 }
 
@@ -588,11 +590,11 @@ function approvalEnds(v: RView): number | null {
 function readinessWhy(v: RView): string {
   const d = v.declaration;
   if (!d) return 'readiness not set up';
+  // EC-4 (25 Dec 2026): one person's need, or a limit, stops check-in without ending the approval.
+  if (centreStop(v)) return 'check-in is stopped for now';
   if (d.state === 'draft') return 'draft not sent for approval';
   if (d.state === 'submitted') return 'waiting for MDRRMO approval';
   if (d.state === 'changes_requested') return 'MDRRMO asked for changes';
-  // EC-4 (25 Dec 2026): one person's need, or a limit, stops check-in without ending the approval.
-  if (centreStop(v)) return 'check-in is stopped for now';
   return 'approval no longer applies';
 }
 

@@ -1547,6 +1547,98 @@ describe('center page: Readiness sends what Setup holds', () => {
     expect(p.reviewApproveBlock()).toContain('Ask for changes, so its manager sends it again.');
   });
 
+  /** An approved center that takes people in, as today's server answers it; `newer` as the next one does. */
+  const inForce = {
+    approved_at: '2026-12-12T01:00:00.000Z',
+    expires: null,
+    centre_limit: 120,
+    setup_changed: false,
+    rooms: material.rooms.map((r) => ({ ...r, name: r.room_id, usable: true })),
+  };
+  const openOne = (over: object = {}) =>
+    readiness({
+      declaration: {
+        id: 'd',
+        version: 3,
+        material_version: 2,
+        state: 'approved',
+        decision: { kind: 'approved', recorded_at: '2026-12-12T01:00:00.000Z' },
+        material,
+      },
+      applicability: applies(),
+      ...over,
+    });
+  it('28 Dec 2026: Send again at an open center says that check-in stops, and who opens it again; a newer server goes on', async () => {
+    const { CentreReadinessApi } = await import('../../core/centre-readiness-api');
+    vi.spyOn(CentreReadinessApi.prototype, 'team').mockResolvedValue({
+      managers: [],
+      approvers: [{ person_id: 'a', name: 'MDRRMO Staff 1', role: 'MDRRMO', version: 1, sees_inside: true, has_access: true }],
+      candidates: [],
+      can_assign: false,
+      revision: 'r',
+    });
+    const { page: p, fixture, el, button } = await opened(openOne());
+    await until(
+      () => el.querySelector('app-centre-team')!.textContent!.includes('MDRRMO Staff 1'),
+      () => fixture.detectChanges(),
+    );
+    button('Send again')!.click();
+    fixture.detectChanges();
+    const box = () => el.querySelector('[role="dialog"]')!.textContent!;
+    expect(box()).toContain('Check-in stops as soon as you send this. It opens again when MDRRMO Staff 1 approves it.');
+    expect(box()).toContain('3 people inside stay on record.');
+    p.readiness.set(openOne({ in_force: inForce, newer_reasons: null }));
+    fixture.detectChanges();
+    expect(box()).not.toContain('Check-in stops');
+    expect(box()).toContain('Check-in goes on with the last approval until this one is approved.');
+    // A center that isn't open yet has nothing to stop.
+    p.readiness.set(readiness());
+    expect(p.sendEffect()).toBeNull();
+  });
+  it('28 Dec 2026: with a newer server a sent center keeps Check in and its approved places while it waits', async () => {
+    const { page: p, el } = await opened(
+      sentFor(basis.basis_hash, { applicability: applies(), in_force: inForce, newer_reasons: [], submission_current: true }),
+    );
+    expect(el.querySelector('.ciwait')).toBeNull();
+    expect(el.querySelector('.statusbar a')!.textContent).toBe('Check in a family');
+    expect(p.readyHead()).toContain('Sent for approval');
+    expect(p.readySub()).toMatch(/^Check-in goes on with what was approved .*2026\. Waiting for the center’s approver/);
+    expect(p.readyOf()).toContain('of 120 approved places');
+    // Today's server closed the door with the sending.
+    p.readiness.set(sentFor(basis.basis_hash));
+    expect(p.checkInShut()).toBe('approval');
+    expect(p.readySub()).not.toContain('goes on');
+  });
+  it('28 Dec 2026: a family that arrived while the box was open doesn’t stop the sending; a changed setup does', async () => {
+    const { page: p, read } = await opened(openOne({ basis: { ...basis, source_hash: 's1' }, in_force: inForce }));
+    const { CentreReadinessApi } = await import('../../core/centre-readiness-api');
+    const save = vi.spyOn(CentreReadinessApi.prototype, 'save').mockRejectedValue(new ApiError(409, 'READINESS_BASIS_CHANGED', ''));
+    const press = async (now: object) => {
+      p.openSend();
+      p.sendChecked.set(true);
+      read.mockResolvedValue(openOne({ basis: { ...basis, ...now }, in_force: inForce }));
+      p.readiness.set(openOne({ basis: { ...basis, source_hash: 's1' }, in_force: inForce }));
+      await p.send();
+      return (save.mock.lastCall![1] as { expected_basis_hash: string }).expected_basis_hash;
+    };
+    expect(await press({ source_hash: 's1', basis_hash: 'n'.repeat(64) })).toBe('n'.repeat(64));
+    expect(await press({ source_hash: 's2', basis_hash: 'n'.repeat(64) })).toBe(basis.basis_hash);
+  });
+  it('28 Dec 2026: a room that isn’t accessible has no tick for people who need help, and an old tick isn’t sent', async () => {
+    const ticked = { ...material, rooms: material.rooms.map((r) => ({ ...r, assisted: 'yes' })) };
+    const { page: p, fixture, el } = await opened(openOne({ declaration: { ...openOne().declaration, material: ticked } }));
+    p.openSend();
+    fixture.detectChanges();
+    const help = Array.from(el.querySelectorAll('.stbl td[data-label="Assisted"]'));
+    expect(help.map((c) => !!c.querySelector('input'))).toEqual([true, false]);
+    expect(help[1].textContent).toContain('Not accessible: change it in Setup if this is wrong');
+    expect(p.sendAssisted()).toEqual({ r1: true, r2: false });
+  });
+  it('28 Dec 2026: a new center reads "No rooms yet", not a fault', async () => {
+    const { page: p } = await opened(readiness({ basis: null, applicability: applies('READINESS_CONFIGURATION_REQUIRED') }));
+    expect(p.sendBlockers()).toEqual([{ text: 'No rooms yet. Set up the rooms first.', part: 'rooms' }]);
+  });
+
   describe('P3-7 (26 Dec 2026): Refresh', () => {
     const down = () => new ApiError(503, 'UNAVAILABLE', 'x');
     const fail = (read: { mockRejectedValue(e: unknown): unknown }) => read.mockRejectedValue(down());

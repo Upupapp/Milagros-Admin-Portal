@@ -1,4 +1,4 @@
-import type { RBasis, RCounter, RFact, RPerson, RView } from './centre-readiness-api';
+import { approvalCounts, factsInForce, type RBasis, type RCounter, type RFact, type RPerson, type RView } from './centre-readiness-api';
 import { serverCopy } from './error-copy';
 import { num } from './money';
 
@@ -46,6 +46,10 @@ const reasons: Record<string, string> = {
   EVIDENCE_BINDING_CHANGED: 'The evidence no longer matches the center as it is now. Check it before sending again.',
   EVIDENCE_ENDED: 'The evidence’s period has ended. Tick current evidence.',
   EVIDENCE_NOT_EFFECTIVE: 'The evidence’s start date is still ahead. Check its dates.',
+  ASSESSMENT_GOT_WORSE:
+    'An assessment in Setup now says Attention or Unavailable. Check that the center is safe, then send it for approval again.',
+  READINESS_ROOM_NOT_ACCESSIBLE:
+    'A room that isn’t accessible can’t be ready for people who need help to evacuate. Untick it, or correct the room in Setup.',
   EVIDENCE_WITHDRAWN: 'The evidence was withdrawn. Tick current evidence before sending again.',
   CENTRE_FACTS_UNKNOWN_OR_NOT_READY: 'The whole center’s person limit is blank, or it isn’t ticked Ready for use.',
   OPENING_NOT_FULLY_RECONCILED:
@@ -113,7 +117,7 @@ export function readinessReasonLabel(code: string, state?: string): string {
   );
 }
 
-type Seen = Partial<Pick<RView, 'declaration' | 'applicability' | 'basis'>> | null | undefined;
+type Seen = Partial<Pick<RView, 'declaration' | 'applicability' | 'basis' | 'in_force'>> | null | undefined;
 /** Why the server takes no one in at a center. That this person isn't shown its private details is no such reason. */
 export function shutReasons(v: Seen): string[] {
   return (v?.applicability?.reasons ?? []).filter((r) => r !== 'READINESS_PRIVATE_REQUIRED');
@@ -138,10 +142,10 @@ export const CENTRE_STOPS: Record<CentreStop, string> = {
   unknown: 'Someone inside has needs that aren’t recorded.',
   limit: 'More people are inside than a limit allows.',
 };
-/** '' when nothing stops check-in, when the center isn't approved, or when any other reason ends the approval as well. */
+/** '' when nothing stops check-in, when no approval counts, or when any other reason ends the approval as well. */
 export function centreStop(v: Seen): '' | CentreStop {
   const why = shutReasons(v).map((r) => STOPS[r]);
-  if (v?.declaration?.state !== 'approved' || !why.length || why.includes(undefined)) return '';
+  if (!approvalCounts(v) || !why.length || why.includes(undefined)) return '';
   return why.includes('support') ? 'support' : why.includes('unknown') ? 'unknown' : 'limit';
 }
 /** What a center and its rooms can take: as it was approved, or as it is about to be sent. */
@@ -207,7 +211,7 @@ function needsNotRecorded(the: 'the' | 'The', unmet: readonly UnmetNeed[]): stri
 }
 /** Who inside needs a room that can help, or has needs to record, and what to do about it, named from the codes in `why`. */
 function needsLines(v: Seen, why: readonly string[]): string[] {
-  const unmet = unmetNeeds(v?.basis, v?.declaration?.material),
+  const unmet = unmetNeeds(v?.basis, factsInForce(v)),
     say: string[] = [];
   if (why.some((r) => STOPS[r] === 'support')) {
     // Someone from an office this person can't see is never named (ROOM_SUPPORT_REVIEW_REQUIRED).
@@ -230,7 +234,7 @@ function needsLines(v: Seen, why: readonly string[]): string[] {
  * whoever looks at it is told whom to move; '' when nobody needs it, or from an older server.
  */
 export function centreAttentionText(v: Seen): string {
-  if (v?.declaration?.state !== 'approved') return '';
+  if (!approvalCounts(v)) return '';
   const say = needsLines(v, v.applicability?.attention ?? []);
   if (!say.length) return '';
   return (v.applicability?.available ? 'Check-in stays open, but ' : 'Someone inside needs attention: ') + say.join(' Also: ');
@@ -239,7 +243,7 @@ export function centreAttentionText(v: Seen): string {
 export function centreStopText(v: Seen): string {
   if (!centreStop(v)) return '';
   const why = shutReasons(v),
-    facts = v?.declaration?.material,
+    facts = factsInForce(v),
     say = needsLines(v, why);
   if (why.some((r) => STOPS[r] === 'limit')) {
     const over = overLimits(v?.basis, facts).join(' ') || 'more people are inside than a limit allows.';
@@ -260,13 +264,22 @@ export function sendProblems(basis: RBasis | null | undefined, facts: CentreFact
 }
 /** Who inside needs help their room isn't ticked for, or has needs to record, as it is about to be sent. */
 export function sendNotes(basis: RBasis | null | undefined, facts: CentreFacts): string[] {
-  const unmet = unmetNeeds(basis, facts);
+  const unmet = unmetNeeds(basis, facts),
+    // 28 Dec 2026: a room that isn't accessible can't be ticked for people who need help, so nobody is told to tick it.
+    steps = new Set(
+      (basis?.rooms ?? []).filter((r) => facts.rooms.find((f) => f.room_id === r.room_id)?.accessible === 'no').map((r) => r.name),
+    );
   const lines = unmet
     .filter((u) => u.need !== 'unknown')
     .map((u) => {
       const first = ', or move ' + (u.names.length === 1 ? 'that person' : 'them') + ' first.';
-      return u.need === 'mobility'
-        ? needsHelp(u) + ', but Setup says ' + u.room + ' isn’t one. Correct that in Setup if it is' + first
+      return u.need === 'mobility' || (u.need === 'assisted' && steps.has(u.room))
+        ? needsHelp(u) +
+            ', but Setup says ' +
+            u.room +
+            (u.need === 'mobility' ? ' isn’t one' : ' isn’t accessible') +
+            '. Correct that in Setup if it is' +
+            first
         : needsHelp(u) + ', but ' + u.room + ' isn’t ticked for it. Tick it if the room is ready for that' + first;
     });
   if (unmet.some((u) => u.need === 'unknown'))

@@ -34,6 +34,7 @@ import { ApiError, describeError, noSuchRecord } from '../../core/api-client';
 import {
   CentreReadinessApi,
   isReadinessPhysicalExecution,
+  keepsApproval,
   sentByThisPerson,
   sentChanged,
   RPhysicalExecution,
@@ -188,6 +189,9 @@ const SUBMIT_BLOCKERS = new Set([
   'SOURCE_ENDED',
   'SOURCE_NOT_EFFECTIVE',
 ]);
+/** 28 Dec 2026: a room that isn't accessible is never ready for people who need help to evacuate; the server refuses it too. */
+const helpFits = (r: Draft['rooms'][number]): Draft['rooms'][number] =>
+  r.accessible === 'no' && r.assisted === 'yes' ? { ...r, assisted: 'no' } : r;
 export function readinessSubmitBlockers(reasons: readonly string[]): string[] {
   return reasons.filter((r) => SUBMIT_BLOCKERS.has(r));
 }
@@ -270,6 +274,21 @@ export class LiveCentreReadiness {
   readonly reasonLabel = readinessReasonLabel;
   /** S6 (26 Dec 2026): who inside needs another room, or has needs to record, while check-in stays open. */
   readonly attention = computed(() => centreAttentionText(this.detail()));
+  /**
+   * 28 Dec 2026: what a newer version does to check-in at a center that takes people in now. An older server ends the approval
+   * with the first draft saved; a newer one goes on with it until the next one is approved.
+   */
+  readonly newerNote = computed(() => {
+    const d = this.detail();
+    if (!d?.applicability.available) return '';
+    if (!keepsApproval(d))
+      return this.canPrepare()
+        ? 'Check-in is open now. Saving a draft here ends this approval: check-in stops until the new one is approved.'
+        : '';
+    return d.in_force && d.declaration?.state !== 'approved'
+      ? 'Check-in goes on with what was approved ' + dateTime(d.in_force.approved_at) + ', until the newer one is approved.'
+      : '';
+  });
   readonly onlyApprover = ONLY_APPROVER_NOTE;
   readonly plans = OPENING_PLANS;
   readonly planNote = openingPlanNote;
@@ -549,7 +568,7 @@ export class LiveCentreReadiness {
         expires: localDate(m.expires),
         centre_limit: m.centre_limit === null ? '' : String(m.centre_limit),
         ready: m.ready,
-        rooms: m.rooms.map((r) => ({ ...r, limit: r.limit === null ? '' : String(r.limit) })),
+        rooms: m.rooms.map((r) => helpFits({ ...r, limit: r.limit === null ? '' : String(r.limit) })),
         intent: m.opening.intent,
         opening_source: m.opening.source,
         remaining_present: m.opening.remaining_present === null ? '' : String(m.opening.remaining_present),
@@ -579,7 +598,7 @@ export class LiveCentreReadiness {
   }
   room(id: string, key: 'limit' | 'ready' | 'accessible' | 'medical' | 'assisted', value: string) {
     if (this.locked() || !this.canPrepare()) return;
-    this.draft.update((f) => ({ ...f, rooms: f.rooms.map((r) => (r.room_id === id ? { ...r, [key]: value } : r)) }));
+    this.draft.update((f) => ({ ...f, rooms: f.rooms.map((r) => (r.room_id === id ? helpFits({ ...r, [key]: value }) : r)) }));
     this.dirty.set(true);
     this.reviewed.set(null);
   }
@@ -737,12 +756,20 @@ export class LiveCentreReadiness {
     if (s === 'submitted') return 'This is already with the MDRRMO.';
     if (s === 'approved') return 'This is already approved.';
     if (s !== 'draft') return 'Save the draft again first, then send it.';
-    if (!d.basis || d.declaration?.material_basis?.basis_hash !== d.basis.basis_hash)
-      return 'The center’s details changed after this was saved. Save it again, then send it.';
+    if (!this.savedStands(d)) return 'The center’s details changed after this was saved. Save it again, then send it.';
     const plan = openingPlanProblem(this.reviewed()?.material.opening.intent, d);
     if (plan) return plan;
-    const blockers = readinessSubmitBlockers(d.applicability.reasons);
+    const blockers = readinessSubmitBlockers(d.newer_reasons ?? d.applicability.reasons);
     return blockers.length ? 'You can send it once these are fixed: ' + blockers.map((r) => readinessReasonLabel(r, s)).join(' ') : '';
+  }
+  /**
+   * Whether the saved draft is still about the center as it is. With a newer server families keep arriving while a draft is
+   * written, so who is inside may differ there; its profile and setup may not.
+   */
+  private savedStands(d: RView): boolean {
+    const was = d.declaration?.material_basis;
+    if (!was || !d.basis) return false;
+    return keepsApproval(d) ? was.source_hash === d.basis.source_hash : was.basis_hash === d.basis.basis_hash;
   }
   /** Why Approve can't be used for what was sent (live test D3.0: the MDRRMO learned it only from a refusal). */
   approveBlock(d: RView): string {
@@ -803,7 +830,7 @@ export class LiveCentreReadiness {
       this.locked() ||
       !this.savedMatchesReview() ||
       d.declaration.state !== 'draft' ||
-      r.basis !== d.declaration.material_basis?.basis_hash ||
+      (!keepsApproval(d) && r.basis !== d.declaration.material_basis?.basis_hash) ||
       !!this.submitBlock(d)
     )
       return;
@@ -812,7 +839,7 @@ export class LiveCentreReadiness {
         client_uuid: p.uuid,
         expected_version: r.version,
         expected_material_version: r.materialVersion,
-        expected_basis_hash: r.basis,
+        expected_basis_hash: keepsApproval(d) ? d.basis!.basis_hash : r.basis,
       }),
     );
   }

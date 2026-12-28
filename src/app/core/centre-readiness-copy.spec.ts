@@ -109,6 +109,24 @@ describe('what stops check-in while the approval still holds', () => {
     expect(sendProblems(basisOf(people), facts, false).join(' ')).not.toContain('needs');
     expect(sendNotes(basisOf(people), facts).length).toBeGreaterThan(0);
   });
+  it('28 Dec 2026: never tells anyone to tick a room that isn’t accessible for people who need help', () => {
+    const room = { ...facts.rooms[0], assisted: 'no' } as const,
+      caloy = [someone('Caloy Sample', { assisted: 'required' })];
+    expect(sendNotes(basisOf(caloy), { centre_limit: 10, rooms: [room] })).toEqual([
+      'Caloy Sample needs assisted-evacuation support, but Setup says Court floor isn’t accessible. Correct that in Setup if it is, or move that person first.',
+    ]);
+    expect(sendNotes(basisOf(caloy), { centre_limit: 10, rooms: [{ ...room, accessible: 'yes' }] })[0]).toContain('isn’t ticked for it');
+  });
+  it('28 Dec 2026: while a newer version waits, the approval in force says what stops check-in', () => {
+    const waiting = {
+      declaration: { state: 'submitted', material: facts },
+      in_force: { centre_limit: 2, rooms: [{ ...facts.rooms[0], name: 'Court floor', usable: true }] },
+    };
+    const three = ['Ana Sample', 'Ben Sample', 'Caloy Sample'].map((n) => someone(n));
+    expect(centreStop(centre(['CENTRE_OVER_CAPACITY'], three, waiting))).toBe('limit');
+    expect(centreStopText(centre(['CENTRE_OVER_CAPACITY'], three, waiting))).toContain('more than its limit of 2.');
+    expect(centreStop(centre(['CENTRE_OVER_CAPACITY', 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED'], three, waiting))).toBe('');
+  });
 });
 describe('staff readiness guidance', () => {
   it('labels current, historical and decision lifecycle values without changing their wire codes', () => {

@@ -6,7 +6,15 @@ import { checkInStart } from '../../core/check-in-access';
 import { keepInAddress } from '../../core/address-filters';
 import { ApiError, describeError } from '../../core/api-client';
 import { CentreProfilesApi, ManagedCentre, normalizedReportedServices } from '../../core/centre-profiles-api';
-import { CentreReadinessApi, RTotals, RView, sentByThisPerson, sentChanged } from '../../core/centre-readiness-api';
+import {
+  CentreReadinessApi,
+  RTotals,
+  RView,
+  approvalCounts,
+  factsInForce,
+  sentByThisPerson,
+  sentChanged,
+} from '../../core/centre-readiness-api';
 import { CENTRE_STOPS, centreStop, readinessReasonLabel, shutReasons } from '../../core/centre-readiness-copy';
 import { tabByKey } from '../../core/nav';
 import { printSheet } from '../../core/print';
@@ -50,16 +58,17 @@ const LAPSED = ['APPROVED_MATERIAL_CHANGED', 'OPENING_GENERATION_CHANGED', 'CANO
 /**
  * A center's readiness from its record. An approved one whose record lists reasons other than "private details not
  * shown" has lapsed (its setup, count or evidence changed); one approved before (an opening count is on record) and not
- * approved now is being approved again, so it is lapsed too.
+ * approved now is being approved again, so it is lapsed too. 28 Dec 2026: with a newer server the last approval stays in force
+ * while the next one waits, and the center goes on taking people.
  */
-export function readinessNow(v: Pick<RView, 'declaration' | 'counter'> & { applicability?: RView['applicability'] }): Ready {
+export function readinessNow(v: Pick<RView, 'declaration' | 'counter' | 'in_force'> & { applicability?: RView['applicability'] }): Ready {
   const d = v.declaration,
     reasons = shutReasons(v);
-  if (d?.state === 'approved') {
+  if (approvalCounts(v)) {
     if (centreStop(v)) return 'stopped';
     return reasons.some((r) => LAPSED.includes(r)) || (v.applicability?.available === false && reasons.length) ? 'lapsed' : 'now';
   }
-  if (v.counter || d?.decision?.kind === 'approved') return 'lapsed';
+  if (v.counter || v.in_force || d?.decision?.kind === 'approved') return 'lapsed';
   return d?.state === 'submitted' ? 'waiting' : 'not-set-up';
 }
 /**
@@ -70,7 +79,7 @@ export function readinessNow(v: Pick<RView, 'declaration' | 'counter'> & { appli
 function countsOf(v: RView | null): RTotals | null {
   return v?.basis?.counts ?? v?.counter?.counts ?? null;
 }
-type ReadinessRecord = Pick<RView, 'declaration' | 'counter'> & {
+type ReadinessRecord = Pick<RView, 'declaration' | 'counter' | 'in_force'> & {
   actor?: RView['actor'];
   applicability?: RView['applicability'];
   basis?: RView['basis'];
@@ -200,7 +209,7 @@ type View = 'grid' | 'list' | 'map';
       <div bannerAside class="meter" role="group" aria-label="Places used">
         <div class="mtop"><span>Places used</span>@if (totals().known) { <b>{{ fmt(totals().present) }}</b><span>of {{ fmt(totals().capacity) }}</span> } @else { <b>–</b> }</div>
         <span class="mbar" aria-hidden="true"><i class="used" [style.width.%]="totals().usedPct"></i><i class="held" [style.width.%]="totals().heldPct"></i></span>
-        <div class="mfoot">@if (totals().known) { <span>{{ fmt(totals().families) }} families</span><span>{{ fmt(totals().reserved) }} places held for arrivals</span> } @else { <span>{{ totals().why }}</span> }</div>
+        <div class="mfoot">@if (totals().known) { <span>{{ fmt(totals().families) }} families</span><span>{{ fmt(totals().reserved) }} places held for arrivals</span>@if (totals().rest; as r) { <span class="mrest">{{ r }}</span> } } @else { <span>{{ totals().why }}</span> }</div>
       </div>
     </app-page-frame>
     <!-- One bar per page (owner, 11 Dec 2026): the sections are the bar; Status and Sort are dropdowns on its row. -->
@@ -311,6 +320,7 @@ type View = 'grid' | 'list' | 'map';
     .mbar .used { background: var(--gold); }
     .mbar .held { background: repeating-linear-gradient(135deg, var(--gold) 0 3px, transparent 3px 6px); }
     .mfoot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-1) var(--s-3); font-size: var(--fs-xs); opacity: .85; }
+    .mfoot .mrest { flex: 1 1 100%; }
     @media (max-width: 480px) { .meter { flex: 1 1 100%; } }
     /* No dead space (live test, 25 Dec 2026): the cards fill every row whatever their number. Twelve parts to a row: three
        cards of four (two of six, or four of three, by the room there is); when one or two would be left alone in the last
@@ -518,9 +528,16 @@ export class SakunaCentresBoard {
         : (a, b) => this.ratio(b) - this.ratio(a) || a.name.localeCompare(b.name),
     );
   });
-  /** The banner meter: only centres in the chosen barangays with both a capacity and a readiness count are added up. */
+  /**
+   * The banner meter. 28 Dec 2026: it adds up the centers that can take families now, by the same rule as Reports (it said
+   * "9 of 380" where Reports said "9 of 320": 60 places of a center whose readiness wasn't approved). `rest` names the others.
+   */
   protected readonly totals = computed(() => {
-    const known = this.inBrgy().filter((c) => c.counts && c.capacity);
+    const real = this.inBrgy().filter((c) => !c.sample),
+      known = real.filter((c) => c.ready === 'now' && c.counts && c.capacity),
+      shut = real.filter((c) => c.countAt && c.ready && c.ready !== 'now'),
+      left = shut.reduce((n, c) => n + (c.counts?.present ?? 0), 0),
+      inside = left ? (left === 1 ? ' 1 person is inside.' : ' ' + this.fmt(left) + ' people are inside.') : '';
     const present = known.reduce((n, c) => n + c.counts!.present, 0),
       reserved = known.reduce((n, c) => n + c.counts!.reserved, 0);
     const families = known.reduce((n, c) => n + c.counts!.present_families, 0),
@@ -535,9 +552,11 @@ export class SakunaCentresBoard {
           ? 'Reading the count of each center…'
           : this.inBrgy().some((c) => !c.countAt)
             ? 'The people inside could not be read.'
-            : this.inBrgy().length < this.cards().length
-              ? 'No center in the chosen barangays has a readiness count yet.'
-              : 'No center has a readiness count yet.';
+            : shut.length
+              ? 'No center can take families now: check-in isn’t open in any of them.' + inside
+              : this.inBrgy().length < this.cards().length
+                ? 'No center in the chosen barangays has a readiness count yet.'
+                : 'No center has a readiness count yet.';
     return {
       known: known.length > 0,
       present,
@@ -547,6 +566,12 @@ export class SakunaCentresBoard {
       usedPct: capacity ? Math.min(100, (present / capacity) * 100) : 0,
       heldPct: capacity ? Math.min(100 - Math.min(100, (present / capacity) * 100), (reserved / capacity) * 100) : 0,
       why,
+      rest:
+        known.length && shut.length
+          ? (shut.length === 1 ? shut[0].name + ' isn’t counted' : this.fmt(shut.length) + ' other centers aren’t counted') +
+            ': check-in isn’t open there.' +
+            inside
+          : '',
     };
   });
   protected readonly desc = 'Every center, how full it is and how far its setup has got, in one place.';
@@ -725,7 +750,7 @@ export class SakunaCentresBoard {
           const v = by.get(c.id);
           if (v === null) return c;
           if (!v || v === 'refused') return { ...c, ...NO_COUNT, capacity: c.reported, countAt: now };
-          const limit = v.declaration?.material?.centre_limit ?? null;
+          const limit = factsInForce(v)?.centre_limit ?? v.declaration?.material?.centre_limit ?? null;
           return {
             ...c,
             countAt: now,
@@ -734,7 +759,7 @@ export class SakunaCentresBoard {
             // The approved limit, as on the center's own page ("0 of 40 approved places"), before the reported size.
             limit,
             capacity: limit ?? c.reported,
-            approved: v.declaration?.state === 'approved',
+            approved: approvalCounts(v),
             ready: readinessNow(v),
             why: lapseReason(v),
             reapprove: reapproval(v),
@@ -755,13 +780,14 @@ export class SakunaCentresBoard {
             .filter(Boolean)
             .join(' '),
         };
-      const missing = this.cards().filter((c) => !c.counts).length;
+      // The meter itself names the centers where check-in isn't open; here only those this person isn't shown.
+      const missing = this.cards().filter((c) => !c.counts && (!c.ready || c.ready === 'now')).length;
       if (!missing || missing === this.cards().length) return NOTHING;
       return {
         say:
           missing === 1
-            ? '1 center has no readiness count, so it is left out of the places used.'
-            : missing + ' centers have no readiness count, so they are left out of the places used.',
+            ? 'The count of 1 center isn’t in your access, so it is left out of the places used.'
+            : 'The counts of ' + missing + ' centers aren’t in your access, so they are left out of the places used.',
       };
     } catch (e) {
       if (epoch !== this.epoch || signal.aborted) return NOTHING;
