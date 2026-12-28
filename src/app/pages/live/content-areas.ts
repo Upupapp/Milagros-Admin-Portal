@@ -1089,6 +1089,7 @@ export const AREAS: Record<string, Area> = {
     // Tester, 28 Dec 2026: Reissue was hard to find. It opens with an ID, and a suspended ID has none until it is reinstated.
     opens: 'Click an ID to suspend, reinstate or reissue it.',
     missing: (x) => (x.status === 'Suspended' ? 'To reissue this ID, reinstate it first.' : ''),
+    openInBox: true,
     hasOne: true,
     scoped: true,
     search: true,
