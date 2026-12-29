@@ -83,7 +83,7 @@ const KIND_ICON: Record<UpdateKind, string> = {
       }
     </div>
 
-    <div class="split rise d2" [class.even]="!whoBeside()">
+    <div class="split rise d2" [class.few]="!whoBeside()">
       <section class="split-list" aria-labelledby="bu-h" [attr.aria-busy]="list.loading()">
         <h2 id="bu-h" class="sr-only">Barangay updates</h2>
         <div class="seg" role="group" aria-label="Status">
@@ -119,7 +119,6 @@ const KIND_ICON: Record<UpdateKind, string> = {
             }
           </div>
         }
-        @if (!whoBeside()) { <ng-container [ngTemplateOutlet]="who" /> }
       </section>
       @if (selected(); as id) {
         <div class="split-side">
@@ -129,6 +128,7 @@ const KIND_ICON: Record<UpdateKind, string> = {
           @if (whoBeside()) { <ng-container [ngTemplateOutlet]="who" /> }
         </div>
       }
+      @if (!whoBeside()) { <ng-container [ngTemplateOutlet]="who" /> }
     </div>
     <!-- 28 Dec 2026: a tester sent an update and waited for a button that only somebody else has. -->
     <ng-template #who>
@@ -180,9 +180,15 @@ const KIND_ICON: Record<UpdateKind, string> = {
     .split-side { position: sticky; top: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; max-height: calc(100vh - 2 * var(--s-3)); }
     .split-side .split-panel { position: relative; top: auto; flex: 0 1 auto; min-height: 0; max-height: none; }
     .split-side .whodoes { flex: none; }
+    /* A short list goes over the whole width, the chosen update under it: beside each other one of the two always ended far above the other. */
+    .few { grid-template-columns: minmax(0, 1fr); }
+    .few .timeline ul { flex-direction: row; flex-wrap: wrap; margin-left: -1px; }
+    .few .timeline li { flex: 1 1 20rem; min-width: 0; display: flex; border-left: 1px solid var(--line); }
+    .few > .split-side { position: static; max-height: none; }
+    /* A long list is as tall as the update beside it and scrolls inside, like the other lists. */
     @media (min-width: 1001px) {
-      .even > .split-side { align-self: stretch; } .even > .split-side > .split-panel { flex: 1 1 auto; }
-      .split-panel > app-live-barangay-update { flex: 1 0 auto; display: flex; flex-direction: column; }
+      .split:not(.few) > .split-side { position: static; max-height: none; }
+      .split:not(.few) .timeline { position: relative; flex: 1 1 0; min-height: 22rem; overflow-y: auto; }
     }
     @media (max-width: 1000px) { .split-side { display: contents; } .split-side .whodoes { order: 1; } }
     .day { padding: var(--s-1) var(--s-3); background: var(--brand-wash); font-size: var(--fs-xs); font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
@@ -292,7 +298,7 @@ export class LiveBarangayUpdates {
 
   pick(id: string) {
     this.selected.set(id);
-    showPanel(this.panel()?.nativeElement);
+    showPanel(this.panel()?.nativeElement, this.whoBeside() ? 1000 : 1e5);
   }
   toggleKind(k: UpdateKind) {
     this.kind.set(this.kind() === k ? null : k);
@@ -308,7 +314,7 @@ export class LiveBarangayUpdates {
   }
 
   /** "Who does what" stands beside the list, under the chosen update, once the list is longer than that update. */
-  protected readonly whoBeside = computed(() => !!this.selected() && this.list.items().length > 3);
+  protected readonly whoBeside = computed(() => !!this.selected() && this.list.items().length > 6);
   /** The rows by the day they were sent (the list is newest first). */
   protected readonly days = computed(() => {
     const out: { day: string; items: BarangayUpdate[] }[] = [];

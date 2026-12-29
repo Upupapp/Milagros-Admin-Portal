@@ -76,8 +76,8 @@ import { WhoCanNote } from './who-can';
             @if (x.proof_kind) { <div><dt>Proof</dt><dd>{{ proofLabel(x) }}</dd></div> }
             @if (x.note) { <div class="w"><dt>Note</dt><dd>{{ x.note }}</dd></div> }
             @if (x.reviewed_by_name) { <div><dt>{{ x.status === 'Rejected' ? 'Rejected by' : 'Approved by' }}</dt><dd>{{ x.reviewed_by_name }}@if (x.reviewed_at) { · {{ date(x.reviewed_at) }} }</dd></div> }
-            @if (x.decision_reason) { <div class="w"><dt>Reason</dt><dd>{{ x.decision_reason }}</dd></div> }
-            @if (x.status === 'Approved' && x.effect) { <div class="w"><dt>What changed</dt><dd>{{ x.effect }}</dd></div> }
+            @if (x.decision_reason) { <div class="w end"><dt>Reason</dt><dd>{{ x.decision_reason }}</dd></div> }
+            @if (x.status === 'Approved' && x.effect) { <div class="w end"><dt>What changed</dt><dd>{{ x.effect }}</dd></div> }
           </dl>
         </section>
 
@@ -149,11 +149,10 @@ import { WhoCanNote } from './who-can';
     @media (min-width: 761px) {
       .card > .dec { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--s-2) var(--s-4); }
       .card > .dec > .note { grid-column: 1 / -1; order: -1; }
-      /* Two columns at most: a third one stood empty beside short facts on a tablet (29 Dec 2026). */
-      .in-panel dl.kv { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(16rem, 40%)), 1fr)); column-gap: var(--s-5); }
-      .in-panel dl.kv > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: var(--s-3); }
-      /* The long last text (what changed, the reason) takes the whole width, or the short fact beside it leaves a hole. */
-      .in-panel dl.kv > .w:last-child { grid-column: 1 / -1; }
+      /* Three facts in a line over the whole width, two beside a long list; the last ones share what is left, so no line ends half empty. */
+      .in-panel dl.kv { display: flex; flex-wrap: wrap; column-gap: var(--s-5); }
+      .in-panel dl.kv > div { flex: 1 1 max(16rem, 30%); min-width: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: var(--s-3); }
+      .in-panel dl.kv > .end { flex: 2 1 calc(60% + var(--s-5)); }
     }
     .facts dt { font-size: var(--fs-xs); color: var(--muted); } .facts dd { margin: 0; font-size: var(--fs-sm); color: var(--ink); }
     .file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0; font-size: var(--fs-sm); }
@@ -164,13 +163,8 @@ import { WhoCanNote } from './who-can';
     .in-panel > p.note { margin: var(--s-4); }
     .in-panel > section, .in-panel > div > section { padding: var(--s-3) var(--s-4); border-top: 1px solid var(--line); }
     .in-panel > section:first-child { border-top: 0; }
-    /* Side by side where the panel stands above the list (tablet). Beside the list it takes the list's height, its facts sharing
-       what is left over, so neither column ends above the other (29 Dec 2026). */
-    @media (max-width: 1000px) { .in-panel > .inpair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); } }
-    @media (min-width: 1001px) {
-      .in-panel, .in-panel > .top, .in-panel > .top > dl.kv { flex: 1 0 auto; }
-      .in-panel > .top > dl.kv { align-content: space-between; }
-    }
+    /* Side by side where the panel has the whole width; one under the other beside a long list. */
+    .in-panel > .inpair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); }
     .in-panel > .top { background: var(--brand-wash); }
     .in-panel h2 { font-size: var(--fs-md); font-weight: 600; }
     .in-panel .ptitle { flex: 1 1 200px; font-size: var(--fs-lg); }

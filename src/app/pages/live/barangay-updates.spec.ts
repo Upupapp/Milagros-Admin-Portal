@@ -236,14 +236,14 @@ describe('Barangay updates list', () => {
   });
 
   it('28 Dec 2026: with a longer list "Who does what" stands under the chosen update instead, and only once', async () => {
-    const items = [update(), baby(), update({ id: 'u-3' }), update({ id: 'u-4' })],
+    const items = [update(), baby(), ...['u-3', 'u-4', 'u-5', 'u-6', 'u-7'].map((id) => update({ id }))],
       list = vi.fn().mockResolvedValue({ items, next_cursor: null, counts: COUNTS }),
       get = vi.fn().mockResolvedValue(detail({ can_decide: false }));
     TestBed.configureTestingModule({ providers: providers(sender, { list, get }) });
     const f = TestBed.createComponent(LiveBarangayUpdates),
       el = f.nativeElement as HTMLElement,
       look = () => f.detectChanges();
-    await until(() => rows(el).length === 4 && !!inPanel(el), look);
+    await until(() => rows(el).length === 7 && !!inPanel(el), look);
     expect(el.querySelectorAll('.whodoes')).toHaveLength(1);
     expect(el.querySelector('.split-side > .whodoes')).not.toBeNull();
     expect(el.querySelector('.split-list .whodoes')).toBeNull();
