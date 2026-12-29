@@ -9,6 +9,7 @@ import { qtyUnit } from '../../core/relief-qty';
 import { ReliefStockApi, exactDecimalValid, readAllLots, type InventoryContext, type StockLot } from '../../core/relief-stock-api';
 import { countAtoms } from '../../core/stock-correction-api';
 import { MOVE_ERRORS, MOVE_LABELS, StockMoveApi, type StockMoveOutcome } from '../../core/stock-move-api';
+import { Toasts } from '../../core/toast';
 import { typedWork } from '../../core/typed-work';
 import { warehouseInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
@@ -182,6 +183,7 @@ export function changedSince(was: StockLot, now: StockLot): boolean {
   ],
 })
 export class StockMovePage {
+  private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   private readonly config = inject(API_CONFIG);
   private readonly stock = inject(ReliefStockApi);
@@ -327,7 +329,7 @@ export class StockMovePage {
     const d = this.done();
     if (!d) return '';
     const what = d.lot.item.name + ' · ' + batchName(d.lot.lot_code);
-    const to = this.ctx()?.warehouses.find((w) => w.id === d.to)?.name ?? 'the other warehouse';
+    const to = this.warehouseName(d.to);
     return (
       what +
       ', from ' +
@@ -337,6 +339,9 @@ export class StockMovePage {
       '.' +
       (d.outcome.original.to?.lot_created ? ' A batch with the same name was made there.' : '')
     );
+  }
+  private warehouseName(id: string) {
+    return this.ctx()?.warehouses.find((w) => w.id === id)?.name ?? 'the other warehouse';
   }
   again() {
     this.done.set(null);
@@ -387,6 +392,7 @@ export class StockMovePage {
       });
       this.uuid = null;
       this.done.set({ outcome, quantity, lot: l, to: d.to });
+      this.toasts.success(this.doneTitle() + ' to ' + this.warehouseName(d.to) + '.');
       this.typed.settled();
     } catch (e) {
       const code = e instanceof ApiError ? e.code : '';

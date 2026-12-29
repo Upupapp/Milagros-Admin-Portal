@@ -14,6 +14,7 @@ import { ReliefIntakesPage, requestNow, requestSteps } from './relief-intakes';
 import { stepRecord } from './relief-step-record';
 import { ApiError } from '../../core/api-client';
 import { asTyped } from '../../../testing/typed';
+import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 import { decisionFixture, declinedFixture } from '../../../testing/relief-decision.fixtures';
 import { reliefNeedsMatcher } from '../../core/relief-needs-route';
@@ -347,6 +348,58 @@ describe('ReliefIntakesPage', () => {
     x.page.model.pending.set({ intake_id: 'intake-3' } as never);
     x.page.recover();
     expect(recover).toHaveBeenCalledOnce();
+  });
+
+  it('a start to check, or one that was not made, has its own button and no Try again beside the message (30 Dec 2026)', async () => {
+    const x = await setup({ url: '/sakuna/relief-and-logistics/needs/intake-3' }),
+      shows = (words: string) => x.render().includes(words);
+    x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+    x.page.model.error.set("The server can't be reached. Check your connection and try again.");
+    expect(shows('Try again')).toBe(true);
+    // The card below asks the server about it.
+    x.page.model.pending.set({ intake_id: 'intake-3' } as never);
+    expect([shows('Try again'), shows('Check if it was saved')]).toEqual([false, true]);
+    // Checked, and not saved: the request stands there with its own Reload, below what happened.
+    x.page.model.pending.set(null);
+    x.page.model.error.set('The review was not started. You can start it again.');
+    x.page.model.detail.set({
+      intake: { id: 'intake-3', stage: 'requested', history: [], need: 'Sample need', dependency: { reasons: [], status: 'available' } },
+      family: { family_name: 'Sample family', members: [] },
+      assessment: null,
+      capabilities: { start_assessment: { allowed: true, reasons: [] } },
+    } as never);
+    expect([shows('Try again'), shows('Reload'), shows('The review was not started.')]).toEqual([false, true, true]);
+  });
+
+  it('says what became of a start that was checked, and reads the list again; not known yet says nothing (30 Dec 2026)', async () => {
+    const x = await setup({ url: '/sakuna/relief-and-logistics/needs/intake-3' }),
+      said = () =>
+        TestBed.inject(Toasts)
+          .list()
+          .map((t) => t.text),
+      list = vi.spyOn(x.page.list, 'loadQueue').mockResolvedValue(undefined as never),
+      pending = { intake_id: 'intake-3' } as never,
+      answers = [
+        { left: pending, saved: false },
+        { left: null, saved: false },
+        { left: null, saved: true },
+      ];
+    const recover = vi.spyOn(x.page.model, 'recover').mockImplementation(async () => {
+      const a = answers.shift()!;
+      x.page.model.pending.set(a.left);
+      return a.saved;
+    });
+    for (const [lists, toasts] of [
+      [0, []],
+      [1, []],
+      [2, ['The review was started. Next: choose what to give.']],
+    ] as const) {
+      x.page.model.pending.set(pending);
+      x.page.recover();
+      await until(() => recover.mock.settledResults.length === 3 - answers.length);
+      await Promise.resolve();
+      expect([list.mock.calls.length, said()]).toEqual([lists, toasts]);
+    }
   });
 
   it('lists assigned programs once, notes an overall assignment, and labels history and the assessor', async () => {
@@ -856,6 +909,72 @@ describe('ReliefIntakesPage', () => {
     await open(read('current', 'current'));
     expect(x.page.open()).toBe('decision');
     expect(x.page.steps().find((s) => s.key === 'coverage')?.line).toBe('Checked: no relief found for this family in this operation.');
+  });
+
+  /**
+   * 30 Dec 2026: a new arrival at a center makes the past-relief check old, so step 3 is due again. An approval sent before
+   * that could not be checked: step 4 did not open, and step 3 said to check the decision first.
+   */
+  it('opens the step whose save is unconfirmed, though another one is due, so that it can be checked', async () => {
+    for (const type of [ReliefDecisionPage, ReliefOperationPage, ReliefCoveragePage])
+      TestBed.overrideComponent(type as Type<unknown>, { set: { template: '' } });
+    vi.spyOn(ReliefDecisionModel.prototype, 'initialize').mockResolvedValue(undefined as never);
+    vi.spyOn(ReliefOperationModel.prototype, 'initialize').mockResolvedValue(undefined as never);
+    vi.spyOn(ReliefCoverageModel.prototype, 'initialize').mockResolvedValue(undefined as never);
+    const read = {
+      intake: { id: 'i2' },
+      mapping: {
+        program: { key: 'food', label: 'Sample food packs' },
+        cycle: { id: 'c1', label: 'Sample operation' },
+        line: { item: { label: 'Sample pack', unit: { unit_code: 'pack' } }, quantity: '1' },
+      },
+      identity: { status: 'current', reasons: [] },
+      coverage: { status: 'needs_verification', gaps: [] },
+      evaluation: null,
+      manual_decision: null,
+    } as unknown as DecisionDetailR2;
+    const open = async (step: string, held: 'coverage' | 'decision' | '', of = 'i2') => {
+      sessionStorage.clear();
+      if (held)
+        sessionStorage.setItem(
+          'milagros.relief.' + held + '.pending.v1:' + encodeURIComponent('https://api.test/api/v1') + ':someone',
+          JSON.stringify({ actor: { user_id: 'u1', person_id: 'staff-person' }, intake_id: of }),
+        );
+      const x = await setup({ url: '/sakuna/relief-and-logistics/needs/i2/' + step });
+      vi.mocked(TestBed.inject(ReliefCoverageApi).decision).mockResolvedValue(read);
+      x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+      x.page.model.detail.set({
+        intake: { id: 'i2', stage: 'under_review', history: [], need: 'Sample need', dependency: { reasons: [], status: 'available' } },
+        family: { family_name: 'Sample family', members: [] },
+        assessment: null,
+        capabilities: { start_assessment: { allowed: false, reasons: [] } },
+      } as never);
+      await until(
+        () => x.page.decisionFor() === 'i2' && x.page.decision() === read,
+        () => x.harness.fixture.detectChanges(),
+      );
+      x.render();
+      const got = {
+        open: x.page.open(),
+        record: x.page.record(),
+        line: x.page.steps().find((s) => s.key === 'decision')?.line,
+        there: !!x.harness.routeDebugElement!.query(By.directive(ReliefDecisionPage)),
+      };
+      TestBed.resetTestingModule();
+      for (const type of [ReliefDecisionPage, ReliefOperationPage, ReliefCoveragePage])
+        TestBed.overrideComponent(type as Type<unknown>, { set: { template: '' } });
+      return got;
+    };
+    // Nothing unconfirmed, or only of another request: the step that is due opens.
+    expect(await open('decision', '')).toMatchObject({ open: 'coverage', there: false });
+    expect(await open('decision', 'decision', 'i3')).toMatchObject({ open: 'coverage', there: false });
+    expect(await open('decision', 'decision')).toEqual({
+      open: 'decision',
+      record: null,
+      line: 'Open because your last save here was not confirmed.',
+      there: true,
+    });
+    expect(await open('coverage', 'coverage')).toMatchObject({ open: 'coverage', there: false });
   });
 
   describe('live run H1.3 and H1.4 (25 Dec 2026): a finished step reads as a record', () => {

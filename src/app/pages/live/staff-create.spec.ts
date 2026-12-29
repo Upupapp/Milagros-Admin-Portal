@@ -476,7 +476,7 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
       await p.says("They have no role yet. It couldn't be given:");
       expect(p.text()).toContain('Made just now');
       expect(p.text()).not.toContain('is ready');
-      expect(p.toasts()).toEqual([]);
+      expect(p.toasts().map((t) => t.text)).toEqual([expect.stringContaining('Something is still to do: it stands on this page.')]);
       expect(p.url()).toBe(PAGE);
       await p.settle(() => document.activeElement?.id === 'made-h');
       p.press('Give the role now');
@@ -570,7 +570,7 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
       p.press('Create account');
       await p.says('They see the whole LGU now, not the barangays you chose.');
       expect(p.link('Choose their barangays')).toBe('/access/admin-users?person=' + staff.people[0].person_id);
-      expect(p.toasts()).toEqual([]);
+      expect(p.toasts().map((t) => t.text)).toEqual([expect.stringContaining('Something is still to do: it stands on this page.')]);
       expect(p.url()).toBe(PAGE);
       // Done takes them off the list, and the empty form is back.
       p.press('Done');

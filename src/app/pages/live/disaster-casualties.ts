@@ -647,20 +647,21 @@ export class DisasterCasualtiesPage {
     this.sameName.set(false);
     if (lacks) return this.reveal();
     const body = { ...this.sent(f.fields), ...(sameNameOk ? { same_name_ok: true } : {}) };
+    // The press before this one got no answer, so its change may be on the list already.
+    const again = this.unsure();
     this.sending.set(true);
     try {
       const before = new Set((this.data()?.items ?? []).map((r) => r.id));
       const d = f.id
         ? await this.api.correct(f.id, { ...body, expected_version: f.version })
         : await this.api.add(this.id(), { ...body, client_uuid: f.key });
-      this.form.set(null);
-      this.unsure.set(false);
-      this.show.set('all');
-      this.typed.settled();
-      this.take(d, f.id || (d.items.find((r) => !before.has(r.id))?.id ?? ''));
-      this.toasts.success(f.id ? 'Saved. The entry is checked again.' : 'Added to the list. It counts once it is checked.');
+      this.saved(d, f.id || (d.items.find((r) => !before.has(r.id))?.id ?? ''), f.id ? 'corrected' : 'added');
     } catch (e) {
-      this.unsure.set(noAnswer(e));
+      const changed = e instanceof ApiError && e.code === 'VERSION_CONFLICT',
+        first = again && f.id && changed ? await this.firstPress(f.id, f.version, body) : 'other';
+      if (first === 'saved') return;
+      // The list couldn't be read again: still not known, so Send again stays.
+      this.unsure.set(noAnswer(e) || first === 'unread');
       if (e instanceof ApiError && e.code === 'CASUALTY_ALREADY_LISTED') {
         this.sameName.set(true);
         // Said yes under the same number with other details would be refused, so the next try is a request of its own.
@@ -668,16 +669,60 @@ export class DisasterCasualtiesPage {
       }
       this.problem.set(
         this.unsure()
-          ? 'No answer came back, so it isn’t sure this was saved. Press Send again: the same person isn’t added twice.'
-          : e instanceof ApiError && e.code === 'VERSION_CONFLICT'
-            ? 'A colleague changed this entry while your form was open. Nothing of yours is saved. Press Cancel to see what it says now, then correct it again.'
+          ? 'No answer came back, so it isn’t sure this was saved. Press Send again: ' +
+              (f.id ? 'your correction isn’t saved twice.' : 'the same person isn’t added twice.')
+          : changed
+            ? (again
+                ? 'This entry was changed after you opened it, and it doesn’t say what you typed.'
+                : 'A colleague changed this entry while your form was open. Nothing of yours is saved.') +
+              ' Press Cancel to see what it says now, then correct it again.'
             : describeError(e, LABELS),
       );
-      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') void this.load();
+      // Read again a moment ago when it was asked whether the first press had saved it.
+      if (changed && !(again && f.id)) void this.load();
       this.reveal();
     } finally {
       this.sending.set(false);
     }
+  }
+  /** The form closes, and the corner says whether the entry has to be checked now. */
+  private saved(d: Casualties, id: string, how: 'added' | 'corrected' | 'found') {
+    this.form.set(null);
+    this.unsure.set(false);
+    this.problem.set('');
+    this.show.set('all');
+    this.typed.settled();
+    this.take(d, id);
+    const now = d.items.find((r) => r.id === id)?.status;
+    this.toasts.success(
+      how === 'added'
+        ? 'Added to the list. It counts once it is checked.'
+        : how === 'found' && now === 'checked'
+          ? 'Saved, and a colleague checked it already. It counts now.'
+          : how === 'found' && now === 'returned'
+            ? 'Saved, and a colleague sent it back already. The entry says what to correct.'
+            : now === 'checked'
+              ? 'Nothing was different, so the entry stays checked.'
+              : 'Saved. The entry counts once it is checked.',
+    );
+  }
+  /**
+   * 29 Dec 2026: a correction whose answer was lost and that is sent again is refused as changed meanwhile. When the
+   * entry says exactly what was typed, it was this person's own first press that saved it. 'unread': the list couldn't be read
+   * again, or still shows the entry as it was opened, so nothing is said about it.
+   */
+  private async firstPress(id: string, opened: number, body: Partial<CasualtyFields>): Promise<'saved' | 'other' | 'unread'> {
+    await this.load();
+    const d = this.data(),
+      r = d?.items.find((x) => x.id === id);
+    if (!d || this.error() || (r && r.version <= opened)) return 'unread';
+    if (!r?.person) return 'other';
+    const now: Record<string, unknown> = { ...r.person, kind: r.kind, barangay_id: r.barangay_id };
+    // The server keeps the papers sorted; the form has them in the order they were ticked.
+    const plain = (v: unknown) => JSON.stringify(Array.isArray(v) ? [...v].sort() : (v ?? null));
+    if (!Object.entries(body).every(([k, v]) => k === 'same_name_ok' || plain(now[k]) === plain(v))) return 'other';
+    this.saved(d, id, 'found');
+    return 'saved';
   }
   private reveal() {
     revealAlert(this.host, this.injector);

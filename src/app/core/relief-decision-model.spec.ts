@@ -254,6 +254,103 @@ describe('assigned manual relief decision boundaries', () => {
     expect(m.original()?.intake_version).toBe(5);
     expect(api.decide).toHaveBeenCalledTimes(1);
   });
+  /** 30 Dec 2026: a decision that never reached the server stayed unconfirmed for good, and nobody else could be decided. */
+  it('lets go of a decision the server doesn’t know once the request is read again; no answer or a failed read keeps it', async () => {
+    const c = context(),
+      { m, api, rows } = fixture(c);
+    api.decide.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+    await m.initialize(actor.person_id, c.intake.id);
+    expect(await m.decide('approve', fields(c))).toBe(false);
+    api.decisionOriginal.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+    expect(await m.recover()).toBe(false);
+    expect([m.pending()?.kind, rows.size, m.locked()]).toEqual(['approve', 1, true]);
+    api.decisionOriginal.mockRejectedValue(new ApiError(404, 'DECISION_COMMAND_UNRESOLVED', 'Unresolved'));
+    api.decision.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+    expect(await m.recover()).toBe(false);
+    expect([m.pending()?.kind, rows.size, m.locked()]).toEqual(['approve', 1, true]);
+    expect(m.error()).not.toContain('not saved');
+    expect(await m.recover()).toBe(false);
+    expect([m.pending(), rows.size, m.locked()]).toEqual([null, 0, false]);
+    expect(m.error()).toBe('It was not saved. You can do it again.');
+    // Done again, it is a request of its own.
+    api.decide.mockImplementation(async (_, b) => outcome(c, b));
+    expect(await m.decide('approve', fields(c))).toBe(true);
+    expect(api.decide.mock.calls[1][1].client_uuid).not.toBe(api.decide.mock.calls[0][1].client_uuid);
+  });
+  it('a decision that comes in while the request is read again counts as saved (30 Dec 2026)', async () => {
+    const c = context(),
+      { m, api } = fixture(c);
+    let saved: DecisionOutcomeR2;
+    api.decide.mockImplementation(async (_, b) => {
+      saved = outcome(c, b);
+      throw new ApiError(0, 'NETWORK', 'Network error');
+    });
+    await m.initialize(actor.person_id, c.intake.id);
+    await m.decide('approve', fields(c));
+    api.decisionOriginal
+      .mockRejectedValueOnce(new ApiError(404, 'DECISION_COMMAND_UNRESOLVED', 'Unresolved'))
+      .mockResolvedValueOnce(saved!);
+    expect(await m.recover()).toBe(true);
+    expect(m.pending()).toBeNull();
+    expect(m.context()?.manual_decision?.kind).toBe('approve');
+    expect(m.error()).toBe('');
+  });
+  /** 30 Dec 2026: today's decision was compared with the one that was sent, so the check failed every time after a change. */
+  it('still confirms a saved decision when another one stands there today: a refused make-up pack, an appealed decline', async () => {
+    const c = context(),
+      { m, api, rows } = fixture(c);
+    let saved: DecisionOutcomeR2;
+    api.decide.mockImplementation(async (_, b) => {
+      saved = outcome(c, b);
+      throw new ApiError(0, 'NETWORK', 'Network error');
+    });
+    await m.initialize(actor.person_id, c.intake.id);
+    expect(await m.decide('approve', fields(c))).toBe(false);
+    // The second approver refused the pack: the same decision, now declined by somebody else.
+    const now = saved!.current;
+    now.intake.stage = 'declined';
+    now.intake.version = 6;
+    now.operation.version = 3;
+    now.manual_decision = {
+      ...now.manual_decision!,
+      version: 2,
+      kind: 'decline',
+      actor: { user_id: id(90), person_id: 'second-approver' },
+      line: null,
+      claim: null,
+      citizen_reason: 'SYNTHETIC safe reason',
+    };
+    api.decisionOriginal.mockResolvedValue(saved!);
+    expect(await m.recover()).toBe(true);
+    expect([m.pending(), rows.size, m.locked(), m.error()]).toEqual([null, 0, false, '']);
+    expect(m.context()?.manual_decision?.kind).toBe('decline');
+    expect(api.decide).toHaveBeenCalledTimes(1);
+  });
+  it('a decision that never arrived says so when a colleague decided first, or nothing waits any more (30 Dec 2026)', async () => {
+    const c = context(),
+      closed = (stage: 'approved' | 'cancelled', b: Decide) => {
+        const now = outcome(c, b).current;
+        now.intake.stage = stage;
+        if (stage === 'cancelled') now.manual_decision = null;
+        else now.manual_decision!.actor = { user_id: id(91), person_id: 'colleague' };
+        return now;
+      };
+    for (const [stage, text] of [
+      ['approved', 'This request was decided meanwhile, so your decision was not saved. The saved one is shown in step 4.'],
+      ['cancelled', 'This request no longer waits for a decision, so yours was not saved.'],
+    ] as const) {
+      const { m, api, rows } = fixture(c);
+      api.decide.mockRejectedValue(new ApiError(0, 'NETWORK', 'Network error'));
+      await m.initialize(actor.person_id, c.intake.id);
+      await m.decide('approve', fields(c));
+      api.decisionOriginal.mockRejectedValue(new ApiError(404, 'DECISION_COMMAND_UNRESOLVED', 'Unresolved'));
+      api.decision.mockResolvedValue(closed(stage, api.decide.mock.calls[0][1]));
+      expect(await m.recover()).toBe(false);
+      expect([m.pending(), rows.size]).toEqual([null, 0]);
+      expect(m.error()).toBe(text);
+      expect(m.context()?.intake.stage).toBe(stage);
+    }
+  });
   it('blocks a decision until the earlier mapping original is resolved', async () => {
     const c = context(),
       { m, api, rows } = fixture(c);

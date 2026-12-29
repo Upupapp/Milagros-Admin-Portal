@@ -13,6 +13,7 @@ import type { CoverageEditorIntent } from '../relief-coverage-editor';
 import { ReliefSteps } from '../relief-steps';
 import { ReliefTabs } from './relief-kit';
 import { ReliefRefused } from './relief-step-record';
+import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 @Component({
   selector: 'app-live-relief-coverage',
@@ -27,13 +28,14 @@ import { Icon } from '../../core/ui';
 @if(model.blockingMapping();as mapping){<section class="card stack"><h2>An earlier program choice is not confirmed yet</h2><p>Check it before you save anything on this page.</p><a routerLink="/sakuna/relief-and-logistics/mapping-recovery">Check the earlier program choice</a></section>}
 @if(model.storageError()){<p role="alert">This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.</p>}
 @if(model.blockingDecision();as pending){<section class="card stack"><h2>Another step on this request is not confirmed yet</h2><p>Check it before you save anything else here.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'decision']">Open the decision</a></section>}
-@if(model.pending();as pending){@if(pendingElsewhere()){<section class="card stack"><h2>Another past relief check is not confirmed yet</h2><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'coverage']">Open that request</a></section>}@else if(!model.context()){<section class="card stack"><h2>We could not confirm your last save</h2><p>Check whether it was saved before doing anything else.</p><details><summary>Reference for support</summary><code>{{pending.uuid}}</code></details><button type="button" class="btn" [disabled]="model.busy()" (click)="model.recover()">Check if it was saved</button></section>}}
+@if(model.pending();as pending){@if(pendingElsewhere()){<section class="card stack"><h2>Another past relief check is not confirmed yet</h2><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'coverage']">Open that request</a></section>}@else if(!model.context()){<section class="card stack"><h2>We could not confirm your last save</h2><p>Check whether it was saved before doing anything else.</p><details><summary>Reference for support</summary><code>{{pending.uuid}}</code></details><button type="button" class="btn" [disabled]="model.busy()" (click)="dispatch({kind:'recover'})">Check if it was saved</button></section>}}
 @if(model.context();as context){<app-relief-coverage-editor [context]="context" [embedded]="embedded()" [sources]="model.sources()" [entries]="model.entries()" [sourcesComplete]="model.sourcesComplete()" [entriesComplete]="model.entriesComplete()" [busy]="model.busy()" [blocked]="model.storageError()||!!model.blockingMapping()||!!model.blockingDecision()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [error]="model.error()" [savedRef]="model.original()?.client_uuid??null" [systemRelief]="systemRelief()" [autoConfirm]="autoConfirm()" (action)="dispatch($event)"/>}
 
 }`,
   styleUrl: '../relief-rule-editor.css',
 })
 export class ReliefCoveragePage {
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private readonly config = inject(API_CONFIG);
   private readonly route = inject(ActivatedRoute);
@@ -141,10 +143,15 @@ export class ReliefCoveragePage {
       case 'entries':
         await this.model.nextEntries();
         return;
-      case 'recover':
-        await this.model.recover();
-        if (this.model.original()) this.changed.emit();
+      case 'recover': {
+        const saved = (await this.model.recover()) ? this.model.context() : null;
+        // Not known yet, or it was not saved: the message above says so, and what was typed stays.
+        if (!saved) return;
+        this.editor?.acknowledgeRecorded(saved);
+        this.toasts.success('It was saved. Nothing was saved twice.');
+        this.changed.emit();
         return;
+      }
       case 'compare':
       case 'refresh':
         this.refresh();
@@ -155,6 +162,14 @@ export class ReliefCoveragePage {
     }
     const context = this.model.context();
     if (ok && context) this.editor?.acknowledgeRecorded(context);
+    if (ok)
+      this.toasts.success(
+        intent.kind === 'review'
+          ? 'Past relief checked. Next: approve or decline.'
+          : intent.kind === 'add_entry'
+            ? 'Past relief added to the list.'
+            : 'Past relief corrected.',
+      );
     if (ok && intent.kind === 'review') {
       if (intent.fields.result === 'confirmed_no_records') this.foundNone.emit();
       this.changed.emit();

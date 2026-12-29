@@ -19,7 +19,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { Toasts } from '../../core/toast';
 import { ReliefCoverageApi } from '../../core/relief-coverage-api';
-import { ReliefDecisionModel } from '../../core/relief-decision-model';
+import { ReliefDecisionModel, decisionOpen } from '../../core/relief-decision-model';
 import { ReliefDecisionEditor } from '../relief-decision-editor';
 import type { DecisionEditorIntent } from '../relief-decision-editor';
 import { revealAlert } from '../reveal-alert';
@@ -53,7 +53,7 @@ export function offListError(e: unknown): string {
 @if(model.blockingMapping();as mapping){<section class="card stack"><h2>An earlier program choice is not confirmed yet</h2><p>Check it before you save anything on this page.</p><a routerLink="/sakuna/relief-and-logistics/mapping-recovery">Check the earlier program choice</a></section>}
 @if(model.storageError()){<p role="alert">This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.</p>}
 @if(model.blockingCoverage();as pending){<section class="card stack"><h2>Another step on this request is not confirmed yet</h2><p>Check it before you save anything else here.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'coverage']">Open Past relief</a></section>}
-@if(model.pending();as pending){@if(pendingElsewhere()){<section class="card stack"><h2>Another decision is not confirmed yet</h2><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'decision']">Open that request</a></section>}@else if(!model.context()){<section class="card stack"><h2>We could not confirm your last decision</h2><p>Check whether it was saved before doing anything else.</p><details><summary>Reference for support</summary><code>{{pending.uuid}}</code></details><button type="button" class="btn" [disabled]="model.busy()" (click)="model.recover()">Check if it was saved</button></section>}}
+@if(model.pending();as pending){@if(pendingElsewhere()){<section class="card stack"><h2>Another decision is not confirmed yet</h2><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'decision']">Open that request</a></section>}@else if(!model.context()){<section class="card stack"><h2>We could not confirm your last decision</h2><p>Check whether it was saved before doing anything else.</p><details><summary>Reference for support</summary><code>{{pending.uuid}}</code></details><button type="button" class="btn" [disabled]="model.busy()" (click)="dispatch({kind:'recover'})">Check if it was saved</button></section>}}
 @if(model.context();as context){<app-relief-decision-editor [context]="context" [embedded]="embedded()" [waitsUntil]="waitsUntil()" [noteAllowed]="canNote()" [busy]="model.busy() || acting()" [blocked]="model.storageError()||!!model.blockingMapping()||!!model.blockingCoverage()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [error]="model.error()" [savedRef]="model.original()?.client_uuid??null" [makeUpApprover]="canApproveMakeUp()" (action)="dispatch($event)"/>}
 
 }`,
@@ -144,6 +144,7 @@ export class ReliefDecisionPage {
         expected_intake_version: c.intake.version,
         note: null,
       });
+      this.toasts.success('Put on the waiting list. It comes back to To review by itself.');
       await this.model.refresh();
       this.changed.emit();
     } catch (e) {
@@ -195,6 +196,7 @@ export class ReliefDecisionPage {
         approve,
         reason,
       });
+      this.toasts.success(approve ? 'Make-up pack approved. It can be handed out next.' : 'Make-up pack refused.');
       await this.model.refresh();
       this.changed.emit();
     } catch (e) {
@@ -238,10 +240,22 @@ export class ReliefDecisionPage {
       case 'make-up-refuse':
         await this.makeUp(false, intent.reason);
         return;
-      case 'recover':
-        await this.model.recover();
-        if (this.model.original()) this.changed.emit();
+      case 'recover': {
+        const saved = await this.model.recover(),
+          now = this.model.context();
+        if (saved && now) {
+          this.editor?.acknowledgeRecorded(now);
+          this.toasts.success('It was saved. Nothing was saved twice.');
+          this.changed.emit();
+        } else if (now && !this.model.pending() && !decisionOpen(now)) {
+          // Someone else was first: the step closes, so the corner says it (30 Dec 2026).
+          this.toasts.info(this.model.error());
+          this.changed.emit();
+        }
+        // Not known yet, or it was not saved: the message above says so, and what was typed stays.
+        else revealAlert(this.host, this.injector);
         return;
+      }
       case 'compare':
       case 'refresh':
         this.refresh();
@@ -250,6 +264,14 @@ export class ReliefDecisionPage {
     const context = this.model.context();
     if (ok && context) {
       this.editor?.acknowledgeRecorded(context);
+      const d = context.manual_decision;
+      this.toasts.success(
+        intent.kind === 'decline'
+          ? 'Relief declined.'
+          : d?.kind === 'approve' && !!d.make_up && !d.make_up.approval
+            ? 'Make-up pack sent for a second approval. Someone else approves it next.'
+            : 'Relief approved. Next: scan the family’s relief QR on hand-out day.',
+      );
       this.changed.emit();
     } else revealAlert(this.host, this.injector);
   }

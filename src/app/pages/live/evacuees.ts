@@ -1279,14 +1279,19 @@ export class LiveEvacuees {
       );
       if (g !== this.generation) return;
       this.clearPending();
-      if (!saved) this.notice.set('It was not saved. Enter it again, then save.');
-      else if ('member_ids' in saved) {
+      if (!saved) {
+        this.notice.set('It was not saved. Enter it again, then save.');
+        this.toasts.info(this.notice());
+      } else if ('member_ids' in saved) {
         this.applyPreparation(saved);
         this.notice.set('Found what was saved. Nothing was saved again.');
-      } else
+        this.toasts.success('It was saved. Nothing was saved twice.');
+      } else {
         this.notice.set(
           `The plan was saved on ${this.when(saved.created_at)}, but it can’t be opened from here. If you still need it, enter it again and save.`,
         );
+        this.toasts.info(this.notice());
+      }
     });
   }
   /**
@@ -1345,6 +1350,7 @@ export class LiveEvacuees {
         // It never arrived (review of 25 Dec 2026, no. 1). What was typed stays, on the version it was typed on.
         this.clearPending();
         this.notice.set('It was not saved. Check the details, then save it again.');
+        this.toasts.info(this.notice());
         return;
       }
       const receipt = answer.saved;
@@ -1380,6 +1386,7 @@ export class LiveEvacuees {
         }
       }
       this.notice.set('Found what was saved. Nothing was saved again.');
+      this.toasts.success('It was saved. Nothing was saved twice.');
     });
   }
   compare() {

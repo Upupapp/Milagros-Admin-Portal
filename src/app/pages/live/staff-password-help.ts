@@ -1,9 +1,10 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { ApiError, describeError } from '../../core/api-client';
 import { dateTime } from '../../core/dates';
 import { noAnswer } from '../../core/lost-answer';
 import { StaffPassword } from '../../core/staff-password';
 import type { StaffAccount } from '../../core/staff-accounts';
+import { Toasts } from '../../core/toast';
 import { ConfirmDialog } from './live-bits';
 
 /**
@@ -50,6 +51,7 @@ import { ConfirmDialog } from './live-bits';
 export class StaffPasswordHelp {
   readonly user = input.required<StaffAccount>();
   private readonly passwords = inject(StaffPassword);
+  private readonly toasts = inject(Toasts);
   protected readonly can = computed(() => ({ reset: this.passwords.reset(), link: this.passwords.link() }));
   protected readonly name = computed(() => this.user().name);
   protected readonly email = computed(() => this.user().email);
@@ -71,6 +73,7 @@ export class StaffPasswordHelp {
   protected readonly when = dateTime;
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.gone = true));
     this.read();
     // Another person in the same panel: nothing of the one before stays, least of all their password.
     effect(() => {
@@ -90,15 +93,33 @@ export class StaffPasswordHelp {
   protected link() {
     return this.run(async (id) => {
       const r = await this.passwords.sendLink(id);
-      this.said.set(`Link sent to ${r.sent_to}. It works until ${dateTime(r.expires_at)}.`);
+      const text = `Link sent to ${r.sent_to}. It works until ${dateTime(r.expires_at)}.`;
+      // 29 Dec 2026: with another person open by now, only the corner says it; it names whose link it is.
+      if (this.here(id)) this.said.set(text);
+      this.toasts.success(text);
     });
   }
   protected oneTime() {
-    return this.run(async (id) => this.given.set(await this.passwords.oneTime(id)));
+    return this.run(async (id) => {
+      const name = this.user().name,
+        given = await this.passwords.oneTime(id);
+      if (this.here(id)) {
+        this.given.set(given);
+        this.toasts.success(`One-time password made for ${name}. Read it out to them now: it isn’t shown again.`);
+      } else
+        this.toasts.info(
+          `A one-time password was made for ${name}, but ${this.gone ? 'this was closed before you could read it' : 'you opened someone else'}. Open ${name} again and make a new one.`,
+        );
+    });
   }
-  private async run(act: (id: string) => Promise<void>) {
+  /** Set when this part of the page was closed: what comes back then is said in the corner only. */
+  private gone = false;
+  private here(id: string) {
+    return !this.gone && this.user().id === id;
+  }
+  private async run(act: (id: string) => Promise<unknown>) {
     if (this.busy()) return;
-    const id = this.user().id;
+    const { id, name } = this.user();
     this.busy.set(true);
     this.problem.set('');
     this.said.set('');
@@ -106,12 +127,12 @@ export class StaffPasswordHelp {
       await act(id);
       if (this.user().id !== id) this.given.set(null);
     } catch (e) {
-      if (this.user().id === id)
-        this.problem.set(
-          noAnswer(e) && !(e instanceof ApiError && e.status === 501)
-            ? 'No answer came back. Try again: a newer link or password always replaces the one before.'
-            : describeError(e),
-        );
+      const why =
+        noAnswer(e) && !(e instanceof ApiError && e.status === 501)
+          ? 'No answer came back. Try again: a newer link or password always replaces the one before.'
+          : describeError(e);
+      if (this.here(id)) this.problem.set(why);
+      else this.toasts.error(`For ${name}: ${why}`);
     } finally {
       this.busy.set(false);
       this.ask.set(false);

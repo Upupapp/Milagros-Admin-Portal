@@ -19,6 +19,7 @@ import { Pager, pageOf } from '../pager';
 import { AsOf } from './live-bits';
 import { RELIEF_STYLES, ReliefRulePending, ReliefTabs } from './relief-kit';
 import { ReliefUnfinished, unfinishedRows } from './relief-unfinished-note';
+import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { revealRefusals } from '../reveal-alert';
 
@@ -324,7 +325,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                         @if (c.draft && !c.closed_at && mayStart()) {
                           <a class="btn small" [routerLink]="'/sakuna/relief-and-logistics/next-round'" [queryParams]="{ draft: c.id }">Finish and start</a>
                         } @else if (isOpen(c) && catalogue()) {
-                          <button type="button" class="btn small" [disabled]="busy()" (click)="startClose(c)">Close operation</button>
+                          <button type="button" class="btn small" [disabled]="busy()" (click)="startClose(c)">{{ c.draft ? 'Put the draft away' : 'Close operation' }}</button>
                         } @else if (archiveOn() && catalogue() && c.archived_at) {
                           <button type="button" class="btn small" [disabled]="busy()" (click)="archive(c, false)">Bring back</button>
                         } @else if (archiveOn() && catalogue() && (c.closed_at || !c.active)) {
@@ -352,9 +353,12 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
       </section>
       @if (closing(); as c) {
         <section class="rcard" aria-labelledby="close-h" (keydown.escape)="escapeClose($event)">
-          <h2 id="close-h" tabindex="-1">Close {{ c.name }}</h2>
+          <h2 id="close-h" tabindex="-1">{{ c.draft ? 'Put the draft ' + c.name + ' away' : 'Close ' + c.name }}</h2>
           @if (impact(); as n) {
             <ul class="facts">
+              @if (c.draft && !n.approved && !n.under_review && !n.waiting && !n.programs.length) {
+                <li>It was never started, so no family is waiting for it.</li>
+              } @else {
               <!-- Walkthrough (23 Dec 2026): when nobody is affected, say so instead of "0 approved, … their packs stay valid". -->
               @if (n.approved) {
                 <li><b>{{ n.approved }}</b> approved, not collected yet: their packs stay valid until they are handed out.</li>
@@ -374,6 +378,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                   @if (mayStart()) { <a class="rlink" routerLink="/sakuna/relief-and-logistics/next-round" [queryParams]="newQuery(c)">Start a new operation</a> }</li>
               } @else {
                 <li>No program gives relief in it now.</li>
+              }
               }
             </ul>
             <!-- Matrix S S7.11 (25 Dec 2026): closing an operation while a program's move into or out of it is unfinished left
@@ -420,8 +425,8 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
           @if (cardNote(); as note) {
             <p class="rnote warn" role="status">{{ note }} <button type="button" class="rlink" (click)="readCard()">Try again</button></p>
           }
-          <label class="rfield"><span>Why are you closing it?<span class="req" aria-hidden="true">*</span></span>
-            <textarea rows="2" maxlength="2000" aria-required="true" [ngModel]="reason()" (ngModelChange)="reason.set($event)" placeholder="For example: the flood response has ended"></textarea>
+          <label class="rfield"><span>{{ c.draft ? 'Why are you putting it away?' : 'Why are you closing it?' }}<span class="req" aria-hidden="true">*</span></span>
+            <textarea rows="2" maxlength="2000" aria-required="true" [ngModel]="reason()" (ngModelChange)="reason.set($event)" [placeholder]="c.draft ? 'For example: it was made by mistake' : 'For example: the flood response has ended'"></textarea>
           </label>
           <!-- 26 Dec 2026: a request that came in while this card was open is never shut out without a word. -->
           @if (closeStop(); as why) {
@@ -429,10 +434,10 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
           }
           <div class="wrap">
             <!-- Review run 3 (19 Dec 2026): closing can't be undone, so it is the danger button, not the green one. -->
-            <button type="button" class="btn danger solid" [disabled]="busy() || !reason().trim() || !impact() || mustDecide()" (click)="close()">{{ step() === 'look' ? 'Checking the requests…' : step() === 'send' ? 'Closing…' : 'Close operation' }}</button>
-            <button type="button" class="btn" [disabled]="busy() && step() !== 'look'" (click)="cancel()">Keep it open</button>
+            <button type="button" class="btn danger solid" [disabled]="busy() || !reason().trim() || !impact() || mustDecide()" (click)="close()">{{ step() === 'look' ? 'Checking the requests…' : step() === 'send' ? (c.draft ? 'Putting it away…' : 'Closing…') : c.draft ? 'Put the draft away' : 'Close operation' }}</button>
+            <button type="button" class="btn" [disabled]="busy() && step() !== 'look'" (click)="cancel()">{{ c.draft ? 'Keep the draft' : 'Keep it open' }}</button>
             @if (impact() && !busy() && !mustDecide() && !reason().trim()) {
-              <span class="rhint">Fill in why you are closing it.</span>
+              <span class="rhint">{{ c.draft ? 'Fill in why you are putting it away.' : 'Fill in why you are closing it.' }}</span>
             }
           </div>
         </section>
@@ -464,6 +469,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
   ],
 })
 export class ReliefOperationsPage {
+  private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   private readonly config = inject(API_CONFIG);
   private readonly api = inject(ReliefApi);
@@ -712,6 +718,7 @@ export class ReliefOperationsPage {
       this.rows.update((all) => all?.map((x) => (x.id === saved.id ? saved : x)) ?? all);
       this.page.set(Math.min(this.page(), Math.max(0, Math.ceil(this.listed().length / 10) - 1)));
       this.done.set(archive ? `${c.name} is archived. It is under Archived.` : `${c.name} is back with the current operations.`);
+      this.toasts.success(this.done());
       // A Refresh asked for before this was saved would put the old state back: the list is asked for again instead.
       if (this.reading()) void this.load();
     } catch (e) {
@@ -1051,6 +1058,10 @@ export class ReliefOperationsPage {
       await this.api.closeCycle(c.id, { client_uuid: crypto.randomUUID(), expected_version: c.version, reason: this.reason().trim() });
       this.closing.set(null);
       this.typed.settled();
+      // 29 Dec 2026: a draft that is put away was never open, so it has no closing report.
+      this.toasts.success(
+        c.draft ? `The draft ${c.name} is put away. It was never started.` : `${c.name} is closed. Its closing report is ready.`,
+      );
       // DR-48 (24 Dec 2026): closing gives the operation's closing report, on its own page.
       const opened = await this.router
         .navigate(['/sakuna/relief-and-logistics/operations', c.id], { fragment: 'op-report' })

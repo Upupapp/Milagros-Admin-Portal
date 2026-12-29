@@ -19,6 +19,7 @@ import { CurrentRound, canStartRound, getsByOperation } from '../../core/relief-
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { ReliefListsApi } from '../../core/relief-lists-api';
 import { DisastersApi, canReadDisasters } from '../../core/disasters-api';
+import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
 import { NotHere } from '../not-here';
@@ -361,6 +362,7 @@ import { printSheet } from '../../core/print';
   ],
 })
 export class ReliefOperationDetailPage {
+  private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   private readonly config = inject(API_CONFIG);
   private readonly api = inject(ReliefApi);
@@ -566,6 +568,7 @@ export class ReliefOperationDetailPage {
     this.plan.set(null);
     this.planPage.set(0);
     this.planDone.set(c.sites?.length ? 'The plan is saved.' : 'Saved without a plan: staff choose the warehouse on hand-out day.');
+    this.toasts.success(this.planDone());
     this.closePlan();
   }
   /** Someone else changed the operation meanwhile: it is read again, and its plan opens as it is now. */
@@ -772,6 +775,7 @@ export class ReliefOperationDetailPage {
           ? 'Archived. It is kept for the records, under Archived on Operations.'
           : 'Brought back. It is with the current operations again.',
       );
+      this.toasts.success(c.name + (archive ? ' is archived.' : ' is back with the current operations.'));
     } catch (e) {
       this.error.set(archiveError(e) ?? describeError(e));
     } finally {

@@ -17,6 +17,7 @@ import {
 } from '../../core/coordination-api';
 import { tabByKey } from '../../core/nav';
 import { isConflict } from '../../core/services-api';
+import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { localPhone } from '../../core/phone';
 import { printSheet } from '../../core/print';
@@ -323,6 +324,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
   `,
 })
 export class SakunaHotlinesBoard {
+  private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   private readonly api = inject(CoordinationApi);
   private readonly client = inject(ApiClient);
@@ -648,6 +650,7 @@ export class SakunaHotlinesBoard {
       const done = await run();
       await this.load();
       this.notice.set(done);
+      this.toasts.success(done);
     } catch (e) {
       if (isConflict(e)) {
         this.askingWhy.set('');

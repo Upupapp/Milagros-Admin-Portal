@@ -1301,12 +1301,29 @@ describe('center readiness summary and tabs', () => {
       /^Earlier request for changes, answered by newer details/,
     );
     expect(readinessDecisionLine({ material_version: 1, decision: null })).toBe('');
-    expect(readinessDoneCopy('material', 'draft')).toContain('Draft saved');
-    expect(readinessDoneCopy('submit', 'submitted')).toBe(
-      'Sent for approval. The approver chosen for this center decides it next. If none is chosen yet, the Super Admin chooses one on the center’s page.',
+    const now = (state: string, more: object = {}, approve = false) =>
+      ({
+        actor: { user_id: 'u1', person_id: 'p1' },
+        capabilities: { approve },
+        declaration: { state, submission: { preparer_user_id: 'u1', preparer_person_id: 'p1' }, decision: null, ...more },
+      }) as unknown as RView;
+    const said = (kind: 'material' | 'submit' | 'decision', v: RView, decision_id: string | null = null) =>
+      readinessDoneCopy({ kind, decision_id }, v);
+    expect(said('material', now('draft'))).toContain('Draft saved');
+    expect(said('submit', now('submitted'))).toBe(
+      'Readiness sent for approval. The center’s approver decides it next. If none is chosen yet, the Super Admin chooses one.',
     );
-    expect(readinessDoneCopy('decision', 'approved')).toBe('Readiness approved.');
-    expect(readinessDoneCopy('decision', 'changes_requested')).toBe('Changes requested.');
+    // 30 Dec 2026: the approver who sends it can't decide it; and a save looked up later goes by what the center says by then.
+    expect(said('submit', now('submitted', {}, true))).toContain('You sent this, so another approver decides it.');
+    expect(said('submit', now('approved'))).toBe('Readiness was sent for approval.');
+    expect(said('material', now('submitted'))).toBe('Readiness details saved.');
+    expect(said('decision', now('approved', { decision: { id: 'd1', kind: 'approved' } }), 'd1')).toBe('Readiness approved.');
+    expect(said('decision', now('changes_requested', { decision: { id: 'd1', kind: 'changes_requested' } }))).toBe(
+      'Changes asked. The center’s manager corrects the readiness and sends it again.',
+    );
+    expect(said('decision', now('approved', { decision: { id: 'd2', kind: 'approved' } }), 'd1')).toBe(
+      'Your decision on the readiness is saved.',
+    );
   });
 });
 

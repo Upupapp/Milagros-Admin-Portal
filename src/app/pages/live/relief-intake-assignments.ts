@@ -14,6 +14,7 @@ import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { openablePrograms, readProgramRules } from '../../core/relief-program-summary';
 import { opensRelief, roleName, scopeShort } from '../../core/staff-accounts';
 import { typedWork } from '../../core/typed-work';
+import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { AsOf, ListState } from './live-bits';
@@ -102,6 +103,7 @@ const LOST = "We don't know if it was saved: the connection dropped. Check again
   `,
 })
 export class ReliefIntakeAssignmentsPage {
+  private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   private readonly http = inject(ApiClient);
   private readonly api = inject(ReliefIntakeAssignmentApi);
@@ -484,5 +486,6 @@ export class ReliefIntakeAssignmentsPage {
           ? 'Saved. They review the relief requests for ' + listed(names) + '.'
           : 'Saved. They review no relief requests now.',
     );
+    this.toasts.success(this.done());
   }
 }

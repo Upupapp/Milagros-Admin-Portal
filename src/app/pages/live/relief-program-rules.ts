@@ -11,6 +11,7 @@ import { ruleDraftToForm } from '../../core/relief-rule-form';
 import { typedWork } from '../../core/typed-work';
 import { ReliefRuleEditor } from '../relief-rule-editor';
 import type { RuleEditorIntent } from '../relief-rule-editor';
+import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { SavedCard } from '../saved-card';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
@@ -65,7 +66,7 @@ import { NotHere } from '../not-here';
           <h2>We could not confirm your last allowance change</h2>
           <p>Check whether it went through before changing anything else. Checking does not repeat it.</p>
           <details><summary>Reference for support</summary><code class="rmono">{{ model.pending()!.uuid }}</code></details>
-          <div class="racts"><button type="button" class="btn" [disabled]="model.busy()" (click)="model.recover()">Check if it was saved</button></div>
+          <div class="racts"><button type="button" class="btn" [disabled]="model.busy()" (click)="dispatch({ kind: 'recover' })">Check if it was saved</button></div>
         </section>
       }
       @if (view(); as context) {
@@ -111,6 +112,7 @@ import { NotHere } from '../not-here';
   styles: [RELIEF_STYLES],
 })
 export class ReliefProgramRulesPage {
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private readonly config = inject(API_CONFIG);
   private readonly route = inject(ActivatedRoute);
@@ -192,14 +194,17 @@ export class ReliefProgramRulesPage {
         if (await this.model.save(ruleDraftToForm(intent.draft), intent.expected_version, intent.expected_material_version)) {
           const view = this.view();
           if (view) this.editor?.acknowledgeSave(view);
+          this.toasts.success('Allowance changes saved. Publish them to use them.');
         }
         break;
       }
       case 'publish':
-        await this.model.publish(intent.expected_version, intent.expected_material_version, intent.reviewed_material_hash);
+        if (await this.model.publish(intent.expected_version, intent.expected_material_version, intent.reviewed_material_hash))
+          this.toasts.success('Allowance published. Requests reviewed from now on follow it.');
         break;
       case 'revoke':
-        await this.model.revoke(intent.reason, intent.expected_version);
+        if (await this.model.revoke(intent.reason, intent.expected_version))
+          this.toasts.success('Allowance stopped. No request for this program can be approved until a new one is published.');
         this.impact.set(null);
         break;
       case 'impact':
@@ -213,7 +218,14 @@ export class ReliefProgramRulesPage {
         }
         break;
       case 'recover':
-        await this.model.recover();
+        if (await this.model.recover()) {
+          // Only a saved draft is what the form holds. After a stop the form reads the allowance anew, with its reason taken
+          // out: before, leaving asked about changes that "aren't saved" (30 Dec 2026).
+          const view = this.view();
+          if (view && this.model.original()?.kind === 'save_draft') this.editor?.acknowledgeSave(view);
+          this.impact.set(null);
+          this.toasts.success('It was saved. Nothing was saved twice.');
+        }
         break;
       case 'compare':
       case 'refresh':

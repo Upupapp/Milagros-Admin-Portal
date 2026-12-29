@@ -1,7 +1,43 @@
-import { approvalCounts, factsInForce, type RBasis, type RCounter, type RFact, type RPerson, type RView } from './centre-readiness-api';
+import {
+  approvalCounts,
+  factsInForce,
+  sentByThisPerson,
+  type RBasis,
+  type RCounter,
+  type RFact,
+  type RPerson,
+  type RReceipt,
+  type RView,
+} from './centre-readiness-api';
 import { serverCopy } from './error-copy';
 import { num } from './money';
 
+/** The corner message after readiness was decided, the same on its own page and on the center's page. */
+export const READINESS_TOLD = {
+  approved: 'Readiness approved.',
+  changes: 'Changes asked. The center’s manager corrects the readiness and sends it again.',
+} as const;
+/**
+ * The corner message after readiness was saved, sent or decided, by what the center says now (30 Dec 2026). A save whose
+ * answer got lost is looked up later, when a colleague may have gone on with it; and an approver who sends it can't decide it.
+ */
+export function readinessTold(kind: RReceipt['kind'], current: RView, decisionId: string | null = null): string {
+  const d = current.declaration;
+  switch (kind) {
+    case 'material':
+      return d?.state === 'draft' ? 'Readiness draft saved. It isn’t sent for approval yet.' : 'Readiness details saved.';
+    case 'submit':
+      if (d?.state !== 'submitted') return 'Readiness was sent for approval.';
+      return current.capabilities.approve && sentByThisPerson(current)
+        ? 'Readiness sent for approval. You sent this, so another approver decides it. ' + ONLY_APPROVER_NOTE
+        : 'Readiness sent for approval. The center’s approver decides it next. If none is chosen yet, the Super Admin chooses one.';
+    case 'decision':
+      if (!d?.decision || (decisionId && d.decision.id !== decisionId)) return 'Your decision on the readiness is saved.';
+      return READINESS_TOLD[d.decision.kind === 'approved' ? 'approved' : 'changes'];
+    default:
+      return 'Saved.';
+  }
+}
 /** Staff copy only. Wire values and authority decisions stay unchanged. */
 const states: Record<string, string> = {
   draft: 'Draft',

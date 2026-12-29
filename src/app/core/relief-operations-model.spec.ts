@@ -608,13 +608,44 @@ describe('normal relief rule and mapping command boundaries', () => {
     });
     expect(m.context()!.mapping!.cycle.id).toBe(id(30));
   });
-  it('keeps a mapping pending after unresolved original404 and clears private context on recovery denial', async () => {
+  /** 30 Dec 2026: one that never reached the server stayed unconfirmed for good. */
+  it('lets go of a choice, and of an allowance change, that the server doesn’t know once it is read again', async () => {
+    const c = operation(),
+      api = operationApi(c),
+      s = storage(),
+      m = new ReliefOperationModel(api, s, 'synthetic-api');
+    api.map.mockRejectedValue(new ApiError(0, 'NETWORK', 'Network error'));
+    api.mappingOriginal.mockRejectedValue(new ApiError(404, 'MAPPING_COMMAND_UNRESOLVED', 'Unknown'));
+    await m.initialize('sa', c.intake.id);
+    await m.map(selection, 4);
+    api.operation.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+    expect(await m.recover()).toBe(false);
+    expect([!!m.pending(), s.values.size, m.locked()]).toEqual([true, 1, true]);
+    expect(await m.recover()).toBe(false);
+    expect([m.pending(), s.values.size, m.locked(), m.error()]).toEqual([null, 0, false, 'It was not saved. You can do it again.']);
+    const r = rules(),
+      ruled = ruleApi(r),
+      t = storage(),
+      n = new ReliefRuleModel(ruled, t, 'synthetic-api');
+    ruled.saveRule.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+    ruled.ruleOriginal.mockRejectedValue(new ApiError(404, 'RULE_COMMAND_UNRESOLVED', 'Unknown'));
+    await n.initialize('sa', r.program.key);
+    expect(await n.save(r.head!.draft!.form, 1, 1)).toBe(false);
+    ruled.rules.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+    expect(await n.recover()).toBe(false);
+    expect([n.pending()?.kind, t.values.size, n.locked()]).toEqual(['save_draft', 1, true]);
+    expect(await n.recover()).toBe(false);
+    expect([n.pending(), t.values.size, n.locked(), n.error()]).toEqual([null, 0, false, 'It was not saved. You can do it again.']);
+    ruled.saveRule.mockImplementation(async (_, b) => saved(r, b));
+    expect(await n.save(r.head!.draft!.form, 1, 1)).toBe(true);
+  });
+  it('keeps a mapping pending without an answer and clears private context on recovery denial', async () => {
     const c = operation(),
       api = operationApi(c),
       s = storage(),
       m = new ReliefOperationModel(api, s, 'synthetic-api');
     api.map.mockRejectedValue(new ApiError(502, 'UNCONFIRMED', 'Not confirmed'));
-    api.mappingOriginal.mockRejectedValue(new ApiError(404, 'MAPPING_COMMAND_UNRESOLVED', 'Unknown'));
+    api.mappingOriginal.mockRejectedValue(new ApiError(0, 'NETWORK', 'Network error'));
     await m.initialize('sa', c.intake.id);
     await m.map(selection, 4);
     await m.recover();

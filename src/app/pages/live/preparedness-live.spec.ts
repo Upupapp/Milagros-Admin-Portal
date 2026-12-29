@@ -18,7 +18,7 @@ import {
 import { Toasts } from '../../core/toast';
 import { WhoCanApi } from '../../core/who-can';
 import { until } from '../../../testing/until';
-import { LivePreparednessPage, reopenedWords } from './preparedness-live';
+import { LivePreparednessPage, preparednessTold, reopenedWords } from './preparedness-live';
 const actor: Person = {
   id: 'synthetic-staff',
   name: 'Synthetic staff',
@@ -281,6 +281,7 @@ describe('S02 versioned workflow boundaries', () => {
     h.detectChanges();
     expect(page.validationDirty()).toBe(false);
     expect(page.publishBlock()).toBe('');
+    expect(TestBed.inject(Toasts).list()[0].text).toBe('Validated. It can be published to the app now.');
     expect(publish().disabled).toBe(false);
     expect(page.source).toBe('Synthetic desk check');
     expect(h.routeNativeElement!.textContent).toContain('Saved: Validated');
@@ -917,6 +918,33 @@ describe('FI-54 (24 Dec 2026): preparedness reviews flow from one barangay to th
     );
     h.detectChanges();
     expect(h.routeNativeElement!.textContent).toContain('No other barangay is waiting for your validation.');
+  });
+});
+
+describe('What the corner says after a save (30 Dec 2026)', () => {
+  const state = (validation: string, published: boolean) => ({
+    validation: { state: validation },
+    publication: published ? { at: '2026-12-30T00:00:00Z' } : null,
+  });
+  it('a change that takes a published profile off the app says so', () => {
+    const live = state('validated', true),
+      off = 'Residents can’t read it in the app until it is validated and published again.';
+    expect(preparednessTold('evidence', live, state('pending', false), false)).toBe(
+      'Evidence saved. Someone other than the person who recorded it validates it next. ' + off,
+    );
+    expect(preparednessTold('validation', live, state('correction', false), false)).toBe('Validation saved. ' + off);
+    // Never published: nothing went away.
+    expect(preparednessTold('evidence', state('pending', false), state('pending', false), true)).toBe(
+      'Evidence saved. More has to be recorded before it can be validated.',
+    );
+    expect(preparednessTold('checks', live, live, false)).toBe('Planning checks saved.');
+  });
+  it('validated again while residents can read it: nothing is left to publish', () => {
+    const live = state('validated', true);
+    expect(preparednessTold('validation', live, live, false)).toBe('Validated. Residents can still read it in the app.');
+    expect(preparednessTold('validation', state('pending', false), state('validated', false), false)).toBe(
+      'Validated. It can be published to the app now.',
+    );
   });
 });
 

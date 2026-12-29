@@ -15,6 +15,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Toasts } from '../../core/toast';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
@@ -187,6 +188,7 @@ const said = (e: unknown) => (e instanceof Error && e.constructor === Error ? e.
   styleUrl: './check-in.css',
 })
 export class CheckInPage {
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private readonly serverClock = inject(ServerClock);
   private readonly config = inject(API_CONFIG);
@@ -1116,6 +1118,7 @@ export class CheckInPage {
         (f.family ? 'Check them in below.' : 'Find them below to check them in.') +
         (f.noBirthDate?.length ? ' Still to add later, in Residents: the date of birth of ' + nameList(f.noBirthDate) + '.' : ''),
     );
+    this.toasts.success((f.people === 1 ? f.head + ' is saved.' : 'The ' + f.last + ' family is saved.') + ' Check them in now.');
     if (!f.family) {
       this.type(f.head);
       void this.search();
@@ -1376,13 +1379,18 @@ export class CheckInPage {
   private async writeNow(id: string, before: Promise<void>) {
     const epoch = this.epoch,
       family = this.aggregateId(),
+      name = this.given(id),
       mine = () => epoch === this.epoch && this.aggregateId() === family;
     clearTimeout(this.readTimer);
     this.readEpoch++;
     this.reading.set(true);
     try {
       await before;
-      if (mine()) await this.writeNeeds(false, [id]);
+      if (mine()) {
+        await this.writeNeeds(false, [id]);
+        // By now the desk may have gone on to the next family: whose needs they are stands in the line.
+        this.toasts.success(`${name}’s needs are saved.` + (mine() ? ' The rooms are checked for them now.' : ''));
+      }
     } catch (e) {
       const why = said(e);
       if (mine())
@@ -1593,6 +1601,13 @@ export class CheckInPage {
       reference,
     });
     this.typed.settled();
+    this.toasts.success(
+      this.familyTitle() +
+        (s.member_ids.length === 1 ? ': 1 person' : ': ' + s.member_ids.length + ' people') +
+        ' checked in' +
+        (s.room_label ? ', ' + s.room_label : '') +
+        '.',
+    );
     this.focusOn('#ci-done');
   }
   /** "Check in Consolacion", or "Check in the other 2": the family members who are not here. */

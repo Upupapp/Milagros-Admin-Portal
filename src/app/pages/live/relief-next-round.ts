@@ -37,9 +37,10 @@ import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { nextOperationCode, operationWord } from '../../core/relief-cycle-code';
 import { checkedUntilItCloses } from '../../core/relief-check-again';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
-import { ReliefRuleModel } from '../../core/relief-rule-model';
+import { ReliefRuleModel, settleAllowance } from '../../core/relief-rule-model';
 import { ruleFormForOperation } from '../../core/relief-rule-form';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
+import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { ServerClock } from '../../core/server-clock';
 import { SavedCard } from '../saved-card';
@@ -154,8 +155,8 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
         </app-saved-card>
       } @else {
       <app-saved-card
-        [title]="'Operation started: ' + d.name"
-        [sub]="d.programs ? 'New requests go into it from now on.' : 'Requests go into it once a program has its allowance.'"
+        [title]="(d.later ? 'Operation saved: ' : 'Operation started: ') + d.name"
+        [sub]="d.later ? 'It takes requests from ' + day(d.opens) + ' on' + (d.programs ? '.' : ', once a program has its allowance.') : d.programs ? 'New requests go into it from now on.' : 'Requests go into it once a program has its allowance.'"
         [facts]="[
           { label: 'Opens', value: day(d.opens) },
           { label: 'Closes', value: openEnded({ opens_at: d.opens, closes_at: d.closes }) ? 'When you close it' : day(d.closes) },
@@ -470,6 +471,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
   ],
 })
 export class ReliefNextRoundPage {
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private readonly serverClock = inject(ServerClock);
   private readonly config = inject(API_CONFIG);
@@ -521,6 +523,8 @@ export class ReliefNextRoundPage {
     closes: string;
     programs: string;
     draft: boolean;
+    /** It opens on a later day, so nothing is running yet. */
+    later: boolean;
     plan: string;
   } | null>(null);
   /** Relief stage C: the server keeps drafts and a distribution plan (its operations carry `draft`). */
@@ -1197,14 +1201,13 @@ export class ReliefNextRoundPage {
           this.config.baseUrl ?? 'unconfigured',
         );
         try {
-          await model.initialize(this.access.current().id, p.program.key);
           // Matrix S S7.11: a change this browser sent and could not confirm (the page was left part way) is checked
-          // first; until it is, the allowance takes no other change.
-          if (model.pending()) await model.recover();
-          if (model.pending())
+          // first; until it is, no allowance takes another change. It can be another program's (30 Dec 2026).
+          const waits = await settleAllowance(model, this.access.current().id, p.program.key);
+          if (waits)
             throw new Error(
-              p.program.label +
-                ': your last change to its allowance could not be confirmed. Open its allowance, choose Check if it was saved, then start again.',
+              (programs.find((x) => x.program.key === waits)?.program.label ?? 'Another program') +
+                ': your last change to its allowance could not be confirmed yet. Try again in a moment. If this stays, open its allowance and choose Check if it was saved.',
             );
           // Matrix S S7.11: a server that moves a program in one step is used, so it is never left saved and not published.
           if (model.canMoveInOneStep()) {
@@ -1236,7 +1239,8 @@ export class ReliefNextRoundPage {
         tick(first + i + 1);
       }
       this.started = null;
-      const n = this.rows().length;
+      const n = this.rows().length,
+        later = Date.parse(round.opens_at) > this.serverClock.now() + 60_000;
       this.done.set({
         id: round.id,
         name: round.name,
@@ -1245,8 +1249,16 @@ export class ReliefNextRoundPage {
         closes: round.closes_at,
         programs: asDraft ? '' : this.programNames() || programs.map((p) => p.program.label).join(', '),
         draft: asDraft,
+        later,
         plan: n ? n + (n === 1 ? ' barangay' : ' barangays') : '',
       });
+      this.toasts.success(
+        asDraft
+          ? `${round.name} is saved as a draft. It isn’t started yet.`
+          : later
+            ? `${round.name} is saved. It opens on ${fmtDate(round.opens_at)}.`
+            : `${round.name} is started.`,
+      );
       // Matrix S S2.62: "started" shows as soon as the last step is done; the programs are read again after it, so the
       // page no longer waits on every program's allowance before saying so.
       if (!asDraft) void this.current.load(true, true);

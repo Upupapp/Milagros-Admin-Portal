@@ -7,6 +7,7 @@ import { ApiError } from '../../core/api-client';
 import { CurrentRound } from '../../core/relief-current-round';
 import { ReliefStockApi, type StockLot } from '../../core/relief-stock-api';
 import { StockMoveApi } from '../../core/stock-move-api';
+import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 import { StockMovePage, moveProblem } from './stock-move';
 
@@ -127,6 +128,11 @@ describe('Move stock (relief stage B, 21 Dec 2026)', () => {
     );
     const text = x.render();
     expect(text).toContain('Moved 50 packs');
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toContain('Moved 50 packs to Sample warehouse B (synthetic).');
     expect(text).toContain('from Sample warehouse A (synthetic) to Sample warehouse B (synthetic)');
     expect(text).toContain('A batch with the same name was made there.');
     // Matrix G I35: what the batch still has free here, from the server's answer.

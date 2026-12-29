@@ -10,6 +10,7 @@ import { tabByKey } from '../../core/nav';
 import { NewAccount, NewStaff, Outcome, Place, Wanted } from '../../core/new-staff';
 import { OfficeAccessApi } from '../../core/office-access-api';
 import { StaffCreateApi, StaffRoleOption, emailProblem, plainName, sameEmail, sameName } from '../../core/staff-create-api';
+import { StaffPassword } from '../../core/staff-password';
 import { Toasts } from '../../core/toast';
 import { typedWork } from '../../core/typed-work';
 import { Icon } from '../../core/ui';
@@ -48,6 +49,13 @@ export class StaffCreatePage {
   private readonly coord = inject(CoordinationApi);
   private readonly toasts = inject(Toasts);
   private readonly router = inject(Router);
+  private readonly passwords = inject(StaffPassword);
+  /** Where their first password comes from. A server that can give one says so (`password_reset`); before, or on an older one, someone else does. */
+  protected readonly firstPassword = computed(() =>
+    this.passwords.reset()
+      ? 'The Super Admin gives them their first password on their page in Admin users.'
+      : 'Ask the system administrator for their first password.',
+  );
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -512,12 +520,12 @@ export class StaffCreatePage {
       return;
     }
     if (!n.todo.length) {
-      const first = ` They sign in with ${n.email}. Ask the system administrator for their first password.`;
+      const first = ` They sign in with ${n.email}. ${this.firstPassword()}`;
       this.toasts.success(ready + first, { label: 'OK', run: () => {} });
       // Owner, 18 Dec 2026: with nothing left to do, their page opens. The account has its role by now, so a page that
       // doesn't open (weak line, new version) is not a failed save: it is in the list, with its link.
       if (await open().catch(() => false)) return;
-    }
+    } else this.toasts.show('info', `${n.name}'s account is made. Something is still to do: it stands on this page.`);
     this.result.set(true);
     if (!this.gone) revealPart(this.host, this.injector, '#made-h');
   }

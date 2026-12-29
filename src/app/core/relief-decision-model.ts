@@ -2,6 +2,7 @@ import { NEEDS_PROGRAM, needsProgram } from './relief-needs-program';
 import { isRefused } from './refused-read';
 import { computed, signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
+import { askSaved } from './check-save';
 import { assessmentBodyHash, canonicalAssessmentJSON } from './relief-intake-assessment';
 import type { AssessmentStorage } from './relief-intake-assessment';
 import { DECISION_CONTRACT as C } from './relief-coverage-api';
@@ -390,19 +391,19 @@ export class ReliefDecisionModel {
         operationVersion(r.decision_version) &&
         operationDate(r.recorded_at) &&
         c.intake.version >= r.intake_version &&
-        c.operation.version >= r.operation_version &&
-        !!d &&
-        d.id === r.decision_id &&
-        d.version === r.decision_version &&
-        d.kind === p.kind &&
-        sameOperationValue(d.actor, p.actor),
+        c.operation.version >= r.operation_version,
     );
-    if (p.kind === 'approve')
-      requireOperation(
-        operationUUID(r.claim_id) && operationVersion(r.claim_version) && d.claim?.id === r.claim_id && d.claim.version === r.claim_version,
-      );
-    else requireOperation(r.claim_id === null && r.claim_version === null && d.claim === null && d.line === null);
+    if (p.kind === 'approve') requireOperation(operationUUID(r.claim_id) && operationVersion(r.claim_version));
+    else requireOperation(r.claim_id === null && r.claim_version === null);
+    // Today's decision is compared only right after saving. Checked later, it can be another one: the make-up pack was refused,
+    // or the decline was appealed. Before 30 Dec 2026 that check failed every time, and no other family could be decided.
     if (before) {
+      requireOperation(
+        !!d && d.id === r.decision_id && d.version === r.decision_version && d.kind === p.kind && sameOperationValue(d.actor, p.actor),
+      );
+      requireOperation(
+        p.kind === 'approve' ? d.claim?.id === r.claim_id && d.claim?.version === r.claim_version : d.claim === null && d.line === null,
+      );
       requireOperation(
         r.before_intake_version === before.expected_intake_version &&
           r.before_operation_version === before.expected_operation_version &&
@@ -435,17 +436,47 @@ export class ReliefDecisionModel {
     this.error.set('');
     this.checkOther();
   }
-  async recover() {
+  /**
+   * "Check if it was saved": true when it was. A decision that never reached the server stayed unconfirmed for good and
+   * locked every next request in this tab (30 Dec 2026; handing out got this on 25 Dec). One the server doesn't know is let
+   * go once the request was read again. If it still comes in late, nothing is decided twice: it carries the versions it was
+   * made on, and the server refuses it once another decision is saved.
+   */
+  async recover(): Promise<boolean> {
     const p = this.pending();
-    if (this.busy() || !p || p.intake_id !== this.id || !sameOperationValue(p.actor, this.actor)) return;
+    if (this.busy() || !p || p.intake_id !== this.id || !sameOperationValue(p.actor, this.actor)) return false;
     const epoch = this.epoch;
     this.busy.set(true);
     this.error.set('');
     try {
-      const result = await this.api.decisionOriginal(p.uuid, this.controller.signal);
-      if (epoch === this.epoch) this.accept(result, p);
+      const answer = await askSaved(
+        'DECISION_COMMAND_UNRESOLVED',
+        () => this.api.decisionOriginal(p.uuid, this.controller.signal),
+        () => this.api.decision(p.intake_id, this.controller.signal),
+      );
+      if (epoch !== this.epoch) return false;
+      if (answer.saved !== null) {
+        this.accept(answer.saved, p);
+        return true;
+      }
+      verifyDecisionDetail(answer.now, this.personId, this.id);
+      requireOperation(sameOperationValue(answer.now.actor, this.actor));
+      this.remove(p);
+      this.context.set(answer.now);
+      this.original.set(null);
+      this.conflict.set(false);
+      this.checkOther();
+      this.error.set(
+        decisionOpen(answer.now)
+          ? 'It was not saved. You can do it again.'
+          : answer.now.manual_decision
+            ? 'This request was decided meanwhile, so your decision was not saved. The saved one is shown in step 4.'
+            : 'This request no longer waits for a decision, so yours was not saved.',
+      );
+      return false;
     } catch (error) {
       if (epoch === this.epoch) this.fail(error);
+      return false;
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }

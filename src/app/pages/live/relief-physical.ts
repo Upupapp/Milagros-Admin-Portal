@@ -28,6 +28,7 @@ import type { DistributionReference, ReliefQrResolution } from '../../core/relie
 import { revealAlert } from '../reveal-alert';
 import { ReliefSteps } from '../relief-steps';
 import { ReliefTabs } from './relief-kit';
+import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 
 @Component({
@@ -63,6 +64,7 @@ export class ReliefPhysicalPage {
   readonly lookupRecipient = input<ReliefQrResolution['recipient']>(null);
   readonly lookupError = signal('');
   readonly recordLabels = physicalRecordLabels;
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private readonly config = inject(API_CONFIG);
   private readonly route = inject(ActivatedRoute);
@@ -102,6 +104,12 @@ export class ReliefPhysicalPage {
       });
     });
     inject(DestroyRef).onDestroy(() => this.model.destroy());
+  }
+  /** A receipt with damaged or missing items isn't the end: someone still has to settle them. */
+  private told(kind: keyof typeof physicalRecordLabels) {
+    return kind === 'receive' && this.model.context()?.variance?.state === 'follow_up_pending'
+      ? 'Receipt recorded. Next: settle the damaged or missing items.'
+      : physicalRecordLabels[kind] + '.';
   }
   refresh() {
     if (!this.canView() || !this.enabled) return;
@@ -146,7 +154,10 @@ export class ReliefPhysicalPage {
       // Stopped half way (25 Dec 2026): what was saved, what was not and why stay on this step, which the page around would
       // open anew without them. The next saved step brings that page up to date.
       if (r.stopped) revealAlert(this.host, this.injector);
-      else this.changed.emit();
+      else {
+        this.toasts.success('Handed out. The family has received it.');
+        this.changed.emit();
+      }
       return;
     }
     if ('fields' in intent) {
@@ -176,6 +187,7 @@ export class ReliefPhysicalPage {
         const ok = await this.model.command(intent.kind, { ...intent.fields, distribution_reference: { ...reference } });
         if (ok) {
           this.editor?.acknowledgeRecorded();
+          this.toasts.success(this.told(intent.kind));
           // FI-13: the hand-out desk moves to the next family once the receipt is recorded, by either path.
           this.changed.emit();
         } else revealAlert(this.host, this.injector);
@@ -186,6 +198,7 @@ export class ReliefPhysicalPage {
       if (ok) {
         if (intent.kind === 'reserve') keepWarehouse(this.access.current().id, intent.fields.warehouse_id, site);
         this.editor?.acknowledgeRecorded();
+        this.toasts.success(this.told(intent.kind));
         this.changed.emit();
       } else revealAlert(this.host, this.injector);
       return;
@@ -219,6 +232,7 @@ export class ReliefPhysicalPage {
         }
         // It was saved: its form closes, instead of saying that the records changed and nothing was sent.
         this.editor?.acknowledgeRecorded();
+        this.toasts.success('It was saved. Nothing was saved twice.');
         // A receipt or a cancellation is the last one: no later step brings the page around up to date.
         const now = this.model.context();
         if (now?.receipt || now?.cancellation) this.changed.emit();

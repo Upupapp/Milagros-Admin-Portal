@@ -9,6 +9,7 @@ import { ReliefOperationModel } from '../../core/relief-operation-model';
 import { ReliefAssessmentEditor } from '../relief-assessment-editor';
 import type { AssessmentEditorIntent } from '../relief-assessment-editor';
 import { ReliefOperationPage, capabilityReasons } from './relief-operation';
+import { Toasts } from '../../core/toast';
 
 const person = (actions = ['View'], id = 'staff-person'): Person => ({
   id,
@@ -94,12 +95,54 @@ describe('ReliefOperationPage', () => {
     expect(map).toHaveBeenCalledOnce();
   });
 
-  it('moves to the decision to evaluate and to mapping recovery to recover', async () => {
+  /** 30 Dec 2026: the check had a page of its own, so what was typed was gone when it had not been saved. */
+  it('checks an unconfirmed choice here; only a request that moved on meanwhile has its own page for it', async () => {
+    const x = await setup(),
+      said = () =>
+        TestBed.inject(Toasts)
+          .list()
+          .map((t) => t.text),
+      moved = vi.fn(),
+      recover = vi.spyOn(x.page.model, 'recover'),
+      check = () => x.page.dispatch({ kind: 'recover' } as AssessmentEditorIntent);
+    x.page.changed.subscribe(moved);
+    // It was not saved: the step says so and stays as it was filled in.
+    recover.mockResolvedValue(false);
+    await check();
+    expect([x.navigate.mock.calls.length, moved.mock.calls.length, said()]).toEqual([0, 0, []]);
+    recover.mockResolvedValue(true);
+    await check();
+    expect([x.navigate.mock.calls.length, moved.mock.calls.length, said()]).toEqual([0, 1, ['It was saved. Nothing was saved twice.']]);
+    // Decided meanwhile, so this step can't read the request any more.
+    recover.mockImplementation(async () => {
+      x.page.model.pending.set({ intake_id: 'intake-1', uuid: '00000000-0000-4000-8000-000000000005' } as never);
+      x.page.model.conflict.set(true);
+      return false;
+    });
+    await check();
+    expect(x.navigate).toHaveBeenLastCalledWith(['/sakuna/relief-and-logistics/mapping-recovery']);
+    expect(moved).toHaveBeenCalledOnce();
+  });
+
+  it('names past relief as next for another program, operation or item, not when only the amount changed (30 Dec 2026)', async () => {
+    const x = await setup();
+    vi.spyOn(x.page.model, 'map').mockResolvedValue(true);
+    Object.assign(x.page, { view: () => null });
+    const save = async (item_id: string, quantity: string) => {
+      await x.page.dispatch(mapIntent([{ item_id, unit, quantity }]));
+      return TestBed.inject(Toasts).list().at(-1)!.text;
+    };
+    expect(await save('item-1', '1')).toBe('What to give is saved. Past relief is checked next.');
+    const saved = { mapping: { program: { key: 'sample-program' }, cycle: { id: 'cycle-1' }, line: { item: { id: 'item-1' } } } };
+    vi.spyOn(x.page.model, 'context').mockReturnValue(saved as never);
+    expect(await save('item-1', '2')).toBe('What to give is saved.');
+    expect(await save('item-2', '2')).toBe('What to give is saved. Past relief is checked next.');
+  });
+
+  it('moves to the decision to evaluate, and reads the request again to refresh', async () => {
     const x = await setup();
     await x.page.dispatch({ kind: 'evaluate' } as AssessmentEditorIntent);
     expect(x.navigate).toHaveBeenLastCalledWith(['/sakuna/relief-and-logistics/needs', 'intake-1', 'decision']);
-    await x.page.dispatch({ kind: 'recover' } as AssessmentEditorIntent);
-    expect(x.navigate).toHaveBeenLastCalledWith(['/sakuna/relief-and-logistics/mapping-recovery']);
     x.init.mockClear();
     await x.page.dispatch({ kind: 'refresh' } as AssessmentEditorIntent);
     expect(x.init).toHaveBeenCalledWith('staff-person', 'intake-1');
@@ -113,8 +156,8 @@ describe('ReliefOperationPage', () => {
     expect(map).not.toHaveBeenCalled();
     expect(x.render()).toContain('Another program choice is not confirmed yet');
     expect(
-      (x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-8/assessment"]'),
-    ).not.toBeNull();
+      (x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/mapping-recovery"]')!.textContent,
+    ).toContain('Check the earlier program choice');
   });
 
   it('26 Dec 2026: another request’s waiting choice stops only saving, and one card says where to check it', async () => {

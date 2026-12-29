@@ -27,6 +27,31 @@ export const reliefBPendingKey = (domain: 'coverage' | 'decision', environment: 
   'milagros.relief.' + domain + '.pending.v1:' + encodeURIComponent(environment) + ':' + encodeURIComponent(canonicalAssessmentJSON(actor));
 export const mappingPendingKey = (environment: string, actor: BActor) =>
   'milagros.relief.mapping.pending.v2:' + encodeURIComponent(environment) + ':' + encodeURIComponent(canonicalAssessmentJSON(actor));
+/**
+ * Which later step of a request holds a save this person could not confirm, read from the browser's note without asking the
+ * server (30 Dec 2026). The request page opens that step although it is not due: a new arrival at a center makes the
+ * past-relief check old, and then two steps sent the approver to each other while "Check if it was saved" stood in neither.
+ */
+export function unconfirmedStep(
+  storage: Pick<Storage, 'length' | 'key' | 'getItem'>,
+  environment: string,
+  personId: string,
+  intakeId: string,
+  step: 'coverage' | 'decision',
+): boolean {
+  const prefix = 'milagros.relief.' + step + '.pending.v1:' + encodeURIComponent(environment) + ':';
+  try {
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (!k?.startsWith(prefix)) continue;
+      const p = JSON.parse(storage.getItem(k) ?? 'null') as Partial<DecisionPending> | null;
+      if (p?.actor?.person_id === personId && p.intake_id === intakeId) return true;
+    }
+  } catch {
+    // A note that can't be read is reported in the step itself.
+  }
+  return false;
+}
 export function readMappingPending(
   storage: AssessmentStorage,
   environment: string,

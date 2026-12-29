@@ -46,6 +46,35 @@ import { BackLink } from '../back-link';
 import { WhoCanNote } from './who-can';
 import { WhoDoes } from '../who-does';
 type SaveKind = 'evidence' | 'checks' | 'validation' | 'publish' | 'withdraw';
+type PublishState = { validation: { state: string }; publication: unknown };
+/**
+ * 29 Dec 2026: every save said "Preparedness record saved.", also when residents could now read it or no longer. `before` and
+ * `now`: changed evidence, or a validation that isn't "Validated", takes a published profile off the app (30 Dec 2026).
+ */
+export function preparednessTold(kind: SaveKind, before: PublishState, now: PublishState, gaps: boolean): string {
+  const off =
+    before.publication && !now.publication ? ' Residents can’t read it in the app until it is validated and published again.' : '';
+  switch (kind) {
+    case 'evidence':
+      return (
+        (gaps
+          ? 'Evidence saved. More has to be recorded before it can be validated.'
+          : 'Evidence saved. Someone other than the person who recorded it validates it next.') + off
+      );
+    case 'checks':
+      return 'Planning checks saved.' + off;
+    case 'validation':
+      return now.validation.state !== 'validated'
+        ? 'Validation saved.' + off
+        : now.publication
+          ? 'Validated. Residents can still read it in the app.'
+          : 'Validated. It can be published to the app now.';
+    case 'publish':
+      return 'Published. Residents can read it in the app now.';
+    default:
+      return 'Taken off the app. Residents can’t read it any more.';
+  }
+}
 
 const STEPS = PREPAREDNESS_STEPS;
 /** The four evidence groups as figures (Risk priorities A). */
@@ -815,10 +844,10 @@ export class LivePreparednessPage {
       this.typed.settled();
       // Test matrix F3.3 (24 Dec 2026): one "saved" line (the toast), not a second notice saying the same, and no
       // "Working…" left above it while the history reads again.
-      this.toasts.success('Preparedness record saved.');
       // F3.8: an evidence change that cleared the validation or reopened checks says so, by name, beside the step.
       const reopened = kind === 'evidence' ? reopenedWords(b.assessment, r.assessment) : '';
       const gaps = kind === 'evidence' ? validationGaps(r.assessment, this.serverClock.today()) : [];
+      this.toasts.success(preparednessTold(kind, b.assessment, r.assessment, gaps.length > 0));
       const after = [reopened, gaps.length ? `Before it can be validated, also record: ${gaps.join(', ')}.` : ''].filter(Boolean).join(' ');
       if (after) this.stepNote.set({ kind, text: after, bad: false });
       this.busy.set(false);

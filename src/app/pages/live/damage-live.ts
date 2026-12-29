@@ -1472,7 +1472,11 @@ export class LiveDamagePage {
       this.apply(result);
       this.requiresReload.set(true);
       this.toasts.success(
-        kind === 'submit' ? 'Damage assessment submitted.' : kind === 'validate' ? 'Damage assessment validated.' : 'Correction requested.',
+        kind === 'submit'
+          ? 'Damage assessment sent. Someone else checks it next.'
+          : kind === 'validate'
+            ? 'Damage assessment validated. It counts in the municipal summary now.'
+            : 'Damage assessment returned. The sender can fix it and send it again.',
       );
       await this.refresh(result.assessment.id, epoch);
       if (epoch !== this.epoch) return;

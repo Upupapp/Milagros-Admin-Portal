@@ -165,7 +165,7 @@
                 @if (makes() === false) {
                   <span>Once their sign-in is made, you find them in Admin users.</span>
                 } @else {
-                  <span>Their first password comes from the system administrator.</span>
+                  <span>{{ firstPassword() }}</span>
                 }
               </p>
             </div>
@@ -259,7 +259,7 @@
   @if (staff.made().length) {
     <section class="card stack" aria-labelledby="made-h">
       <h2 id="made-h">{{ madeHere() ? 'Made just now' : 'Still to do for new accounts' }}</h2>
-      <p class="hint">They sign in with their email. Ask the system administrator for their first password.</p>
+      <p class="hint">They sign in with their email. {{ firstPassword() }}</p>
       @if (result() && step()) {
         <p class="hint" role="status">{{ step() }}</p>
       }

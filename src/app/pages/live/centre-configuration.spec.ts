@@ -20,6 +20,7 @@ import {
 import { CentreOriginalsApi } from '../../core/centre-originals-api';
 import { LiveCentreConfiguration } from './centre-configuration';
 import { leaveConfiguration } from '../../core/configuration-guard';
+import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 const centre = 'f05489ff-71e8-4e29-8f51-612168bc1428',
   id = '10000000-0000-4000-8000-000000000001',
@@ -244,6 +245,20 @@ describe('S05-O frozen API integration safety', () => {
     expect(api.evidence).toHaveBeenCalledTimes(2);
     expect(api.evidence.mock.calls[1][1]).toEqual(expect.objectContaining({ expected_version: 4 }));
   });
+  it('the corner says whether the setup was sent for review or taken back (29 Dec 2026)', async () => {
+    const { c, api } = await setup(true, 'rooms');
+    const may = { ...(await api.context()), actions: [...actions, 'Submit configuration proposal'] };
+    api.context.mockResolvedValue(may);
+    c.context.set(may);
+    api.get.mockResolvedValue(oFixture(5));
+    await c.write('submit');
+    await c.write('withdraw');
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toEqual(['Center setup sent for review.', 'Center setup taken back from review.']);
+  });
   it('review no. 1: what was typed is not offered again once the check finds it saved', async () => {
     const { c, api } = await setup(true, 'rooms');
     c.inventory.zones = [{ id: 'z1', name: 'Sample new zone', archived: false }];
@@ -256,6 +271,11 @@ describe('S05-O frozen API integration safety', () => {
     expect(c.unsaved()).toBe(true);
     await c.recover();
     expect(c.notice()).toBe('Found what your last save recorded. Nothing was saved again.');
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toContain('It was saved. Nothing was saved twice.');
     expect(c.unsaved()).toBe(false);
     expect(api.change).toHaveBeenCalledTimes(1);
   });
@@ -1181,6 +1201,32 @@ describe('A file added with new evidence, on a weak line (review of 25 Dec 2026,
     expect(second.notice()).toContain('Saved with the file attached.');
     expect(localStorage.getItem(kept)).toBeNull();
   });
+  it('evidence whose answer got lost: the check says that its file was never sent, also after a reload (30 Dec 2026)', async () => {
+    const { c, api } = await setup(true, 'capacity', { reserve: vi.fn() });
+    const saved = oFixture(5);
+    saved.evidence = [
+      { id: eid, version: 3, kind: 'capacity', bindings: {}, private: null, applicability: { reasons: [] } } as unknown as OEvidence,
+    ];
+    c.fields.subject = 'Sample hall';
+    c.file.set(new File(['%PDF-'], 'Sample.pdf', { type: 'application/pdf' }));
+    api.evidence.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    await c.write('evidence');
+    expect(c.pending()?.file).toBe(true);
+    // The name of the file stays out of the browser's note.
+    expect(JSON.stringify(Object.entries(sessionStorage))).not.toContain('Sample.pdf');
+    api.get.mockResolvedValue(saved);
+    api.receipt.mockImplementation(async (uuid: string) => receipt(uuid, 5, 'evidence'));
+    await c.initialize();
+    expect(c.pending()?.file).toBe(true);
+    await c.recover();
+    expect(c.pending()).toBeNull();
+    expect(c.notice()).toContain('The file you picked isn’t attached to it yet.');
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toEqual(['It was saved, but the file you picked isn’t attached. Add it with Files beside the evidence.']);
+  });
   it('attaching without an answer is not called "didn’t attach"', async () => {
     const c = await add({
       reserve: vi.fn(),
@@ -1190,5 +1236,11 @@ describe('A file added with new evidence, on a weak line (review of 25 Dec 2026,
     });
     expect(c.notice()).toContain('we couldn’t confirm that the file attached');
     expect(c.notice()).not.toContain('didn’t attach');
+    // The corner says the same, not that the file isn't there.
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toEqual([c.notice()]);
   });
 });

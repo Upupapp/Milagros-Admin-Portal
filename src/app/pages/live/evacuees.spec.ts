@@ -1733,6 +1733,11 @@ describe('A4 (25 Dec 2026): a dropped line or a failed read never empties a fami
     button('Check what was saved')!.click();
     await settle(() => page.record()?.aggregate.version === 2 && !page.busy());
     expect(page.notice()).toBe('Found what was saved. Nothing was saved again.');
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toContain('It was saved. Nothing was saved twice.');
     expect(page.canWrite('Record evacuee assistance')).toBe(true);
     api.get.mockResolvedValue(family(3));
     button('Refresh')!.click();

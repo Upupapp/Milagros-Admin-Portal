@@ -10,6 +10,7 @@ import { ReliefApi } from '../../core/relief-api';
 import { NoListWhy, ReliefList, ReliefListSource, ReliefLists, ReliefListsApi } from '../../core/relief-lists-api';
 import { qtyUnit } from '../../core/relief-qty';
 import { typedPart } from '../../core/typed-work';
+import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES } from './relief-kit';
 
@@ -116,6 +117,7 @@ export class ReliefListsCard {
   readonly operation = input.required<string>();
   /** Goes up with every reading of the page, so the lists are as new as the rest. */
   readonly turn = input(0);
+  private readonly toasts = inject(Toasts);
   private readonly api = inject(ReliefListsApi);
   private readonly relief = inject(ReliefApi);
   private readonly access = inject(AccessService);
@@ -214,6 +216,7 @@ export class ReliefListsCard {
         barangay_ids: this.barangay() ? [this.barangay()] : [],
       });
       this.making.set(false);
+      this.toasts.success('Hand-out list made: ' + made.list.name + '.');
       void this.router.navigate(['/sakuna/relief-and-logistics/lists', made.list.id]);
     } catch (e) {
       this.unsure.set(noAnswer(e));

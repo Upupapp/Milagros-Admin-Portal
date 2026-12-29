@@ -450,6 +450,11 @@ describe('Roles (API mode)', () => {
     p.press('Move them and delete');
     await p.settle(() => p.text().includes('The role MSWDO staff is deleted'));
     expect(p.text()).toContain('MSWDO Staff 2 has the role Health staff now.');
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .some((t) => t.text.startsWith('The role MSWDO staff is deleted. MSWDO Staff 2 has the role Health staff now.')),
+    ).toBe(true);
     expect(calls('/staff/users/mswdo2/apply-role', 'POST').length).toBe(1);
     expect(calls('/staff/roles/mswdo-staff', 'DELETE').length).toBe(1);
     expect(p.names()).not.toContain('MSWDO staff');

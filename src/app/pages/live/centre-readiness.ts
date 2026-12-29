@@ -7,6 +7,7 @@ import {
   openingPlanFor,
   openingPlanNote,
   openingPlanProblem,
+  readinessTold,
   readinessStateLabel,
   readinessActionLabel,
   centreAttentionText,
@@ -155,13 +156,11 @@ export function readinessDecisionLine(d: Pick<RDeclaration, 'material_version' |
     ? 'Earlier approval, cancelled when newer details were saved: ' + what
     : 'Earlier request for changes, answered by newer details: ' + what;
 }
-/** The notice after a recorded command: what was done and what comes next. */
-export function readinessDoneCopy(kind: RReceipt['kind'], state: RDeclaration['state'] | undefined): string {
-  if (kind === 'material') return 'Draft saved. Press Check what will be sent again, then send it for approval.';
-  if (kind === 'submit')
-    return 'Sent for approval. The approver chosen for this center decides it next. If none is chosen yet, the Super Admin chooses one on the center’s page.';
-  if (kind === 'decision') return state === 'approved' ? 'Readiness approved.' : 'Changes requested.';
-  return 'Recorded.';
+/** The notice after a recorded command: what the corner says too; a draft also says how it is sent. */
+export function readinessDoneCopy(original: Pick<RReceipt, 'kind' | 'decision_id'>, current: RView): string {
+  return original.kind === 'material' && current.declaration?.state === 'draft'
+    ? 'Draft saved. Press Check what will be sent again, then send it for approval.'
+    : readinessTold(original.kind, current, original.decision_id);
 }
 // The opening plans are shared with the center page's Send and Review (FI-26), so they live with the readiness copy.
 export {
@@ -994,17 +993,11 @@ export class LiveCentreReadiness {
     this.apply(o.current);
     this.receipt.set(o.original);
     this.notice.set(
-      readinessDoneCopy(o.original.kind, o.current.declaration?.state) +
+      readinessDoneCopy(o.original, o.current) +
         ' ' +
         readinessExecutionCopy(o.current.applicability.physical_execution, readinessPresent(o.current)),
     );
-    this.toasts.success(
-      o.original.kind === 'submit'
-        ? 'Readiness sent for approval.'
-        : o.original.kind === 'decision'
-          ? 'Readiness decision recorded.'
-          : 'Readiness draft saved.',
-    );
+    this.toasts.success(readinessTold(o.original.kind, o.current, o.original.decision_id));
   }
   private clearPending() {
     try {
@@ -1038,6 +1031,7 @@ export class LiveCentreReadiness {
         ? 'It was not saved. Check the details, then press it again.'
         : 'Your last save' + (name ? ' for ' + name : '') + ' was not saved. Open that center to do it again.',
     );
+    this.toasts.info(this.notice());
   }
   async recover() {
     const p = this.pending(),

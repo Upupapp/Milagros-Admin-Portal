@@ -802,6 +802,7 @@ export class ReliefReferencesPanel {
             ? 'Brought back ' + record.name + '. It shows in Inventory and the pick-lists again.'
             : 'Removed ' + record.name + '. It no longer shows in Inventory or the pick-lists. You can bring it back under Removed.',
         );
+        this.toasts.success(record.name + (active ? ' is back in use.' : ' is removed. You can bring it back under Removed.'));
       }
     } catch (e) {
       if (epoch !== this.epoch) return;

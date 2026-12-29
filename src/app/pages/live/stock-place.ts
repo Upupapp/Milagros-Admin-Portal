@@ -20,6 +20,7 @@ import {
   warehouseHoldsStock,
 } from '../../core/relief-warehouse-remove';
 import { DidNote } from '../../core/did-note';
+import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
 import { NotHere } from '../not-here';
@@ -208,6 +209,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
   ],
 })
 export class StockPlacePage {
+  private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   /** D2 (25 Dec 2026): only the Super Admin is sent every warehouse; anyone else's list may leave some out. */
   protected readonly ownOnly = computed(() => !seesAllRelief(this.access));
@@ -361,6 +363,7 @@ export class StockPlacePage {
       );
       this.confirming.set(false);
       this.done.set(active ? BROUGHT_BACK_TEXT : REMOVED_TEXT + ' You can bring it back here.');
+      this.toasts.success(saved.name + (active ? ' is back in use.' : ' is removed. You can bring it back here.'));
     } catch (e) {
       if (epoch !== this.epoch) return;
       this.confirming.set(false);

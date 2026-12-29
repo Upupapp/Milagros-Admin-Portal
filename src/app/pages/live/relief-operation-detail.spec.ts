@@ -12,6 +12,7 @@ import { ReliefListsApi } from '../../core/relief-lists-api';
 import { DisastersApi } from '../../core/disasters-api';
 import { ReliefStockApi } from '../../core/relief-stock-api';
 import type { ProgramRuleSummary } from '../../core/relief-program-summary';
+import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 import { ReliefOperationDetailPage } from './relief-operation-detail';
 
@@ -719,6 +720,11 @@ describe('Archived operations on the operation’s own page (22 Dec 2026)', () =
       () => x.render().includes('Archived. It is kept for the records'),
       () => x.render(),
     );
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toContainEqual(expect.stringContaining(' is archived.'));
     expect(x.api.archiveCycle).toHaveBeenCalledWith(id, expect.objectContaining({ expected_version: 1 }), true);
     expect([...x.el.querySelectorAll('.pill')].map((p) => p.textContent?.trim())).toContain('Archived');
     button(x.el, 'Bring back')!.click();
@@ -826,6 +832,11 @@ describe('R6 (25 Dec 2026): the plan of an operation that is already running', (
     );
     const [saved, body] = x.api.editCycle.mock.calls[0]!;
     expect(saved).toBe(id);
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toContain('The plan is saved.');
     expect(body).toMatchObject({ expected_version: 1, data: { code: 'SAMPLE-OP-1', office_id: 'office', active: true } });
     expect(body.data.sites).toMatchObject([{ barangay_id: TAWAD, warehouse_id: W_A, item_id: ITEM, planned_quantity: '120' }]);
     // Left out, the server keeps them as they are.

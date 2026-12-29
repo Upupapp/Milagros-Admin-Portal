@@ -20,6 +20,7 @@ import { ReliefRuleModel } from '../../core/relief-rule-model';
 import type { ProgramRuleSummary } from '../../core/relief-program-summary';
 import { routes } from '../../app.routes';
 import { apiMode } from '../../core/guards';
+import { Toasts } from '../../core/toast';
 import { ReliefNextRoundPage, disasterRoundName, regularRoundName } from './relief-next-round';
 import { leaveNextRound } from './relief-next-round-leave';
 import { until } from '../../../testing/until';
@@ -330,7 +331,32 @@ describe('New relief operation with no relief program yet (19 Dec 2026)', () => 
     // Where the programs give relief was just changed, so an older answer is not kept when this read fails.
     expect(current.load).toHaveBeenCalledWith(true, true);
     expect(text).toContain('Operation started: ');
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toContainEqual(expect.stringContaining(' is started.'));
     expect(text).not.toContain('Starting a relief operation needs');
+  });
+
+  it('29 Dec 2026: an operation that opens on a later day is not called started', async () => {
+    const { page, render } = await setup();
+    await vi.waitFor(() => expect(page.office()).toBe(office));
+    page.choose('regular');
+    page.opens.set(new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 16));
+    page.closes.set(new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 16));
+    await page.start();
+    expect(render()).toContain('Operation saved: ');
+    expect(render()).not.toContain('Operation started: ');
+    // A day is only promised as far as it holds: without a program nothing comes in yet.
+    expect(render()).toMatch(
+      page.done()!.programs ? /It takes requests from .+ on\./ : /It takes requests from .+ on, once a program has its allowance\./,
+    );
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toContainEqual(expect.stringContaining(' is saved. It opens on '));
   });
 
   it('does not offer the first operation when the programs could not all be read', async () => {
@@ -870,6 +896,11 @@ describe('New relief operation in steps, with a distribution plan (relief stage 
     });
     expect(page.done()).toMatchObject({ draft: true, plan: '1 barangay' });
     expect(render()).toContain('Draft saved');
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toContainEqual(expect.stringContaining('is saved as a draft. It isn’t started yet.'));
 
     TestBed.resetTestingModule();
     const again = await setup({ stageC: true });
@@ -1052,7 +1083,17 @@ describe('Leaving New operation mid-step (end-to-end run, 22 Dec 2026)', () => {
     page.choose('regular');
     expect(page.name()).not.toBe('');
     expect(asks()).toBe(true);
-    page.done.set({ id: 'op-1', name: page.name(), kind: 'regular', opens: '', closes: '', programs: '', draft: false, plan: '' });
+    page.done.set({
+      id: 'op-1',
+      name: page.name(),
+      kind: 'regular',
+      opens: '',
+      closes: '',
+      programs: '',
+      draft: false,
+      later: false,
+      plan: '',
+    });
     expect(asks()).toBe(false);
   });
 
@@ -1184,7 +1225,17 @@ describe('Matrix S S7.11 (25 Dec 2026): a start left part way never leaves a pro
     expect(page.leavePage()).toBe(true);
     expect(ask.mock.calls[0]![0]).toBe('The new operation isn’t started or saved. Leave this page and discard it?');
     ask.mockClear();
-    page.done.set({ id: 'op-1', name: page.name(), kind: 'regular', opens: '', closes: '', programs: '', draft: false, plan: '' });
+    page.done.set({
+      id: 'op-1',
+      name: page.name(),
+      kind: 'regular',
+      opens: '',
+      closes: '',
+      programs: '',
+      draft: false,
+      later: false,
+      plan: '',
+    });
     expect(page.leavePage()).toBe(true);
     expect(ask).not.toHaveBeenCalled();
   });
@@ -1209,6 +1260,7 @@ describe('Matrix S S7.11 (25 Dec 2026): a start left part way never leaves a pro
     });
     const recover = vi.spyOn(ReliefRuleModel.prototype, 'recover').mockImplementation(async function (this: ReliefRuleModel) {
       this.pending.set(null);
+      return true;
     });
     const save = vi.spyOn(ReliefRuleModel.prototype, 'save');
     const publish = vi.spyOn(ReliefRuleModel.prototype, 'publish').mockResolvedValue(true);
@@ -1310,7 +1362,7 @@ describe('Matrix S S7.11 (25 Dec 2026): a start left part way never leaves a pro
       this.pending.set({ program_key: 'tulong_food' } as never);
       this.context.set({ head: head('other') } as never);
     });
-    vi.spyOn(ReliefRuleModel.prototype, 'recover').mockResolvedValue(undefined);
+    vi.spyOn(ReliefRuleModel.prototype, 'recover').mockResolvedValue(false);
     const save = vi.spyOn(ReliefRuleModel.prototype, 'save');
     const publish = vi.spyOn(ReliefRuleModel.prototype, 'publish');
     await page.start();
@@ -1318,8 +1370,46 @@ describe('Matrix S S7.11 (25 Dec 2026): a start left part way never leaves a pro
     expect(publish).not.toHaveBeenCalled();
     expect(page.done()).toBeNull();
     expect(page.error()).toBe(
-      'Food / Relief Assistance: your last change to its allowance could not be confirmed. Open its allowance, choose Check if it was saved, then start again.',
+      'Food / Relief Assistance: your last change to its allowance could not be confirmed yet. Try again in a moment. If this stays, open its allowance and choose Check if it was saved.',
     );
+  });
+
+  /** 30 Dec 2026: the unconfirmed change was in another program, and the page said to check this one, which had nothing to check. */
+  it('checks the program whose change is unconfirmed before it moves this one, and names it when that can’t be confirmed', async () => {
+    const { page, api } = await setup({ rows: [row('tulong_food', 'Food / Relief Assistance')] });
+    await vi.waitFor(() => expect(page.waitingPacks()).toBe(0));
+    page.choose('regular');
+    api.createCycle.mockImplementation(async (b) => ({ id: 'round-new', ...b.data }));
+    const asked: string[] = [],
+      checked: string[] = [];
+    let waits = true,
+      key = '';
+    vi.spyOn(ReliefRuleModel.prototype, 'initialize').mockImplementation(async function (this: ReliefRuleModel, _: string, k = '') {
+      asked.push((key = k));
+      this.pending.set(waits ? ({ program_key: 'hygiene_kits' } as never) : null);
+      this.context.set({ head: head('round-1'), draft_pending: null } as never);
+    });
+    const recover = vi.spyOn(ReliefRuleModel.prototype, 'recover').mockImplementation(async () => {
+      checked.push(key);
+      return false;
+    });
+    vi.spyOn(ReliefRuleModel.prototype, 'canMoveInOneStep').mockReturnValue(true);
+    const move = vi.spyOn(ReliefRuleModel.prototype, 'move').mockResolvedValue(true);
+    await page.start();
+    expect([asked, checked]).toEqual([['tulong_food', 'hygiene_kits', 'tulong_food'], ['hygiene_kits']]);
+    expect(move).not.toHaveBeenCalled();
+    expect(page.error()).toBe(
+      'Another program: your last change to its allowance could not be confirmed yet. Try again in a moment. If this stays, open its allowance and choose Check if it was saved.',
+    );
+    // The check finds it: the program moves.
+    recover.mockImplementation(async function (this: ReliefRuleModel) {
+      waits = false;
+      this.pending.set(null);
+      return true;
+    });
+    await page.start();
+    expect(move).toHaveBeenCalledWith('round-new');
+    expect(page.error()).toBe('');
   });
 
   it('says a program left half moved by an earlier start, with Finish the move', async () => {

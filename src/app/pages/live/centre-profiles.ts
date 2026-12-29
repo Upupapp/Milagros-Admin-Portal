@@ -83,6 +83,8 @@ import { plural } from '../../core/overview';
 import {
   ONLY_APPROVER_NOTE,
   OPENING_PLANS,
+  READINESS_TOLD,
+  readinessTold,
   centreAttentionText,
   centreStopText,
   openingPlanFor,
@@ -2416,7 +2418,7 @@ export class LiveCentreProfiles {
         expected_basis_hash: saved.current.basis?.basis_hash ?? now,
       });
       if (g !== this.generation) return;
-      this.accepted(sent, 'Sent for approval.');
+      this.accepted(sent, readinessTold('submit', sent.current));
     } catch (e) {
       if (g !== this.generation) return;
       this.refused(e);
@@ -2524,7 +2526,7 @@ export class LiveCentreProfiles {
         reason,
       });
       if (g !== this.generation) return;
-      this.accepted(out, decision === 'approved' ? 'Readiness approved.' : 'Changes asked.');
+      this.accepted(out, decision === 'approved' ? READINESS_TOLD.approved : READINESS_TOLD.changes);
     } catch (e) {
       if (g === this.generation) this.refused(e);
     } finally {

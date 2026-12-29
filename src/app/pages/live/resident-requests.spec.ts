@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RegistryApi } from '../../core/registry-api';
+import { Toasts } from '../../core/toast';
 import { ResidentRequestsCard } from './resident-requests';
 
 // A resident's previous Dokyu and Tulong applications on their record (admin side, Kim 24 Nov 2026). Synthetic data.
@@ -87,6 +88,11 @@ describe('a resident’s Dokyu and Tulong on their record', () => {
     for (let i = 0; i < 8; i++) await Promise.resolve();
     f.detectChanges();
     expect(linkPastRecord).toHaveBeenCalledWith('p-1', 'acc-1', 2);
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toEqual(['IMP-2026-0003-4 is linked to this resident now.']);
     expect(el.querySelectorAll('tbody tr')).toHaveLength(1);
   });
 });

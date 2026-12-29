@@ -7,6 +7,7 @@ import { routes } from '../../app.routes';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { NavHistory } from '../../core/nav-history';
+import { Toasts } from '../../core/toast';
 import {
   PHASE_CHOICES,
   receivedSplit,
@@ -1221,6 +1222,46 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
       await t.settle(() => t.text().includes('IR-2026-0001'));
       expect(new URLSearchParams(t.calls('/staff/incident-register').at(-1)!.search).get('event_id')).toBeNull();
       expect(disasterSelect(t.body).value).toBe('');
+    });
+
+    it('linking the ticked reports to a disaster says so in the corner, also when one could not be linked (30 Dec 2026)', async () => {
+      const two = { ...STAFF, id: '33333333-2222-4333-8444-555555555555', ref: 'IR-2026-0009', event_id: null };
+      register = () => ({
+        status: 200,
+        body: { items: [{ ...STAFF, event_id: null }, two], next_cursor: null, sources: { command: ok(2), legacy: ok(0) } },
+      });
+      let answer: (() => ReturnType<typeof envelope>) | null = () => envelope(409, 'VERSION_CONFLICT');
+      api.on((c) => {
+        if (c.method !== 'POST' || !c.path.endsWith('/disaster')) return undefined;
+        return answer && c.path.includes(two.id) ? answer() : { status: 200, body: {} };
+      }, true);
+      const t = await open('sa', '/sakuna/incident-reports?event=none&link_to=' + NEW);
+      const ticks = () => Array.from(t.body.querySelectorAll<HTMLInputElement>('input[aria-label^="Tick IR-"]'));
+      const link = () => t.button('Link the ticked reports to Sample typhoon (test)');
+      const said = () =>
+        TestBed.inject(Toasts)
+          .list()
+          .map((x) => x.text);
+      await t.settle(() => ticks().length === 2 && !!link());
+      for (const box of ticks()) box.click();
+      await t.settle(() => link()!.disabled === false);
+      link()!.click();
+      await t.settle(() => said().length === 1);
+      expect(said()[0]).toBe('1 report is linked to Sample typhoon (test). 1 could not be linked. See above the list.');
+      // No answer isn't a no: it may be linked, so it isn't called "not linked".
+      answer = () => envelope(503, 'UNAVAILABLE');
+      await t.settle(() => link()?.disabled === false);
+      link()!.click();
+      await t.settle(() => said().length === 2);
+      expect(said()[1]).toBe('For 1 no answer came back. See above the list.');
+      expect(t.text()).toContain('No answer came back for IR-2026-0009. If it still says Not linked below, link it again.');
+      expect(t.text()).not.toContain('Not linked: IR-2026-0009');
+      // The one that could not be linked keeps its tick, so one more press is enough.
+      answer = null;
+      await t.settle(() => link()?.disabled === false);
+      link()!.click();
+      await t.settle(() => said().length === 3);
+      expect(said()[2]).toBe('1 report is linked to Sample typhoon (test).');
     });
 
     it('test matrix E5.4: the "Map and list" table has a Disaster column too, naming each report\'s disaster', async () => {

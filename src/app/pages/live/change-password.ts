@@ -4,6 +4,7 @@ import { AccessService } from '../../core/access';
 import { ApiError, describeError, fieldProblems } from '../../core/api-client';
 import { noAnswer } from '../../core/lost-answer';
 import { PasswordChanged, StaffPassword, meetsPasswordRule } from '../../core/staff-password';
+import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
 
@@ -84,6 +85,7 @@ export class ChangePasswordPage {
   protected readonly access = inject(AccessService);
   private readonly passwords = inject(StaffPassword);
   private readonly router = inject(Router);
+  private readonly toasts = inject(Toasts);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly fields: readonly { key: Field; label: string; auto: 'current-password' | 'new-password' }[] = [
@@ -175,7 +177,10 @@ export class ChangePasswordPage {
     this.busy.set(false);
     this.typed.set({ current: '', next: '', again: '' });
     this.shown.set({});
-    if (reply.session_kept) return this.done.set(changedText(reply.sessions_ended));
+    if (reply.session_kept) {
+      this.toasts.success('Your password is changed.');
+      return this.done.set(changedText(reply.sessions_ended));
+    }
     // This sign-in ended too: sign-in says why. The sign-in route signs the person out (`guestGuard`).
     if (this.access.signedIn()?.id === who)
       void this.router.navigateByUrl('/sign-in', { info: { signOut: true }, state: { passwordChanged: true } });

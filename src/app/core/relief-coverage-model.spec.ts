@@ -347,16 +347,35 @@ describe('coverage evidence and command boundaries', () => {
     expect(m.original()?.operation_version).toBe(2);
     expect(api.add).toHaveBeenCalledTimes(1);
   });
-  it('keeps unresolved original404 pending and clears private history on403', async () => {
+  /** Changed on 30 Dec 2026: one that never reached the server stayed unconfirmed for good, and locked every next request. */
+  it('lets go of a save the server doesn’t know once the lists are read again; no answer or a failed read keeps it', async () => {
+    const c = context(),
+      { m, api, rows } = fixture(c);
+    api.add.mockRejectedValueOnce(new ApiError(502, 'UNCONFIRMED', 'Unconfirmed'));
+    await m.initialize(actor.person_id, c.intake_id);
+    await m.add(fields(c));
+    api.original.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+    expect(await m.recover()).toBe(false);
+    expect([m.pending()?.kind, rows.size, m.locked()]).toEqual(['add_entry', 1, true]);
+    api.original.mockRejectedValue(new ApiError(404, 'COVERAGE_COMMAND_UNRESOLVED', 'Unresolved'));
+    api.context.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+    expect(await m.recover()).toBe(false);
+    expect([m.pending()?.kind, rows.size, m.locked()]).toEqual(['add_entry', 1, true]);
+    expect(m.error()).not.toContain('not saved');
+    expect(await m.recover()).toBe(false);
+    expect([m.pending(), rows.size, m.locked()]).toEqual([null, 0, false]);
+    expect(m.error()).toBe('It was not saved. You can do it again.');
+    // Done again, it is a request of its own.
+    api.add.mockImplementation(async (_, b) => outcome(c, b));
+    expect(await m.add(fields(c))).toBe(true);
+    expect(api.add.mock.calls[1][1].client_uuid).not.toBe(api.add.mock.calls[0][1].client_uuid);
+  });
+  it('clears private history on403 and keeps the mark', async () => {
     const c = context(),
       { m, api, rows } = fixture(c);
     api.add.mockRejectedValue(new ApiError(502, 'UNCONFIRMED', 'Unconfirmed'));
     await m.initialize(actor.person_id, c.intake_id);
     await m.add(fields(c));
-    api.original.mockRejectedValue(new ApiError(404, 'COVERAGE_COMMAND_UNRESOLVED', 'Unresolved'));
-    await m.recover();
-    expect(m.pending()).not.toBeNull();
-    expect(m.context()).not.toBeNull();
     api.original.mockRejectedValue(new ApiError(403, 'DENIED', 'Denied'));
     await m.recover();
     expect(m.pending()).not.toBeNull();

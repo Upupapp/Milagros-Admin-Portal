@@ -11,6 +11,7 @@ import { NormalTransferApi } from '../../core/normal-transfer-api';
 import { NormalTransferPage } from './normal-transfer';
 import type { Context } from '../../core/normal-transfer-types';
 import { arrivalByOthersText, transferReasonText, transferStateText } from '../../core/normal-transfer-presentation';
+import { Toasts } from '../../core/toast';
 const actor = { user_id: '00000000-0000-4000-8000-000000000080', person_id: 'generated-staff' };
 const person = (actions: string[]): Person => ({
   id: actor.person_id,
@@ -54,6 +55,32 @@ describe('normal transfer actual staff and attestation controls', () => {
     expect(page.localAction()).toBe(true);
     page.model.phase.set('receive');
     expect(page.localAction()).toBe(false);
+  });
+  it('29 Dec 2026: each recorded step says so in the corner, with the next step and who does it', async () => {
+    const { page, fixture } = await setup(['View', 'Manage evacuation']);
+    const say = (kind: string, phase = 'depart') => {
+      page.model.outcomes.set([
+        {
+          original: {
+            kind,
+            selection: { phase, source: { centre_label: 'Hall A' }, destination: { centre_label: 'Hall B' }, member_ids: [] },
+          },
+        },
+      ] as never);
+      fixture.detectChanges();
+      return TestBed.inject(Toasts).list().at(-1)?.text;
+    };
+    expect(say('reserve')).toBe('Place reserved at Hall B. Next: record their departure when they leave.');
+    page.model.confirmation.set({} as never);
+    expect(say('confirm')).toBe('In-person check recorded. Next: record their departure.');
+    expect(say('depart')).toBe('Departure recorded. Next: Hall B records their arrival.');
+    // By the record, not by the page: after a reload the page itself starts at "Reserve" again.
+    expect(say('confirm', 'receive')).toBe('In-person check recorded. Next: record their arrival.');
+    // Found again after a lost answer: such a check can't be used any more.
+    page.model.confirmation.set(null);
+    expect(say('confirm', 'receive')).toBe('The in-person check was saved, but do it once more before you record their arrival.');
+    expect(say('receive')).toBe('Arrival recorded at Hall B.');
+    expect(say('cancel')).toBe('Reservation cancelled. The family stays at Hall A.');
   });
   it('does not dispatch save through a page method without actual action permission', async () => {
     const { page } = await setup(['View']);

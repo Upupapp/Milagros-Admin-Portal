@@ -9,6 +9,7 @@ import { ReliefCoverageModel } from '../../core/relief-coverage-model';
 import type { CoverageContextR3 } from '../../core/relief-coverage-read-types';
 import { ApiError } from '../../core/api-client';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
+import { Toasts } from '../../core/toast';
 import type { CoverageEditorIntent } from '../relief-coverage-editor';
 import { ReliefCoveragePage } from './relief-coverage';
 
@@ -105,12 +106,27 @@ describe('ReliefCoveragePage', () => {
     await x.page.dispatch({ kind: 'sources' } as CoverageEditorIntent);
     await x.page.dispatch({ kind: 'entries' } as CoverageEditorIntent);
     await x.page.dispatch({ kind: 'recover' } as CoverageEditorIntent);
+    // 29 Dec 2026: each one says that it was saved, and the check says what comes next.
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toEqual(['Past relief added to the list.', 'Past relief corrected.', 'Past relief checked. Next: approve or decline.']);
     expect(add).toHaveBeenCalledWith({ note: 'a' });
     expect(correct).toHaveBeenCalledWith('entry-1', { note: 'b' });
     expect(review).toHaveBeenCalledWith({ note: 'c' });
     expect(sources).toHaveBeenCalledOnce();
     expect(entries).toHaveBeenCalledOnce();
     expect(recover).toHaveBeenCalledOnce();
+    // 30 Dec 2026: a check that finds the save says so, and the request moves on.
+    const moved = vi.fn();
+    x.page.changed.subscribe(moved);
+    recover.mockResolvedValue(true);
+    m.context.set({ intake_id: 'intake-1' } as never);
+    await x.page.dispatch({ kind: 'recover' } as CoverageEditorIntent);
+    expect(TestBed.inject(Toasts).list().at(-1)!.text).toBe('It was saved. Nothing was saved twice.');
+    expect(moved).toHaveBeenCalledOnce();
+    m.context.set(null);
     x.init.mockClear();
     await x.page.dispatch({ kind: 'refresh' } as CoverageEditorIntent);
     expect(x.init).toHaveBeenCalledWith('staff-person', 'intake-1');

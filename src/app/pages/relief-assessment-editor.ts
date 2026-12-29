@@ -345,7 +345,7 @@ export class ReliefAssessmentEditor {
     revealRefusals(() => this.error());
     typedPart(() => (this.dirty() ? [this.programKey(), this.cycleId(), this.itemId(), this.quantity()] : null));
     effect(() => {
-      const stamp = JSON.stringify(this.context());
+      const stamp = this.stamp(this.context());
       untracked(() => {
         if (stamp === this.baseline) return;
         if (this.baseline && this.dirty()) {
@@ -355,6 +355,19 @@ export class ReliefAssessmentEditor {
         this.baseline = stamp;
         this.clearDraft();
       });
+    });
+  }
+  /**
+   * What the choice depends on, without when the server looked. Before 30 Dec 2026 the times counted too, so every second read
+   * of the same request said "Newer details are available" and what was chosen had to be cleared to go on.
+   */
+  private stamp(c: ReliefAssessmentContext) {
+    return JSON.stringify({
+      ...c,
+      server_time: null,
+      identity: { ...c.identity, checked_at: null },
+      coverage: { ...c.coverage, checked_at: null },
+      evaluation: c.evaluation && { ...c.evaluation, evaluated_at: null, valid_until: null, binding: null },
     });
   }
   private clearDraft() {
@@ -400,7 +413,7 @@ export class ReliefAssessmentEditor {
   }
   adopt() {
     if (this.busy() || this.uncertain() || this.conflict()) return;
-    this.baseline = JSON.stringify(this.context());
+    this.baseline = this.stamp(this.context());
     this.clearDraft();
   }
   acknowledgeMapping(context: ReliefAssessmentContext) {
@@ -414,7 +427,7 @@ export class ReliefAssessmentEditor {
       m.quantity !== this.quantity()
     )
       return;
-    this.baseline = JSON.stringify(context);
+    this.baseline = this.stamp(context);
     this.clearDraft();
   }
   /** Close the form and keep the saved program choice. */

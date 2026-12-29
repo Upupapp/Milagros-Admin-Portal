@@ -1,5 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
+import { askSaved } from './check-save';
 import { assessmentBodyHash, canonicalAssessmentJSON } from './relief-intake-assessment';
 import type { AssessmentStorage } from './relief-intake-assessment';
 import { OPERATION_CONTRACT as C } from './relief-operations-api';
@@ -357,17 +358,35 @@ export class ReliefOperationModel {
       if (epoch === this.epoch) this.busy.set(false);
     }
   }
-  async recover() {
+  /** "Check if it was saved": true when it was. One that never reached the server is let go (30 Dec 2026, see the decision). */
+  async recover(): Promise<boolean> {
     const p = this.pending();
-    if (this.busy() || !p || !sameOperationValue(p.actor, this.actor) || p.intake_id !== this.id) return;
+    if (this.busy() || !p || !sameOperationValue(p.actor, this.actor) || p.intake_id !== this.id) return false;
     const epoch = this.epoch;
     this.busy.set(true);
     this.error.set('');
     try {
-      const r = await this.api.mappingOriginal(p.uuid, this.controller.signal);
-      if (epoch === this.epoch) this.accept(r, p);
+      const answer = await askSaved(
+        'MAPPING_COMMAND_UNRESOLVED',
+        () => this.api.mappingOriginal(p.uuid, this.controller.signal),
+        () => this.api.operation(p.intake_id, this.controller.signal),
+      );
+      if (epoch !== this.epoch) return false;
+      if (answer.saved !== null) {
+        this.accept(answer.saved, p);
+        return true;
+      }
+      verifyOperationContext(answer.now, this.personId, this.id);
+      requireOperation(sameOperationValue(answer.now.actor, this.actor));
+      this.remove(p);
+      this.context.set(answer.now);
+      this.original.set(null);
+      this.conflict.set(false);
+      this.error.set('It was not saved. You can do it again.');
+      return false;
     } catch (error) {
       if (epoch === this.epoch) this.fail(error);
+      return false;
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }

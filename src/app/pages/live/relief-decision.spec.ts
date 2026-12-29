@@ -99,10 +99,60 @@ describe('ReliefDecisionPage', () => {
         queryParamsHandling: 'preserve',
       });
     }
+    const moved = vi.fn();
+    x.page.changed.subscribe(moved);
     await x.page.dispatch({ kind: 'recover' } as DecisionEditorIntent);
     expect(recover).toHaveBeenCalledOnce();
+    expect(moved).not.toHaveBeenCalled();
+    // 30 Dec 2026: a check that finds the decision says so, and the request moves on.
+    recover.mockResolvedValue(true);
+    x.page.model.context.set({ manual_decision: { kind: 'approve' } } as never);
+    await x.page.dispatch({ kind: 'recover' } as DecisionEditorIntent);
+    expect(TestBed.inject(Toasts).list().at(-1)!.text).toBe('It was saved. Nothing was saved twice.');
+    expect(moved).toHaveBeenCalledOnce();
   });
 
+  /** 30 Dec 2026: the step closes when a colleague decided first, and it said "You can do it again" for a moment. */
+  it('says in the corner that a colleague was first, and the page around it reads the request again', async () => {
+    const x = await setup(),
+      moved = vi.fn(),
+      said = () =>
+        TestBed.inject(Toasts)
+          .list()
+          .map((t) => [t.tone, t.text]);
+    x.page.changed.subscribe(moved);
+    const answer = (stage: string, manual_decision: unknown, error: string) =>
+      vi.spyOn(x.page.model, 'recover').mockImplementation(async () => {
+        x.page.model.context.set({ intake: { stage }, manual_decision } as never);
+        x.page.model.error.set(error);
+        return false;
+      });
+    answer('under_review', null, 'It was not saved. You can do it again.');
+    await x.page.dispatch({ kind: 'recover' } as DecisionEditorIntent);
+    expect([said(), moved.mock.calls.length]).toEqual([[], 0]);
+    answer('approved', { kind: 'approve' }, 'This request was decided meanwhile.');
+    await x.page.dispatch({ kind: 'recover' } as DecisionEditorIntent);
+    expect([said(), moved.mock.calls.length]).toEqual([[['info', 'This request was decided meanwhile.']], 1]);
+  });
+
+  it('29 Dec 2026: says what was decided and who acts next', async () => {
+    const x = await setup(),
+      said = () => TestBed.inject(Toasts).list().at(-1)?.text;
+    const decide = vi.spyOn(x.page.model, 'decide').mockResolvedValue(true);
+    const press = async (kind: 'approve' | 'decline', manual_decision: unknown) => {
+      x.page.model.context.set({ manual_decision } as never);
+      await x.page.dispatch({ kind, fields: {} } as unknown as DecisionEditorIntent);
+      return said();
+    };
+    expect(await press('approve', { kind: 'approve' })).toBe('Relief approved. Next: scan the family’s relief QR on hand-out day.');
+    expect(await press('approve', { kind: 'approve', make_up: { approval: null } })).toBe(
+      'Make-up pack sent for a second approval. Someone else approves it next.',
+    );
+    expect(await press('decline', { kind: 'decline' })).toBe('Relief declined.');
+    TestBed.inject(Toasts).clear();
+    decide.mockResolvedValue(false);
+    expect(await press('approve', { kind: 'approve' })).toBeUndefined();
+  });
   it('blocks a decision while another need has an unconfirmed decision, and links to it', async () => {
     const x = await setup();
     const decide = vi.spyOn(x.page.model, 'decide').mockResolvedValue(true);

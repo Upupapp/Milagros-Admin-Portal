@@ -10,6 +10,7 @@ import { routes } from '../../app.routes';
 import type { RuleEditorIntent } from '../relief-rule-editor';
 import { ReliefProgramRulesPage } from './relief-program-rules';
 import { asTyped } from '../../../testing/typed';
+import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 
 const person = (actions = ['View'], id = 'staff-person'): Person => ({
@@ -204,6 +205,28 @@ describe('ReliefProgramRulesPage', () => {
     expect(publish).toHaveBeenCalledWith(3, 4, 'sample-hash');
     expect(revoke).toHaveBeenCalledWith('Sample reason', 5);
     expect(recover).toHaveBeenCalledOnce();
+    // 30 Dec 2026: a check that finds the change says so.
+    recover.mockResolvedValue(true);
+    await x.page.dispatch({ kind: 'recover' } as RuleEditorIntent);
+    expect(TestBed.inject(Toasts).list().at(-1)!.text).toBe('It was saved. Nothing was saved twice.');
+  });
+
+  /** 30 Dec 2026: after a stop that was checked, leaving the page asked about changes that "aren't saved". */
+  it('after a check, only a saved draft counts as what the form holds; a stop has the form read the allowance anew', async () => {
+    const x = await setup({ url: '/sakuna/relief-and-logistics/program-rules/sample-program' });
+    const saved = vi.fn();
+    vi.spyOn(x.page.model, 'recover').mockResolvedValue(true);
+    Object.assign(x.page, { editor: { acknowledgeSave: saved }, view: () => ({}) });
+    for (const [kind, times] of [
+      ['revoke', 0],
+      ['publish', 0],
+      ['save_draft', 1],
+    ] as const) {
+      x.page.model.original.set({ kind } as never);
+      await x.page.dispatch({ kind: 'recover' } as RuleEditorIntent);
+      expect(saved).toHaveBeenCalledTimes(times);
+    }
+    expect(TestBed.inject(Toasts).list().at(-1)!.text).toBe('It was saved. Nothing was saved twice.');
   });
 
   it('blocks rule changes while another program has an unconfirmed command, and links to it', async () => {

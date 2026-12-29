@@ -20,6 +20,7 @@ import type { Current, Phase, Kind, TransferState } from '../../core/normal-tran
 import { plainKey } from '../../core/plain-words';
 import { plural } from '../../core/overview';
 import { SuperAdminReceiving } from '../../core/super-admin-receiving';
+import { Toasts } from '../../core/toast';
 import { typedWork } from '../../core/typed-work';
 import { ServerClock } from '../../core/server-clock';
 import { NotHere } from '../not-here';
@@ -34,6 +35,7 @@ import { AdmissionReference } from './admission-reference';
 })
 export class NormalTransferPage {
   readonly w = plainKey;
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private readonly serverClock = inject(ServerClock);
   private readonly api = inject(NormalTransferApi);
@@ -202,6 +204,11 @@ export class NormalTransferPage {
         }),
       );
     });
+    // What was recorded stands at the top of the page and its button far below: the corner says it, with the next step.
+    effect(() => {
+      const r = this.model.receipt();
+      if (r) untracked(() => this.toasts.success(this.toldNext(r.kind, r.selection)));
+    });
     const timer = setInterval(() => this.now.set(this.serverClock.now()), 1000);
     inject(DestroyRef).onDestroy(() => {
       this.epoch++;
@@ -249,7 +256,9 @@ export class NormalTransferPage {
     const epoch = this.epoch,
       before = this.model.receipt();
     await this.model.recover();
-    if (epoch === this.epoch && !this.model.pending() && this.model.receipt() === before) this.unsaved.set(this.model.current());
+    if (epoch !== this.epoch || this.model.pending() || this.model.receipt() !== before) return;
+    this.unsaved.set(this.model.current());
+    this.toasts.info('It was not saved. You can do it again.');
   }
   clearPhysical() {
     this.physical.set(false);
@@ -340,6 +349,21 @@ export class NormalTransferPage {
       receive: 'Record destination receipt',
       cancel: 'Cancel reservation',
     }[phase];
+  }
+  /** By the saved record's own step: after a reload the page itself starts at "Reserve" again. */
+  private toldNext(kind: Kind, to: { phase: Phase; source: { centre_label: string }; destination: { centre_label: string } }) {
+    const step = to.phase === 'receive' ? 'arrival' : 'departure';
+    return {
+      reserve: `Place reserved at ${to.destination.centre_label}. Next: record their departure when they leave.`,
+      draft: 'Draft saved. Next: check in person who is here.',
+      // An answer that came late: the check is saved, but it can't be used any more.
+      confirm: this.model.confirmation()
+        ? `In-person check recorded. Next: record their ${step}.`
+        : `The in-person check was saved, but do it once more before you record their ${step}.`,
+      depart: `Departure recorded. Next: ${to.destination.centre_label} records their arrival.`,
+      receive: `Arrival recorded at ${to.destination.centre_label}.`,
+      cancel: `Reservation cancelled. The family stays at ${to.source.centre_label}.`,
+    }[kind];
   }
   receiptName(kind: Kind) {
     return {

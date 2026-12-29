@@ -26,6 +26,7 @@ import {
   ruleText,
   sameRule,
 } from '../../core/retention';
+import { Toasts } from '../../core/toast';
 import { TypedKeep, typedWork } from '../../core/typed-work';
 import { Icon } from '../../core/ui';
 import { DialogKeys } from '../dialog';
@@ -245,6 +246,7 @@ export class LiveRetention {
   private readonly api = inject(ApiClient);
   private readonly access = inject(AccessService);
   private readonly clock = inject(Clock);
+  private readonly toasts = inject(Toasts);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
   private readonly wanted = inject(ActivatedRoute).snapshot.queryParamMap.get('id') ?? '';
@@ -645,8 +647,9 @@ export class LiveRetention {
     const text =
       'Saved. ' + kind.name + ': ' + lower(ruleText(now, now.record, kind, this.safe())) + '. ' + ruleNote(now, kind, this.safe());
     this.say(text.trim());
+    this.toasts.success('The rule for ' + lower(kind.name) + ' is saved.');
   }
-  /** Said once, in the line above the list, and brought into sight: a message in the corner would lie over a rule's button. */
+  /** What the rule does now, in the line above the list, and brought into sight. The corner only says that it was saved. */
   private say(text: string) {
     this.note.set({ text, done: true });
     const look = () => {
@@ -708,6 +711,7 @@ export class LiveRetention {
     try {
       this.put(await this.api.post<RetentionRule>(PATH + '/' + r.record + '/stop', { expected_version: r.version }));
       this.say(said(this.ruleNow(r.record) ?? r));
+      this.toasts.success('The new rule for ' + lower(kind.name) + ' is stopped.');
     } catch (e) {
       const now = (await this.load()) ? this.ruleNow(r.record) : null;
       if (now && noAnswer(e) && now.version !== r.version && !now.starts_at) this.say(said(now));

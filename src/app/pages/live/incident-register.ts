@@ -3,6 +3,7 @@ import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { CommandApi } from '../../core/command-api';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
+import { noAnswer } from '../../core/lost-answer';
 import {
   BarangayIds,
   INCIDENT_TYPE_LABELS,
@@ -24,6 +25,7 @@ import {
   typeLabel,
 } from '../../core/incident-register-api';
 import { tabByKey } from '../../core/nav';
+import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { AsOf, CursorPager, LIST_STYLES, ListState, noAccessText } from './live-bits';
@@ -488,6 +490,7 @@ export class LiveIncidentRegister {
    * keeps "All reports" and "Not linked to a disaster", and a linked report reads "Linked".
    */
   private readonly commandApi = inject(CommandApi);
+  private readonly toasts = inject(Toasts);
   readonly disasters = signal<DisasterName[]>([]);
   private readonly disasterNames = computed(() => new Map(this.disasters().map((d) => [d.id, d.name])));
   /** A disaster chosen (from a link) that is not among the names read. */
@@ -540,7 +543,8 @@ export class LiveIncidentRegister {
     if (!this.canBulkLink() || !rows.length || this.linking()) return;
     this.linking.set(true);
     this.linkNote.set('');
-    const failed: string[] = [];
+    const failed: string[] = [],
+      unclear: string[] = [];
     let done = 0;
     for (const x of rows) {
       try {
@@ -549,14 +553,23 @@ export class LiveIncidentRegister {
         // R4 (25 Dec 2026): only a linked report loses its tick; one that could not be linked keeps it, to press again.
         this.tick(x, false);
       } catch (e) {
-        failed.push(x.ref + ': ' + describeError(e));
+        // 30 Dec 2026: without an answer it may be linked all the same, so it isn't called "not linked".
+        if (noAnswer(e)) unclear.push(x.ref);
+        else failed.push(x.ref + ': ' + describeError(e));
       }
     }
     this.linking.set(false);
     this.linkNote.set(
       (done ? done + (done === 1 ? ' report linked to ' : ' reports linked to ') + name + '. ' : '') +
+        (unclear.length ? 'No answer came back for ' + unclear.join(', ') + '. If it still says Not linked below, link it again. ' : '') +
         (failed.length ? 'Not linked: ' + failed.join('; ') : ''),
     );
+    const linked = done ? done + (done === 1 ? ' report is' : ' reports are') + ' linked to ' + name + '. ' : '',
+      left =
+        (failed.length ? failed.length + ' could not be linked. ' : '') +
+        (unclear.length ? 'For ' + unclear.length + ' no answer came back. ' : '');
+    if (left) this.toasts.error(linked + left + 'See above the list.');
+    else this.toasts.success(linked.trim());
     await this.load();
   }
   private dEpoch = 0;

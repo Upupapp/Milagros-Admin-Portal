@@ -5,6 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
+import { Toasts } from '../../core/toast';
 import { envelope, fakeBackend } from '../../../testing/fake-api';
 import { STAFF_ME } from '../../../testing/staff-me.fixtures';
 import { fakeAdmin } from '../../../testing/fake-admin';
@@ -442,6 +443,7 @@ describe('Admin users: one person (API mode)', () => {
     x.confirm();
     await x.settle(() => !x.box());
     expect(x.words(x.panel())).toContain(NAME + ' is now called MSWDO Officer.');
+    expect(TestBed.inject(Toasts).list()[0].text).toBe(NAME + ' is now called MSWDO Officer.');
     expect(x.words(x.panel()!.querySelector('#au-who'))).toBe('MSWDO Officer');
     expect(calls('/staff/users/u-m2', 'PATCH').at(-1)!.body).toEqual({ name: 'MSWDO Officer', expected_version: 1 });
   });

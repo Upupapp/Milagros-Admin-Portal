@@ -168,6 +168,23 @@ describe('assessed mapping is distinct from eligibility and approval', () => {
     expect(page.quantity()).toBe('');
     expect(page.changed()).toBe(false);
   });
+  it('a second read of the same request keeps what was chosen, without a word about newer details (30 Dec 2026)', async () => {
+    const { fixture, page } = await setup();
+    page.chooseProgram('generated-program');
+    page.chooseItem('generated-item');
+    page.quantity.set('1.000');
+    const again = context(),
+      later = '2026-12-30T09:00:00.000Z';
+    again.server_time = later;
+    again.identity.checked_at = later;
+    again.coverage.checked_at = later;
+    if (again.evaluation) again.evaluation = { ...again.evaluation, evaluated_at: later, valid_until: later, binding: 'another' };
+    fixture.componentRef.setInput('context', again);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect([page.changed(), page.locked(), page.quantity()]).toEqual([false, false, '1.000']);
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Newer details are available');
+  });
   it('cannot emit mapping while command uncertainty or assignment denial remains', async () => {
     const { fixture, page } = await setup();
     page.chooseProgram('generated-program');

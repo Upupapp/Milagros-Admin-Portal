@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TOAST_MAX, TOAST_MS, Toasts } from '../core/toast';
+import { TOAST_MAX, TOAST_MS, Toasts, toastTime } from '../core/toast';
 import { ToastHost, wayUp } from './toasts';
 
 // Toasts (owner, 26 Nov 2026): lower right, newest at the bottom, at most three, gone after a few seconds unless the
@@ -42,6 +42,20 @@ describe('toasts', () => {
     expect(el.querySelector('[role="alert"] .toast.error p')?.textContent).toBe('The file could not be saved.');
     expect(el.querySelector('[role="status"] .toast.info p')?.textContent).toBe('Sent to the barangay.');
     expect(document.activeElement).toBe(before);
+  });
+
+  it('a longer message stays longer, so that who acts next can be read (29 Dec 2026)', () => {
+    const { f, el, toasts } = render(),
+      long = 'Readiness sent for approval. The center’s approver decides it next. If none is chosen yet, the Super Admin chooses one.';
+    toasts.success(long);
+    vi.advanceTimersByTime(TOAST_MS.success + 3000);
+    f.detectChanges();
+    expect(texts(el)).toEqual([long]);
+    vi.advanceTimersByTime(12000);
+    f.detectChanges();
+    expect(texts(el)).toEqual([]);
+    expect(toastTime('success', 'Saved.')).toBe(TOAST_MS.success);
+    expect(toastTime('info', 'x'.repeat(900))).toBe(12000);
   });
 
   it('a toast with a button runs it once, closes, and stays longer than one without', () => {

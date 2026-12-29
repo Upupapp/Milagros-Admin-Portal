@@ -213,6 +213,47 @@ describe('intake assessment command boundaries', () => {
     expect(reload.pending()).not.toBeNull();
     expect(api.start).toHaveBeenCalledTimes(1);
   });
+  /** 30 Dec 2026: a start that never reached the server stayed unconfirmed for good, and no review could be started any more. */
+  it('lets go of a start the server doesn’t know once the request is read again; a failed read keeps it', async () => {
+    const { model, api, rows } = fixture();
+    api.start.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+    await model.initialize(actor.person_id, id);
+    await model.start();
+    api.recover.mockRejectedValue(new ApiError(404, 'ASSESSMENT_COMMAND_UNRESOLVED', 'Unresolved'));
+    api.detail.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+    expect(await model.recover()).toBe(false);
+    expect([model.pending()?.intake_id, rows.size]).toEqual([id, 1]);
+    expect(await model.recover()).toBe(false);
+    expect([model.pending(), rows.size]).toEqual([null, 0]);
+    expect(model.error()).toBe('The review was not started. You can start it again.');
+    expect(model.canStart()).toBe(true);
+    api.start.mockImplementation(async (_id, body) => outcome(body));
+    await model.start();
+    expect(model.original()?.intake_version).toBe(2);
+    expect(api.start.mock.calls[1][1].client_uuid).not.toBe(api.start.mock.calls[0][1].client_uuid);
+  });
+  it('says who was first when the start never arrived: a colleague started it, or the request moved on (30 Dec 2026)', async () => {
+    for (const [stage, text] of [
+      ['under_review', 'Someone else started this review meanwhile. You can go on from there.'],
+      ['declined', 'This request moved on meanwhile. Its steps below show where it is now.'],
+    ] as const) {
+      const { model, api, rows } = fixture();
+      api.start.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+      await model.initialize(actor.person_id, id);
+      await model.start();
+      const now = outcome(api.start.mock.calls[0][1]).current;
+      now.intake.stage = stage;
+      now.assessment = { ...now.assessment!, acting_person_id: 'colleague' };
+      now.capabilities.start_assessment.allowed = false;
+      if (stage === 'declined') now.intake.decision = { kind: 'decline', recorded_at: time, citizen_reason: 'SYNTHETIC safe reason' };
+      api.recover.mockRejectedValue(new ApiError(404, 'ASSESSMENT_COMMAND_UNRESOLVED', 'Unresolved'));
+      api.detail.mockResolvedValue(now);
+      expect(await model.recover()).toBe(false);
+      expect([model.pending(), rows.size]).toEqual([null, 0]);
+      expect(model.error()).toBe(text);
+      expect(model.canStart()).toBe(false);
+    }
+  });
   it('resolves only the original correlated GET outcome', async () => {
     const { model, api } = fixture();
     let saved: T.AssessmentOutcome | undefined;

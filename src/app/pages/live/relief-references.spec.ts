@@ -7,6 +7,7 @@ import { ApiError } from '../../core/api-client';
 import type { ReliefContext, ReliefCycle, ReliefItem, ReliefWarehouse } from '../../core/relief-api';
 import { ReliefApi } from '../../core/relief-api';
 import { ReliefStockApi } from '../../core/relief-stock-api';
+import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 import {
   ReliefReferencesPanel,
@@ -1026,6 +1027,11 @@ describe('Remove warehouse on the Warehouses list (Ella, 22 Dec 2026)', () => {
     });
     expect(x.el().querySelector('[role=alertdialog]')).toBeNull();
     expect(x.el().querySelector('.did-note')!.textContent).toContain('Removed Spare warehouse.');
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toContain('Spare warehouse is removed. You can bring it back under Removed.');
     expect([...x.el().querySelectorAll('ul.records li b')].map((b) => b.textContent!.trim())).toEqual(['North warehouse']);
     expect(x.el().querySelector('.segbar')!.textContent).toContain('Removed · 2');
   });

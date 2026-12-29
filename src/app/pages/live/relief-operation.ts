@@ -1,6 +1,7 @@
 import { Component, DestroyRef, ViewChild, computed, effect, inject, input, output, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { Toasts } from '../../core/toast';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
@@ -25,7 +26,7 @@ export { capabilityReasons } from '../../core/relief-operation-projections';
   @if(model.busy()&&!view()){<p role="status">Loading the request…</p>}
   @if(model.error()&&!view()){<p role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}
   @if(model.storageError()){<p role="alert">This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.</p>}
-  @if(pendingElsewhere()){<section class="card stack"><h2>Another program choice is not confirmed yet</h2><p>Check it before you choose a program here.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',model.pending()!.intake_id,'assessment']">Open that request</a></section>}
+  @if(pendingElsewhere()){<section class="card stack"><h2>Another program choice is not confirmed yet</h2><p>Check it before you choose a program here.</p><a routerLink="/sakuna/relief-and-logistics/mapping-recovery">Check the earlier program choice</a></section>}
   @if(!view()&&model.pending()&&!pendingElsewhere()){<section class="card stack"><h2>We could not confirm your last save</h2><p>Check whether it was saved before doing anything else.</p><details><summary>Reference for support</summary><code>{{model.pending()!.uuid}}</code></details><button type="button" class="btn" [disabled]="model.busy()" (click)="recoverMapping()">Check if it was saved</button></section>}
   @if(view();as context){<app-relief-assessment-editor [context]="context" [embedded]="embedded()" [again]="again()" [busy]="model.busy()" [error]="model.error()" [blocked]="pendingElsewhere()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [conflict]="model.conflict()||model.storageError()" [savedAt]="model.original()?.recorded_at??null" [savedRef]="model.original()?.client_uuid??null" (action)="dispatch($event)"/>}
  }
@@ -34,6 +35,7 @@ export { capabilityReasons } from '../../core/relief-operation-projections';
 })
 export class ReliefOperationPage {
   readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly config = inject(API_CONFIG);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -85,6 +87,18 @@ export class ReliefOperationPage {
     });
     inject(DestroyRef).onDestroy(() => this.model.destroy());
   }
+  /**
+   * "Check if it was saved", here like in the other steps (30 Dec 2026): what was chosen stays when it was not saved. A
+   * request that moved on meanwhile can't be read here any more, so that check has its own page.
+   */
+  private async check() {
+    if (await this.model.recover()) {
+      const view = this.view();
+      if (view) this.editor?.acknowledgeMapping(view);
+      this.toasts.success('It was saved. Nothing was saved twice.');
+      this.changed.emit();
+    } else if (this.model.pending() && this.model.conflict()) this.recoverMapping();
+  }
   recoverMapping() {
     void this.router.navigate(['/sakuna/relief-and-logistics/mapping-recovery']);
   }
@@ -101,7 +115,10 @@ export class ReliefOperationPage {
       case 'map': {
         const f = intent.fields;
         if (f.lines.length !== 1) return;
-        const line = f.lines[0];
+        const line = f.lines[0],
+          was = this.model.context()?.mapping,
+          // Only the amount was corrected: a past-relief check that was made still counts (30 Dec 2026).
+          same = !this.again() && was?.program.key === f.program_key && was.cycle.id === f.cycle_id && was.line.item.id === line.item_id;
         if (
           await this.model.map(
             {
@@ -117,6 +134,7 @@ export class ReliefOperationPage {
         ) {
           const view = this.view();
           if (view) this.editor?.acknowledgeMapping(view);
+          this.toasts.success(same ? 'What to give is saved.' : 'What to give is saved. Past relief is checked next.');
           this.changed.emit();
         }
         break;
@@ -128,7 +146,7 @@ export class ReliefOperationPage {
         void this.router.navigate(['/sakuna/relief-and-logistics/needs', this.id(), 'coverage']);
         break;
       case 'recover':
-        this.recoverMapping();
+        await this.check();
         break;
       case 'compare':
       case 'refresh':

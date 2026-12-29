@@ -7,6 +7,7 @@ import { ApiError } from '../../core/api-client';
 import { API_CONFIG } from '../../core/api-config';
 import { Casualties, CasualtiesApi, Casualty } from '../../core/casualties-api';
 import { DisastersApi } from '../../core/disasters-api';
+import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 import { DisasterCasualtiesPage } from './disaster-casualties';
 
@@ -255,6 +256,84 @@ describe('the dead, injured and missing people of a disaster', () => {
     s.press('It is another person, save');
     await until(() => !s.el().querySelector('form'));
     expect(s.api.add.mock.calls[2][1].same_name_ok).toBe(true);
+  });
+
+  it('a correction whose answer was lost is recognized as saved when it is sent again (29 Dec 2026)', async () => {
+    const s = await open(list([row({ status: 'checked' })], { record: true }));
+    const said = () =>
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text);
+    s.press('Correct');
+    await until(() => s.box('Place')?.value === 'Purok 3');
+    s.type('Place', 'Purok 5');
+    expect(s.page['form']()!.fields.place).toBe('Purok 5');
+    s.api.correct.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'No answer'));
+    s.press('Save');
+    await until(() => s.text().includes('No answer came back'));
+    // It had been saved: the server now has version 2 with what was typed, and refuses the second press.
+    const saved = row({ version: 2, person: { ...row().person!, place: 'Purok 5' } });
+    s.api.list.mockResolvedValue(list([saved], { record: true }));
+    s.api.correct.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'x'));
+    s.press('Send again');
+    await until(() => !s.el().querySelector('form'));
+    expect(s.text()).not.toContain('A colleague changed this entry');
+    expect(said()).toEqual(['Saved. The entry counts once it is checked.']);
+  });
+
+  it('sent again after a lost answer: papers in another order are the same, and a colleague may have checked it (30 Dec 2026)', async () => {
+    const person = { ...row().person!, papers: ['medical_certificate', 'police_report'] as never };
+    const s = await open(list([row({ person })], { record: true }));
+    s.press('Correct');
+    await until(() => s.box('Place')?.value === 'Purok 3');
+    s.type('Place', 'Purok 5');
+    // Ticked in another order than the server keeps them.
+    s.page['set']({ papers: ['police_report', 'medical_certificate'] as never });
+    expect(s.page['form']()!.fields.place).toBe('Purok 5');
+    s.api.correct.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'No answer'));
+    s.press('Save');
+    await until(() => s.text().includes('No answer came back'));
+    // The list can't be read again: it still isn't known, so Send again stays.
+    s.api.correct.mockRejectedValue(new ApiError(409, 'VERSION_CONFLICT', 'x'));
+    s.api.list.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'No answer'));
+    s.press('Send again');
+    await until(() => s.api.correct.mock.calls.length === 2 && !!s.button('Send again') && !s.button('Send again')!.disabled);
+    expect(s.text()).not.toContain('it doesn’t say what you typed');
+    expect(s.el().querySelector('form')).toBeTruthy();
+    s.api.list.mockResolvedValue(list([row({ version: 3, status: 'checked', person: { ...person, place: 'Purok 5' } })], { record: true }));
+    s.press('Send again');
+    await until(() => !s.el().querySelector('form'));
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toEqual(['Saved, and a colleague checked it already. It counts now.']);
+  });
+
+  it('a colleague’s change is still said to be one, also after a lost answer; nothing different stays checked', async () => {
+    const s = await open(list([row({ status: 'checked' })], { record: true }));
+    s.press('Correct');
+    await until(() => s.box('Place')?.value === 'Purok 3');
+    s.type('Place', 'Purok 5');
+    expect(s.page['form']()!.fields.place).toBe('Purok 5');
+    s.api.correct.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'No answer'));
+    s.press('Save');
+    await until(() => s.text().includes('No answer came back'));
+    s.api.list.mockResolvedValue(list([row({ version: 2, person: { ...row().person!, place: 'Purok 1' } })], { record: true }));
+    s.api.correct.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'x'));
+    s.press('Send again');
+    await until(() => s.text().includes('it doesn’t say what you typed'));
+    expect(s.el().querySelector('form')).toBeTruthy();
+    expect(TestBed.inject(Toasts).list()).toEqual([]);
+    // What was typed isn't saved, so Cancel asks first.
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    s.press('Cancel');
+    await until(() => !s.el().querySelector('form'));
+    s.press('Correct');
+    s.api.correct.mockResolvedValueOnce(list([row({ version: 2, status: 'checked' })], { record: true }));
+    s.press('Save');
+    await until(() => !s.el().querySelector('form'));
+    expect(TestBed.inject(Toasts).list()[0].text).toBe('Nothing was different, so the entry stays checked.');
   });
 
   it('the checker opens on who waits for them, confirms it, or returns it with what to correct', async () => {

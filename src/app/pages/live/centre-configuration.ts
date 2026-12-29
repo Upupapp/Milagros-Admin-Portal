@@ -59,11 +59,19 @@ import { OTHER_UPLOAD_OPEN, UnfinishedUpload } from '../../core/unfinished-uploa
 import { CentreReadinessApi, RView, approvalEndsNote } from '../../core/centre-readiness-api';
 import { LiveConfigurationSummary } from './configuration-summary';
 import { dateTime, fmtDate, fromManilaInput, manilaDay, manilaInput, timeOfDay } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { ServerClock } from '../../core/server-clock';
 import { InfoTip } from '../info-tip';
 type CommandKind = 'create' | 'inventory' | 'policy' | 'evidence' | 'submit' | 'withdraw' | 'rebind';
-type Pending = { uuid: string; kind: CommandKind | 'lookup'; centre_id: string };
+/** What the corner says when it isn't a plain save. */
+const SETUP_TOLD: Partial<Record<CommandKind, string>> = {
+  submit: 'Center setup sent for review.',
+  withdraw: 'Center setup taken back from review.',
+  rebind: 'Center setup linked to the new profile.',
+};
+/** `file`: one was picked for this evidence. It goes up after the save, so a save whose answer got lost left it unsent. */
+type Pending = { uuid: string; kind: CommandKind | 'lookup'; centre_id: string; file?: true };
 type FormKind = 'inventory' | 'evidence' | 'policy';
 /** A box a part still needs: its key (for the red box), its label on the page, and how the Setup pop-up says it. */
 type Gap = [key: string, label: string, phrase: string];
@@ -149,6 +157,7 @@ export class LiveCentreConfiguration {
   evidenceLabel(e: OEvidence) {
     return e.private?.subject || plainKey(e.kind) + ' evidence';
   }
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private readonly serverClock = inject(ServerClock);
   readonly api = inject(CentreConfigurationApi);
@@ -546,7 +555,11 @@ export class LiveCentreConfiguration {
       const p = JSON.parse(raw) as Pending;
       if (
         !p ||
-        Object.keys(p).sort().join(',') !== 'centre_id,kind,uuid' ||
+        Object.keys(p)
+          .filter((k) => k !== 'file')
+          .sort()
+          .join(',') !== 'centre_id,kind,uuid' ||
+        (p.file !== undefined && p.file !== true) ||
         !/^[-0-9a-f]{36}$/i.test(p.uuid) ||
         !/^[-0-9a-f]{36}$/i.test(p.centre_id) ||
         !['create', 'inventory', 'policy', 'evidence', 'submit', 'withdraw', 'rebind', 'lookup'].includes(p.kind)
@@ -981,6 +994,7 @@ export class LiveCentreConfiguration {
       if (!this.valid(n)) return;
       if (answer.saved === null) {
         this.notSaved(p!.kind, answer.now);
+        this.toasts.info(this.notice());
         return;
       }
       const receipt = answer.saved;
@@ -1011,7 +1025,11 @@ export class LiveCentreConfiguration {
       this.conflict.set(false);
       this.resolved();
       this.held = null;
-      this.notice.set('Found what your last save recorded. Nothing was saved again.');
+      this.notice.set(
+        'Found what your last save recorded. Nothing was saved again.' + (p?.file ? ' The file you picked isn’t attached to it yet.' : ''),
+      );
+      if (p?.file) this.toasts.info('It was saved, but the file you picked isn’t attached. Add it with Files beside the evidence.');
+      else this.toasts.success('It was saved. Nothing was saved twice.');
     } catch (e) {
       if (this.valid(n)) {
         if (!p && /^[-0-9a-f]{36}$/i.test(uuid) && this.chosen()) this.keep({ uuid, kind: 'lookup', centre_id: this.chosen()!.id });
@@ -1136,8 +1154,8 @@ export class LiveCentreConfiguration {
       r = this.record();
     if (kind !== 'create' && !r) return;
     const uuid = crypto.randomUUID(),
-      p: Pending = { uuid, kind, centre_id: c.id },
-      file = kind === 'evidence' && !this.editing && this.fields.kind !== 'service' ? this.file() : null;
+      file = kind === 'evidence' && !this.editing && this.fields.kind !== 'service' ? this.file() : null,
+      p: Pending = { uuid, kind, centre_id: c.id, ...(file ? { file: true as const } : {}) };
     if (!this.keep(p)) return;
     const n = this.epoch;
     const key = {
@@ -1205,11 +1223,17 @@ export class LiveCentreConfiguration {
       this.history.set([]);
       this.resolved();
       this.notice.set('Saved. The center still can’t receive evacuees until it is approved.');
+      let told = SETUP_TOLD[kind] ?? 'Center setup saved.',
+        failed = '';
       if (file && receipt.resource_kind === 'evidence') {
-        const failed = await this.attachFile(file, fresh, receipt.resource_id, n);
+        failed = await this.attachFile(file, fresh, receipt.resource_id, n);
         if (!this.valid(n)) return;
+        told = 'Center setup saved, with the file.';
         this.notice.set(failed || 'Saved with the file attached. The center still can’t receive evacuees until it is approved.');
       }
+      // Not attached, or not sure: the corner says which, with what to do.
+      if (failed) this.toasts.info(failed);
+      else this.toasts.success(told);
       // The save ended any approval in force, so the note beside Save is read again.
       void this.readApproval(n);
       this.saved.emit();

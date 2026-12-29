@@ -22,6 +22,13 @@ export interface Toast {
 
 /** How long a toast stays, in milliseconds. An error stays a little longer. */
 export const TOAST_MS: Record<ToastTone, number> = { success: 4500, info: 4500, error: 7000 };
+/**
+ * A longer message stays longer (29 Dec 2026): one that also says who acts next was gone before it could be read. About
+ * 14 letters a second, and never more than 12 seconds.
+ */
+export function toastTime(tone: ToastTone, text: string, action = false): number {
+  return Math.max(action ? TOAST_ACTION_MS : TOAST_MS[tone], Math.min(12000, 1000 + text.length * 70));
+}
 /** A toast with a button stays longer, so there is time to read it and press. */
 export const TOAST_ACTION_MS = 10000;
 /** At most this many are shown; a newer one pushes the oldest out. */
@@ -63,7 +70,7 @@ export class Toasts {
     fresh.push({ id, tone, text: t, ...(action && { action }) });
     while (fresh.length > TOAST_MAX) this.stop(fresh.shift()!.id);
     this.shown.set(fresh);
-    this.timers.set(id, { left: action ? TOAST_ACTION_MS : TOAST_MS[tone], started: 0, handle: null });
+    this.timers.set(id, { left: toastTime(tone, t, !!action), started: 0, handle: null });
     if (!this.holds.size) this.run(id);
     return id;
   }

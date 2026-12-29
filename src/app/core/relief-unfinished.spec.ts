@@ -79,12 +79,14 @@ describe('an allowance saved and not published (matrix S S7.11, 25 Dec 2026)', (
 });
 
 describe('Finish the move publishes the allowance as it was saved', () => {
-  const model = (o: { pending?: boolean; recovers?: boolean; published?: boolean; hash?: string | null; moves?: boolean } = {}) => {
+  const model = (
+    o: { pending?: boolean | string; recovers?: boolean; published?: boolean; hash?: string | null; moves?: boolean } = {},
+  ) => {
     let pending = o.pending ?? false;
     const head = { version: 38, draft: { version: 12, preview: { material_hash: o.hash === undefined ? HASH : o.hash, issues: [] } } };
     return {
       initialize: vi.fn().mockResolvedValue(undefined),
-      pending: () => (pending ? {} : null),
+      pending: () => (pending ? { program_key: pending === true ? 'tulong_food' : pending } : null),
       recover: vi.fn(async () => void (o.recovers ? (pending = false) : undefined)),
       context: () => ({ head }),
       publish: vi.fn().mockResolvedValue(o.published ?? true),
@@ -99,6 +101,18 @@ describe('Finish the move publishes the allowance as it was saved', () => {
     expect(m.initialize).toHaveBeenCalledWith('person', 'tulong_food');
     expect(m.recover).toHaveBeenCalled();
     expect(m.publish).toHaveBeenCalledWith(38, 12, HASH);
+  });
+  /** 30 Dec 2026: the change left unconfirmed was in another program: this one was checked instead, and it stopped every time. */
+  it('checks the program whose change is unconfirmed, and names that one when it can’t be confirmed', async () => {
+    const m = model({ pending: 'hygiene_kits', recovers: true });
+    expect(await publishSavedAllowance(m as unknown as ReliefRuleModel, 'person', 'tulong_food')).toBe('');
+    expect(m.initialize.mock.calls.map((c: unknown[]) => c[1])).toEqual(['tulong_food', 'hygiene_kits', 'tulong_food']);
+    expect(m.publish).toHaveBeenCalledWith(38, 12, HASH);
+    const stuck = model({ pending: 'hygiene_kits' });
+    expect(await publishSavedAllowance(stuck as unknown as ReliefRuleModel, 'person', 'tulong_food')).toBe(
+      'Your last change to another program’s allowance could not be confirmed yet. Open that allowance first and choose Check if it was saved.',
+    );
+    expect(stuck.publish).not.toHaveBeenCalled();
   });
   it('sends nothing while a change stays unconfirmed, or when the saved allowance has parts to finish', async () => {
     const stuck = model({ pending: true });

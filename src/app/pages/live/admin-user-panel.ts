@@ -1059,17 +1059,15 @@ export class AdminUserPanel {
       this.msg.set({ kind: 'bad', text: "It wasn't saved: someone else deleted this account." });
     }
   }
-  /** Saved, with everything that belongs to it. The message stands in the panel, or in a corner when it was left meanwhile. */
+  /** Saved, with everything that belongs to it. The message stands in the panel and in the corner. */
   private finish(text: string, left = '') {
     const all = left && !text.includes(left) ? text + ' ' + left : text;
     this.box.set(null);
     this.updated.set(new Set());
     void this.book.readOffices();
-    if (this.away) {
-      if (left) this.toasts.info(all);
-      else this.toasts.success(all);
-      return;
-    }
+    if (left) this.toasts.info(all);
+    else this.toasts.success(all);
+    if (this.away) return;
     this.msg.set({ kind: left ? 'warn' : 'ok', text: all });
     this.details();
   }

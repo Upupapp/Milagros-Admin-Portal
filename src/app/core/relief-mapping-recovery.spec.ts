@@ -108,13 +108,31 @@ describe('B recovery of existing A mapping uncertainty', () => {
   it('retains unknown, unavailable and access-denied results without interpreting GET as non-commit proof', async () => {
     const { m, api, rows } = fixture();
     await m.initialize(actor.person_id);
-    for (const status of [404, 503, 403, 401]) {
-      api.get.mockRejectedValue(new ApiError(status, 'MAPPING_COMMAND_UNRESOLVED', 'SYNTHETIC pending'));
+    for (const [status, code] of [
+      [404, 'NOT_FOUND'],
+      [503, 'MAPPING_COMMAND_UNRESOLVED'],
+      [403, 'MAPPING_COMMAND_UNRESOLVED'],
+      [401, 'MAPPING_COMMAND_UNRESOLVED'],
+    ] as const) {
+      api.get.mockRejectedValue(new ApiError(status, code, 'SYNTHETIC pending'));
       await m.recover();
       expect(m.pending()).toEqual(pending);
       expect(m.result()).toBeNull();
+      expect(m.notSaved()).toBe('');
       expect(rows.get(key)).toBe(JSON.stringify(pending));
     }
+  });
+  /** 30 Dec 2026: a choice that never reached the server stayed unconfirmed for good, and no program could be chosen any more. */
+  it('lets go of a choice the server doesn’t know, asked twice with a signal in between', async () => {
+    const { m, api, context, rows } = fixture();
+    await m.initialize(actor.person_id);
+    api.get.mockRejectedValue(new ApiError(404, 'MAPPING_COMMAND_UNRESOLVED', 'SYNTHETIC unknown'));
+    context.context.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+    await m.recover();
+    expect([m.pending(), m.notSaved(), rows.size]).toEqual([pending, '', 1]);
+    await m.recover();
+    expect([m.pending(), m.notSaved(), rows.size, m.error()]).toEqual([null, pending.intake_id, 0, '']);
+    expect(m.result()).toBeNull();
   });
   it('rejects a foreign original or operation mismatch and preserves the exact marker', async () => {
     for (const change of [

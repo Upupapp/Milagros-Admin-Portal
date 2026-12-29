@@ -1,5 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
+import { askSaved } from './check-save';
 import { assessmentBodyHash, canonicalAssessmentJSON } from './relief-intake-assessment';
 import type { AssessmentStorage } from './relief-intake-assessment';
 import { RULE_CONTRACT as C } from './relief-operations-api';
@@ -53,6 +54,21 @@ export function pendingRuleProgram(
     // An unreadable backup is reported where the change is made, on the program's allowance page.
   }
   return null;
+}
+
+/**
+ * Reads a program's allowance and settles the one change this browser could not confirm first, whichever program that was for
+ * (30 Dec 2026). With the lost move of the second program, a start and "Finish the move" asked to check the first one, whose
+ * page had nothing to check. Resolves the program that still waits, or '' when nothing does.
+ */
+export async function settleAllowance(model: ReliefRuleModel, personId: string, key: string): Promise<string> {
+  await model.initialize(personId, key);
+  const other = model.pending()?.program_key;
+  if (!other) return '';
+  if (other !== key) await model.initialize(personId, other);
+  await model.recover();
+  if (other !== key) await model.initialize(personId, key);
+  return model.pending()?.program_key ?? '';
 }
 
 /** Normal configuration commands only; publication and draft are separate server facts. */
@@ -460,17 +476,38 @@ export class ReliefRuleModel {
     this.conflict.set(false);
     this.error.set('');
   }
-  async recover() {
+  /**
+   * "Check if it was saved": true when it was. One that never reached the server is let go once the allowance was read again
+   * (30 Dec 2026): before, it locked every program's allowance in this tab, and a new operation could not be started.
+   */
+  async recover(): Promise<boolean> {
     const p = this.pending();
-    if (this.busy() || !p || !sameOperationValue(p.actor, this.actor) || p.program_key !== this.programKey) return;
+    if (this.busy() || !p || !sameOperationValue(p.actor, this.actor) || p.program_key !== this.programKey) return false;
     const epoch = this.epoch;
     this.busy.set(true);
     this.error.set('');
     try {
-      const r = await this.api.ruleOriginal(p.uuid, this.controller.signal);
-      if (epoch === this.epoch) this.accept(r, p);
+      const answer = await askSaved(
+        'RULE_COMMAND_UNRESOLVED',
+        () => this.api.ruleOriginal(p.uuid, this.controller.signal),
+        () => this.api.rules(p.program_key, this.controller.signal),
+      );
+      if (epoch !== this.epoch) return false;
+      if (answer.saved !== null) {
+        this.accept(answer.saved, p);
+        return true;
+      }
+      verifyRuleContext(answer.now, this.personId, p.program_key);
+      requireOperation(sameOperationValue(answer.now.actor, this.actor));
+      this.remove(p);
+      this.context.set(answer.now);
+      this.original.set(null);
+      this.conflict.set(false);
+      this.error.set('It was not saved. You can do it again.');
+      return false;
     } catch (error) {
       if (epoch === this.epoch) this.fail(error);
+      return false;
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }

@@ -5,6 +5,7 @@ import { RegistryApi, type ResidentRequest, type ResidentRequests } from '../../
 import { peso } from '../../core/money';
 import { fmtDate } from '../../core/dates';
 import { statusText, toneOf } from '../../core/status';
+import { Toasts } from '../../core/toast';
 
 const day = (iso: string | null) => fmtDate(iso);
 
@@ -68,6 +69,7 @@ const day = (iso: string | null) => fmtDate(iso);
 export class ResidentRequestsCard {
   protected readonly statusText = statusText;
   private readonly api = inject(RegistryApi);
+  private readonly toasts = inject(Toasts);
   readonly accountId = input.required<string>();
   /** A side rail (a walk-in's record): one line per request instead of the table. */
   readonly compact = input(false);
@@ -106,6 +108,7 @@ export class ResidentRequestsCard {
     this.error.set('');
     try {
       await this.api.linkPastRecord(r.id, this.accountId(), r.version);
+      this.toasts.success(r.reference_no + ' is linked to this resident now.');
       await this.load(this.accountId());
     } catch (e) {
       this.error.set(describeError(e));

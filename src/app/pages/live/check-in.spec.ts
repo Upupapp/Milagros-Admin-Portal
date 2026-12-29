@@ -14,6 +14,7 @@ import { EvacIdentity, EvacuationApi } from '../../core/evacuation-api';
 import { NAArriveBody, NADraft, NADraftBody, NAKey, NASelection, NormalArrivalApi } from '../../core/normal-arrival-api';
 import { arrivalRequestHash } from '../../core/normal-arrival-model';
 import { load } from '../../core/persist';
+import { Toasts } from '../../core/toast';
 import { VulnerabilityApi } from '../../core/vulnerability-api';
 import { CheckInPage } from './check-in';
 import {
@@ -799,6 +800,11 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(api.arrivals.arrive).toHaveBeenCalledTimes(1);
     expect(text()).toContain('Juan · Main room');
     expect(text()).toContain('Now inside: 1 person, 1 family · 9 places free');
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toContainEqual(expect.stringContaining('1 person checked in, Main room.'));
     // The rest of the family is one click away, already ticked.
     button('Check in Ana')!.click();
     await shows('Checked in at Sample hall');

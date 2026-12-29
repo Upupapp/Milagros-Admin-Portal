@@ -42,6 +42,8 @@ import {
   reliefOperationEnded,
 } from '../../core/relief-reason-text';
 import { needsProgram } from '../../core/relief-needs-program';
+import { unconfirmedStep } from '../../core/relief-b-pending';
+import { Toasts } from '../../core/toast';
 import { ChipRow, Icon } from '../../core/ui';
 import { reliefAppWord, reliefStageTone } from '../relief-steps';
 import { ReliefTabs } from './relief-kit';
@@ -351,6 +353,7 @@ export function requestSteps(
   providers: [TypedParts],
 })
 export class ReliefIntakesPage {
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private readonly config = inject(API_CONFIG);
   private readonly route = inject(ActivatedRoute);
@@ -614,24 +617,37 @@ export class ReliefIntakesPage {
       this.mayDecide(),
     );
     // What the check just found, so it is on the page beside the decision without opening the step again.
-    return this.foundNone() === d.intake.id
-      ? all.map((s) =>
-          s.key === 'coverage' && s.state === 'done' && s.line === 'Checked.'
-            ? { ...s, line: 'Checked: no relief found for this family in this operation.' }
-            : s,
-        )
-      : all;
+    const none = this.foundNone() === d.intake.id,
+      held = this.unconfirmed();
+    return all.map((s) =>
+      none && s.key === 'coverage' && s.state === 'done' && s.line === 'Checked.'
+        ? { ...s, line: 'Checked: no relief found for this family in this operation.' }
+        : s.key === held && (s.state === 'later' || s.state === 'skip')
+          ? { ...s, line: 'Open because your last save here was not confirmed.' }
+          : s,
+    );
+  });
+  /**
+   * 30 Dec 2026: the step named in the address, when this tab holds a save of it for this request that it could not confirm.
+   * Read once for the address, so that the step stays open after the check and its answer can be read.
+   */
+  private readonly unconfirmed = computed<'coverage' | 'decision' | null>(() => {
+    const id = this.id(),
+      step = this.stepParam(),
+      person = this.access.current().id;
+    if (!this.enabled || !id || (step !== 'coverage' && step !== 'decision')) return null;
+    return unconfirmedStep(sessionStorage, this.config.baseUrl ?? 'unconfigured', person, id, step) ? step : null;
   });
   /** Why What to give is chosen again ('' while it stands): step 2 then opens on its form, with the reason above it. */
   readonly lapsed = computed(() => {
     const why = giveLapsed(this.decisionNow());
     return why === 'early' || why === 'stuck' ? '' : why;
   });
-  /** The step that is open: the one named in the address when it is done or due, else the step to do now. */
+  /** The step that is open: the one named in the address when it is done, due or holds an unconfirmed save, else the step to do now. */
   readonly open = computed<RequestStep | null>(() => {
     const steps = this.steps(),
       asked = steps.find((s) => s.key === this.stepParam());
-    if (asked && (asked.state === 'done' || asked.state === 'now')) return asked.key;
+    if (asked && (asked.state === 'done' || asked.state === 'now' || asked.key === this.unconfirmed())) return asked.key;
     return steps.find((s) => s.state === 'now')?.key ?? null;
   });
   /**
@@ -644,7 +660,7 @@ export class ReliefIntakesPage {
   readonly record = computed<RecordStep | null>(() => {
     const d = this.detail(),
       step = this.open();
-    if (!d || this.steps().find((s) => s.key === step)?.state !== 'done') return null;
+    if (!d || step === this.unconfirmed() || this.steps().find((s) => s.key === step)?.state !== 'done') return null;
     if (step === 'program') {
       const read = this.decisionNow(),
         lapsed = ['archived', 'changed', 'stuck'].includes(giveLapsed(read)) && !!read?.capabilities?.decline.allowed,
@@ -914,6 +930,7 @@ export class ReliefIntakesPage {
     this.startError.set('');
     try {
       await startReviewing(this.assignments, this.access.current().id);
+      this.toasts.success('You can review relief requests now.');
       this.refresh();
     } catch (e) {
       this.startError.set(describeError(e));
@@ -922,6 +939,13 @@ export class ReliefIntakesPage {
     }
   }
   /** Reloads the open request (or the list, when none is open). */
+  /**
+   * 30 Dec 2026: the message has its own button further down (Check if it was saved, Start the review) or the card's
+   * Reload, so a second one that only reads the page again would lead in a circle.
+   */
+  ownButton() {
+    return !!this.model.detail() || (!!this.model.pending() && !this.model.sending() && !this.pendingElsewhere());
+  }
   refresh() {
     if (!this.canView() || !this.enabled) return;
     if (this.id()) this.decisionFor.set('');
@@ -968,10 +992,18 @@ export class ReliefIntakesPage {
     if (this.canReview() && this.model.canStart()) void this.model.start().then(() => this.afterStart());
   }
   private afterStart() {
-    if (this.model.original()) void this.firstPage();
+    if (!this.model.original()) return;
+    this.toasts.success('Review started. Next: choose what to give.');
+    void this.firstPage();
   }
   recover() {
-    if (!this.pendingElsewhere()) void this.model.recover();
+    if (!this.pendingElsewhere()) void this.model.recover().then((saved) => this.afterCheck(saved));
+  }
+  /** Checking clears the list with everything else, so it is read again; the corner says what became of the start. */
+  private afterCheck(saved: boolean) {
+    if (saved) this.toasts.success('The review was started. Next: choose what to give.');
+    else if (this.model.pending()) return;
+    void this.firstPage();
   }
   checked(event: Event) {
     return (event.target as HTMLInputElement).checked;

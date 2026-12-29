@@ -136,6 +136,9 @@ Buttons, pills and avatars are fully round, as in the mobile app.
 7. **A dropped connection takes nothing away** (25 Dec 2026). Until a page is open, the root shows the loading line or "This page
    couldn't load. Check your connection." with Try again, never an empty screen (`app.ts`). With a page open, that page stays
    and a toast says the same (`core/stale-build.ts`).
+8. **Every save says so in the corner** (owner, 29 Dec 2026: nobody may get lost after a save). `Toasts` (`core/toast.ts`) says what
+   happened and, when somebody else has to go on, who that is and what comes next. The page keeps its own line where the button
+   was. A save that failed never reads as done, and a check after a lost answer says whether it was saved.
 
 ## Shared pieces
 

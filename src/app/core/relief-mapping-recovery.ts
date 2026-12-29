@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
 import type { ApiClient } from './api-client';
+import { askSaved } from './check-save';
 import type { ReliefIntakeApi } from './relief-intake-api';
 import { canonicalAssessmentJSON } from './relief-intake-assessment';
 import type { AssessmentStorage } from './relief-intake-assessment';
@@ -19,6 +20,8 @@ import { reliefStages } from './relief-coverage-checks';
 export class ReliefMappingRecoveryModel {
   readonly pending = signal<OperationPending | null>(null);
   readonly result = signal<MappedRecoveryOutcome | null>(null);
+  /** The request whose choice never reached the server: it was let go and can be made again. '' otherwise. */
+  readonly notSaved = signal('');
   readonly busy = signal(false);
   readonly error = signal('');
   readonly storageError = signal(false);
@@ -50,6 +53,7 @@ export class ReliefMappingRecoveryModel {
     this.actor = null;
     this.pending.set(null);
     this.result.set(null);
+    this.notSaved.set('');
     this.busy.set(false);
     this.storageError.set(false);
     this.error.set('');
@@ -91,6 +95,11 @@ export class ReliefMappingRecoveryModel {
       if (epoch === this.epoch) this.busy.set(false);
     }
   }
+  /**
+   * "Check again". A choice that never reached the server is let go (30 Dec 2026): before, it stayed unconfirmed for good, and
+   * no program could be chosen for any request in this tab. Nothing is saved twice: the server takes a choice only on the
+   * versions it was made on.
+   */
   async recover() {
     const p = this.pending();
     if (this.busy() || !p || !sameOperationValue(p.actor, this.actor)) return;
@@ -98,18 +107,26 @@ export class ReliefMappingRecoveryModel {
     this.busy.set(true);
     this.error.set('');
     this.result.set(null);
+    this.notSaved.set('');
     try {
-      const response = await this.api.get<MappedRecoveryOutcome>('/staff/relief-mapping-command-tracking/' + encodeURIComponent(p.uuid), {
-        query: { contract: 'S07-RELIEF-MAPPING-RECOVERY-3' },
-        signal: this.controller.signal,
-      });
+      const answer = await askSaved(
+        'MAPPING_COMMAND_UNRESOLVED',
+        () =>
+          this.api.get<MappedRecoveryOutcome>('/staff/relief-mapping-command-tracking/' + encodeURIComponent(p.uuid), {
+            query: { contract: 'S07-RELIEF-MAPPING-RECOVERY-3' },
+            signal: this.controller.signal,
+          }),
+        // Only an answer counts here: with no signal, nothing is let go.
+        () => this.contextApi.context(this.controller.signal),
+      );
       if (epoch !== this.epoch) return;
-      this.verify(response, p);
+      if (answer.saved !== null) this.verify(answer.saved, p);
       requireOperation(this.storage.getItem(this.key()) === JSON.stringify(p));
       this.storage.removeItem(this.key());
       requireOperation(this.storage.getItem(this.key()) === null);
       this.pending.set(null);
-      this.result.set(response);
+      if (answer.saved !== null) this.result.set(answer.saved);
+      else this.notSaved.set(p.intake_id);
     } catch (error) {
       if (epoch === this.epoch) this.fail(error);
     } finally {

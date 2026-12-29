@@ -10,6 +10,7 @@ import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { fmtDate } from '../../core/dates';
 import { deletedText, periodDays, periodOf, periodText } from '../../core/retention';
+import { Toasts } from '../../core/toast';
 
 const DAY = 86_400_000;
 const LAW = 'SB Resolution 12-2027';
@@ -420,6 +421,11 @@ describe('Settings › Data retention (API mode)', () => {
     press('Save');
     await settle(() => !box());
     expect(page()).toContain('Saved. Payments: kept for good.');
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toEqual(['The rule for payments is saved.']);
     expect(puts()).toHaveLength(1);
     // Never arrived: nothing was changed, and what was typed is still there.
     let down = true;

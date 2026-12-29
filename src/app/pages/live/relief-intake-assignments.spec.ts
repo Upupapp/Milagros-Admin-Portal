@@ -8,6 +8,7 @@ import { ReliefIntakeAssignmentApi } from '../../core/relief-intake-assignment-a
 import type { AssignmentBody, AssignmentControl, AssignmentOutcome, AssignmentRecord } from '../../core/relief-intake-assignment-types';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import type { StaffAccount } from '../../core/staff-accounts';
+import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 import { ReliefIntakeAssignmentsPage } from './relief-intake-assignments';
 
@@ -209,6 +210,11 @@ describe('Relief reviews of one staff member', () => {
       [{ kind: 'program', program_key: 'tulong_food' }, false, 4],
     ]);
     expect(x.text()).toContain('Saved. They review the relief requests for Hygiene kits.');
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toContain('Saved. They review the relief requests for Hygiene kits.');
     expect(x.page.typed.dirty()).toBe(false);
   });
 

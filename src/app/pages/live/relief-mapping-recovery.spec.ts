@@ -94,6 +94,15 @@ describe('ReliefMappingRecoveryPage', () => {
     expect((x.el().querySelector('section button.btn') as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('a choice that never arrived says so and leads to the request, which may have moved on (30 Dec 2026)', async () => {
+    const x = await setup();
+    x.page.model.notSaved.set('intake-5');
+    const t = x.render();
+    expect(t).toContain('Your program choice was not saved');
+    expect(t).not.toContain('Nothing to check');
+    expect(x.el().querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-5"]')!.textContent).toContain('Open the request');
+  });
+
   it('goes back to the request, which opens at the step to do (relief plan 5.13: no versions or IDs on screen)', async () => {
     const x = await setup();
     x.page.model.result.set(result('under_review') as never);

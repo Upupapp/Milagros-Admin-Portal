@@ -3,6 +3,7 @@ import { isRefused } from './refused-read';
 import { coverageHasKnownRecords } from './relief-coverage-records';
 import { computed, signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
+import { askSaved } from './check-save';
 import { assessmentBodyHash } from './relief-intake-assessment';
 import type { AssessmentStorage } from './relief-intake-assessment';
 import { COVERAGE_CONTRACT as C } from './relief-coverage-api';
@@ -519,17 +520,40 @@ export class ReliefCoverageModel {
     this.error.set('');
     this.checkOther();
   }
-  async recover() {
+  /**
+   * "Check if it was saved": true when it was. One that never reached the server is let go once the lists were read again
+   * (30 Dec 2026): before, it locked past relief for every next request in this tab. A late one can't be saved beside the
+   * one done again: both carry the versions they were made on.
+   */
+  async recover(): Promise<boolean> {
     const p = this.pending();
-    if (this.busy() || !p || p.intake_id !== this.id || !sameOperationValue(p.actor, this.actor)) return;
+    if (this.busy() || !p || p.intake_id !== this.id || !sameOperationValue(p.actor, this.actor)) return false;
     const epoch = this.epoch;
     this.busy.set(true);
     this.error.set('');
     try {
-      const result = await this.api.original(p.uuid, this.controller.signal);
-      if (epoch === this.epoch) this.accept(result, p);
+      const answer = await askSaved(
+        'COVERAGE_COMMAND_UNRESOLVED',
+        () => this.api.original(p.uuid, this.controller.signal),
+        () => this.api.context(p.intake_id, this.controller.signal),
+      );
+      if (epoch !== this.epoch) return false;
+      if (answer.saved !== null) {
+        this.accept(answer.saved, p);
+        return true;
+      }
+      verifyCoverageContext(answer.now, this.personId, this.id);
+      requireOperation(sameOperationValue(answer.now.actor, this.actor));
+      this.remove(p);
+      this.original.set(null);
+      this.apply(answer.now);
+      this.conflict.set(false);
+      this.checkOther();
+      this.error.set('It was not saved. You can do it again.');
+      return false;
     } catch (error) {
       if (epoch === this.epoch) this.fail(error);
+      return false;
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }

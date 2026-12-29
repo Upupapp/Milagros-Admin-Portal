@@ -1,4 +1,5 @@
 import type { RuleContext } from './relief-operations-types';
+import { settleAllowance } from './relief-rule-model';
 import type { ReliefRuleModel } from './relief-rule-model';
 
 /**
@@ -69,10 +70,11 @@ export function unfinishedAllowance(
  * confirm is checked first, so nothing is sent twice. Resolves '' when it is published, or the reason it was not.
  */
 export async function publishSavedAllowance(model: ReliefRuleModel, personId: string, key: string, moveTo = ''): Promise<string> {
-  await model.initialize(personId, key);
-  if (model.pending()) await model.recover();
-  if (model.pending())
-    return 'Your last change to its allowance could not be confirmed yet. Open its allowance and choose Check if it was saved.';
+  const waits = await settleAllowance(model, personId, key);
+  if (waits)
+    return waits === key
+      ? 'Your last change to its allowance could not be confirmed yet. Open its allowance and choose Check if it was saved.'
+      : 'Your last change to another program’s allowance could not be confirmed yet. Open that allowance first and choose Check if it was saved.';
   const h = model.context()?.head,
     d = h?.draft;
   if (!h || !d) return model.error() || 'Its allowance could not be read. Try again.';

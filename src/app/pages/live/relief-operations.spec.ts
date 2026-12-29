@@ -11,6 +11,7 @@ import type { ProgramRuleSummary } from '../../core/relief-program-summary';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { ReliefListsApi } from '../../core/relief-lists-api';
 import type { StaffQueueQuery } from '../../core/relief-intake-types';
+import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 import {
   ReliefOperationsPage,
@@ -211,6 +212,11 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
       () => x.render().includes('Sample operation 2 is archived.'),
       () => x.render(),
     );
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toContain('Sample operation 2 is archived. It is under Archived.');
     expect(x.api.archiveCycle).toHaveBeenCalledWith(op(2).id, expect.objectContaining({ expected_version: 1 }), true);
     text = x.render();
     expect(text).toContain('Current · 1');
@@ -305,6 +311,33 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     x.page.reason.set('The hand-out is done.');
     await x.page.close();
     expect(go).toHaveBeenCalledWith(['/sakuna/relief-and-logistics/operations', op(1).id], { fragment: 'op-report' });
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toContain('Sample operation 1 is closed. Its closing report is ready.');
+  });
+
+  it('a draft that is put away is not said to have a closing report (29 Dec 2026)', async () => {
+    const x = await setup([op(1, { archived_at: null, draft: true })]);
+    const api = x.api as typeof x.api & { closeCycle: ReturnType<typeof vi.fn> };
+    api.closeCycle = vi.fn(async () => ({ ...op(1), ...closed, draft: true, version: 2 }));
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    x.page.closing.set(op(1, { draft: true }));
+    x.page.impact.set({ approved: 0, under_review: 0, waiting: 0, programs: [] } as never);
+    // The form has the words of its button, not those for an operation that is running.
+    const form = x.render();
+    expect(form).toContain('Put the draft Sample operation 1 away');
+    expect(form).toContain('It was never started, so no family is waiting for it.');
+    expect(form).toContain('Why are you putting it away?');
+    expect(form).toContain('Keep the draft');
+    expect(form).not.toContain('Close operation');
+    x.page.reason.set('Made by mistake.');
+    await x.page.close();
+    const said = TestBed.inject(Toasts)
+      .list()
+      .map((t) => t.text);
+    expect(said).toEqual(['The draft Sample operation 1 is put away. It was never started.']);
   });
 
   it('Walkthrough (23 Dec 2026): the close panel says plainly when nobody is waiting, and counts them when some are', async () => {

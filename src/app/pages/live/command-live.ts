@@ -4433,14 +4433,9 @@ export class LiveCommandPage {
           return;
         }
         // QA (1 Dec 2026): the toast first, so a page that fails to redraw afterwards still says the action was saved.
-        const phase = result.incident.phase;
-        this.toasts.success(
-          kind === 'dispatch'
-            ? 'Incident report ' + result.incident.ref + ' dispatched.'
-            : phase === b.incident.phase
-              ? 'Incident report ' + result.incident.ref + ' saved.'
-              : 'Incident report ' + result.incident.ref + ' moved to ' + (PHASE_LABELS[phase] ?? phase) + '.',
-        );
+        // 29 Dec 2026: in the words of the card, so the corner too says who acts next (who approves, who confirms, whom to call).
+        const text = savedText(kind, result.incident, b.incident.phase);
+        this.toasts.success(text);
         if (kind === 'dispatch') this.drafts.clear();
         this.applySaved(kind, b, result);
         // QA (10 Dec 2026): after Validate or Dispatch, open the next step instead of leaving the finished form on screen.
@@ -4454,12 +4449,11 @@ export class LiveCommandPage {
               ? 'chat'
               : null
             : kind === 'verify' || kind === 'dispatch'
-              ? this.caseNext(phase, decision)
+              ? this.caseNext(result.incident.phase, decision)
               : null;
         // E2E (10 Dec 2026): the same result in the card where the action was done, with what comes next. E2E (11 Dec
         // 2026): kept until the next action, also on the screen the page opens next for this incident (no timer); round
         // 7: only there, so another action's screen does not repeat it.
-        const text = savedText(kind, result.incident, b.incident.phase);
         this.saved.set({ view: this.view, kind, text });
         this.savedNotes.keep({ person: this.actor(), incident: result.incident.id, kind, view: next ?? this.view, text });
         this.overview.set(null);

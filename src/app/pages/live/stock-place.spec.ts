@@ -8,6 +8,7 @@ import { ApiError } from '../../core/api-client';
 import { ReliefApi } from '../../core/relief-api';
 import { CurrentRound } from '../../core/relief-current-round';
 import { InventoryContext, ReliefStockApi, StockLot } from '../../core/relief-stock-api';
+import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 import { StockPlacePage } from './stock-place';
 
@@ -252,6 +253,11 @@ describe('Remove warehouse on its own page (Ella, 22 Dec 2026)', () => {
     expect(back.expected_version).toBe(4);
     expect(back.data.active).toBe(true);
     expect(x.el.querySelector('.did-note')!.textContent).toContain('Brought back.');
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text),
+    ).toEqual(['Spare warehouse is removed. You can bring it back here.', 'Spare warehouse is back in use.']);
     expect(x.button('Remove warehouse')).toBeDefined();
   });
 

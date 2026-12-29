@@ -1887,7 +1887,11 @@ export class LiveAlertsPage {
         !b
           ? title + ' saved as a draft.'
           : b.advisory.state !== now.advisory.state
-            ? title + ' moved to ' + this.stageLabel(now.advisory.state) + '.'
+            ? title +
+              ' moved to ' +
+              this.stageLabel(now.advisory.state) +
+              '.' +
+              (now.advisory.state === 'In_review' ? ' Someone else approves it next.' : '')
             : title + ' saved.',
       );
     }

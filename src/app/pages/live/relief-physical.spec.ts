@@ -7,6 +7,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { ReliefPhysicalApi } from '../../core/relief-physical-api';
 import type { PhysicalFields } from '../../core/relief-physical-api';
 import { ReliefPhysicalModel } from '../../core/relief-physical-model';
+import { Toasts } from '../../core/toast';
 import type { PhysicalEditorIntent } from '../relief-physical-editor';
 import { ReliefPhysicalPage } from './relief-physical';
 
@@ -89,6 +90,32 @@ describe('ReliefPhysicalPage', () => {
     expect(recover).toHaveBeenCalledOnce();
   });
 
+  it('29 Dec 2026: a saved step says so in the corner; one that stopped half way does not', async () => {
+    const x = await setup(),
+      m = x.page.model,
+      said = () =>
+        TestBed.inject(Toasts)
+          .list()
+          .map((t) => t.text);
+    vi.spyOn(m, 'command').mockResolvedValue(true);
+    await x.page.dispatch({ kind: 'release', fields: {} } as unknown as PhysicalEditorIntent);
+    expect(said()).toEqual(['Released from the warehouse.']);
+    TestBed.inject(Toasts).clear();
+    // Damaged or missing items: the family has not received everything, and somebody has to settle it.
+    const seen = m.context();
+    m.context.set({ ...seen, variance: { state: 'follow_up_pending' } } as never);
+    await x.page.dispatch({ kind: 'receive', fields: {} } as unknown as PhysicalEditorIntent);
+    expect(said()).toEqual(['Receipt recorded. Next: settle the damaged or missing items.']);
+    m.context.set(seen);
+    TestBed.inject(Toasts).clear();
+    const give = { kind: 'handover', reserve: { warehouse_id: 'w' }, at: {} } as unknown as PhysicalEditorIntent;
+    vi.spyOn(m, 'handOver').mockResolvedValueOnce({ saved: ['reserve'], stopped: 'release' });
+    await x.page.dispatch(give);
+    expect(said()).toEqual([]);
+    vi.spyOn(m, 'handOver').mockResolvedValueOnce({ saved: ['reserve', 'release', 'receive'], stopped: null });
+    await x.page.dispatch(give);
+    expect(said()).toEqual(['Handed out. The family has received it.']);
+  });
   it('uses the QR lookup need when it is embedded there', async () => {
     const x = await setup();
     x.init.mockClear();

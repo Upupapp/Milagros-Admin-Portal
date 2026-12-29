@@ -1,3 +1,4 @@
+import { Toasts } from '../../core/toast';
 import { plainKey } from '../../core/plain-words';
 import { Component, DestroyRef, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -82,6 +83,7 @@ export class LiveCentreOriginals {
   readonly when = dateTime;
   readonly size = fileSize;
   readonly undoes = UNDOES_APPROVAL;
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   readonly api = inject(CentreOriginalsApi);
   readonly configs = inject(CentreConfigurationApi);
@@ -799,6 +801,7 @@ export class LiveCentreOriginals {
                 ? 'It was not saved, so the file is still on this evidence. To remove it, open History and write the reason again.'
                 : 'It was not saved, but this evidence has no file now.',
           );
+          this.toasts.info(this.notice());
           return;
         }
         p = own;
@@ -836,7 +839,10 @@ export class LiveCentreOriginals {
         if (!this.valid(n) || !this.privateRead()) throw Error('Private current read unavailable');
         this.validateReceipt(receipt!, p);
         this.receipt.set(receipt!);
-        if (this.resolve()) this.notice.set('Found what was saved. Nothing was saved again.');
+        if (this.resolve()) {
+          this.notice.set('Found what was saved. Nothing was saved again.');
+          this.toasts.success('It was saved. Nothing was saved twice.');
+        }
       }
     } catch (e) {
       if (this.valid(n)) {
@@ -990,6 +996,7 @@ export class LiveCentreOriginals {
             ? 'Attached. The file is now part of this evidence.'
             : 'Removed from this evidence. The file and the reason are kept in History.',
         );
+      this.toasts.success(kind === 'attach' ? 'File attached to the evidence.' : 'File removed from the evidence.');
       this.phase.set(kind === 'attach' ? 'attached' : 'removed');
     } catch (e) {
       if (!this.valid(n)) return;

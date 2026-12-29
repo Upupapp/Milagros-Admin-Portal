@@ -909,6 +909,11 @@ export class RolesLive {
   }
   protected wasDeleted(g: RoleGone) {
     this.deleting.set(false);
+    this.toasts.success(
+      `The role ${g.role.title} is deleted.` +
+        (g.to && g.moved.length ? ' ' + this.movedText(g) : '') +
+        (this.leftToDo(g).length ? ' What is left to do stands on this page.' : ''),
+    );
     this.openDraft(null);
     this.chosen.set([]);
     this.turn++;

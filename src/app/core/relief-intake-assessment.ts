@@ -1,5 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
+import { askSaved } from './check-save';
 import { ASSESSMENT_CONTRACT as C, ReliefIntakeApi } from './relief-intake-api';
 import type * as T from './relief-intake-types';
 import { exactDecimalValid } from './relief-stock-api';
@@ -677,18 +678,46 @@ export class ReliefIntakeAssessmentModel {
     this.error.set('');
     this.comparison.set(null);
   }
-  async recover() {
+  /**
+   * "Check if it was saved": true when it was. A start that never reached the server is let go once the request was read
+   * again (30 Dec 2026): before, no review could be started in this tab any more. A late one changes nothing: the server
+   * takes a start only on the version it was made on.
+   */
+  async recover(): Promise<boolean> {
     const pending = this.pending();
-    if (this.busy() || !pending || !same(pending.actor, this.actor)) return;
+    if (this.busy() || !pending || !same(pending.actor, this.actor)) return false;
     const epoch = this.epoch;
     this.busy.set(true);
     this.error.set('');
     this.clearPrivate();
     try {
-      const outcome = await this.api.recover(pending.uuid, this.controller.signal);
-      if (epoch === this.epoch) this.accept(outcome, pending);
+      const answer = await askSaved(
+        'ASSESSMENT_COMMAND_UNRESOLVED',
+        () => this.api.recover(pending.uuid, this.controller.signal),
+        () => this.api.detail(pending.intake_id, this.controller.signal),
+      );
+      if (epoch !== this.epoch) return false;
+      if (answer.saved !== null) {
+        this.accept(answer.saved, pending);
+        return true;
+      }
+      this.checkDetail(answer.now, pending.intake_id);
+      this.removePending(pending);
+      this.detail.set(answer.now);
+      this.original.set(null);
+      this.conflict.set(false);
+      this.comparison.set(null);
+      this.error.set(
+        answer.now.intake.stage === 'requested'
+          ? 'The review was not started. You can start it again.'
+          : answer.now.intake.stage === 'under_review'
+            ? 'Someone else started this review meanwhile. You can go on from there.'
+            : 'This request moved on meanwhile. Its steps below show where it is now.',
+      );
+      return false;
     } catch (error) {
       if (epoch === this.epoch) this.fail(error);
+      return false;
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
