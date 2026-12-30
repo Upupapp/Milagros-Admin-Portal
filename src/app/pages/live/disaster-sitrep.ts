@@ -119,6 +119,9 @@ const fmt = (v: number | string | null | undefined) =>
     /* In a card as wide as the page (a tablet) the word stands left in its tile and the number right, so the tile is used across. */
     .small > .bcard { container-type: inline-size; }
     @container (min-width: 32rem) { .small .tiles div { flex-direction: row; align-items: center; } }
+    /* The long lists stand in two columns where their card is wide: the word and its number stood far apart (30 Dec 2026). */
+    .grid:not(.small) > .bcard { container-type: inline-size; }
+    @container (min-width: 28rem) { .grid:not(.small) .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-5); } }
   `,
 })
 export class DisasterSitrepPage {

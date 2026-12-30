@@ -133,7 +133,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
               <span class="ico" aria-hidden="true"><app-icon name="phone" [size]="20" /></span>
               <div class="body">
                 <h3><span>{{ p.name }}</span><ng-container [ngTemplateOutlet]="about" [ngTemplateOutletContext]="{ name: p.name, office: p.organization, source: p.public_source_label }" /><span class="tag tone-slate">{{ groupLabel(p.group) }}</span><span class="tag tone-green">Live in the app</span></h3>
-                @if (p.phone) { <p class="num">{{ phone(p.phone) }}</p> } @else if (p.website) { <p class="web">{{ p.website }}</p> }
+                @if (p.phone) { <p class="num">{{ phone(p.phone) }}</p> } @else if (p.website) { <p class="web">@for (piece of site(p.website); track $index) {{{ piece }}<wbr />}</p> }
               </div>
             </article>
           }
@@ -157,7 +157,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
             <span class="ico" aria-hidden="true"><app-icon name="phone" [size]="20" /></span>
             <div class="body">
               <h3><span>{{ c.state.data.name }}</span><ng-container [ngTemplateOutlet]="about" [ngTemplateOutletContext]="{ name: c.state.data.name, office: c.state.data.organization, source: c.state.data.public_source_label }" /><span class="tag tone-slate">{{ groupLabel(c.state.data.group) }}</span>@if (!isLive(c)) { <span [class]="'tag ' + stateTone(c)">{{ stateWord(c) }}</span> }</h3>
-              @if (c.state.data.phone) { <p class="num">{{ phone(c.state.data.phone) }}</p> } @else if (c.state.data.website) { <p class="web">{{ c.state.data.website }}</p> }
+              @if (c.state.data.phone) { <p class="num">{{ phone(c.state.data.phone) }}</p> } @else if (c.state.data.website) { <p class="web">@for (piece of site(c.state.data.website); track $index) {{{ piece }}<wbr />}</p> }
               @if (askingWhy() === c.id) {
                 <form class="why" (submit)="$event.preventDefault(); hide(c)" [attr.aria-label]="'Hide ' + c.state.data.name + ' from the app'">
                   <label class="field"><span>Why is it hidden from the app?<span class="req-mark" aria-hidden="true">*</span></span>
@@ -275,12 +275,16 @@ const CONTACT = '/sakuna/hotlines/verify/';
     .ico { width: var(--ctl-lg); height: var(--ctl-lg); border-radius: var(--r-lg); display: grid; place-items: center; background: var(--brand-50); color: var(--brand-700); }
     .off .ico { background: var(--slate-50); color: var(--slate); }
     .body { min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); }
-    .body h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
+    /* 30 Dec 2026: in a line of text, so the "i" stays behind the name's last word and never stands alone under it. */
+    .body h3 { font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
+    .body h3 > * { vertical-align: middle; } .body h3 > * + * { margin-inline-start: var(--s-2); }
+    .body h3 > span:first-child { padding-inline-end: var(--s-7); } .body h3 > span:first-child + app-info { margin-inline-start: calc(-1 * var(--s-6)); } /* its last word brings the room for the "i" along */
     .num { font-size: var(--fs-xl); font-weight: 600; color: var(--brand-700); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .off .num { color: var(--ink); }
     .web { font-size: var(--fs-md); color: var(--brand-700); overflow-wrap: anywhere; }
     .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); justify-content: flex-end; }
     .toggle { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink); cursor: pointer; position: relative; }
+    .toggle > span:not(.track) { white-space: nowrap; }
     .toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
     .track { width: var(--s-8); height: var(--s-5); border-radius: var(--r-pill); background: var(--line); position: relative; transition: background-color .15s ease; flex: none; }
     .track::after { content: ''; position: absolute; top: 2px; left: 2px; width: calc(var(--s-5) - 4px); height: calc(var(--s-5) - 4px); border-radius: 50%; background: var(--white); box-shadow: var(--shadow-sm); transition: transform .15s ease; }
@@ -438,6 +442,15 @@ export class SakunaHotlinesBoard {
   }
   /** FE-05: the local form for reading; storage and edits keep E.164. */
   protected readonly phone = localPhone;
+  /** 30 Dec 2026: without "https://" and in pieces that end at a "/", so a long address breaks there and not inside a word. */
+  protected site(url: string) {
+    return (
+      url
+        .replace(/^https?:\/\//i, '')
+        .replace(/\/$/, '')
+        .match(/[^/]*\/|[^/]+/g) ?? []
+    );
+  }
   protected groupLabel(g: CoordinationGroup) {
     return GROUP_LABEL[g] ?? g;
   }

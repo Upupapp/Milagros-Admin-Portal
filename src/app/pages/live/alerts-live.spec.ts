@@ -2014,6 +2014,28 @@ describe('Sakuna review (23 Dec 2026): Draft advisory from a barangay', () => {
     expect(page.draft().title).toBe('Typhoon Ben advisory');
   });
 
+  it('30 Dec 2026: lists that came late are ticked as at the start: the link’s barangay, or the person’s own', async () => {
+    for (const [params, scope] of [
+      [{ barangay: 'b1' }, 'lgu'],
+      [{}, ['Bacolod']],
+    ] as [Record<string, string>, Person['scope']][]) {
+      const { page } = await openCompose(params, scope);
+      expect(page.draft().community_ids).toEqual(['c1']);
+      const good = page.api.communities;
+      // As it stands when the lists could not be read at the start.
+      page.communities.set([]);
+      page.draft.update((d) => ({ ...d, community_ids: [] }));
+      page.api.communities = vi.fn().mockRejectedValue(new ApiError(503, 'SERVICE_UNAVAILABLE', 'Down.')) as never;
+      await page.readListsAgain();
+      expect(page.listsLost()).toBe(true);
+      expect(page.draft().community_ids).toEqual([]);
+      page.api.communities = good;
+      await page.readListsAgain();
+      expect(page.listsLost()).toBe(false);
+      expect(page.draft().community_ids).toEqual(['c1']);
+      TestBed.resetTestingModule();
+    }
+  });
   describe('browser run (25 Dec 2026): the audiences offered are the ones the server lets this person write to', () => {
     const openAudience = (el: HTMLElement, fixture: { detectChanges(): void }) => {
       el.querySelector<HTMLButtonElement>('.pick.aud')!.click();
@@ -2100,6 +2122,13 @@ describe('Edge matrix N17-N18 (24 Dec 2026): an advisory link that does not open
     expect(api.create).not.toHaveBeenCalled();
     expect(api.edit).not.toHaveBeenCalled();
     expect(page.error()).toBe('This advisory couldn’t be loaded, so nothing was saved. Go back to Advisories & alerts and open it again.');
+  });
+  it('30 Dec 2026: an advisory that couldn’t be loaded is said once, with the reason and one Try again', async () => {
+    const { el, page } = await open('review', new ApiError(503, 'SERVICE_UNAVAILABLE', 'Down.'));
+    const say = el.textContent!.replace(/\s+/g, ' ');
+    expect(say.split('This advisory couldn’t be loaded.').length).toBe(2);
+    expect(say).toContain(page.error());
+    expect(Array.from(el.querySelectorAll('button')).filter((b) => b.textContent!.trim() === 'Try again').length).toBe(1);
   });
   it('N18: an id the server can’t read is the same panel, not "enter a valid ID" with a Retry', async () => {
     const { page, el } = await open(
@@ -2246,7 +2275,16 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
       expect(pop()).toContain('The lists of residents couldn’t be read just now.');
       expect(pop()).not.toContain('No communities to show yet');
       expect(pop()).not.toContain('none is set up for your area yet');
-      expect(page.error()).not.toBe('');
+      // Its own line says it; nothing at the top of the page repeats it without a name.
+      expect(page.error()).toBe('');
+      page.audOpen.set(false);
+      fixture.detectChanges();
+      const again = () => Array.from(el.querySelectorAll('button')).filter((b) => text(b) === 'Try again').length;
+      expect(text(el)).toContain('The lists of residents couldn’t be read just now.');
+      expect(again()).toBe(1);
+      page.audOpen.set(true);
+      fixture.detectChanges();
+      expect(again()).toBe(1);
       let answer!: (r: unknown) => void;
       communities.mockReturnValue(new Promise((r) => (answer = r)));
       const read = page.loadCommunities();
@@ -2258,6 +2296,167 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
       fixture.detectChanges();
       expect(pop()).toContain('No communities to show yet.');
       expect(page.error()).toBe('');
+    });
+    it('the names of an advisory’s lists on its own page, with Try again', async () => {
+      const communities = vi.fn().mockRejectedValue(down());
+      const { el, fixture, page } = await open('review', live('Published'), undefined, {}, { communities });
+      expect(text(el)).toContain('The names of its lists of residents couldn’t be read just now.');
+      expect(page.communityName('c1')).toBe('A list of residents (its name couldn’t be read just now)');
+      expect(page.error()).toBe('');
+      communities.mockResolvedValue({
+        items: [{ id: 'c1', name: 'Sample creekside', barangay_id: 'b1', active: true }],
+        next_cursor: null,
+      });
+      Array.from(el.querySelectorAll('button'))
+        .find((b) => text(b) === 'Try again')!
+        .click();
+      await until(
+        () => page.communityName('c1') === 'Sample creekside',
+        () => fixture.detectChanges(),
+      );
+      fixture.detectChanges();
+      expect(text(el)).not.toContain('couldn’t be read just now');
+    });
+    it('the offices and lists a new advisory needs: one box, no form that can’t be saved, and Try again brings it', async () => {
+      const context = vi.fn().mockRejectedValue(down());
+      const { el, fixture, page } = await open('compose', live('Draft'), undefined, {}, { context });
+      expect(text(el.querySelector('p.note.bad'))).toContain('This form isn’t ready yet: its offices and lists couldn’t be read.');
+      expect(el.querySelector('.cform')).toBeNull();
+      const again = () => Array.from(el.querySelectorAll('button')).filter((b) => text(b) === 'Try again');
+      expect(again().length).toBe(1);
+      context.mockResolvedValue({
+        offices: [{ id: 'o1', name: 'Sample office' }],
+        barangays: [{ id: 'b1', name: 'Tawad' }],
+        provider: 'unavailable',
+        server_time: new Date().toISOString(),
+        notice: '',
+      });
+      again()[0].click();
+      await until(
+        () => !!el.querySelector('.cform') && !page.busy(),
+        () => fixture.detectChanges(),
+      );
+      expect(page.error()).toBe('');
+      expect(el.querySelector('p.note.bad')).toBeNull();
+      expect(page.draft().office_id).toBe('o1');
+    });
+    it('30 Dec 2026: an advisory opened by its link reads its offices and lists too on Try again, not only its own words', async () => {
+      const context = vi.fn().mockRejectedValueOnce(down()),
+        good = {
+          offices: [{ id: 'o1', name: 'Sample office' }],
+          barangays: [{ id: 'b1', name: 'Tawad' }],
+          provider: 'unavailable',
+          server_time: new Date().toISOString(),
+          notice: '',
+        };
+      context.mockResolvedValue(good);
+      const { el, fixture, page } = await open('compose', live('Draft'), undefined, { id: 'a' }, { context });
+      expect(text(el.querySelector('p.note.bad'))).toContain('This advisory couldn’t be loaded.');
+      Array.from(el.querySelectorAll('button'))
+        .find((b) => text(b) === 'Try again')!
+        .click();
+      await until(
+        () => !!el.querySelector('.cform') && !page.busy(),
+        () => fixture.detectChanges(),
+      );
+      expect(page.context()?.offices.length).toBe(1);
+      expect(page.communitiesRead()).toBe(true);
+      expect(page.error()).toBe('');
+    });
+    it('30 Dec 2026: a new advisory cut off while it was starting starts again once the connection is back', async () => {
+      let answer!: (r: unknown) => void;
+      const communities = vi.fn().mockReturnValueOnce(new Promise((r) => (answer = r)));
+      communities.mockResolvedValue({
+        items: [
+          { id: 'c1', name: 'Sample creekside', barangay_id: 'b1', active: true, provenance: { expires_at: '2099-12-11T01:20:00Z' } },
+        ],
+        next_cursor: null,
+      });
+      const opening = open('compose', live('Draft'), undefined, {}, { communities });
+      await until(() => communities.mock.calls.length > 0);
+      window.dispatchEvent(new Event('offline'));
+      const { page, el, fixture } = await opening;
+      page.audOpen.set(true);
+      fixture.detectChanges();
+      // Never "Reading…" for good.
+      expect(text(el.querySelector('#cf-aud'))).toContain('The lists of residents couldn’t be read just now.');
+      page.setField('title', 'Typed meanwhile');
+      window.dispatchEvent(new Event('online'));
+      await until(
+        () => !page.busy() && page.communitiesRead(),
+        () => fixture.detectChanges(),
+      );
+      answer({ items: [], next_cursor: null });
+      fixture.detectChanges();
+      expect(page.communities().map((c) => c.id)).toEqual(['c1']);
+      expect(page.draft().expires_at).not.toBe('');
+      expect(page.draft().title).toBe('Typed meanwhile');
+      expect(page.error()).toBe('');
+      expect(text(el.querySelector('#cf-aud'))).not.toContain('couldn’t be read');
+    });
+    it('30 Dec 2026: a refused action on an open advisory says why in one line, with a button that opens it again', async () => {
+      const { el, fixture, page } = await open('review', live('Published'));
+      page['handle'](new ApiError(403, 'FORBIDDEN', 'Refused'));
+      fixture.detectChanges();
+      expect(page.bundle()).toBeNull();
+      expect(page.startWords()).toBe('');
+      const box = el.querySelector('p.note.bad')!;
+      expect(text(box)).not.toContain('couldn’t be loaded');
+      const again = Array.from(box.querySelectorAll('button')).find((b) => text(b) === 'Open it again')!;
+      expect(again).toBeDefined();
+      again.click();
+      await until(
+        () => !!page.bundle() && !page.busy(),
+        () => fixture.detectChanges(),
+      );
+      expect(page.error()).toBe('');
+      expect(page.context()).not.toBeNull();
+    });
+    it('30 Dec 2026: Load more communities that fails says so beside its button', async () => {
+      const provenance = { expires_at: '2099-12-11T01:20:00Z' },
+        row = (id: string) => ({ id, name: 'List ' + id, barangay_id: 'b1', active: true, provenance });
+      let broken = true;
+      const communities = vi.fn(async (cursor?: string) => {
+        if (cursor && broken) throw down();
+        return cursor ? { items: [row('c2')], next_cursor: null } : { items: [row('c1')], next_cursor: 'p2' };
+      });
+      const { page, el, fixture } = await open('compose', live('Draft'), undefined, {}, { communities });
+      page.audOpen.set(true);
+      fixture.detectChanges();
+      const more = () => Array.from(el.querySelectorAll('button')).find((b) => text(b) === 'Load more communities');
+      more()!.click();
+      await until(
+        () => text(el.querySelector('#cf-aud')).includes('The next lists couldn’t be read just now.'),
+        () => fixture.detectChanges(),
+      );
+      broken = false;
+      more()!.click();
+      await until(
+        () => page.communities().length === 2,
+        () => fixture.detectChanges(),
+      );
+      fixture.detectChanges();
+      expect(text(el.querySelector('#cf-aud'))).not.toContain('couldn’t be read');
+      expect(more()).toBeUndefined();
+    });
+    it('30 Dec 2026: the line above the history names what couldn’t be read, and Follow-up says it where it matters', async () => {
+      const tasks = vi.fn().mockRejectedValue(down());
+      const { el, fixture, page } = await open('coverage', live('Published'));
+      page.api.tasks = tasks as never;
+      await page.supporting();
+      fixture.detectChanges();
+      expect(page.supportingLost()).toBe('');
+      expect(text(el)).toContain('The follow-ups already made couldn’t be read just now.');
+      page.api.history = vi.fn().mockRejectedValue(down()) as never;
+      await page.supporting();
+      fixture.detectChanges();
+      expect(page.supportingLost()).toBe('The history couldn’t be read.');
+      tasks.mockResolvedValue({ items: [], next_cursor: null });
+      page.api.history = vi.fn().mockResolvedValue({ items: [], next_cursor: null, withheld_scopes: false }) as never;
+      await page.supporting();
+      fixture.detectChanges();
+      expect(page.supportingLost()).toBe('');
+      expect(text(el)).not.toContain('couldn’t be read');
     });
     it('a page of the directory that is read twice at the same time shows each list once', async () => {
       const row = (id: string) => ({ id, name: 'List ' + id, barangay_id: 'b1', active: true });
@@ -3045,6 +3244,53 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
     expect(page.replacingError()).toBe('The advisory being replaced couldn’t be read, so this one starts empty. Write it in full.');
     expect(page.draft().title).toBe('');
     expect(text(el)).toContain('so this one starts empty');
+    expect(page.replacingDropped()).toBe(false);
+  });
+
+  it('30 Dec 2026: a delivery log that couldn’t be read says so in the log, with its own Try again', async () => {
+    const actions = ['View', 'Edit advisory', 'Review advisory', 'Approve advisory', 'Publish', 'Send advisory'];
+    const deliveries = vi.fn().mockRejectedValue(new ApiError(503, 'SERVICE_UNAVAILABLE', 'Down.'));
+    const { page, el, fixture } = await open('review', live('Published'), actions, {}, { deliveries });
+    const log = () => text(el.querySelector('#rv-log'));
+    await until(
+      () => log().includes('The delivery log couldn’t be read just now.'),
+      () => fixture.detectChanges(),
+    );
+    expect(text(el.querySelector('#rv-history'))).not.toContain('couldn’t be read');
+    deliveries.mockResolvedValue({ items: [], next_cursor: null });
+    Array.from(el.querySelectorAll('#rv-log button'))
+      .find((b) => text(b) === 'Try again')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await until(
+      () => log().includes('No sends yet'),
+      () => fixture.detectChanges(),
+    );
+    expect(page.deliveriesLost()).toBe(false);
+    expect(log()).not.toContain('couldn’t be read');
+  });
+  it('30 Dec 2026: on a weak signal the copy is read again on a press, into the boxes left alone', async () => {
+    const old = live('Published');
+    old.advisory.content = { ...old.advisory.content, title: 'Signal no. 2', body: 'Sample body', community_ids: ['c1'] };
+    const { page, api, el, fixture } = await open('compose', old, undefined, { replaces: 'old1' });
+    api.get.mockRejectedValueOnce(new ApiError(503, 'SERVICE_UNAVAILABLE', 'Down.'));
+    page.draft.set(emptyAlertContent());
+    await page.load();
+    fixture.detectChanges();
+    expect(text(el)).toContain('couldn’t be read just now, so this one is still empty.');
+    page.setField('title', 'Signal no. 3');
+    page.typed.touch();
+    Array.from(el.querySelectorAll('button'))
+      .find((b) => text(b) === 'Try again')!
+      .click();
+    await until(
+      () => !!page.replacing() && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    expect(page.draft()).toMatchObject({ title: 'Signal no. 3', body: 'Sample body', community_ids: ['c1'] });
+    expect(page.replacingError()).toBe('');
+    // The typed title is the person's own: a ready-made draft doesn't take its place.
+    expect(page.starterBlocked()).toBe(true);
   });
 
   it('matrix S S2.75: the new advisory, once published, sends a publisher to the old one with it chosen and the reason written', async () => {

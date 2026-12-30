@@ -570,7 +570,7 @@ export interface Part {
     .dn { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-6); }
     svg { flex: none; display: block; } .tr { stroke: var(--slate-50); }
     .tot { font-size: var(--fs-xl); font-weight: 600; fill: var(--ink); } .unit { font-size: var(--fs-xs); fill: var(--muted); }
-    .lg { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--s-2) + var(--s-0)); min-width: 9rem; flex: 1 1 9rem; }
+    .lg { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--s-2) + var(--s-0)); min-width: 9rem; max-width: max-content; flex: 1 1 9rem; }
     .lg li { display: grid; grid-template-columns: 12px 1fr auto auto; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); margin: 0 calc(-1 * var(--s-2)); padding: var(--s-1) var(--s-2); border-radius: var(--r-sm); transition: background-color 0.15s ease; }
     .lg li.on { background: var(--brand-wash); } .lg li.on .l { color: var(--ink); font-weight: 500; }
     .arc { transition: opacity 0.15s ease, stroke-width 0.15s ease; } .dn.hov .arc:not(.on) { opacity: 0.35; } .dn.hov li:not(.on) { opacity: 0.7; }

@@ -102,6 +102,7 @@ const WHY_NOT: Record<NoListWhy, string> = {
     RELIEF_STYLES,
     `
       :host:empty { display: none; }
+      .rcard > .rhint { font-size: var(--fs-sm); }
       .make { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-md); background: var(--paper); }
       .make > :is(fieldset, .racts, .rnote) { grid-column: 1 / -1; }
       fieldset { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-5); margin: 0; padding: 0; border: 0; min-width: 0; }

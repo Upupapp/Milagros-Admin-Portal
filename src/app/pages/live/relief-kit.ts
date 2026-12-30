@@ -272,7 +272,7 @@ export const RELIEF_STYLES = `
   .rrows dt { font-size: var(--fs-xs); color: var(--muted); }
   .rrows dd { margin: 0; font-size: var(--fs-sm); color: var(--ink); overflow-wrap: anywhere; }
   .rrows dd.later { color: var(--muted); }
-  .rhint { font-size: var(--fs-xs); color: var(--muted); }
+  .rhint { font-size: var(--fs-xs); color: var(--muted); } .wrap > .rhint { align-self: center; margin-inline-start: var(--s-2); }
   .rmono { font-family: ui-monospace, Menlo, monospace; font-size: var(--fs-xs); color: var(--text); overflow-wrap: anywhere; }
   .rnote { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); color: var(--text); font-size: var(--fs-sm); }
   .rnote.warn { background: var(--gold-50); color: var(--gold-800); }

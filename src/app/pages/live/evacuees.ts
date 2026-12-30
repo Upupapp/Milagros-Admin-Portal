@@ -356,6 +356,9 @@ function arrivable(c: EvacBundle) {
     .arow { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); }
     .arow h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0; }
     .arow p { margin: 0; }
+    /* 30 Dec 2026: with nothing on record yet, help given and help asked for stand side by side; they were two long, empty bars. */
+    .aidpair { display: grid; gap: var(--s-4); }
+    @media (min-width: 901px) { .aidpair:not(:has(.arow, details[open], form.member)) { grid-template-columns: repeat(2, minmax(0, 1fr)); } .aidpair:not(:has(.arow, details[open], form.member)) > .bcard > .fine:last-child { margin-block: auto; } }
     .links { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); }`,
   ],
 })

@@ -256,6 +256,11 @@ export class CheckInPage {
   readonly centreId = signal('');
   readonly centres = signal<CentreRow[]>([]);
   readonly centresRead = signal(false);
+  /** 30 Dec 2026: not every center could be read. "Change center" stays and reads them again; it used to go without a word. */
+  readonly centresLost = signal(false);
+  readonly centresReading = signal(false);
+  readonly centresNote = signal('');
+  readonly canChange = computed(() => this.centres().length > 1 || this.centresLost());
   readonly choosing = signal(false);
   private readonly profile = signal<{
     id: string;
@@ -747,6 +752,9 @@ export class CheckInPage {
     this.deskReads.set(new Map());
     this.allDesks.set(false);
     this.centresRead.set(false);
+    this.centresLost.set(false);
+    this.centresReading.set(false);
+    this.centresNote.set('');
     this.choosing.set(false);
     this.opening.set('');
     this.linkNote.set('');
@@ -776,9 +784,12 @@ export class CheckInPage {
   private centreKey() {
     return 'checkin-center.' + this.access.current().id;
   }
-  private async readCentres() {
+  async readCentres() {
+    if (this.centresReading()) return;
     const epoch = this.epoch,
       found: CentreRow[] = [];
+    let lost = false;
+    this.centresReading.set(true);
     try {
       for (let cursor: string | undefined, n = 0; n < 25; n++) {
         let next: string | null = null;
@@ -796,21 +807,47 @@ export class CheckInPage {
         if (!next || next === cursor) break;
         cursor = next;
       }
-    } catch {
+    } catch (e) {
       // The room read names the centers too, so a family can still be checked in without this list.
+      lost = !(e instanceof ApiError && [401, 403, 404].includes(e.status));
     }
     if (epoch !== this.epoch) return;
+    this.centresReading.set(false);
+    this.centresLost.set(lost);
+    // A read that broke off never takes away the centers that were already there.
+    if (lost) found.push(...this.centres().filter((c) => !found.some((f) => f.id === c.id)));
     this.centres.set(found.sort((a, b) => a.name.localeCompare(b.name)));
     this.centresRead.set(true);
     // The remembered center may be gone; with one center there is nothing to choose.
     if (found.some((c) => c.id === this.centreId())) save(this.centreKey(), this.centreId());
-    else if (this.centreId() && found.length) {
+    // Only a list that was read to its end can say that a center isn't on it, or that there is just one.
+    else if (this.centreId() && found.length && !lost && !this.recording()) {
       this.linkNote.set(
         this.centreId() === this.query()?.get('center') ? 'The center in that link isn’t one of yours. Choose where you are.' : '',
       );
       this.useCentre('');
     }
-    if (!this.centreId() && found.length === 1) this.useCentre(found[0].id);
+    if (!this.centreId() && found.length === 1 && !lost) this.useCentre(found[0].id);
+  }
+  /** Change center: with a list that could not be read, it is read again first (30 Dec 2026). */
+  async changeCentre() {
+    if (this.centresReading()) return;
+    this.centresNote.set('');
+    if (this.centresLost()) {
+      const epoch = this.epoch,
+        family = this.aggregateId(),
+        done = this.done();
+      await this.readCentres();
+      // The answer came late and the person went on with a family: that stays in front. The button opens the list now.
+      if (epoch !== this.epoch || this.recording() || this.done() !== done || this.aggregateId() !== family) return;
+      if (this.centres().length < 2) {
+        if (this.centresLost())
+          this.centresNote.set('The list of centers couldn’t be read just now. Press Change center again in a moment.');
+        else if (this.centreId() && this.centres().length) this.centresNote.set('There is no other center you can check families in at.');
+        return;
+      }
+    }
+    this.choosing.set(true);
   }
   chooseCentre(id: string) {
     if (!id || this.recording()) return;

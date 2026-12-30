@@ -459,7 +459,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
     .ops td.act{text-align:right;white-space:nowrap;vertical-align:middle}
     .ops td.name{min-width:14rem;text-wrap:balance}.ops .one{white-space:nowrap}.ops .sub{display:block;margin-top:var(--s-0);color:var(--muted);font-size:var(--fs-xs)}
     .ops td.gets{min-width:9rem}.ops .g{display:block}.ops .g+.g{margin-top:var(--s-1)}.ops .none{color:var(--muted)}
-    .facts{margin:0;padding-left:var(--s-4);display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.facts b{font-weight:500;color:var(--ink)}
+    .facts{margin:0;padding-left:var(--s-4);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr));gap:var(--s-1) var(--s-8);font-size:var(--fs-sm)}.facts b{font-weight:500;color:var(--ink)}
     .req{color:var(--rose);margin-left:var(--s-0)}.rtitle app-as-of{margin-left:auto}
     .stuck{display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.stuck p,.stuck ul{margin:0}.stuck ul{padding-left:var(--s-4)}
     .rcheck{display:flex;align-items:center;gap:var(--s-2)}.warnline{font-size:var(--fs-sm);color:var(--gold-800)}

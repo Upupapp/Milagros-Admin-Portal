@@ -2,7 +2,7 @@
 <header class="top">
   <div class="t"><div class="hwho"><h1>Check in</h1><app-who-does tab="sakuna" page="evacuee-monitoring" title="Check in" /></div>@if (enabled && canView() && centreName()) { <span>{{ centreName() }}{{ free() === null ? '' : ' · ' + plural(free()!, 'place', 'places') + ' free' }}</span> }</div>
   @if (enabled && canView()) {
-    @if (centreId() && centres().length > 1 && stage() !== 'center' && stage() !== 'warn') { <button type="button" class="linkish" [disabled]="recording()" (click)="choosing.set(true)">Change center</button> }
+    @if (centreId() && canChange() && stage() !== 'center' && stage() !== 'warn') { <button type="button" class="linkish" [disabled]="recording() || centresReading()" (click)="changeCentre()">Change center</button> }
     @if (centreId() && canOpenCentre()) { <a class="btn" [routerLink]="['/sakuna/evacuation-centres/profile', centreId()]">‹ Center page</a> } @else { <a class="btn" routerLink="/sakuna/evacuee-monitoring">‹ Evacuees</a> }
   }
 </header>
@@ -13,6 +13,7 @@
 } @else {
   <!-- Test matrix S2.22 (25 Dec 2026): Add family closes as soon as the family is saved and says so here. -->
   @if (addedNote()) { <p class="did-note" role="status">{{ addedNote() }}</p> }
+  @if (centresLost() && centresReading()) { <p class="note" role="status">Reading the list of centers…</p> } @else if (centresNote(); as why) { <p class="note warn" role="status">{{ why }}</p> }
   @switch (stage()) {
     @case ('center') {
       <!-- 28 Dec 2026: the centers to press, with their free places, or that check-in isn't open there yet: a list box stood alone on an empty page and said nothing of it. -->
@@ -24,6 +25,8 @@
       <section class="card" aria-labelledby="ci-where">
         @if (linkNote()) { <p class="fine" role="status">{{ linkNote() }}</p> }
         <div class="row"><div class="t grow"><h2 id="ci-where">Which center are you at?</h2><span>Press it. This computer remembers it for next time.</span></div>@if (choosing() && centreId()) { <button type="button" class="btn" (click)="choosing.set(false)">Cancel</button> }</div>
+        <!-- 30 Dec 2026: a list that broke off is not the whole list. -->
+        @if (centresLost() && !centresReading()) { <p class="note warn" role="status">Not every center could be read just now, so yours may be missing here. <button type="button" class="linkish" (click)="readCentres()">Read the list again</button></p> }
         <ul class="desks">@for (c of deskCards().open; track c.id) { <li><ng-container [ngTemplateOutlet]="desk" [ngTemplateOutletContext]="{ $implicit: c }" /></li> }</ul>
       </section>
       @if (deskCards().rest.length) {
@@ -37,13 +40,13 @@
     @case ('warn') {
       <section class="card warn" role="alert"><div class="row">
         <div class="t grow"><b>{{ centreName() || 'This center' }} is marked {{ warning() }}</b><span>You can still check a family in, or send them to another center.</span></div>
-        @if (centres().length > 1) { <button type="button" class="btn" (click)="choosing.set(true)">Change center</button> }
+        @if (canChange()) { <button type="button" class="btn" [disabled]="centresReading()" (click)="changeCentre()">Change center</button> }
         <button type="button" class="btn primary" (click)="continueAnyway()">Continue</button>
       </div></section>
     }
     @case ('search') {
       <!-- FI-1 (24 Dec 2026): who approves it again, and its readiness page, beside the reason check-in is closed. -->
-      @if (notReady(); as why) { <p class="note warn" role="status">{{ why }}@if (approverWords(); as who) { {{ ' ' + who }} }@if (readinessLink(); as l) { {{ ' ' }}<a [routerLink]="l">Open its readiness</a> }@if (centres().length > 1) { {{ ' ' }}<button type="button" class="linkish" (click)="choosing.set(true)">Choose another center</button> }@if (stopped()) { {{ ' ' }}<a routerLink="/sakuna/evacuee-monitoring" [queryParams]="{ center: centreId(), status: 'inside' }">See who is inside</a> }</p> }
+      @if (notReady(); as why) { <p class="note warn" role="status">{{ why }}@if (approverWords(); as who) { {{ ' ' + who }} }@if (readinessLink(); as l) { {{ ' ' }}<a [routerLink]="l">Open its readiness</a> }@if (canChange()) { {{ ' ' }}<button type="button" class="linkish" [disabled]="centresReading()" (click)="changeCentre()">Choose another center</button> }@if (stopped()) { {{ ' ' }}<a routerLink="/sakuna/evacuee-monitoring" [queryParams]="{ center: centreId(), status: 'inside' }">See who is inside</a> }</p> }
       @if (readinessLost()) { <p class="note warn" role="status">@if (readinessAgain()) { Reading again whether this center can take people… } @else { Whether this center can take people, and who is inside, couldn’t be read just now. You can go on: it is checked again when you check a family in. <button type="button" class="linkish" (click)="readReadiness(true)">Try again</button> }</p> }
       @if (attention(); as who) { <p class="note warn" role="status">{{ who }}{{ ' ' }}<a routerLink="/sakuna/evacuee-monitoring" [queryParams]="{ center: centreId(), status: 'inside' }">See who is inside</a></p> }
       <section class="card">

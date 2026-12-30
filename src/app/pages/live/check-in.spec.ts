@@ -301,6 +301,8 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
   let listed: Record<string, string>, over: Record<string, object>;
   /** More open centers in the list, and those whose readiness can't be read. */
   let more: number, unread: string[];
+  /** The list of centers can't be read: all of it, or only its second page. */
+  let centresDown: '' | 'all' | 'rest';
   let status: string, approved: boolean, lapsed: string[], inside: Pick<RView, 'basis' | 'families_inside'>;
   const el = () => f.nativeElement as HTMLElement;
   const text = () => el().textContent!.replace(/\s+/g, ' ');
@@ -324,20 +326,26 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
         {
           provide: CentreProfilesApi,
           useValue: {
-            list: async () => ({
-              items: [
-                {
-                  id: 'centre-1',
-                  state: { profile: { name: 'Sample hall', barangay_id: 'b-tawad', reported_status: listed['centre-1'] } },
-                },
-                { id: 'centre-2', state: { profile: { name: 'Sample gym', barangay_id: 'b-bara', reported_status: listed['centre-2'] } } },
-                ...Array.from({ length: more }, (_, i) => ({
-                  id: 'more-' + i,
-                  state: { profile: { name: 'Sample center ' + i, barangay_id: 'b-bara', reported_status: 'Open' } },
-                })),
-              ],
-              next_cursor: null,
-            }),
+            list: async (cursor?: string) => {
+              if (centresDown === 'all' || cursor) throw new ApiError(503, 'UNAVAILABLE', 'x');
+              return {
+                items: [
+                  {
+                    id: 'centre-1',
+                    state: { profile: { name: 'Sample hall', barangay_id: 'b-tawad', reported_status: listed['centre-1'] } },
+                  },
+                  {
+                    id: 'centre-2',
+                    state: { profile: { name: 'Sample gym', barangay_id: 'b-bara', reported_status: listed['centre-2'] } },
+                  },
+                  ...Array.from({ length: more }, (_, i) => ({
+                    id: 'more-' + i,
+                    state: { profile: { name: 'Sample center ' + i, barangay_id: 'b-bara', reported_status: 'Open' } },
+                  })),
+                ],
+                next_cursor: centresDown === 'rest' ? 'p2' : null,
+              };
+            },
             barangays: async () => ({
               items: [
                 { id: 'b-tawad', name: 'Tawad' },
@@ -397,6 +405,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     over = {};
     more = 0;
     unread = [];
+    centresDown = '';
     approved = true;
     lapsed = [];
     inside = { basis: null };
@@ -1898,6 +1907,59 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     await until(() => !page.readinessLost(), tick);
     expect(text()).not.toContain('couldn’t be read just now');
     expect(button('Try again')).toBeUndefined();
+  });
+  it('30 Dec 2026: Change center stays when the list of centers couldn’t be read, and reads it again on a press', async () => {
+    centresDown = 'all';
+    await open();
+    await shows('Sample hall');
+    await until(() => page.centresRead(), tick);
+    expect(button('Change center')).toBeDefined();
+    button('Change center')!.click();
+    await shows('The list of centers couldn’t be read just now. Press Change center again in a moment.');
+    expect(page.stage()).toBe('search');
+    centresDown = '';
+    button('Change center')!.click();
+    await shows('Which center are you at?');
+    expect(text()).not.toContain('couldn’t be read just now');
+    expect(text()).toContain('Sample gym');
+  });
+  it('30 Dec 2026: a late list of centers never pulls the person off the family they went on with', async () => {
+    centresDown = 'all';
+    await open();
+    await shows('Sample hall');
+    await until(() => page.centresRead(), tick);
+    centresDown = '';
+    const changing = page.changeCentre();
+    page.aggregateId.set('reg-1');
+    await changing;
+    expect(page.choosing()).toBe(false);
+    expect(page.centresLost()).toBe(false);
+    page.aggregateId.set('');
+    await page.changeCentre();
+    expect(page.choosing()).toBe(true);
+  });
+  it('30 Dec 2026: a failed read never takes away the centers already listed, and the list says it isn’t whole', async () => {
+    centresDown = 'rest';
+    await open({});
+    await shows('Not every center could be read just now, so yours may be missing here.');
+    expect(text()).toContain('Sample gym');
+    centresDown = 'all';
+    button('Read the list again')!.click();
+    await until(() => !page.centresReading(), tick);
+    expect(page.centres().map((c) => c.name)).toEqual(['Sample gym', 'Sample hall']);
+    centresDown = '';
+    button('Read the list again')!.click();
+    await until(() => !page.centresLost(), tick);
+    expect(text()).not.toContain('Not every center could be read');
+    expect(page.centres().length).toBe(2);
+  });
+  it('30 Dec 2026: a list of centers read only in part never says that a center isn’t yours', async () => {
+    centresDown = 'rest';
+    await open({ center: 'far-away' });
+    await until(() => page.centresRead(), tick);
+    expect(page.centresLost()).toBe(true);
+    expect(page.linkNote()).toBe('');
+    expect(page.centreId()).toBe('far-away');
   });
   it('opens only for the person’s own account with both views; viewing as someone else reads nothing', async () => {
     viewingAs.set('other');

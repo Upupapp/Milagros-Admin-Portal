@@ -6,6 +6,7 @@ import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { Call, fakeBackend } from '../../../testing/fake-api';
 import { until } from '../../../testing/until';
+import { SakunaHotlinesBoard } from './sakuna-hotlines-board';
 
 /**
  * Test matrix E6.1 (24 Dec 2026, FI-55): the Hotlines list narrowed to a disaster, with the same disaster list, link
@@ -164,6 +165,13 @@ describe('Test matrix E6.1 (24 Dec 2026, FI-55): the Hotlines list narrowed to a
     await t.settle(() => /1/.test(tab().textContent!));
     expect(t.text()).toContain('National emergency hotline');
     expect(t.text()).not.toContain('Reading it again');
+  });
+
+  it('30 Dec 2026: an address stands without "https://", so it fits its row', () => {
+    const site = SakunaHotlinesBoard.prototype['site'];
+    expect(site('https://www.masbate.gov.ph/')).toEqual(['www.masbate.gov.ph']);
+    // In pieces that end at a "/": a long one breaks there, never inside a word.
+    expect(site('http://ndrrmc.gov.ph/reports')).toEqual(['ndrrmc.gov.ph/', 'reports']);
   });
 
   it('lists the disasters with how many contacts each has, narrows the list, and says how to mark a contact', async () => {

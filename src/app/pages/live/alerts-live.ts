@@ -298,6 +298,9 @@ export class LiveAlertsPage {
   private readonly historyDropped = signal(false);
   /** The history's own read failed: a failed read of the deliveries or the tasks is not the history's (30 Dec 2026). */
   private readonly historyLost = signal(false);
+  /** 30 Dec 2026: the follow-ups, and how many texts a send needs, could not be read. */
+  readonly tasksLost = signal(false);
+  readonly smsLost = signal(false);
   readonly withheld = signal(false);
   readonly tasks = signal<AlertTask[]>([]);
   readonly taskCursor = signal<string | null>(null);
@@ -339,7 +342,6 @@ export class LiveAlertsPage {
   readonly communitiesRead = signal(false);
   /** The last read of the lists of residents failed; while the first one is out the form says that it is reading. */
   readonly communitiesLost = signal(false);
-  private communitiesSaid = '';
   /** Why the list has no rows, set by its own read only: failed, or refused (the line above says that). */
   readonly listLost = signal<'' | 'failed' | 'refused'>('');
   readonly completionSource = signal('');
@@ -599,11 +601,16 @@ export class LiveAlertsPage {
       this.latest.set(null);
       this.hideBundle();
       this.error.set(OFFLINE);
+      // 30 Dec 2026: lists cut off while they were being read say so, instead of "Reading…" for good.
+      if (this.listsOut || !this.communitiesRead()) this.communitiesLost.set(true);
     };
     // I45 (25 Dec 2026): back online, the page reads the advisory (or the list) again by itself and the line goes.
     const online = () => {
       if (this.error() === OFFLINE) this.error.set('');
+      // 30 Dec 2026: cut off while it was starting, the page has no offices, lists or advisory yet: it starts again.
+      if (this.canView() && !this.busy() && !this.missing() && this.unstarted()) return void this.load(this.currentId());
       if (this.view === 'registry' && this.canView() && !this.rows().length && !this.busy()) void this.loadList();
+      if (this.canView() && this.communitiesLost()) void this.readListsAgain();
       fresh();
     };
     window.addEventListener('offline', offline);
@@ -915,6 +922,7 @@ export class LiveAlertsPage {
   private clear() {
     this.typed.keep();
     this.epoch++;
+    this.started = false;
     this.listSequence++;
     this.controller?.abort();
     this.controller = new AbortController();
@@ -982,6 +990,7 @@ export class LiveAlertsPage {
     this.savedDraft.set('');
     this.more.set(this.step === 'Withdraw');
     this.supportingError.set('');
+    for (const lost of [this.historyLost, this.tasksLost, this.deliveriesLost, this.smsLost]) lost.set(false);
     this.writing.set(false);
     this.busy.set(false);
     this.resetChecks();
@@ -1088,6 +1097,7 @@ export class LiveAlertsPage {
     const epoch = this.epoch,
       id = this.id() || at;
     this.busy.set(true);
+    this.started = false;
     this.listLost.set('');
     try {
       const ctx = await this.api.context(this.controller?.signal);
@@ -1143,6 +1153,8 @@ export class LiveAlertsPage {
         // QA (10 Dec 2026): a new advisory starts now and runs 24 hours, so it can be reviewed and approved at once
         // (the server reviews only between the issue and expiry times). Both stay editable.
         if (!id && !kept) {
+          // 30 Dec 2026: what was typed while the page was still loading is not the page's own: no ready-made draft takes its place.
+          const typed = this.typed.dirty() ? this.draft() : emptyAlertContent();
           if (this.replacesParam()) {
             await this.readReplacing(true);
             if (epoch !== this.epoch) return;
@@ -1153,7 +1165,7 @@ export class LiveAlertsPage {
             issued_at: d.issued_at || new Date(start).toISOString(),
             expires_at: d.expires_at || new Date(start + 24 * 3_600_000).toISOString(),
           }));
-          this.given.set(this.draft());
+          this.given.set(this.filled(typed));
         }
         if (!kept && this.typed.bringBack() && !this.error()) this.notice.set('What you typed before is back. Check it, then save it.');
         // Browser run (25 Dec 2026): a draft kept from before can still be for the whole municipality, which this person can't choose.
@@ -1163,6 +1175,7 @@ export class LiveAlertsPage {
         for (const id of this.draft().community_ids) void this.loadStale(id);
         void this.loadCentres();
       }
+      this.started = true;
     } catch (e) {
       if (epoch === this.epoch) {
         this.handle(e);
@@ -1340,17 +1353,19 @@ export class LiveAlertsPage {
     if (!barangay) return;
     const name = ctx.barangays.find((b) => b.id === barangay)?.name;
     const hazard = (q?.get('hazard') ?? '').trim();
-    const ids = this.communities()
-      .filter((c) => c.barangay_id === barangay && this.usable(c))
-      .map((c) => c.id);
     // Edge matrix K7 (24 Dec 2026): the title fits its box (140 characters), however long the hazard in the link is.
     const tail = ` advisory for ${name ? 'Barangay ' + name : 'the barangay'}`;
     if (!this.draft().title) this.setField('title', (hazard || 'Preparedness').slice(0, 140 - tail.length).trim() + tail);
-    this.draft.update((d) => ({
-      ...d,
-      audience: ids.length ? 'communities' : d.audience,
-      community_ids: d.community_ids.length ? d.community_ids : ids,
-    }));
+    this.tickLinked();
+  }
+  /** The lists of the barangay named in the link, while nothing is ticked yet. */
+  private tickLinked() {
+    const barangay = this.route.snapshot.queryParamMap?.get('barangay');
+    if (!barangay || this.draft().community_ids.length) return;
+    const ids = this.communities()
+      .filter((c) => c.barangay_id === barangay && this.usable(c))
+      .map((c) => c.id);
+    if (ids.length) this.draft.update((d) => ({ ...d, audience: 'communities', community_ids: ids }));
   }
   /** The names of an advisory's lists of residents: they may stand on a later page of the directory (30 Dec 2026). */
   private async nameCommunities(ids: string[]) {
@@ -1362,11 +1377,18 @@ export class LiveAlertsPage {
       if (epoch !== this.epoch || this.communityCursor() === before) return;
     }
   }
+  /** The page's start was read to its end: offices, lists and the advisory. Cut off before that, it starts again (30 Dec 2026). */
+  private started = false;
+  /** Not started, and nothing typed on an advisory that was open already: that one is read again beside what was typed. */
+  private unstarted() {
+    return !this.started && !(this.lastRead && this.typed.dirty());
+  }
+  /** Reads of the lists of residents that are out now. */
+  private listsOut = 0;
   async loadCommunities(more = false) {
     const epoch = this.epoch;
-    if (this.communitiesSaid && this.error() === this.communitiesSaid) this.error.set('');
-    this.communitiesSaid = '';
     this.communitiesLost.set(false);
+    this.listsOut++;
     try {
       const r = await this.api.communities(more ? (this.communityCursor() ?? undefined) : undefined, this.controller?.signal);
       if (epoch === this.epoch) {
@@ -1378,13 +1400,37 @@ export class LiveAlertsPage {
       }
     } catch (e) {
       if (epoch === this.epoch) {
-        this.handle(e);
-        // Refused: the page was cleared (a new epoch), its own line says why, and there is nothing to read again.
-        if (epoch !== this.epoch) return this.communitiesRead.set(true);
+        if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+          // Refused: the page was cleared (a new epoch), its own line says why, and there is nothing to read again.
+          this.handle(e);
+          if (epoch !== this.epoch) return this.communitiesRead.set(true);
+        }
+        // 30 Dec 2026: the lists have a line of their own, where they are used. A bare "The service is not available right
+        // now." at the top named nothing and had no way on.
         this.communitiesLost.set(true);
-        this.communitiesSaid = this.error();
       }
+    } finally {
+      this.listsOut--;
     }
+  }
+  /** The lists this page needs could not all be read: none to tick, or a chosen one without its name (30 Dec 2026). */
+  listsLost() {
+    if (!this.communitiesLost()) return false;
+    const chosen = this.view === 'compose' ? this.draft() : this.bundle()?.advisory.content;
+    if (chosen?.audience !== 'communities') return false;
+    const known = new Set(this.communities().map((c) => c.id));
+    return (this.view === 'compose' && !known.size) || chosen.community_ids.some((id) => !known.has(id));
+  }
+  async readListsAgain() {
+    const epoch = this.epoch,
+      ids = (this.view === 'compose' ? this.draft() : this.bundle()?.advisory.content)?.community_ids ?? [];
+    await this.loadCommunities();
+    if (epoch !== this.epoch) return;
+    await this.nameCommunities(ids);
+    // A new advisory whose lists came late starts as it would have: the link's barangay, or the person's own, is ticked.
+    if (epoch !== this.epoch || this.view !== 'compose' || this.bundle() || this.draft().audience !== 'communities') return;
+    this.tickLinked();
+    this.startWithOwnBarangay();
   }
   /** What the page says about a list that could not be read; it goes with the next good one. */
   private listSaid = '';
@@ -1440,6 +1486,10 @@ export class LiveAlertsPage {
    * the ready-made drafts out, and so did the copy of the Signal no. 2 advisory when Signal no. 3 was raised.
    */
   private readonly given = signal<Partial<AlertContent>>({});
+  /** The boxes the page filled by itself: those that differ from what stood there before. */
+  private filled(before: AlertContent): Partial<AlertContent> {
+    return Object.fromEntries(Object.entries(this.draft()).filter(([k, v]) => v !== before[k as keyof AlertContent]));
+  }
   /** Something in this box that the page did not put there. */
   private own(key: 'title' | 'body' | 'protective_action' | 'assistance' | 'push_text' | 'sms_text') {
     const now = this.draft()[key] ?? '';
@@ -2044,6 +2094,8 @@ export class LiveAlertsPage {
    */
   readonly replacing = signal<{ id: string; title: string; ended: boolean; how?: string } | null>(null);
   readonly replacingError = signal('');
+  /** The read dropped, so it can be tried again; a refused or missing advisory stays as it is (30 Dec 2026). */
+  readonly replacingDropped = signal(false);
   private replacesParam() {
     return (this.route.snapshot.queryParamMap?.get('replaces') ?? '').trim();
   }
@@ -2067,6 +2119,7 @@ export class LiveAlertsPage {
       epoch = this.epoch;
     this.replacing.set(null);
     this.replacingError.set('');
+    this.replacingDropped.set(false);
     if (!id || id === this.id()) return;
     try {
       const old = await this.api.get(id, this.controller?.signal);
@@ -2075,26 +2128,52 @@ export class LiveAlertsPage {
       const ended = this.isEnded(old.advisory.state);
       this.replacing.set({ id, title: c.title, ended, ...(ended ? { how: this.howEnded(old.advisory) } : {}) });
       // The issue and expiry times are new; the staff-only sources older advisories carry are no longer asked.
-      if (fill)
-        this.draft.update((d) => ({
-          ...d,
-          office_id: c.office_id || d.office_id,
-          title: c.title,
-          authority: c.authority,
-          level: c.level,
-          audience: c.audience,
-          community_ids: [...c.community_ids],
-          body: c.body,
-          protective_action: c.protective_action,
-          assistance: c.assistance,
-          push_text: c.push_text,
-          sms_text: c.sms_text,
-          ...(c.source_url ? { source_url: c.source_url } : {}),
-        }));
-    } catch {
-      if (epoch === this.epoch && fill)
-        this.replacingError.set('The advisory being replaced couldn’t be read, so this one starts empty. Write it in full.');
+      if (fill) {
+        const d = this.draft(),
+          copy: AlertContent = {
+            ...d,
+            office_id: c.office_id || d.office_id,
+            title: c.title,
+            authority: c.authority,
+            level: c.level,
+            audience: c.audience,
+            community_ids: [...c.community_ids],
+            body: c.body,
+            protective_action: c.protective_action,
+            assistance: c.assistance,
+            push_text: c.push_text,
+            sms_text: c.sms_text,
+            ...(c.source_url ? { source_url: c.source_url } : {}),
+          },
+          { office_id, authority, issued_at, expires_at } = d;
+        // A copy that comes late goes into the boxes left alone; what was typed meanwhile stays.
+        this.draft.set(
+          this.typed.dirty() ? joinDraft({ ...emptyAlertContent(), office_id, authority, issued_at, expires_at }, d, copy) : copy,
+        );
+      }
+    } catch (e) {
+      if (epoch !== this.epoch || !fill) return;
+      const dropped = !(e instanceof ApiError && [401, 403, 404].includes(e.status));
+      this.replacingDropped.set(dropped);
+      this.replacingError.set(
+        dropped
+          ? 'The advisory being replaced couldn’t be read just now, so this one is still empty.'
+          : 'The advisory being replaced couldn’t be read, so this one starts empty. Write it in full.',
+      );
     }
+  }
+  /** 30 Dec 2026: on a weak signal the page told staff to write the whole advisory again. The copy is read once more instead. */
+  async readReplacingAgain() {
+    if (this.busy() || this.writing()) return;
+    const epoch = this.epoch,
+      before = this.draft();
+    this.busy.set(true);
+    await this.readReplacing(true);
+    if (epoch !== this.epoch) return;
+    this.busy.set(false);
+    if (!this.replacing()) return;
+    this.given.set(this.filled(before));
+    for (const id of this.draft().community_ids) void this.loadStale(id);
   }
   /** FI-35: "Send push and SMS now" after publishing: only when a channel can carry it and the person may send. */
   canSendNow() {
@@ -2845,6 +2924,24 @@ export class LiveAlertsPage {
       }
     }
   }
+  /**
+   * 30 Dec 2026: the page's own start could not be read. One box says what, why, and has "Try again". It used to be two boxes
+   * on an advisory, and a bare "The service is not available right now." over a new one's form, which could not be saved.
+   */
+  startLost() {
+    if (!this.error() || this.busy() || this.bundle() || this.missing() || this.conflict()) return false;
+    return !!this.id() || (this.view === 'compose' && !this.context() && this.listLost() !== 'refused');
+  }
+  startWords() {
+    // After a refused action the line says why, and the button beside it opens the advisory again.
+    if (!this.startLost() || this.listLost() === 'refused' || this.error().startsWith('This advisory')) return '';
+    return this.id() ? 'This advisory couldn’t be loaded. ' : 'This form isn’t ready yet: its offices and lists couldn’t be read. ';
+  }
+  startAgain() {
+    if (!this.unstarted()) return this.readAgain();
+    this.error.set('');
+    return this.load(this.currentId());
+  }
   /** "Try again" where the advisory could not be shown: read again beside what was typed, never over it. */
   readAgain() {
     return this.lastRead ? this.refreshAuthority() : this.reload();
@@ -2885,6 +2982,13 @@ export class LiveAlertsPage {
     this.notice.set('Latest advisory loaded; your draft was replaced.');
     await this.supporting();
   }
+  /**
+   * The line above the history, about the history only (30 Dec 2026). The follow-ups, the delivery log and the texts a send
+   * needs each say it at their own place: under "Advisory history" nobody looked for them.
+   */
+  readonly supportingLost = computed(() =>
+    this.historyLost() ? (this.history().length ? 'Part of the history' : 'The history') + ' couldn’t be read.' : '',
+  );
   async supporting() {
     this.supportingError.set('');
     await Promise.all([
@@ -2940,6 +3044,7 @@ export class LiveAlertsPage {
     const b = this.bundle(),
       epoch = this.epoch;
     if (!b) return;
+    this.tasksLost.set(false);
     try {
       const r = await this.api.tasks(b.advisory.id, more ? (this.taskCursor() ?? undefined) : undefined, this.controller?.signal);
       if (epoch === this.epoch && this.bundle()?.advisory.version === b.advisory.version) {
@@ -2949,7 +3054,7 @@ export class LiveAlertsPage {
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403, 404].includes(e.status)) this.handle(e);
-        else this.supportingError.set(describeError(e));
+        else this.tasksLost.set(true);
       }
     }
   }
@@ -2969,10 +3074,7 @@ export class LiveAlertsPage {
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403, 404].includes(e.status)) this.handle(e);
-        else {
-          this.deliveriesLost.set(true);
-          this.supportingError.set(describeError(e));
-        }
+        else this.deliveriesLost.set(true);
       }
     }
   }
@@ -2989,8 +3091,10 @@ export class LiveAlertsPage {
       !this.sendChannels(b).includes('sms')
     ) {
       this.smsNeeds.set(null);
+      this.smsLost.set(false);
       return;
     }
+    this.smsLost.set(false);
     try {
       const r = await this.api.audience(b.advisory.id, this.controller?.signal);
       if (epoch === this.epoch && this.bundle()?.advisory.version === b.advisory.version) this.smsNeeds.set(r.sms ?? null);
@@ -2998,7 +3102,7 @@ export class LiveAlertsPage {
       if (epoch === this.epoch) {
         this.smsNeeds.set(null);
         if (e instanceof ApiError && [401, 403, 404].includes(e.status)) this.handle(e);
-        else this.supportingError.set(describeError(e));
+        else this.smsLost.set(true);
       }
     }
   }
@@ -3057,6 +3161,7 @@ export class LiveAlertsPage {
     return this.barangaysOf(b.advisory.content.community_ids) || 'the same barangays';
   }
   communityName(id: string) {
-    return this.communities().find((c) => c.id === id)?.name ?? 'A list of residents (its name isn’t read yet)';
+    const name = this.communities().find((c) => c.id === id)?.name;
+    return name ?? `A list of residents (its name ${this.communitiesLost() ? 'couldn’t be read just now' : 'isn’t read yet'})`;
   }
 }
