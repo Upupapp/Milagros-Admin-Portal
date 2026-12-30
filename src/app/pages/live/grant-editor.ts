@@ -196,7 +196,7 @@ interface SectionView {
     .pick:focus-visible{outline-offset:-2px}
     .mk{flex:none;width:16px;display:inline-flex;color:var(--brand)}
     .nm{flex:0 0 9rem}
-    .what{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-sm);color:var(--muted)}
+    .what{flex:1;min-width:0;overflow-wrap:anywhere;font-size:var(--fs-sm);color:var(--muted)}
     .pick small{color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}
     .sec.has .nm{font-weight:500}
     .sec.has .pick small{color:var(--ink)}

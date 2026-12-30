@@ -81,7 +81,7 @@
 } @if (c.warehouses.length && c.capabilities.view_inventory && !outcome()) {
 <form class="rcard" (ngSubmit)="submit()">
   <h2 class="sr-only">Where the stock goes</h2>
-  <div class="rgrid3">
+  <div class="rgrid3 place">
     <label class="rfield"
       >Warehouse<span class="req-mark" aria-hidden="true">*</span
       ><select name="warehouse" aria-required="true" [ngModel]="warehouse()" (ngModelChange)="pickWarehouse($event)" [disabled]="busy() || locked() || makingBatch()">

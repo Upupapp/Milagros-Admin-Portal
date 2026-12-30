@@ -182,18 +182,20 @@ const stillNeeded = (list: string[]) =>
     .counts span { font-size: var(--fs-xs); color: var(--muted); }
     .counts li.alert { background: var(--gold-50); } .counts li.alert b { color: var(--gold-800); }
     .hcard > app-family-head { padding: 0; border: 0; box-shadow: none; background: none; min-width: 0; }
-    .pbanner { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; max-width: calc((var(--ctl-xl) * 1.5 + var(--s-3)) * 5 - var(--s-3)); }
+    /* 31 Dec 2026: wide enough for a full name on two lines. */
+    .pbanner { --ptw: calc(var(--ctl-xl) * 1.9); display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; max-width: calc((var(--ptw) + var(--s-3)) * 4 - var(--s-3)); }
     .pb-h { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-xs); }
     .pb-arrows { display: inline-flex; gap: var(--s-1); margin-left: auto; }
     .arw { display: inline-flex; align-items: center; justify-content: center; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--white); color: var(--slate); cursor: pointer; }
     .arw:hover { color: var(--brand-700); border-color: var(--brand-700); }
-    .ptiles { list-style: none; margin: 0; padding: 0 0 var(--s-1); display: flex; gap: var(--s-3); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin; }
-    .pt { flex: none; width: calc(var(--ctl-xl) * 1.5); scroll-snap-align: start; }
+    .ptiles { list-style: none; margin: 0; padding: var(--s-1) 0; display: flex; gap: var(--s-3); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin; }
+    .pt { flex: none; width: var(--ptw); scroll-snap-align: start; }
     .pt-in { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); width: 100%; padding: var(--s-1) 0; border: 0; background: none; color: var(--ink); font-family: inherit; text-align: center; text-decoration: none; }
     a.pt-in:hover b { color: var(--brand-700); text-decoration: underline; }
     .pt-in app-member-avatar { --mav: calc(var(--s-8) * 1.3); font-size: var(--fs-lg); }
-    .pt-in b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); font-weight: 500; }
-    .pt-in > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-3xs); color: var(--muted); }
+    /* 31 Dec 2026: a full name takes a second line; it ended in "…" under the picture. */
+    .pt-in b { max-width: 100%; overflow-wrap: anywhere; font-size: var(--fs-xs); font-weight: 500; line-height: 1.3; }
+    .pt-in > span:last-child { max-width: 100%; overflow-wrap: anywhere; font-size: var(--fs-3xs); color: var(--muted); line-height: 1.3; }
     .pt-in.add { cursor: pointer; color: var(--brand-700); }
     .addc { display: inline-flex; align-items: center; justify-content: center; width: calc(var(--s-8) * 1.3); height: calc(var(--s-8) * 1.3); border: 1px dashed var(--brand-700); border-radius: 50%; background: var(--brand-50); }
     .pt-in.add:hover .addc { background: var(--white); }
@@ -220,15 +222,17 @@ const stillNeeded = (list: string[]) =>
     .mfoot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); font-size: var(--fs-xs); }
     @media (max-width: 1100px) { .top { grid-template-columns: minmax(0, 1fr); } }
     /* 29 Dec 2026: up to three pictures stay beside the counts; more take a line of their own and share its whole width. */
-    @media (max-width: 1280px) { .hcard:not(.fewpics) { grid-template-columns: fit-content(calc(var(--ctl-xl) * 10)) minmax(calc(var(--ctl-xl) * 4), 1fr); } .hcard:not(.fewpics) .pbanner { grid-column: 1 / -1; max-width: none; } .hcard:not(.fewpics) .pt { flex: 1 0 calc(var(--ctl-xl) * 1.5); } }
-    @media (max-width: 900px) { .hcard, .hcard:not(.fewpics) { grid-template-columns: minmax(0, 1fr); } .pbanner { max-width: none; } .hcard .pt { flex: 1 0 calc(var(--ctl-xl) * 1.5); } }
+    @media (max-width: 1280px) { .hcard:not(.fewpics) { grid-template-columns: fit-content(calc(var(--ctl-xl) * 10)) minmax(calc(var(--ctl-xl) * 4), 1fr); } .hcard:not(.fewpics) .pbanner { grid-column: 1 / -1; max-width: none; } .hcard:not(.fewpics) .pt { flex: 1 0 var(--ptw); } }
+    /* On a tablet three parts side by side are too narrow: the counts take a line of their own under the head and the pictures. */
+    @media (min-width: 901px) and (max-width: 1100px) { .hcard.fewpics { grid-template-columns: minmax(0, 1fr) auto; } .hcard.fewpics > .counts { order: 1; grid-column: 1 / -1; } .hcard.fewpics > .counts:not(.three) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    @media (max-width: 900px) { .hcard, .hcard:not(.fewpics) { grid-template-columns: minmax(0, 1fr); } .pbanner { max-width: none; } .hcard .pt { flex: 1 0 var(--ptw); } }
     @media (max-width: 760px) { .mhead { display: none; } }
     .fam-h { margin: var(--s-2) 0 0; font-size: var(--fs-sm); font-weight: 600; }
     .homes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
     .htiles { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--s-2); }
     .htiles li { display: flex; flex-direction: column; align-items: center; gap: var(--s-0); min-width: 0; padding: var(--s-2) var(--s-1); border-radius: var(--r-tile); background: var(--brand-50); color: var(--brand-700); text-align: center; }
     .htiles li.blank { background: var(--paper); color: var(--muted); }
-    .htiles b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); font-weight: 500; }
+    .htiles b { max-width: 100%; overflow-wrap: anywhere; font-size: var(--fs-xs); font-weight: 500; line-height: 1.3; }
     .htiles .k { font-size: var(--fs-3xs); color: var(--muted); }
     .htiles .upd { margin: 0; }
     .grid > .choice { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-4); } .grid > .choice .muted { flex: 1 1 18rem; font-size: var(--fs-xs); }

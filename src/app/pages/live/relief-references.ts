@@ -374,14 +374,16 @@ export function lockMessage(kind: ReliefReferenceKind, lock: ReferenceLock) {
     /* 28 Dec 2026: a few items left a third of the screen blank. Each is a card with its stock, all in a row one height;
        a card alone in its row fills it, with its figures side by side. Four stand two by two. */
     ul.records.few{display:flex;flex-wrap:wrap;gap:var(--s-3)}
-    ul.records.few li{flex:1 1 min(100%,20rem);box-sizing:border-box;min-width:0;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:var(--s-4);container-type:inline-size}
-    ul.records.few li:first-child:nth-last-child(4),ul.records.few li:first-child:nth-last-child(4)~li{flex-basis:max(min(100%,20rem),calc(50% - var(--s-3)))}
+    ul.records.few li{flex:1 1 min(100%,17.5rem);box-sizing:border-box;min-width:0;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:var(--s-4);container-type:inline-size}
+    ul.records.few li:first-child:nth-last-child(4),ul.records.few li:first-child:nth-last-child(4)~li{flex-basis:max(min(100%,17.5rem),calc(50% - var(--s-3)))}
     ul.records.few b{font-size:var(--fs-md);font-weight:600}ul.records.few li>.racts{flex-wrap:wrap}
+    /* 31 Dec 2026: the amounts stand at the card's right edge; beside the names they left the right half of it blank. */
+    .few .rrows>div{grid-template-columns:minmax(0,1fr) fit-content(65%);align-items:baseline}.few .rrows dd{text-align:right}.few .none .rrows dd{text-align:center}
     .few .rrows .big{font-size:var(--fs-xl);font-weight:600;font-variant-numeric:tabular-nums}.few .rrows small{display:block}
     /* 30 Dec 2026: nothing in stock beside an item with a long list: the words stand in a box that fills the card. */
     .few .none{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s-3);text-align:center;padding:var(--s-3);border-radius:var(--r-md);background:var(--paper)}
     .few .none .rrows>div{display:flex;flex-direction:column;gap:var(--s-0);padding:0;border-top:0}
-    @container (min-width: 38rem){.few .rrows{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:var(--s-2) var(--s-5)}.few .rrows>div{display:flex;flex-direction:column;gap:var(--s-0);padding:0;border-top:0}}
+    @container (min-width: 38rem){.few .rrows{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:var(--s-2) var(--s-5)}.few .rrows>div{display:flex;flex-direction:column;gap:var(--s-0);padding:0;border-top:0}.few .rrows dd{text-align:left}}
     .sub{display:flex;flex-direction:column;gap:var(--s-3);padding:var(--s-3);border-radius:var(--r-md);background:var(--paper);border:1px solid var(--line);container-type:inline-size}
     /* 19 Dec 2026: beside the stock list the form is narrow, so each field takes the whole width there: the Office names and
        the date-and-time fields ("am" included) are no longer cut or wrapped. A wide form keeps two fields a row. */

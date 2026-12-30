@@ -141,8 +141,12 @@ const DAY_MS = 86_400_000;
         </section>
         <section class="bcard rise d3" aria-labelledby="rr-h">
           <h2 id="rr-h">Barangays by readiness</h2>
-          <dl class="kvs four">@for (m of words(); track m.label) { <div><dt>{{ m.label }}</dt><dd>{{ m.n }}</dd></div> }</dl>
-          <h3 class="bsub">Reviews ending in 30 days</h3>
+          <!-- 31 Dec 2026: four bars, as on the card beside it; as four grey boxes each stood more than half empty. -->
+          <ul class="bars even">@for (m of words(); track m.label) {
+            <li><div class="bl"><span>{{ m.label }}</span><span class="bnote">{{ m.n }} of {{ rows().length }}</span></div>
+              <div class="seg" aria-hidden="true"><span [style.width.%]="(m.n / (rows().length || 1)) * 100" [style.background]="m.tone"></span></div></li>
+          }</ul>
+          <h3 class="bsub sep">Reviews ending in 30 days</h3>
           @if (ending().length) {
             <ul class="ending">@for (r of ending(); track r.barangay_id) {
               <li><span>{{ r.barangay }} <span class="bnote">· {{ day(r.expires_on!) }}</span></span>
@@ -169,7 +173,7 @@ const DAY_MS = 86_400_000;
     .slegend a { color: inherit; text-decoration: underline; text-underline-offset: var(--s-0); }
     /* Four across where each has room for its breakdown beside the figure; else two and two, never three and one. */
     .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4); }
-    @media (max-width: 1279px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 1320px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 540px) { .cards { grid-template-columns: minmax(0, 1fr); } }
     .rgrid { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(18rem, 1fr); gap: var(--s-4); }
     /* Beside the table the two cards stand one above the other and end where it does; under it they share a row.
@@ -182,9 +186,9 @@ const DAY_MS = 86_400_000;
     .rgrid > *, .cards > * { min-width: 0; }
     .tlist.minw { min-width: 760px; }
     .span2 { grid-column: auto; }
-    /* Sakuna review (23 Dec 2026): on a laptop (1366) the table needs the full width, or its last columns are cut;
-       the chart goes under it. */
-    @media (max-width: 1500px) {
+    /* Sakuna review (23 Dec 2026): on a laptop the table needs the full width, or its last columns are cut; the chart
+       goes under it. 31 Dec 2026: at 1536 four columns still stood out of sight, so they share a row only on a wide screen. */
+    @media (max-width: 1880px) {
       .rgrid { grid-template-columns: minmax(0, 1fr); } .span2 { grid-column: auto; }
       .rside { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; }
     }
@@ -198,15 +202,15 @@ const DAY_MS = 86_400_000;
     .kseg { display: flex; gap: var(--s-0); height: 6px; border-radius: var(--r-pill); overflow: hidden; background: var(--slate-50); margin-bottom: var(--s-0); }
     .kb .r { background: var(--rose); } .kb .g { background: var(--gold); } .kb .gr { background: var(--green); } .kb .s { background: var(--muted); } .kb .b { background: var(--brand); }
     .kr b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
-    .kvs.four { grid-template-columns: repeat(2, minmax(0, 1fr)); flex: 1 1 auto; }
-    .kvs.four > div { justify-content: center; }
-    .kvs.four dd { font-size: var(--fs-xl); font-weight: 600; }
-    .kvs.four dt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .nowrap, .blist .s { white-space: nowrap; }
+    /* The hazard under a barangay's name may wrap: a long one pushed the last columns out of sight (31 Dec 2026). */
+    .nowrap { white-space: nowrap; }
     /* Beside the menu on a small laptop the columns wrap, so the last ones are not cut off (25 Dec 2026). */
     @media (max-width: 1400px) { .tlist .nowrap, .tlist .s { white-space: normal; } .tlist th, .tlist td { padding-inline: var(--s-1); } .tlist.minw { min-width: 0; } }
     @media (min-width: 1001px) and (max-width: 1100px) { .tlist .tav { display: none; } .tlist .tgo { width: var(--s-5); } .tlist tr > :first-child { padding-left: var(--s-3); } .tlist tr > :last-child { padding-right: var(--s-2); } }
     .bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+    /* The bars share the height that the card beside it gives. */
+    .bars.even { flex: 1 1 auto; justify-content: space-around; }
+    .bsub.sep { padding-top: var(--s-3); border-top: 1px solid var(--line); }
     .bl { display: flex; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink); margin-bottom: var(--s-1); }
     .seg { display: flex; height: 8px; border-radius: var(--r-pill); overflow: hidden; background: var(--slate-50); }
     .seg .c, .legend .c { background: var(--green); } .seg .o, .legend .o { background: var(--gold); } .seg .u, .legend .u { background: var(--line); }
@@ -357,10 +361,10 @@ export class RiskProfilesBoard {
     const counted = this.rows().filter((r) => r.readiness.counted);
     const n = (lo: number, hi: number) => counted.filter((r) => r.readiness.complete >= lo && r.readiness.complete <= hi).length;
     return [
-      { label: 'Ready', n: n(5, 5) },
-      { label: 'Partly ready', n: n(3, 4) },
-      { label: 'Needs support', n: n(0, 2) },
-      { label: 'Not counted', n: this.rows().length - counted.length },
+      { label: 'Ready', n: n(5, 5), tone: 'var(--green)' },
+      { label: 'Partly ready', n: n(3, 4), tone: 'var(--gold)' },
+      { label: 'Needs support', n: n(0, 2), tone: 'var(--rose)' },
+      { label: 'Not counted', n: this.rows().length - counted.length, tone: 'var(--muted)' },
     ];
   });
   /** Validated reviews whose date falls within the next 30 days, soonest first. */

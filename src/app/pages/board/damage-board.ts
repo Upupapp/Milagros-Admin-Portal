@@ -289,7 +289,7 @@ interface Tile {
     .bsplit { align-items: stretch; } .col > .bcard { flex: 1; } .bpanel { position: static; align-self: stretch; } .bpanel .bfoot { margin-top: auto; }
     .silent { flex: 1 1 0; min-height: 10rem; overflow-y: auto; scrollbar-width: thin; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); align-content: start; gap: 0 var(--s-4); font-size: var(--fs-sm); }
     @media (min-width: 701px) and (max-width: 1100px) { .silent { flex: none; } }
-    .silent li { position: relative; } .silent a { display: flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); color: var(--brand-700); text-decoration: none; } .silent a:hover { text-decoration: underline; } .silent app-icon { flex: none; }
+    /* Beside the list the names share the height that is left, up to a roomy row (31 Dec 2026). */ @media (min-width: 1101px) { .silent { grid-auto-rows: minmax(var(--ctl-sm), var(--ctl-xl)); } } .silent li { position: relative; display: grid; } .silent a { display: flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); color: var(--brand-700); text-decoration: none; } .silent a:hover { text-decoration: underline; } .silent app-icon { flex: none; }
     .find { flex: 0 1 16rem; } .find input { min-height: var(--ctl); }
     .list { width: 100%; border-collapse: collapse; } .list th, .list td { padding: var(--s-2) var(--s-3); text-align: left; font-size: var(--fs-md); color: var(--text); font-variant-numeric: tabular-nums; }
     .list thead th { font-size: var(--fs-xs); font-weight: 500; color: var(--muted); } .list tbody th { font-weight: 600; color: var(--ink); } .list tbody tr > * { border-top: 1px solid var(--line); }

@@ -123,7 +123,8 @@ export function statusStepStates(statuses: readonly string[], status: string | n
     @container (min-width: 44rem) {
       .line { align-items: flex-start; } li { flex-wrap: wrap; row-gap: var(--s-1); }
       li:last-child { flex: 0 1 auto; }
-      .lb { display: block; flex: 0 0 100%; padding-right: var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
+      /* After the line that joins the circles: that line fell under the names (31 Dec 2026). */
+      .lb { display: block; order: 1; flex: 0 0 100%; padding-right: var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
       .now .lb { font-weight: 500; color: var(--ink); } .done .lb { color: var(--text); }
       .txt { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-3); }
       .app { margin: 0 0 0 auto; padding: 0; border: 0; }

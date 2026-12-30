@@ -511,6 +511,8 @@ function verificationChanges(attempts: Submission[]): Change[] {
     .tl li { display: grid; grid-template-columns: var(--s-3) minmax(0, 1fr); gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink); }
     .tl li::before { content: ''; width: var(--s-2); height: var(--s-2); margin-top: var(--s-1); border-radius: 50%; background: var(--dot, var(--brand)); }
     .tl small { display: block; font-size: var(--fs-xs); color: var(--muted); }
+    /* 31 Dec 2026: across a tablet, who did it and when stand at the right end of the same line. */
+    @media (min-width: 561px) and (max-width: 960px) { .tl li > span { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: var(--s-3); } }
 
     /* Walk-in record B: fact strip, one details sheet and a side rail. */
     .strip { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: hidden; }
@@ -521,7 +523,9 @@ function verificationChanges(attempts: Submission[]): Change[] {
     .strip dd.none { font-size: var(--fs-md); font-weight: 400; color: var(--muted); }
     .strip .pc { display: flex; align-items: center; gap: var(--s-2); }
     .strip .pc .track { flex: 1; min-width: var(--s-7); }
-    @media (max-width: 960px) { .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } .strip > div { border-bottom: 1px solid var(--slate-50); } }
+    /* 31 Dec 2026: on a tablet three facts over two, sharing each line. Two columns left the fifth beside an empty box and half of every other one blank. */
+    @media (max-width: 960px) { .strip { display: flex; flex-wrap: wrap; } .strip > div { flex: 1 1 30%; border-bottom: 1px solid var(--slate-50); } }
+    @media (max-width: 560px) { .strip > div { flex-basis: 45%; } }
     .wk { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--s-3); align-items: start; }
     @media (max-width: 960px) { .wk { grid-template-columns: minmax(0, 1fr); } }
     .sheet { padding: 0; overflow: hidden; }

@@ -132,7 +132,7 @@ function validCorrectionPending(value: unknown, actor: string): value is Pending
     .steps .rrows>div{grid-template-columns:10rem minmax(0,1fr)}
     .reasons{margin:0;padding-left:var(--s-5);font-size:var(--fs-sm);color:var(--gold-800)}
     .rkv.three>div:last-child{grid-column:1/-1}
-    @media (min-width:641px){.batch{display:grid;grid-template-columns:minmax(12rem,1fr) minmax(0,2fr);align-content:start}.batch>*{grid-column:1/-1}.batch>.who{grid-column:1;align-self:center}.batch>.rkv{grid-column:2}
+    @media (min-width:641px){.batch{display:grid;grid-template-columns:minmax(12rem,1fr) minmax(0,2fr);align-content:start}.batch>*{grid-column:1/-1}.batch>.who{grid-column:1;align-self:center}.batch>.rkv{grid-column:2}.batch>.rkv>div{justify-content:center}
       .rkv.three{grid-template-columns:repeat(3,minmax(0,1fr))}.rkv.three>div:last-child{grid-column:auto}}
     .since{display:flex;flex-direction:column;gap:var(--s-2)}
     .move{padding:var(--s-3) 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:var(--s-1)}.move p{margin:0}`,

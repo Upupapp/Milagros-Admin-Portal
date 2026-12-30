@@ -321,13 +321,17 @@ class ReportLeft {
     .mapsplit.few > .bcard { order: -1; }
     .few > .mapside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px); position: static; max-height: none; } .few > .mapside > .bpanel { order: 1; }
     /* No dead space (Ella, 27 Dec 2026): with no map, the list is as tall as the details beside it and its rows scroll inside. */
-    @media (min-width: 1101px) { .bsplit:not(.few) > .solo > .bcard > .table-wrap { position: relative; flex: 1 1 0px; min-height: 22rem; overflow: auto; } }
+    @media (min-width: 1301px) { .bsplit:not(.few) > .solo > .bcard > .table-wrap { position: relative; flex: 1 1 0px; min-height: 22rem; overflow: auto; } }
+    /* On a small laptop the six columns don't fit beside the details, so those go under the list (31 Dec 2026; pick() uses the same width). */
+    @media (max-width: 1300px) { .bsplit { grid-template-columns: minmax(0, 1fr); } }
     .px { position: absolute; top: var(--s-2); right: var(--s-2); width: var(--ctl-sm); height: var(--ctl-sm); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); cursor: pointer; } .px:hover { background: var(--paper); color: var(--ink); }
     @media (max-width: 1300px) { .mapsplit { grid-template-columns: minmax(0, 1fr); } .mapside, .opened > .mapside { position: static; max-height: none; min-height: 0; } }
     @media (max-width: 1100px) {
       .few > .mapside { grid-template-columns: minmax(0, 1fr); } .few > .mapside > .bpanel { order: 0; }
     }
     .blist.compact td { padding: var(--s-2); } .blist.compact .t { font-size: var(--fs-sm); white-space: nowrap; } .t2 { display: block; color: var(--ink); }
+    /* On a laptop the cells stand closer, or "Updated" is cut off beside the details (31 Dec 2026). */
+    @media (min-width: 1301px) and (max-width: 1400px) { .blist.compact th, .blist.compact td { padding-inline: var(--s-1); } }
     .blist.compact td.r a { color: var(--muted); font-size: var(--fs-xs); }
     .bsearch { flex: 1 1 220px; }
     .exp { flex-direction: row; flex-wrap: wrap; align-items: center; }
@@ -467,7 +471,7 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
   }
 
   /**
-   * Edge case T2 (25 Dec 2026): under 1100px the panel sits below the whole list (under 1300px over the map, above it), so a tap on a
+   * Edge case T2 (25 Dec 2026): under 1300px the panel sits below the whole list (over the map, above it), so a tap on a
    * report brings the panel into view; before, the tap seemed to do nothing. On a wide screen the page stays put, but for a
    * panel under a short list or with the map (N3r: together they are taller than a laptop's window, so the report's number or
    * "Open report" was outside it): that one comes into view once a double click (which opens the report) had its time.
@@ -478,7 +482,7 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
     this.opened.set(true);
     const panel = this.panelEl(),
       map = this.layout() === 'map' && this.mapped(),
-      below = map ? 1300 : 1100;
+      below = 1300;
     if (panel) showPanel(panel, below);
     else afterNextRender({ read: () => showPanel(this.panelEl(), below) }, { injector: this.injector });
     clearTimeout(this.later);

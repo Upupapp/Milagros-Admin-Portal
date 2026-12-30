@@ -331,10 +331,10 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(t.text()).not.toContain("can't be used");
   });
 
-  it('T2 (25 Dec 2026): under 1100 px a tap on a report brings its panel into view; on a wide screen the page stays put', async () => {
+  it('T2 (25 Dec 2026): under 1300 px a tap on a report brings its panel into view; on a wide screen the page stays put', async () => {
     let narrow = false;
     vi.stubGlobal('matchMedia', (q: string) => ({
-      matches: narrow && q.includes('1100px'),
+      matches: narrow && q.includes('1300px'),
       media: q,
       addEventListener: () => {},
       removeEventListener: () => {},

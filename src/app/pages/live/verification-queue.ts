@@ -143,7 +143,7 @@ const BANDS = [
     .slot.missing { border-style: dashed; border-color: var(--line); background: var(--slate-50); color: var(--muted); }
     .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-1); }
     .top { display: flex; align-items: center; gap: var(--s-2); }
-    .top h3 { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top h3 { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; line-height: 1.3; }
     .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); }
     .tag { padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-2xs); }
     .foot { margin-top: auto; padding-top: var(--s-1); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }

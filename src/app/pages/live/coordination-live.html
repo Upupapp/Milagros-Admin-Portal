@@ -62,7 +62,7 @@
             >}
           </div>
           <h2><app-icon name="phone" [size]="18" />Contact</h2>
-          <div class="g2">
+          <div class="g2 long">
             <label class="field"
               >Name<span class="req-mark" aria-hidden="true">*</span
               ><input name="name" [attr.maxlength]="max.name" aria-required="true" [attr.aria-invalid]="bad().has('name')||null" [ngModel]="draft().name" (ngModelChange)="setField('name',$event)"
@@ -303,7 +303,7 @@
               >Link or document<input
                 name="source_link"
                 [attr.maxlength]="sourceMax('link')"
-                placeholder="A web address, or the letter's number and date"
+                placeholder="A web address or a letter number"
                 [ngModel]="source().link"
                 (ngModelChange)="setSource({link:$event})"
             /></label>
@@ -354,7 +354,7 @@
                 @if(!fallbackKey()){
                 <option value="">Choose one</option>
                 }@if(fallbackKey()==='keep'){
-                <option value="keep">{{draft().fallback}}</option>
+                <option value="keep">Keep as it is</option>
                 }@for(f of fallbackChoices;track f.key){
                 <option [value]="f.key">{{f.label}}</option>
                 }

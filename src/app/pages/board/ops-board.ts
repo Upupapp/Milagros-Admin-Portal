@@ -38,6 +38,8 @@ export const OPS_BOARD_STYLES = `
   .toolbar .bsearch input { width: 100%; min-height: var(--fh); padding: 0 var(--s-3) 0 var(--s-7); border: 1px solid var(--muted); background: var(--white); color: var(--ink); }
   .bcard h2 .bnote { font-weight: 400; margin-left: var(--s-1); }
   .blist { min-width: 560px; }
+  /* Beside its details on a small laptop the list gets less than that, and its last column stood out of sight (31 Dec 2026). */
+  @media (min-width: 1101px) and (max-width: 1400px) { .bsplit:not(.few) .blist { min-width: 0; } }
   .blist .r { white-space: nowrap; }
   .blist td .tag { margin-top: var(--s-1); }
   .blist tr.fresh td:first-child { box-shadow: inset 3px 0 0 var(--gold-600); }

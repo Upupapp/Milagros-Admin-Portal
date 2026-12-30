@@ -1882,7 +1882,7 @@ export class PairedBars {
     .dot, .ring { position: absolute; top: 1px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; box-sizing: border-box; }
     .dot { background: var(--brand); } .ring { border: 2px solid var(--gold-600); background: var(--white); }
     .t { white-space: nowrap; } .t b { font-weight: 600; } .few { grid-column: 2 / 4; font-size: var(--fs-sm); } .n { text-align: right; font-size: var(--fs-xs); }
-    @container (max-width: 26rem) { .db li { grid-template-columns: 1fr auto; row-gap: var(--s-1); padding: var(--s-1) 0; } .tr { grid-column: 1 / -1; order: 3; } .t { order: 2; } .few { grid-column: 1 / -1; order: 3; } .n { order: 4; text-align: left; } }
+    @container (max-width: 26rem) { .db li { grid-template-columns: 1fr auto; row-gap: var(--s-1); padding: var(--s-1) 0; } .tr { order: 3; } .t { order: 2; text-align: right; } .n { order: 4; } .few { grid-column: 1 / -1; order: 3; } .few + .n { order: 2; } }
   `,
 })
 export class Dumbbell {
