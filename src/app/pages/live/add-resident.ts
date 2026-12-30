@@ -278,11 +278,17 @@ type Form = {
     .main { gap: var(--s-4); }
     .head { gap: var(--s-0); }
     .head h2 { font-size: var(--fs-xl); }
-    .g { display: grid; gap: var(--s-3); }
+    /* 30 Dec 2026: the boxes of a row stand on one line, also when one label needs two. */
+    .g { display: grid; gap: var(--s-3); align-items: end; }
     .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .g21 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+    /* Beside the summary the form is narrow up to 1340: its boxes stand two by two, and one left over takes the line. */
+    @media (min-width: 961px) and (max-width: 1340px) {
+      .g4, .g3, .g21 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .g3 > label:last-of-type:nth-of-type(odd) { grid-column: 1 / -1; }
+    }
     @media (max-width: 720px) { .g4, .g3, .g2, .g21 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 480px) { .g4, .g3, .g2, .g21 { grid-template-columns: minmax(0, 1fr); } }
     .field { font-weight: 500; color: var(--slate); }
@@ -357,6 +363,14 @@ type Form = {
     .now .dot { background: var(--brand); color: var(--white); }
     .chips { list-style: none; margin: auto 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1); }
     .chips li { padding: var(--s-1) var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-xs); font-weight: 500; }
+    /* 30 Dec 2026 (no dead space): under the form (a tablet) the summary is as wide as the page, so who it is stands at the left and the steps at the right. */
+    @media (min-width: 600px) and (max-width: 960px) {
+      .sum { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); column-gap: var(--s-6); }
+      .sumh { grid-column: 1 / -1; }
+      .ssteps { grid-area: 2 / 2 / span 2; }
+      .ssteps li:first-child { border-top: 0; }
+      .sum .chips { margin: 0; align-self: end; }
+    }
   `,
 })
 export class AddResident {

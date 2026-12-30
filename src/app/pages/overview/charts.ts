@@ -1710,7 +1710,7 @@ export class Pictogram {
     <ol class="fn hv-list" [attr.aria-label]="name()" [class.hov]="hv.active() !== null" (mouseleave)="hv.hide()">
       @for (s of shown(); track s.label; let i = $index) {
         <li class="hv-row" [class.on]="hv.active() === i" (mouseenter)="hover(i, $event)">
-          <span class="bar" [class.none]="s.value === null" [style.width.%]="s.width" [style.background]="s.value === null ? null : s.tone" [style.color]="s.ink"><span class="lb">{{ s.label }}@if (s.tip) { <app-info [about]="s.label"><p>{{ s.tip }}</p></app-info> }</span><b>{{ s.display }}</b></span>
+          <span class="bar" [class.none]="s.value === null" [class.zero]="s.value === 0" [style.width.%]="s.width" [style.background]="s.value ? s.tone : null" [style.color]="s.ink"><span class="lb">{{ s.label }}@if (s.tip) { <app-info [about]="s.label"><p>{{ s.tip }}</p></app-info> }</span><b>{{ s.display }}</b></span>
           @if (s.note) { <span class="muted nt">{{ s.note }}</span> }
         </li>
       }
@@ -1720,12 +1720,16 @@ export class Pictogram {
   styles:
     ROW_HOVER_STYLES +
     `
-    :host { display: block; min-width: 0; position: relative; } .fn li.hv-row.on { background: none; } .fn li.on .bar { box-shadow: 0 0 0 2px var(--ink); }
-    .fn { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
-    .fn li { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); }
+    /* 30 Dec 2026 (no dead space): in a card that is taller than its steps the bars take the height, each the same. */
+    :host { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; position: relative; } .fn li.hv-row.on { background: none; } .fn li.on .bar { box-shadow: 0 0 0 2px var(--ink); }
+    .fn { flex: 1 1 auto; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+    .fn li { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-1); } .fn .bar { flex: 1 1 auto; max-height: calc(var(--s-8) * 2); }
     .bar { min-height: calc(var(--ctl-lg) - var(--s-0)); box-sizing: border-box; border-radius: var(--r-tile); padding: 0 var(--s-4); display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm); font-weight: 500; }
-    .bar b { font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .bar.none { border: 1px dashed var(--line); background: var(--white); color: var(--text); } .bar.none b { font-size: var(--fs-sm); font-weight: 500; white-space: normal; text-align: right; }
+    .bar b { flex: none; font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    /* 30 Dec 2026: in a narrow card a small step stays wide enough for its words and its number. */
+    .fn .bar { min-width: min(100%, 12rem); }
+    .bar.zero { background: var(--slate-50); color: var(--text); }
+    .bar.none { border: 1px dashed var(--line); background: var(--white); color: var(--text); } .bar.none b { flex: 0 1 auto; font-size: var(--fs-sm); font-weight: 500; white-space: normal; text-align: right; }
     .nt { font-size: var(--fs-xs); }
     .lb { display: inline-flex; align-items: center; gap: var(--s-1); --info-ink: currentColor; }
   `,
@@ -1758,7 +1762,7 @@ export class Funnel {
         ...s,
         width: w,
         tone,
-        ink: s.value === null ? null : tone === 'var(--brand-300)' || tone === 'var(--brand-200)' ? 'var(--ink)' : 'var(--white)',
+        ink: !s.value ? null : tone === 'var(--brand-300)' || tone === 'var(--brand-200)' ? 'var(--ink)' : 'var(--white)',
       };
     });
   });
@@ -1966,11 +1970,11 @@ export class Stepper {
 @Component({
   selector: 'app-lollipop',
   imports: [ChartTable, ChartTip],
-  host: { '[class.spread]': 'spread()' },
+  host: { '[class.spread]': 'spread()', '[class.cols]': 'columns() > 1', '[style.--lp-cols]': 'columns()' },
   template: `
     <div role="img" [attr.aria-label]="sentence()"><ul class="lp hv-list" [class.hov]="hv.active() !== null" (mouseleave)="hv.hide()">
       @for (r of rows(); track r.label; let i = $index) {
-        <li class="hv-row" [class.on]="hv.active() === i" (mouseenter)="hover(i, $event)"><span class="l">{{ r.label }}</span><span class="tr" aria-hidden="true"><span class="ln" [style.width.%]="pct(r.value)"></span><span class="dot" [style.left.%]="pct(r.value)"></span></span><b>{{ fmtN(r.value) }}</b></li>
+        <li class="hv-row" [class.on]="hv.active() === i" (mouseenter)="hover(i, $event)"><span class="l">{{ r.label }}</span><span class="tr"><span class="ln" aria-hidden="true" [style.width.%]="pct(r.value)"></span><span class="dot" aria-hidden="true" [style.left.%]="pct(r.value)"></span><b [style.left.%]="pct(r.value)">{{ fmtN(r.value) }}</b></span></li>
       }
     </ul></div>
     <app-chart-tip [hover]="hv" />
@@ -1983,9 +1987,12 @@ export class Stepper {
     :host(.spread) .lp { gap: var(--s-2); } :host(.spread) .lp li { min-height: var(--ctl-sm); }
     .lp li { padding: var(--s-0) var(--s-2); margin: 0 calc(-1 * var(--s-2)); }
     .lp { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--s-1) + var(--s-0)); }
-    .lp li { display: grid; grid-template-columns: minmax(6rem, 9rem) 1fr 3rem; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); min-height: 22px; }
-    .l { text-align: right; overflow-wrap: anywhere; } .lp b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
-    .tr { position: relative; height: 12px; } .ln { position: absolute; left: 0; top: 5px; height: 2px; background: var(--brand-300); }
+    .lp li { display: grid; grid-template-columns: minmax(6rem, 9rem) 1fr; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); min-height: 22px; }
+    /* 30 Dec 2026: on a card over the whole width the rows go down one column and on in the next, as many as fit. */
+    :host(.cols) .lp { display: block; columns: var(--lp-cols) 17rem; column-gap: var(--s-6); } :host(.cols) .lp li { grid-template-columns: minmax(6rem, 7.5rem) 1fr; break-inside: avoid; margin-bottom: var(--s-1); }
+    /* The count stands right after its dot; the space at the end of the line is for the longest one. */
+    .l { text-align: right; overflow-wrap: anywhere; } .lp b { position: absolute; top: 50%; transform: translateY(-50%); margin-left: calc(var(--s-2) + var(--s-0)); font-weight: 500; font-variant-numeric: tabular-nums; }
+    .tr { position: relative; height: 12px; margin-right: 3rem; } .ln { position: absolute; left: 0; top: 5px; height: 2px; background: var(--brand-300); }
     .dot { position: absolute; top: 0; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--brand); }
   `,
 })
@@ -1993,6 +2000,8 @@ export class Lollipop {
   readonly rows = input<{ label: string; value: number }[]>([]);
   /** Designer (9 Dec 2026): `spread` gives the rows a little more room. */
   readonly spread = input(false);
+  /** At most this many columns of rows beside each other, as many as fit (30 Dec 2026). */
+  readonly columns = input(1);
   protected readonly hv = new ChartHover();
   protected hover(i: number, ev: Event) {
     const r = this.rows()[i];

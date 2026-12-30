@@ -405,10 +405,12 @@ const NEVER_READ = { profile: '', inside: '', setup: '', team: '', teams: '' };
     .cmgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); margin-top: var(--s-3); }
     .cmgrid > .stack { min-width: 0; gap: var(--s-3); }
     @media (max-width: 1180px) { .cnext { order: 1; } }
-    /* Below the boxes the steps stand side by side over the whole width; one under the other left half of the card empty. */
+    /* Below the boxes the steps stand two by two over the whole width; one under the other left half of the card empty,
+       and five in one row made narrow, tall boxes with their lower part blank (30 Dec 2026). */
     @media (min-width: 701px) and (max-width: 1180px) {
-      .cnext .slist { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-      .cnext .slist li { flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); }
+      .cnext .slist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .cnext .slist li { align-items: center; padding: var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); }
+      .cnext .slist li:last-child:nth-child(odd) { grid-column: 1 / -1; }
     }
     /* What a center still needs first, across the top of its page. */
     .nextbar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-4); padding: var(--s-3) var(--s-4); background: var(--brand-50); }

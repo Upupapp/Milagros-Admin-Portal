@@ -38,6 +38,23 @@ describe('AgeCards', () => {
     expect(bar('hidden', '9')).toEqual(['', 0]);
     expect(bar('0', '0')).toEqual(['', 0]);
   });
+  it('says why the male and female bar is not there when the server hides the two counts, and only then (30 Dec 2026)', () => {
+    const why = (male?: string, female?: string) =>
+      words(render({ cards: CARDS, total: { n: '30', words: ['residents', 'on the app'], male, female } }).querySelector('.hid'));
+    expect(why('hidden', 'hidden')).toBe('Male and female counts are hidden: too few people to show them safely.');
+    expect(why('hidden', '9')).toContain('too few people');
+    expect(why('12', '9')).toBe('');
+    expect(why('0', '0')).toBe('');
+    expect(why()).toBe('');
+    // All counts hidden: the reason stands beside the total, once, not again under the cards.
+    const el = render({
+      cards: CARDS,
+      total: { n: '20', words: ['residents', 'on the app'] },
+      safe: 'Too few residents to show their ages safely.',
+    });
+    expect(words(el.querySelector('.who .hid'))).toBe('Too few residents to show their ages safely.');
+    expect(el.querySelector('.safe')).toBeNull();
+  });
   it('on a small card: short M and F labels that still read in full, and one line for hidden counts', () => {
     const el = render({ cards: [{ ...CARDS[1], n: '3', male: '1', female: '2', extra: [] }], compact: true, safe: 'Too few people.' });
     expect(Array.from(el.querySelectorAll('.mf [aria-hidden]')).map(words)).toEqual(['M 1', 'F 2']);

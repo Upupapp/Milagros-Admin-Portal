@@ -204,8 +204,9 @@ type Wanted = Pick<RetentionRule, 'action' | 'keep_days' | 'basis'>;
     .pair .card { gap: var(--s-2); font-size: var(--fs-sm); color: var(--slate); }
     .pair .btn { margin-top: auto; }
     .late { color: var(--gold-800); font-weight: 500; }
-    dl { margin: 0; display: flex; flex-direction: column; }
-    dl > div { display: flex; justify-content: space-between; gap: var(--s-3); padding: var(--s-1) 0; border-top: 1px solid var(--line); }
+    /* The rows share the height of the card, which is as tall as the one beside it (30 Dec 2026). */
+    dl { flex: 1 1 auto; margin: 0; display: flex; flex-direction: column; }
+    dl > div { flex: 1 1 auto; display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); padding: var(--s-1) 0; border-top: 1px solid var(--line); }
     dd { margin: 0; color: var(--ink); white-space: nowrap; }
     .note.warn { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); }
     .scrim { position: fixed; inset: 0; z-index: 40; background: var(--brand-veil); }

@@ -53,6 +53,8 @@ const exact = (v: string | undefined) => (v !== undefined && /^[\d,]+$/.test(v) 
               <div class="bar" aria-hidden="true">@if (s.male) { <i class="m" [style.flex-grow]="s.male"></i> }@if (s.female) { <i class="f" [style.flex-grow]="s.female"></i> }</div>
             }
           </div>
+        } @else if (why()) {
+          <p class="hid" role="status"><app-icon name="lock" [size]="18" />{{ why() }}</p>
         }
       </div>
     }
@@ -70,7 +72,7 @@ const exact = (v: string | undefined) => (v !== undefined && /^[\d,]+$/.test(v) 
         </li>
       }
     </ul>
-    @if (safe()) { <p class="safe" role="status"><app-icon name="lock" [size]="18" />{{ safe() }}</p> }
+    @if (safe() && (!total() || split())) { <p class="safe" role="status"><app-icon name="lock" [size]="18" />{{ safe() }}</p> }
   `,
   styles: `
     :host { container-type: inline-size; display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; width: 100%; }
@@ -82,6 +84,8 @@ const exact = (v: string | undefined) => (v !== undefined && /^[\d,]+$/.test(v) 
     .split p .m { color: var(--brand-700); } .split p .f { color: var(--purple-700); }
     .bar { display: flex; gap: var(--s-0); height: 12px; border-radius: var(--r-pill); overflow: hidden; }
     .bar i { flex: 0 1 0; min-width: 4px; } .bar .m { background: var(--brand); } .bar .f { background: var(--purple); }
+    /* In the place of the male and female bar when the server protects the counts: why it is not there (30 Dec 2026). */
+    .hid { flex: 1 1 16rem; margin: 0; padding: var(--s-2) var(--s-4); display: flex; align-items: center; gap: var(--s-2); border-radius: var(--r-md); background: var(--paper); font-size: var(--fs-sm); color: var(--text); } .hid app-icon { flex: none; color: var(--muted); }
     .ages { flex: 1 0 auto; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(max(8rem, (100% - (var(--few) - 1) * var(--s-2)) / var(--few)), 1fr)); gap: var(--s-2); }
     .ages li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; padding: var(--s-3); border: 1px solid var(--brand-100); border-radius: var(--r-md); background: var(--brand-wash); }
     .n { font-size: var(--fs-3xl); line-height: 1.2; font-weight: 700; color: var(--ink); } .n.long { font-size: var(--fs-lg); align-self: center; white-space: nowrap; }
@@ -116,9 +120,16 @@ export class AgeCards {
   /** Cards to a row on a wide card; all of them in one row when left out. */
   readonly cols = input(0);
   readonly compact = input(false);
-  /** Why the counts are hidden, in one line under the cards. */
+  /** Why the counts are hidden, in one line: beside the total, or under the cards when that place is taken or there is no total. */
   readonly safe = input('');
   protected readonly hidden = HIDDEN;
+  protected readonly why = computed(
+    () =>
+      this.safe() ||
+      ([this.total()?.male, this.total()?.female].includes(HIDDEN)
+        ? 'Male and female counts are hidden: too few people to show them safely.'
+        : ''),
+  );
   protected readonly split = computed(() => {
     const t = this.total();
     if (!t || t.male === undefined || t.female === undefined || t.male === HIDDEN || t.female === HIDDEN) return null;

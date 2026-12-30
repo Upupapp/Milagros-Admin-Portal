@@ -355,6 +355,19 @@ describe('GF-01 rows', () => {
     expect(bars[2].classList.contains('none')).toBe(true);
     expect(r.text).toContain('Claimed Not recorded');
   });
+  it('Funnel: a step with nobody in it is an empty track, never a full bar in color (30 Dec 2026)', () => {
+    const r = render(Funnel, {
+      steps: [
+        { label: 'Signed up', value: 0, display: '0' },
+        { label: 'Verified', value: 0, display: '0' },
+      ],
+      tones: ['var(--brand-700)', 'var(--brand-300)'],
+    });
+    const bars = Array.from(r.el.querySelectorAll('.bar')) as HTMLElement[];
+    expect(bars.map((b) => b.classList.contains('zero'))).toEqual([true, true]);
+    expect(bars.map((b) => b.style.background + b.style.color)).toEqual(['', '']);
+    expect(r.text).toContain('Signed up 0');
+  });
   it('PairedBars: before and this range on one scale, both labeled, the change chip with its words', () => {
     const r = render(PairedBars, {
       names: ['Before', 'This range'],
@@ -404,6 +417,9 @@ describe('GF-01 rows', () => {
     });
     expect(r.aria()).toBe('Registered residents by barangay: Tawad 318, Bara 52.');
     expect(r.el.querySelectorAll('.dot').length).toBe(2);
+    // Each count stands at its dot, not at the far end of the line (30 Dec 2026).
+    const at = (sel: string) => Array.from(r.el.querySelectorAll<HTMLElement>(sel)).map((e) => e.style.left);
+    expect(at('.lp b')).toEqual(at('.dot'));
   });
 });
 

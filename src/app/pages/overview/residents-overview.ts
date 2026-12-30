@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Shape } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
@@ -44,7 +45,19 @@ const SUPPRESSION =
  */
 @Component({
   selector: 'app-residents-overview',
-  imports: [OverviewFrame, OverviewBlock, RouterLink, LineChart, Legend, Funnel, SegmentBar, LabelBars, Lollipop, AgeCards],
+  imports: [
+    OverviewFrame,
+    OverviewBlock,
+    RouterLink,
+    LineChart,
+    Legend,
+    Funnel,
+    SegmentBar,
+    LabelBars,
+    Lollipop,
+    AgeCards,
+    NgTemplateOutlet,
+  ],
   template: `
     <app-overview-frame section="residents" [ctl]="ctl" [serverExport]="canExportFlag()" [allTest]="allTest()" [sectionFilter]="sectorFilter" [generated]="[r.data()?.generated_at]" [sections]="sections()" sectionLook="kpi">
       @if (sectorNote()) { <p class="note warn rowfold" role="status">{{ sectorNote() }}</p> }
@@ -61,7 +74,7 @@ const SUPPRESSION =
       </app-overview-block>
       } @else if (rows()[0].note) { <p class="muted rowfold" style="order: 1">{{ rows()[0].note }}</p> }
       @if (rows()[1].show) {
-      <app-overview-block style="order: 4" heading="Waiting for verification" span="two" subject="Residents waiting for verification" [state]="verState()" [source]="ver()" [error]="r.error()" (retry)="r.retry()"
+      <app-overview-block class="own" style="order: 4" heading="Waiting for verification" span="two" subject="Residents waiting for verification" [state]="verState()" [source]="ver()" [error]="r.error()" (retry)="r.retry()"
         emptyText="No one is waiting for verification." [link]="queueLink()" [bareEmpty]="true">
         @if (v(); as d) {
           <p class="big"><b>{{ formatCount(d.waiting) }}</b> {{ d.waiting === 1 ? 'resident' : 'residents' }}@if (d.oldest_waiting_days !== null) {, oldest waiting {{ wait(d.oldest_waiting_days, d.oldest_waiting_hours) }}}</p>
@@ -71,15 +84,64 @@ const SUPPRESSION =
           <p class="line">@for (s of statusRows(); track s.key; let last = $last) { <b>{{ s.label }}</b> {{ s.value }}{{ last ? '' : ' · ' }} }</p>
           @if (oldest().length) {
             <ul class="wl" aria-label="Oldest waiting verifications">@for (o of oldest(); track o.id) {
-              <li><span class="who"><a class="ref" [routerLink]="['/residents/verification', o.id]">{{ o.resident_no }}</a><span class="muted">{{ o.barangay }}</span></span>
-                <span class="tags"><span [class]="'pill tone-' + tone(o.status)">{{ o.status }}</span><span [class]="'pill plain ' + vband(o.waiting_days).pill" [attr.title]="vband(o.waiting_days).word">{{ waitPill(o.waiting_days) }}</span></span></li>
+              <li><div class="wr"><span class="who"><a class="ref" [routerLink]="['/residents/verification', o.id]">{{ o.resident_no }}</a><span class="muted">{{ o.barangay }}</span></span>
+                <span class="tags"><span [class]="'pill tone-' + tone(o.status)">{{ o.status }}</span><span [class]="'pill plain ' + vband(o.waiting_days).pill" [attr.title]="vband(o.waiting_days).word">{{ waitPill(o.waiting_days) }}</span></span></div></li>
             }</ul>
           }
         }
       </app-overview-block>
       } @else if (rows()[1].note) { <p class="muted rowfold" style="order: 3">{{ rows()[1].note }}</p> }
+      @if (rows()[2].show) { @if (!agesBelow()) { <ng-container [ngTemplateOutlet]="ages" /> } } @else if (rows()[2].note) { <p class="muted rowfold" style="order: 5">{{ rows()[2].note }}</p> }
+      </div>
+      <div class="ovcols side">
+      @if (rows()[0].show) {
+      <app-overview-block style="order: 2" heading="From sign-up to Resident ID" subject="Funnel figures" [state]="funnelState()" [source]="fun()" [error]="r.error()" (retry)="r.retry()" span="one">
+        <app-funnel name="From sign-up to Resident ID" [steps]="funnelSteps()" />
+      </app-overview-block>
+      }
       @if (rows()[2].show) {
-      <app-overview-block style="order: 5" heading="Who is on the app" subject="Age and sex figures" [state]="demoState()" [source]="demo()" [error]="r.error()" (retry)="r.retry()" [info]="table() && !table()!.hidden_table ? suppression : ''">
+      <app-overview-block style="order: 6" heading="How residents registered" subject="Channel figures" [state]="channelState()" [source]="chan()" [error]="r.error()" (retry)="r.retry()"
+        [info]="channelCaption()" emptyText="No registrations in this range.">
+        <!-- GF-10 (R-6): the board's rows with a share bar, in the stored words (UX-42); the two kinds of record are never added. -->
+        <div class="chan">
+        @for (g of channelGroups(); track g.key) {
+          @if (g.missing) { <p class="line"><b>{{ g.caption }}:</b> {{ g.missing }}</p> }
+          @else { <div class="cg"><h3 class="cap">{{ g.caption }}</h3><app-label-bars [name]="g.caption" [rows]="g.bars" [of]="g.total" /></div> }
+        }
+        <!-- QA5-04 (R-6 part two, v0.9 GF-25): what was added in the range, one stacked bar per kind of record, never summed (UX-42). -->
+        @if (added().length) {
+          <div class="cg">
+          <h3 class="cap">Added in this range</h3>
+          @for (g of added(); track g.key) {
+            <div class="added"><span class="muted">{{ g.caption }}</span>
+              @if (g.missing) { <span class="line">{{ g.missing }}</span> } @else {
+                <app-segment-bar [name]="'Added in this range, ' + g.caption" [segments]="g.parts" [height]="10" />
+                <app-legend [items]="g.legend" />
+              }
+            </div>
+          }
+          </div>
+        }
+        </div>
+      </app-overview-block>
+      }
+      </div>
+      <!-- 30 Dec 2026 (no dead space): over the whole width under both columns, its rows side by side, so no column grows with every barangay
+           and both end level, with people waiting or with none. Below 1000px it keeps its place on the board (order). -->
+      @if (rows()[1].show) {
+      <app-overview-block class="brgy" heading="Registered residents by barangay" span="full" [tight]="true" subject="Barangay figures" [state]="barangayState()" [source]="reg()" [error]="r.error()" (retry)="r.retry()" [aside]="barangayAside()"
+        emptyText="No registered residents in your barangays.">
+        @if (barangayRows().length === 1) {
+          <p class="line"><b>{{ ctl.choices().fixed ? 'Your barangay' : 'Barangay' }}: {{ barangayRows()[0].label }}</b> · {{ plural(barangayRows()[0].value, 'registered resident', 'registered residents') }}</p>
+        } @else {
+          <app-lollipop name="Registered residents by barangay" unit="Registered residents" [rows]="barangayWith()" [columns]="barangayCols()" />
+        }
+      </app-overview-block>
+      }
+      <!-- With three or more people in the list the queue fills its column, so the ages stand here; with fewer they fill the column under it. -->
+      @if (rows()[2].show && agesBelow()) { <ng-container [ngTemplateOutlet]="ages" /> }
+      <ng-template #ages>
+      <app-overview-block class="own" style="order: 5" heading="Who is on the app" span="full" subject="Age and sex figures" [state]="demoState()" [source]="demo()" [error]="r.error()" (retry)="r.retry()" [info]="table() && !table()!.hidden_table ? suppression : ''">
         @if (ageCards().length) { <app-age-cards name="Registered residents by age and sex" [cards]="ageCards()" [total]="ageTotal()" [safe]="table()?.hidden_table ? 'Too few residents to show their ages safely.' : ''" /> }
         @if (table() && !table()!.hidden_table) {
           <details><summary><span class="muted">Ages as of today</span><span class="link">Show as a table</span></summary>
@@ -98,48 +160,7 @@ const SUPPRESSION =
           </details>
         }
       </app-overview-block>
-      } @else if (rows()[2].note) { <p class="muted rowfold" style="order: 5">{{ rows()[2].note }}</p> }
-      </div>
-      <div class="ovcols side">
-      @if (rows()[0].show) {
-      <app-overview-block style="order: 2" heading="From sign-up to Resident ID" subject="Funnel figures" [state]="funnelState()" [source]="fun()" [error]="r.error()" (retry)="r.retry()" span="one">
-        <app-funnel name="From sign-up to Resident ID" [steps]="funnelSteps()" />
-      </app-overview-block>
-      }
-      @if (rows()[1].show) {
-      <app-overview-block style="order: 3" heading="Registered residents by barangay" span="one" subject="Barangay figures" [state]="barangayState()" [source]="reg()" [error]="r.error()" (retry)="r.retry()" aside="Counts only"
-        emptyText="No registered residents in your barangays.">
-        @if (barangayRows().length === 1) {
-          <p class="line"><b>{{ ctl.choices().fixed ? 'Your barangay' : 'Barangay' }}: {{ barangayRows()[0].label }}</b> · {{ plural(barangayRows()[0].value, 'registered resident', 'registered residents') }}</p>
-        } @else {
-          <app-lollipop name="Registered residents by barangay" unit="Registered residents" [rows]="barangayWith()" />
-          @if (barangayZero()) { <p class="muted">{{ barangayZero() }} {{ barangayZero() === 1 ? 'barangay' : 'barangays' }}: none</p> }
-        }
-      </app-overview-block>
-      }
-      @if (rows()[2].show) {
-      <app-overview-block style="order: 6" heading="How residents registered" subject="Channel figures" [state]="channelState()" [source]="chan()" [error]="r.error()" (retry)="r.retry()"
-        [info]="channelCaption()" emptyText="No registrations in this range.">
-        <!-- GF-10 (R-6): the board's rows with a share bar, in the stored words (UX-42); the two kinds of record are never added. -->
-        @for (g of channelGroups(); track g.key) {
-          @if (g.missing) { <p class="line"><b>{{ g.caption }}:</b> {{ g.missing }}</p> }
-          @else { <h3 class="cap">{{ g.caption }}</h3><app-label-bars [name]="g.caption" [rows]="g.bars" [of]="g.total" /> }
-        }
-        <!-- QA5-04 (R-6 part two, v0.9 GF-25): what was added in the range, one stacked bar per kind of record, never summed (UX-42). -->
-        @if (added().length) {
-          <h3 class="cap">Added in this range</h3>
-          @for (g of added(); track g.key) {
-            <div class="added"><span class="muted">{{ g.caption }}</span>
-              @if (g.missing) { <span class="line">{{ g.missing }}</span> } @else {
-                <app-segment-bar [name]="'Added in this range, ' + g.caption" [segments]="g.parts" [height]="10" />
-                <app-legend [items]="g.legend" />
-              }
-            </div>
-          }
-        }
-      </app-overview-block>
-      }
-      </div>
+      </ng-template>
     </app-overview-frame>
   `,
   styles: `
@@ -156,9 +177,16 @@ const SUPPRESSION =
     .ages li { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); border-left: 4px solid var(--t); font-size: var(--fs-xs); color: var(--text); }
     .ages b { font-size: var(--fs-xl); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
     /* Designer (9 Dec 2026): two columns of oldest waiting on a wide card, so the row beside it is not stretched. */
-    .wl { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); column-gap: var(--s-5); } .wl li { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); padding: var(--s-2) 0; border-top: 1px solid var(--slate-50); font-size: var(--fs-sm); }
-    .who { display: flex; flex-direction: column; min-width: 0; } .who .muted { font-size: var(--fs-xs); } .tags { display: flex; flex-direction: column; align-items: flex-end; gap: var(--s-1); flex: none; }
+    .wl { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); column-gap: var(--s-5); } .wl li { container-type: inline-size; padding: var(--s-2) 0; border-top: 1px solid var(--slate-50); font-size: var(--fs-sm); }
+    .wr { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); }
+    /* One line for each person where the list is wide; where it is not, the barangay under the number and the days under the status. The same in every row (30 Dec 2026). */
+    .who { flex: none; display: flex; align-items: baseline; gap: var(--s-2); } .who .muted { font-size: var(--fs-xs); } .tags { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--s-1); }
+    @container (max-width: 26rem) { .who { flex-direction: column; gap: 0; } .tags { flex-direction: column; align-items: flex-end; gap: 0; } .tags .plain { padding: 0; background: none; border: 0; } }
     .cap { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
+    /* 30 Dec 2026 (no dead space): the height left over in a column goes to its chart, to the steps' bars, and here between the groups; never into boxes (.own) or one blank area. */
+    .brgy { order: 3; }
+    @media (min-width: 1000px) { .brgy { order: 7; } .ovcols.main > app-overview-block:first-child { flex: 1 1 auto; } .ovcols.main > app-overview-block.own { flex: none; } .ovcols.side > app-overview-block { flex: 1 1 auto; } }
+    .chan { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-3); } .cg { display: flex; flex-direction: column; gap: var(--s-3); }
     .added { display: flex; flex-direction: column; gap: var(--s-1); } .added .muted { font-size: var(--fs-xs); }
     details > summary { min-height: var(--ctl-sm); display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); list-style: none; cursor: pointer; } details > summary::-webkit-details-marker { display: none; }
     app-age-cards { flex: 1 0 auto; }
@@ -229,6 +257,10 @@ export class ResidentsOverview {
   readonly demo = computed(() => sourceFrom(this.r, (d) => d.demographics));
   protected readonly v = computed(() => figuresOf(this.ver()));
   readonly verState = computed(() => stateFrom(this.r, this.ver(), (d) => d.waiting === 0));
+  /** 30 Dec 2026 (no dead space): the queue's list has three rows or more, which only someone who may open the queue sees. */
+  protected readonly agesBelow = computed(
+    () => (figuresOf(this.ver())?.waiting ?? 0) >= 3 && canOpenSub(this.access.current(), 'residents', 'verification-queue'),
+  );
   readonly growthState = computed(() => stateFrom(this.r, this.reg(), (d) => d.registered_in_range === 0));
   readonly barangayState = computed(() => stateFrom(this.r, this.reg(), (d) => !d.by_barangay.some((b) => b.registered > 0)));
   readonly funnelState = computed(() => stateFrom(this.r, this.fun()));
@@ -621,7 +653,7 @@ export class ResidentsOverview {
       });
     return out;
   });
-  /** The Verification card's three bars: the waiting block's own bands, in short words, in the board's gold to rose. */
+  /** The Verification card's three bars: the waiting block's own bands in short words, each in the color it has there. */
   private readonly waitBars = computed(() => {
     const short: Record<string, string> = {
       '2 days or more': '2+ days',
@@ -629,12 +661,20 @@ export class ResidentsOverview {
       '1 to 2 days': '1–2 days',
       '3 days or more': '3+ days',
     };
-    const tones = ['var(--gold)', 'var(--gold-300)', 'var(--rose)'];
-    return this.ageParts().map((a, i) => ({ label: short[a.label] ?? a.label, value: a.value, tone: tones[i] ?? 'var(--rose)' }));
+    return this.ageParts().map((a) => ({ label: short[a.label] ?? a.label, value: a.value, tone: a.tone }));
   });
   /** UX-16 */
   protected readonly barangayWith = computed(() => this.barangayRows().filter((b) => b.value > 0));
-  protected readonly barangayZero = computed(() => this.barangayRows().filter((b) => b.value === 0).length);
+  /** Columns that leave the fewest empty places at the end: one, two or three beside each other, and four as two by two. */
+  protected readonly barangayCols = computed(() => {
+    const n = this.barangayWith().length;
+    return n === 4 ? 2 : Math.min(3, Math.max(1, n));
+  });
+  /** The barangays without anyone, in words beside the heading, so they need no line of their own. */
+  protected readonly barangayAside = computed(() => {
+    const none = this.barangayRows().length > 1 && this.barangayWith().length ? this.barangayRows().length - this.barangayWith().length : 0;
+    return 'Counts only' + (none ? ' · none yet in ' + plural(none, 'other barangay', 'other barangays') : '');
+  });
   /** UX-20: desktop rows. */
   protected readonly rows = computed(() =>
     rowRuns([

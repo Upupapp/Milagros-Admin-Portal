@@ -96,6 +96,14 @@ import { FoundStatus, STATUS_KINDS, StatusKind, StatusRow, findStatuses } from '
     .says button.rowpick { color: var(--brand-700); text-decoration: underline; }
     .all { align-self: center; margin: 0 0 var(--s-4); }
     @media (max-width: 1100px) { .duo { grid-template-columns: minmax(0, 1fr); } }
+    /* 30 Dec 2026 (no dead space): one under the other these two cards are as wide as the page, so their lines stand in two columns; the usual way, and one left over, take a whole line. */
+    @media (min-width: 620px) and (max-width: 1100px) {
+      .duo ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2) var(--s-6); }
+      .duo ul li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+      dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-6); }
+      dl > div { grid-template-columns: minmax(0, 1fr); align-content: center; }
+      dl > div:first-child, dl > div:last-child:nth-child(even) { grid-column: 1 / -1; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); }
+    }
     /* As a card three short parts: the status, with "Can still cancel" at its right end; what it means; who acts next. */
     @media (max-width: 960px) {
       .says tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1) var(--s-3); }

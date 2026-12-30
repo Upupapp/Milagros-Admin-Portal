@@ -282,6 +282,61 @@ describe('DB-31 Residents overview', () => {
     expect(words(el.querySelector('.banner p')!)).toBe('Registered residents, verification and Resident IDs.');
   });
 
+  it('no dead space (30 Dec 2026): both columns end level, with a queue, without one, and for someone who may not open it', async () => {
+    const card = (el: HTMLElement, h: string) =>
+      Array.from(el.querySelectorAll<HTMLElement>('app-overview-block')).find((b) => b.querySelector('h2')?.textContent === h)!;
+    const calm = structuredClone(RESIDENTS);
+    Object.assign(calm.verification.data, { waiting: 0, oldest_waiting_days: null });
+    const few = structuredClone(RESIDENTS);
+    Object.assign(few.verification.data, { waiting: 2 });
+    // A long queue fills the main column, so the ages go under both columns; with none, or two, they fill the column under it.
+    for (const [reply, column] of [
+      [RESIDENTS, null],
+      [calm, 'main'],
+      [few, 'main'],
+      [{ ...RESIDENTS, verification: denied() }, 'main'],
+    ] as const) {
+      const { el } = await render(ResidentsOverview, reply);
+      expect(el.querySelectorAll('app-age-cards')).toHaveLength(1);
+      expect(card(el, 'Who is on the app').closest('.ovcols')?.classList.contains('main') ? 'main' : null).toBe(column);
+      expect(card(el, 'Who is on the app').classList.contains('span-full')).toBe(true);
+      // The barangays always go under both columns, over the whole width, so no column grows with every barangay.
+      expect(card(el, 'Registered residents by barangay').closest('.ovcols')).toBeNull();
+      expect(card(el, 'Registered residents by barangay').classList.contains('span-full')).toBe(true);
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('barangays without anyone are counted beside the heading, not in a line of their own', async () => {
+    const reply = structuredClone(RESIDENTS);
+    reply.registrations.data.by_barangay.push(
+      { barangay_id: 'c', barangay: 'Bara', registered: 0 },
+      { barangay_id: 'd', barangay: 'Bonbon', registered: 0 },
+    );
+    const { block } = await render(ResidentsOverview, reply);
+    expect(block('Registered residents by barangay')).toContain('Counts only · none yet in 2 other barangays');
+    expect(block('Registered residents by barangay')).not.toContain('Bonbon');
+  });
+
+  it('the barangay rows stand in as many columns as leave the fewest empty places', async () => {
+    const cols = async (n: number) => {
+      const reply = structuredClone(RESIDENTS);
+      reply.registrations.data.by_barangay = Array.from({ length: n }, (_, i) => ({
+        barangay_id: 'b' + i,
+        barangay: 'Barangay ' + (i + 1),
+        registered: 40 - i,
+      }));
+      const { el } = await render(ResidentsOverview, reply);
+      const out = el.querySelector<HTMLElement>('app-lollipop')?.style.getPropertyValue('--lp-cols');
+      TestBed.resetTestingModule();
+      return out;
+    };
+    expect(await cols(2)).toBe('2');
+    expect(await cols(3)).toBe('3');
+    expect(await cols(4)).toBe('2');
+    expect(await cols(29)).toBe('3');
+  });
+
   it('a person without the verification queue sees that block denied, never 0', async () => {
     const { block, card } = await render(ResidentsOverview, { ...RESIDENTS, verification: denied() });
     expect(block('Waiting for verification')).toContain('Residents waiting for verification are not in your access.');
@@ -448,7 +503,7 @@ describe('DB-33 Payments overview', () => {
       demographics: ok({ ...RESIDENTS.demographics.data, unit: 'barangay', barangays: 27, hidden_barangays: 4, age_by_sex: hidden }),
     });
     expect(x.block('Who is on the app')).toBe(
-      'Who is on the app 11 residents on the app – Hidden Youth 18–29 years Hidden – Hidden Adults 30–44 years Hidden Too few residents to show their ages safely.',
+      'Who is on the app 11 residents on the app Too few residents to show their ages safely. – Hidden Youth 18–29 years Hidden – Hidden Adults 30–44 years Hidden',
     );
     expect(x.block('Who is on the app')).not.toContain('0–11');
     // QA4-P04: no range caption over a hidden table.

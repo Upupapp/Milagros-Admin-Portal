@@ -78,7 +78,7 @@ export interface SectionCard {
                   @case ('line') { <span class="kline" aria-hidden="true"><app-kpi-chart [points]="g.points" /></span> }
                   @case ('bars') {
                     <span class="kbars">@for (b of g.bars; track b.label) {
-                      <span class="kbar"><span class="col" aria-hidden="true" [style.height.%]="barHeight(g.bars, b.value)" [style.background]="b.value ? b.tone : 'var(--line)'"></span><span class="bl">{{ b.label }} · {{ b.value }}</span></span>
+                      <span class="kbar"><span class="plot" aria-hidden="true"><span class="col" [style.height.%]="barHeight(g.bars, b.value)" [style.background]="b.value ? b.tone : 'var(--line)'"></span></span><span class="bl">{{ b.label }} · {{ b.value }}</span></span>
                     }</span>
                   }
                   @case ('share') {
@@ -137,13 +137,14 @@ export interface SectionCard {
     .open { margin-top: auto; padding-top: var(--s-2); border-top: 1px solid var(--slate-50); font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); }
     /* The key-figure look (Residents board, owner 24 Nov 2026): Option B's card, its text compressed at the top and the
        chart edge to edge along the bottom; the "Open …" words sit over the chart's bottom right corner. */
-    .kcards { display: flex; flex-wrap: wrap; gap: var(--s-3); } .kcards > * { flex: 1 1 max(min(100%, 16rem), calc((100% - (var(--per) - 1) * var(--s-3)) / var(--per) - 1px)); min-width: 0; }
+    .kcards { display: flex; flex-wrap: wrap; gap: var(--s-3); } .kcards > * { flex: 1 1 max(min(100%, 14rem), calc((100% - (var(--per) - 1) * var(--s-3)) / var(--per) - 1px)); min-width: 0; }
     .kc { position: relative; height: 214px; padding: 0; gap: 0; overflow: hidden; box-shadow: inset 0 3px 0 var(--kpi-tone), var(--shadow); }
     .kt { display: flex; flex-direction: column; gap: var(--s-1); padding: calc(var(--s-3) + var(--s-0)) var(--s-4) 0; min-width: 0; }
     .kico { flex: none; width: var(--s-6); height: var(--s-6); border-radius: var(--r-sm); background: var(--kpi-tone); color: var(--white); display: flex; align-items: center; justify-content: center; }
     .kc .t { font-size: var(--fs-md); }
     .kc .go { width: calc(var(--s-6) + var(--s-0)); height: calc(var(--s-6) + var(--s-0)); }
-    .num { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-1); min-width: 0; }
+    /* A change that doesn't fit beside its figure goes under it, never cut off. */
+    .num { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin-top: var(--s-1); min-width: 0; }
     .val { flex: none; font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -0.02em; line-height: 1.05; font-variant-numeric: tabular-nums; color: var(--ink); }
     .unit { font-size: var(--fs-xs); color: var(--muted); }
     .chg { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); font-size: var(--fs-2xs); font-weight: 500; }
@@ -154,7 +155,9 @@ export interface SectionCard {
     .kline app-kpi-chart { position: absolute; inset: 0; }
     .kbars { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--s-2) + var(--s-0)); align-items: end; padding: var(--s-2) var(--s-4) calc(var(--s-6) + var(--s-1)); }
     .kbar { display: flex; flex-direction: column; justify-content: flex-end; gap: var(--s-1); height: 100%; min-width: 0; }
-    .kbar .col { display: block; flex: 0 1 auto; min-height: var(--s-1); border-radius: calc(var(--r-sm) - var(--s-0)) calc(var(--r-sm) - var(--s-0)) var(--s-0) var(--s-0); }
+    /* Each bar stands in a pale column, so with no one waiting the chart reads as empty, not as a gap in the tile (30 Dec 2026). */
+    .kbar .plot { flex: 1 1 auto; min-height: 0; position: relative; border-radius: calc(var(--r-sm) - var(--s-0)) calc(var(--r-sm) - var(--s-0)) var(--s-0) var(--s-0); background: var(--slate-50); overflow: hidden; }
+    .kbar .col { position: absolute; inset: auto 0 0; min-height: var(--s-1); border-radius: inherit; }
     .kbar .bl { font-size: var(--fs-2xs); color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .kshare { flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; gap: calc(var(--s-1) + var(--s-0)); padding: 0 var(--s-4) calc(var(--s-7) + var(--s-1)); }
     .kshare .sl { display: flex; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-2xs); color: var(--muted); } .kshare b { font-weight: 600; color: var(--ink); }
