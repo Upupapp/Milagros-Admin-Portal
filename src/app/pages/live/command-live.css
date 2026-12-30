@@ -1584,8 +1584,9 @@ textarea.growing {
 .ctiles dd.good {
   color: var(--green);
 }
-/* Tiles as above, side by side (28 Dec 2026: as rows, short answers left the right half of the card blank); what was done is the
-   longest, so it gets the most room. */
+/* Tiles as above, side by side (28 Dec 2026: as rows, short answers left the right half of the card blank). Each gets the width its
+   words need (31 Dec 2026): with the most room for what was done, a short answer there left half of its tile blank beside a long
+   note on the evidence. On a narrower screen a long answer takes a line of its own, and short ones share one. */
 .crows {
   display: flex;
   flex-wrap: wrap;
@@ -1593,7 +1594,8 @@ textarea.growing {
   margin: 0;
 }
 .crows > div {
-  flex: 1 1 14rem;
+  flex: 1 1 auto;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: var(--s-0);
@@ -1602,9 +1604,6 @@ textarea.growing {
   border-radius: var(--r-md);
   background: var(--paper);
 }
-.crows > div:first-child {
-  flex: 3 1 22rem;
-}
 .crows dt {
   font-size: var(--fs-xs);
   color: var(--muted);
@@ -1612,6 +1611,14 @@ textarea.growing {
 .crows dd {
   margin: 0;
   color: var(--ink);
+}
+@media (min-width: 1101px) {
+  .crows {
+    flex-wrap: nowrap;
+  }
+  .crows > div {
+    min-width: 8.5rem;
+  }
 }
 /* The proof side by side, each file's box as tall as the one beside it. */
 .cfiles {

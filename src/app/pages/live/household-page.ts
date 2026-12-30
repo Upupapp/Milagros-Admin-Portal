@@ -136,7 +136,9 @@ const stillNeeded = (list: string[]) =>
     .link:hover { text-decoration: underline; }
     .row3 { display: grid; gap: var(--s-3); }
     .r1 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .spread { display: flex; flex: 1; flex-direction: column; justify-content: space-around; gap: var(--s-3); }
+    /* 31 Dec 2026: two boxes that share the card's height; as loose lines they left blank bands between them on a small laptop. */
+    .spread { display: flex; flex: 1; flex-direction: column; gap: var(--s-2); }
+    .spread > .stk { flex: 1; justify-content: center; padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); }
     /* Applications and their months in one card (owner, 11 Dec 2026: no dead space); none in 12 months is one line. */
     .apbody { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-4); align-items: center; }
     .apsum { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
@@ -205,6 +207,8 @@ const stillNeeded = (list: string[]) =>
     .apnone { display: flex; flex: 1; align-items: center; justify-content: center; gap: var(--s-2); }
     .main { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); flex-basis: 100%; }
+    /* 31 Dec 2026: four buttons stand two and two; three and one left Add a member alone on its line. */
+    @media (min-width: 901px) { .hhead .acts:has(> :nth-child(4)) { max-width: 24rem; } }
     .hhead .wide { flex-basis: 100%; margin: 0; }
     .members { display: flex; flex-direction: column; gap: var(--s-2); }
     .mtools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }

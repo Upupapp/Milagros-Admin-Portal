@@ -111,6 +111,27 @@ legend {
 .choice:has(input:disabled) {
   color: var(--muted, #526174);
 }
+/* 31 Dec 2026: people and rooms stand side by side as tiles. One under the other, each left most of its line blank, and a big
+   family made the page twice as long. One person alone has everything on one line. */
+fieldset:has(> .choice) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--s-2);
+}
+fieldset:has(> .choice) > :not(.choice) {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+fieldset > .choice {
+  border-radius: var(--r-md);
+  background: var(--paper);
+}
+@media (min-width: 40.01rem) {
+  fieldset > .choice:only-of-type:has(> input[type='checkbox']) small {
+    display: inline;
+    margin: 0 0 0 var(--s-4);
+  }
+}
 textarea {
   box-sizing: border-box;
   display: block;

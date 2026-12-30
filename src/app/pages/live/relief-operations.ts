@@ -456,7 +456,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
     @container fit (max-width: 680px){.ops th,.ops td{padding-inline:var(--s-1)}}
     .ops th{border-top:0;color:var(--muted);font-weight:500;font-size:var(--fs-xs);vertical-align:bottom;white-space:nowrap}
     .ops b{font-weight:500;color:var(--ink)}.ops .oplink{font-weight:500;color:var(--ink);text-decoration:none}.ops .oplink:hover{color:var(--brand-700);text-decoration:underline}.ops tr.sel td{background:var(--brand-wash)}
-    .ops td.act{text-align:right;white-space:nowrap;vertical-align:middle}
+    .ops td.act{padding-top:var(--s-1);text-align:right;white-space:nowrap}
     .ops td.name{min-width:14rem;text-wrap:balance}.ops .one{white-space:nowrap}.ops .sub{display:block;margin-top:var(--s-0);color:var(--muted);font-size:var(--fs-xs)}
     .ops td.gets{min-width:9rem}.ops .g{display:block}.ops .g+.g{margin-top:var(--s-1)}.ops .none{color:var(--muted)}
     .facts{margin:0;padding-left:var(--s-4);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr));gap:var(--s-1) var(--s-8);font-size:var(--fs-sm)}.facts b{font-weight:500;color:var(--ink)}

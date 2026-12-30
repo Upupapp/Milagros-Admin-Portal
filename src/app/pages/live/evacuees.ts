@@ -348,6 +348,8 @@ function arrivable(c: EvacBundle) {
     .aidform > summary::-webkit-details-marker { display: none; }
     .aidform[open] > summary { margin-bottom: var(--s-3); background: var(--white); border-color: var(--line); color: var(--ink); }
     .aidform .opened, .aidform[open] .shut { display: none; } .aidform[open] .opened { display: inline; }
+    /* 31 Dec 2026: over the whole width the button stands beside the title; under it, most of the card was blank. */
+    @media (max-width: 900px) { .aidpair > .bcard { position: relative; } .aidform > summary, .aidform[open] > summary { position: absolute; top: var(--s-2); right: var(--s-4); margin: 0; } .aidform[open] { margin-top: var(--s-2); } }
     /* 30 Dec 2026: without this the browser draws its own grey outline round the form. */
     fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     /* 30 Dec 2026: three in a row at most, or the sixth box stood alone beside an empty row. */
