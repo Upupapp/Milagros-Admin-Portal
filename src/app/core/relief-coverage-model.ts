@@ -81,16 +81,17 @@ export class ReliefCoverageModel {
     this.sourceCursor.set(null);
     this.entryCursor.set(null);
   }
-  private fail(error: unknown) {
+  /** `sent`: it was a save that went out, so a 503 leaves open whether it arrived. */
+  private fail(error: unknown, sent = false) {
     this.needsProgram.set(needsProgram(error));
     this.refused.set(error instanceof ApiError && isRefused(error) ? error.code : '');
     this.error.set(
-      error instanceof ApiError && error.code === 'COVERAGE_COMMAND_UNRESOLVED'
-        ? 'The original coverage result is not yet confirmed. Keep its reference; another write remains blocked.'
+      error instanceof ApiError && (error.code === 'COVERAGE_COMMAND_UNRESOLVED' || (sent && error.status === 503))
+        ? 'We don’t know yet whether your last answer was saved. Check that first; nothing else can be saved here until then.'
         : needsProgram(error)
           ? NEEDS_PROGRAM
           : error instanceof ApiError && error.status === 503
-            ? 'Required coverage sources are unavailable. Missing records are not inferred empty.'
+            ? 'What this family received before couldn’t be read just now, so this page can’t say that there was none. Try again in a moment.'
             : error instanceof ApiError
               ? describeError(error)
               : operationFailure().message,
@@ -419,7 +420,7 @@ export class ReliefCoverageModel {
     } catch (error) {
       if (epoch === this.epoch) {
         if (!dispatched) this.storageError.set(true);
-        this.fail(error);
+        this.fail(error, dispatched);
       }
       return false;
     } finally {

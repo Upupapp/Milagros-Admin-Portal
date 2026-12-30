@@ -296,6 +296,15 @@ describe('S02 versioned workflow boundaries', () => {
     expect(page.asking()).toBeNull();
     expect(api.publish).not.toHaveBeenCalled();
   });
+  it('a history that could not be read is not "0 events" in the bar of steps (30 Dec 2026)', async () => {
+    const history = vi.fn().mockRejectedValue(new ApiError(503, 'SERVICE_UNAVAILABLE', 'Down.'));
+    const { page } = await setup({ get: vi.fn().mockResolvedValue(bundle()), history, identity: signedInAs(null) });
+    await until(() => !!page.historyError());
+    expect(page.stepVals()[3]).toBe('Field and publication changes');
+    history.mockResolvedValue({ items: [], next_cursor: null });
+    await page['loadHistory'](page['epoch']);
+    expect(page.stepVals()[3]).toBe('0 events');
+  });
   it('reads the audit history in words, not the server reason', async () => {
     const api = {
       get: vi.fn().mockResolvedValue(bundle()),

@@ -766,6 +766,45 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     page.need(0, 'description', 'Food packs');
     expect(await page.save()).toBe(true);
   });
+  it('a saved person whose name could not be read is not "no longer available", and the names can be read again (30 Dec 2026)', async () => {
+    const { api, page, el, settle } = fresh({ id: true });
+    await settle(() => !!page.bundle() && !page.busy() && page.ownerChoices().length === 2);
+    page.addNeed();
+    page.need(0, 'owner_person_id', 'other');
+    api.ownerList.mockRejectedValueOnce(new ApiError(503, 'SERVICE_UNAVAILABLE', 'Down.'));
+    // Told to wait (429) says nothing about the person either.
+    api.owner.mockRejectedValue(new ApiError(429, 'RATE_LIMITED', 'Wait.'));
+    page.owners.set({});
+    await page.loadReferences();
+    const names = () => Array.from(el.querySelectorAll('.need .who select option')).map((o) => o.textContent);
+    await settle(() => names().includes('The name couldn’t be read just now'));
+    expect(names()).not.toContain('No longer available here');
+    const said = () =>
+      Array.from(el.querySelectorAll('p[role="status"]')).find((p) => p.textContent!.includes('Not every name to choose from'));
+    said()!.querySelector('button')!.click();
+    await settle(() => names().includes('Another Staff'));
+    expect(said()).toBeUndefined();
+    expect(names()).not.toContain('The name couldn’t be read just now');
+  });
+  it('30 Dec 2026: when the families can’t be read, the names of those who follow up still are', async () => {
+    const { api, page, settle } = fresh({ id: true });
+    let names!: (v: { items: { person_id: string; name: string }[] }) => void;
+    api.ownerList.mockReturnValueOnce(new Promise((done) => (names = done)));
+    api.families = async () => {
+      throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'Down.');
+    };
+    await settle(() => !!page.bundle() && !!page.referenceError());
+    // Until they are read, nobody is said to be "not in your list".
+    expect(page.owner('other')).toBe('a staff member whose name isn’t read yet');
+    names({
+      items: [
+        { person_id: 'other', name: 'Another Staff' },
+        { person_id: person.id, name: 'Synthetic staff' },
+      ],
+    });
+    await settle(() => page.owner('other') === 'Another Staff' && !page.referenceBusy());
+    expect(page.owner('nobody')).toBe('');
+  });
   it('still offers the signed-in person when the server has no list yet', async () => {
     const { page, settle } = fresh({ id: true, list: false });
     await settle(() => !!page.bundle() && !page.busy() && page.ownerChoices().length === 1);

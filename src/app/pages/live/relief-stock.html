@@ -93,7 +93,7 @@
     <label class="rfield"
       >Item<span class="req-mark" aria-hidden="true">*</span
       ><select name="item" aria-required="true" [ngModel]="item()" (ngModelChange)="pickItem($event)" [disabled]="busy() || locked() || makingBatch() || !warehouse()">
-        <option value="">{{ items().length ? 'Choose the item' : 'No items for this warehouse' }}</option>
+        <option value="">{{ !warehouse() ? 'Choose a warehouse first' : items().length ? 'Choose the item' : 'No items for this warehouse' }}</option>
         @for (i of items(); track i.id) {
         <option [value]="i.id">{{ i.name }} · {{ i.unit_code }}</option>
         }
@@ -102,7 +102,7 @@
     <label class="rfield"
       >Batch<span class="req-mark" aria-hidden="true">*</span
       ><select name="batch" aria-required="true" [ngModel]="batchChoice()" (ngModelChange)="pickBatch($event)" [disabled]="busy() || locked() || makingBatch() || !item()">
-        <option value="">{{ !item() ? 'Choose the item first' : lots().length ? 'Choose the batch' : busy() ? 'Reading batches…' : 'No batch of it here yet' }}</option>
+        <option value="">{{ !item() ? 'Choose the item first' : lots().length ? 'Choose the batch' : busy() ? 'Reading batches…' : lotsRead() ? 'No batch of it here yet' : 'Not read yet' }}</option>
         @for (b of lots(); track b.lot_id) {
         <option [value]="b.lot_id">{{ batchOption(b) }}</option>
         } @if (catalogueShown() && item()) {
@@ -162,6 +162,11 @@
       }
     </div>
   </fieldset>
+  } @else if (item() && !busy() && !lots().length && !lotsRead()) {
+  <p class="rhint" role="status">
+    The batches of this item couldn’t be read just now, so there may be one here already.
+    <button type="button" class="btn small" [disabled]="locked()" (click)="readBatchesAgain()">Try again</button>
+  </p>
   } @else if (item() && !busy() && !lots().length) {
   <p class="rhint">
     No batch of this item in this warehouse yet.@if (catalogueShown()) { Choose “A new batch”.} @else { Ask someone who manages the relief catalogue to make one.}

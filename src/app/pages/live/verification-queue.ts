@@ -63,10 +63,11 @@ const BANDS = [
           }
         </div>
       }
-      <!-- Owner (11 Dec 2026): the count and the pager end the toolbar row; the count says how many only when the pager is hidden. -->
+      <!-- Owner (11 Dec 2026): the count and the pager end the toolbar row; the count says how many only when the pager is hidden,
+           and never "0 shown" for a queue that could not be read. -->
       <div class="end">
         <span class="count muted"
-          >@if (!list.hasNext() && list.pageNo() === 0) {<span class="n">{{ list.items().length }}</span> shown@if (list.total() !== null) { of {{ list.total() }} } · oldest first} @else {Oldest first}</span
+          >@if (!list.hasNext() && list.pageNo() === 0 && (list.items().length || (list.loaded() && !list.error()))) {<span class="n">{{ list.items().length }}</span> shown@if (list.total() !== null) { of {{ list.total() }} } · oldest first} @else {Oldest first}</span
         >
         <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of the queue" (prev)="list.prev()" (next)="list.next()" />
       </div>

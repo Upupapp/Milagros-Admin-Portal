@@ -223,6 +223,13 @@ import { STOCK_BASE } from './stock-list';
       .rkv .free dd { color: var(--brand-700); }
       .rrows > div:first-child { border-top: 0; padding-top: 0; }
       .rrows > div { grid-template-columns: 8rem minmax(0, 1fr); }
+      /* 30 Dec 2026: on a tablet the card is as wide as the page, so its facts stand two in a row. */
+      @media (min-width: 620px) and (max-width: 900px) {
+        .rrows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-5); }
+        .rrows > div { grid-template-columns: 6rem minmax(0, 1fr); }
+        .rrows > div:nth-child(2) { border-top: 0; padding-top: 0; }
+        .rrows > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+      }
       .rcpts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
       .rcpts li { display: flex; justify-content: space-between; gap: var(--s-2); padding: var(--s-1) 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); color: var(--text); }
       .rcpts li:first-child { border-top: 0; }

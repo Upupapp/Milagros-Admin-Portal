@@ -63,7 +63,7 @@ export interface RailAction {
     <ng-content />
   `,
   styles: `
-    :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; container: rail / inline-size; }
     .card { display: flex; flex-direction: column; gap: var(--s-2); }
     .card h2 { margin: 0; }
     /* Beside taller cards it ends where they end, with its words in the middle. */
@@ -83,6 +83,15 @@ export interface RailAction {
     .link { flex: none; color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; white-space: nowrap; }
     button.link { min-height: var(--ctl-sm); padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; }
     .link:hover { text-decoration: underline; }
+    /* 30 Dec 2026: under the page on a tablet it is wide, so its button stands beside the words, not in a row of its own. */
+    @container rail (min-width: 35rem) {
+      .nba { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s-4); align-items: center; }
+      .nba > * { grid-column: 1; }
+      .nba > .go { grid-column: 2; grid-row: 1 / span 3; min-width: 12rem; margin-top: 0; }
+      .also ul { flex-flow: row wrap; gap: var(--s-1) var(--s-5); }
+      .also li { flex: 1 1 20rem; }
+      .also .t { flex: 0 1 auto; }
+    }
   `,
 })
 export class ActionRail {

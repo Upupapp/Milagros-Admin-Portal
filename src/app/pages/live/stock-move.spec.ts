@@ -60,9 +60,12 @@ async function setup(
     /** Every batch of the warehouse, oldest first, and the batch the address names. */
     lots?: StockLot[];
     link?: string;
+    /** What the first reading of the batches does instead. */
+    lost?: Error;
   } = {},
 ) {
   const lots = opts.lots ?? [lot()];
+  let lost = opts.lost;
   const stock = {
     context: vi.fn().mockResolvedValue({
       contract: 'S07-STOCK-1',
@@ -72,6 +75,9 @@ async function setup(
     }),
     // 50 batches to a page at most, as the server sends them.
     inventory: vi.fn(async (_warehouse: string, _item?: string, cursor?: string) => {
+      const e = lost;
+      lost = undefined;
+      if (e) throw e;
       const from = Number(cursor ?? 0);
       return { items: lots.slice(from, from + 50), next_cursor: from + 50 < lots.length ? String(from + 50) : null };
     }),
@@ -102,8 +108,9 @@ async function setup(
   };
   await until(
     () =>
-      (opts.warehouses?.length === 0 ? !render().includes('Reading your warehouses') : fixture.componentInstance.lots().length > 0) &&
-      !fixture.componentInstance.busy(),
+      (opts.warehouses?.length === 0
+        ? !render().includes('Reading your warehouses')
+        : fixture.componentInstance.lots().length > 0 || !!fixture.componentInstance.lotsLost()) && !fixture.componentInstance.busy(),
     () => render(),
   );
   render();
@@ -266,6 +273,25 @@ describe('Move stock (relief stage B, 21 Dec 2026)', () => {
       'Free to give',
       'Held for families',
     ]);
+  });
+
+  it('30 Dec 2026: batches that couldn’t be read are not "no batch here", and what was chosen stays while they are read again', async () => {
+    const x = await setup({ lost: new ApiError(503, 'SERVICE_UNAVAILABLE', 'x') });
+    const again = () => [...x.el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Try again');
+    expect(x.render()).toContain('The batches in this warehouse couldn’t be read.');
+    expect(x.render()).not.toContain('No batch here has stock free to move');
+    expect(x.el.querySelector('[role=alert]')).toBeNull();
+    // Filling in another box doesn't take the way out away.
+    x.page.set('to', 'wb');
+    x.render();
+    again()!.click();
+    await until(
+      () => x.page.lotId() === 'lot-1' && !x.page.busy(),
+      () => x.render(),
+    );
+    expect(x.render()).not.toContain('couldn’t be read');
+    expect(again()).toBeUndefined();
+    expect(x.page.draft().to).toBe('wb');
   });
 
   it('names who can move stock when this account may not, and says it when no warehouse is theirs', async () => {

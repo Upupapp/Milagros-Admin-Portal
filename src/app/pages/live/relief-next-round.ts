@@ -198,7 +198,12 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
           <p>The relief operations already running couldn’t be read, so we can’t tell if this disaster has one. {{ lookFailed() }}</p>
           <div class="racts"><button type="button" class="btn small" (click)="lookAgain()">Try again</button></div>
         </div>
-      } @else if (current.rows() === null || looking()) {
+      } @else if (stageFailed()) {
+        <div class="rnote bad" role="alert">
+          <p>The relief operations couldn’t be read, so a new one can’t be planned yet. {{ stageFailed() }}</p>
+          <div class="racts"><button type="button" class="btn small" (click)="detectStageC()">Try again</button></div>
+        </div>
+      } @else if (current.rows() === null || looking() || stageReading()) {
         <p class="rhint" role="status">Reading the current relief operation…</p>
       } @else {
         <!-- Relief stage C (21 Dec 2026): with the server's distribution plan, New operation is three steps: Details,
@@ -721,6 +726,7 @@ export class ReliefNextRoundPage {
   /** The disaster whose running operation is looked for (`wantEvent` is let go once the disasters are read). */
   private lookFor = '';
   protected lookAgain() {
+    if (this.stageFailed()) void this.detectStageC();
     void this.toRunning(this.lookFor);
   }
   /**
@@ -787,13 +793,25 @@ export class ReliefNextRoundPage {
     });
   }
   /** Relief stage C is on when the server's operations carry `draft`; an older server keeps the one-card form. */
-  private async detectStageC() {
+  protected async detectStageC() {
+    this.stageFailed.set('');
+    this.stageReading.set(true);
     try {
       this.stageC.set(reliefStageC((await this.relief.cycles({ limit: 1 })).items));
-    } catch {
+    } catch (e) {
       this.stageC.set(false);
+      if (!(e instanceof ApiError && [401, 403, 404].includes(e.status))) this.stageFailed.set(describeError(e));
+    } finally {
+      this.stageReading.set(false);
     }
   }
+  /**
+   * 30 Dec 2026: one failed read turned the three steps into the one-card form of an older server, so an operation could
+   * be started without its step "Where goods come from". Now it says so, with Try again.
+   */
+  protected readonly stageFailed = signal('');
+  /** Until it is known, neither form is shown: the short one could be filled in and sent on a slow line. */
+  protected readonly stageReading = signal(false);
   /** Finish a draft: its details and plan fill the steps; Save or Start edits it rather than making a new one. */
   private async openDraft(id: string) {
     try {

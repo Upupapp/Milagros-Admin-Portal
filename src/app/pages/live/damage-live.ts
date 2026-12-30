@@ -201,6 +201,17 @@ export class LiveDamagePage {
   readonly owners = signal<Record<string, DamageOwner>>({});
   /** Who can follow up a need in this office and barangay, for the picker. */
   readonly ownerChoices = signal<DamageOwner[]>([]);
+  /** 30 Dec 2026: every name was read. Until then a saved person is not "No longer available here". */
+  readonly ownersRead = signal(false);
+  readonly ownersMissing = computed(
+    () =>
+      this.editable() &&
+      !this.ownersRead() &&
+      !this.referenceBusy() &&
+      !!this.officeId() &&
+      !!this.barangayId() &&
+      !!this.draft()?.needs.length,
+  );
   /** Categories opened with Add damage and still empty. */
   readonly openKinds = signal<DamageKind[]>([]);
   /** The assessment that stopped a new one: this barangay already has one for the disaster. */
@@ -424,7 +435,7 @@ export class LiveDamagePage {
     if (s === 'submitted') return this.canDecide() ? 'Waiting for your decision' : 'Waiting for the decision';
     return s === 'correction' ? 'Waiting for the corrected report' : s === 'draft' ? 'Not sent yet' : '';
   });
-  readonly owner = (id: string) => this.knownOwner(id)?.name ?? '';
+  readonly owner = (id: string) => this.knownOwner(id)?.name ?? (this.ownersRead() ? '' : 'a staff member whose name isn’t read yet');
   /** The chosen families and people by name, when every name is known here; else the card gives only the count. */
   readonly chosenNames = computed(() => {
     const d = this.bundle()?.assessment.data;
@@ -744,6 +755,7 @@ export class LiveDamagePage {
     this.familiesRead.set(false);
     this.owners.set({});
     this.ownerChoices.set([]);
+    this.ownersRead.set(false);
     this.openKinds.set([]);
     this.existing.set(null);
     this.metadataCache.set({});
@@ -965,6 +977,7 @@ export class LiveDamagePage {
     this.set('person_ids', []);
     this.owners.set({});
     this.ownerChoices.set([]);
+    this.ownersRead.set(false);
     this.existing.set(null);
     this.families.set([]);
     this.familyCursor.set(null);
@@ -982,6 +995,9 @@ export class LiveDamagePage {
       barangay = this.barangayId();
     this.referenceBusy.set(true);
     this.referenceError.set('');
+    if (!more) this.ownersRead.set(false);
+    // Beside the families, not after them: when those can't be read, the people who follow up still have their names.
+    const names = more ? null : this.loadOwners(epoch, sequence, office, barangay);
     try {
       const page = await this.api.families(
         barangay,
@@ -993,10 +1009,10 @@ export class LiveDamagePage {
       this.families.set(more ? [...this.families(), ...page.items] : page.items);
       this.familyCursor.set(page.next_cursor);
       this.familiesRead.set(true);
-      if (!more) await this.loadOwners(epoch, sequence, office, barangay);
     } catch (e) {
       if (epoch === this.epoch && sequence === this.refs && !this.denied(e)) this.referenceError.set(damageError(e));
     } finally {
+      await names;
       if (epoch === this.epoch && sequence === this.refs) this.referenceBusy.set(false);
     }
     // Not waited for: the form can be used meanwhile.
@@ -1056,11 +1072,14 @@ export class LiveDamagePage {
       );
     };
     this.ownerChoices.set([]);
+    // No answer, or told to wait (429): neither says that somebody is no longer here.
+    const later = (e: unknown) => noAnswer(e) || (e instanceof ApiError && e.status === 429);
+    let lost = false;
     try {
       const { items } = await this.api.ownerList(office, barangay, this.controller?.signal);
       if (current()) put(items);
-    } catch {
-      /* looked up one by one below */
+    } catch (e) {
+      lost = later(e); /* looked up one by one below */
     }
     const needed = new Set([this.context()?.person_id ?? '', ...(this.draft()?.needs.map((n) => n.owner_person_id) ?? [])]);
     for (const id of needed) {
@@ -1068,10 +1087,11 @@ export class LiveDamagePage {
       try {
         const owner = await this.api.owner(id, office, barangay, this.controller?.signal);
         if (current()) put([owner]);
-      } catch {
-        /* not someone who can follow up here: left out of the list */
+      } catch (e) {
+        if (later(e)) lost = true; /* otherwise not someone who can follow up here: left out of the list */
       }
     }
+    if (current()) this.ownersRead.set(!lost);
   }
   private knownOwner(id: string): DamageOwner | undefined {
     return this.owners()[this.ownerKey(id)] ?? Object.values(this.owners()).find((o) => o.person_id === id);

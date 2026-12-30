@@ -161,7 +161,7 @@ export class DamageReport {
       // G-DATA-3: the office that hands it out first, then the person following up.
       who: [
         needOffice(x.description) && 'Handed out by the ' + needOffice(x.description)!.short,
-        (this.owner()(x.owner_person_id) || 'A staff member not in your list') + ' follows up',
+        (this.owner()(x.owner_person_id) || 'a staff member not in your list').replace(/^a /, 'A ') + ' follows up',
         x.proposed_resource_ref && 'Reference ' + x.proposed_resource_ref,
       ]
         .filter(Boolean)

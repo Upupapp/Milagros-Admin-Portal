@@ -151,6 +151,8 @@ export class LivePreparednessPage {
   readonly conflict = signal(false);
   readonly history = signal<PreparednessHistoryItem[]>([]);
   readonly historyError = signal('');
+  /** The history was read: before that "0 events" is a guess (30 Dec 2026). */
+  private readonly historyRead = signal(false);
   readonly historyCursor = signal<string | null>(null);
   /**
    * E2E 10 Dec 2026: a save's message, shown in the step whose button made it (validation, publication and withdrawal
@@ -247,7 +249,8 @@ export class LivePreparednessPage {
   /** One line under each step in the bar (owner, 13 Dec 2026), as the barangay page's Preparedness profile card shows them. */
   readonly stepVals = computed(() => {
     const b = this.bundle();
-    return b ? stepValues(b, this.history().length ? this.history().length + (this.historyCursor() ? '+' : '') : '0') : [];
+    const n = this.history().length;
+    return b ? stepValues(b, n ? n + (this.historyCursor() ? '+' : '') : this.historyRead() ? '0' : '') : [];
   });
   /** The barangay's own page, the one way back from its profile (owner, 13 Dec 2026). */
   readonly barangayLabel = computed(() => {
@@ -558,6 +561,7 @@ export class LivePreparednessPage {
     this.draft.set(null);
     this.latest.set(null);
     this.history.set([]);
+    this.historyRead.set(false);
     this.historyCursor.set(null);
     this.historyError.set('');
     this.cursor.set(null);
@@ -676,6 +680,7 @@ export class LivePreparednessPage {
       const h = await this.api.history(this.id()!);
       if (epoch === this.epoch) {
         this.history.set(h.items);
+        this.historyRead.set(true);
         this.historyCursor.set(h.next_cursor);
         this.historyError.set('');
       }

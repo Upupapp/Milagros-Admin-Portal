@@ -166,7 +166,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   COVERAGE_DUPLICATE_CANDIDATE: 'This assistance is already recorded. Correct the existing record instead of adding another.',
   COVERAGE_ENTRY_CHANGED: 'This record changed since you opened it. Reload it and make your correction again.',
   COVERAGE_EVAC_OFFICE_SCOPE: "You don't have access to the evacuation office of this record. Ask the Super Admin for access to it.",
-  COVERAGE_EVIDENCE_INTERVAL: "Check the dates: they must fall within the source's relief cycle and can't be in the future.",
+  COVERAGE_EVIDENCE_INTERVAL: "Check the dates: they must fall within the source's relief operation and can't be in the future.",
   COVERAGE_EXISTING_CLAIM: "This assistance is already counted from its relief record. Don't add it again by hand.",
   COVERAGE_FACT_OFFICE_SCOPE: "You don't have access to the office of a related record. Ask the Super Admin for access to it.",
   COVERAGE_FACT_SOURCE_CHANGED: 'A source record changed after it was matched. Match it again before the review.',
@@ -407,7 +407,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
     "The history of this request's assistance must be checked before this can continue. Ask the Super Admin to check it.",
   MAPPING_QUANTITY_RULE:
     "That quantity doesn't follow the program's published rules. Check the quantity the rules allow and enter it again.",
-  MAPPING_REFERENCE_REQUIRED: "Use the relief cycle and item from the program's published rules. Reload the page and choose again.",
+  MAPPING_REFERENCE_REQUIRED: "Use the relief operation and item from the program's published rules. Reload the page and choose again.",
   MDRRMO_ASSIGNMENT_REQUIRED: 'This needs an assignment to the MDRRMO, even for administrators. Ask the Super Admin to assign you.',
   MEDIA_DECODER_BUSY: 'The server is busy checking another video. Try again in a moment.',
   MEDIA_DECODER_UNAVAILABLE: "Videos can't be checked on the server right now. Try again later, or attach photos instead.",
@@ -558,7 +558,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   // Matrix S S7.11, S7.13 (25 Dec 2026): a move or a close while an allowance change is saved and not published.
   RELIEF_ALLOWANCE_DRAFT_PENDING:
     "A change to what families get is saved but not published. Open the program's allowance, publish the change or put it back, then try again.",
-  RELIEF_CYCLE_WINDOW: 'The relief cycle must close after it opens. Check the dates.',
+  RELIEF_CYCLE_WINDOW: 'The relief operation must close after it opens. Check the dates.',
   RELIEF_EXECUTION_NOT_AVAILABLE:
     'This relief action is paused on this server right now. Any draft you saved is kept. Ask the Super Admin.',
   RELIEF_EXPIRY_ALREADY_RECORDED: "This batch's expiry was already recorded, so it can't be changed. Refresh the batch to see it.",
@@ -587,13 +587,13 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   RELIEF_RECIPIENT_IMMUTABLE: "The family on a request can't be changed. Make a new request for the other family.",
   RELIEF_REFERENCE_EXISTS:
     'This warehouse was already saved with different details, or it changed since. Reload the page and check it before you save again.',
-  RELIEF_REFERENCE_IMMUTABLE: "The warehouse, item, relief cycle and source of a request can't be changed. Make a new request instead.",
-  RELIEF_REFERENCE_OFFICE: 'The warehouse, item and relief cycle must all belong to the same office. Choose ones from that office.',
-  RELIEF_REFERENCE_SCOPE: "Choose a warehouse in the family's own barangay, with an item and relief cycle from the same office.",
+  RELIEF_REFERENCE_IMMUTABLE: "The warehouse, item, relief operation and source of a request can't be changed. Make a new request instead.",
+  RELIEF_REFERENCE_OFFICE: 'The warehouse, item and relief operation must all belong to the same office. Choose ones from that office.',
+  RELIEF_REFERENCE_SCOPE: "Choose a warehouse in the family's own barangay, with an item and relief operation from the same office.",
   RELIEF_REVIEW_COMMAND_NOT_FOUND:
     'Your earlier review has no result yet. It may still have been recorded; reload the request before you try again.',
   RELIEF_REVIEW_REFERENCE_UNAVAILABLE:
-    'The warehouse, item or relief cycle on this request is no longer in use. Edit the request and choose current ones.',
+    'The warehouse, item or relief operation on this request is no longer in use. Edit the request and choose current ones.',
   RELIEF_REVIEW_VERSION_CONFLICT: 'Someone else changed this review. Reload it and check it before you try again.',
   // N3 (25 Dec 2026): "choose it again" never helped; the item has to be checked again first.
   RELIEF_SOURCE_NOT_CURRENT:

@@ -259,6 +259,11 @@ export function reasonText(code: string): string {
   return own[code] ?? sourceReason(code);
 }
 const reasons = (r: readonly string[]) => r.map(reasonText).join('; ');
+/** Nothing failed to be read here: something was never written down. So the note says that (30 Dec 2026). */
+const NOT_WRITTEN_DOWN: Record<string, string> = {
+  SOME_LOTS_UNKNOWN: 'Some batches have no opening count yet, so we can’t tell whether they are running low.',
+  SOME_CENTRES_UNKNOWN: 'Some centers have no approved readiness yet, so the real numbers may be higher.',
+};
 const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 
 /** The exact sentences of §2 for a block that shows no figures (or, for partial, the note beside them). */
@@ -272,6 +277,7 @@ export function blockSentence(state: BlockState, subject: string, src?: Source<u
     case 'unavailable':
       return subject + ' are not available: ' + (reasons(r) || 'the server could not read them') + '.';
     case 'partial':
+      if (r.length === 1 && NOT_WRITTEN_DOWN[r[0]]) return NOT_WRITTEN_DOWN[r[0]];
       return 'Some records couldn’t be read, so the real numbers may be higher' + (r.length ? ': ' + reasons(r) : '') + '.';
     case 'error':
       return (

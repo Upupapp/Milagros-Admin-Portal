@@ -129,6 +129,44 @@ describe('Barangay risk profiles (A1)', () => {
     expect(tools.querySelector('.tsort select')).not.toBeNull();
   });
 
+  it('30 Dec 2026: a list that could not be read shows the reason alone: no zeros, and no "No planning check is open."', async () => {
+    let down = true;
+    const list = async () => {
+      if (down) throw new Error('No answer in this test');
+      return page([row('Synthetic Ready')]);
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: access(person({ sakuna: prep })) },
+        { provide: RiskProfileApi, useValue: { list } },
+      ],
+    });
+    const f = TestBed.createComponent(RiskProfilesBoard);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const say = () => el.textContent!.replace(/\s+/g, ' ');
+    // While it reads, a figure is "…", not 0.
+    expect(Array.from(el.querySelectorAll('.cards app-kpi-card')).filter((c) => c.textContent!.includes('…'))).toHaveLength(4);
+    await until(
+      () => say().includes('Try again'),
+      () => f.detectChanges(),
+    );
+    expect(say()).not.toMatch(/\b0\b/);
+    expect(say()).not.toContain('No planning check is open');
+    expect(say()).not.toContain('None in the next 30 days');
+    expect(el.querySelector('.cards, .season, .rside, .ttools')).toBeNull();
+    down = false;
+    Array.from(el.querySelectorAll('button'))
+      .find((b) => b.textContent!.includes('Try again'))!
+      .click();
+    await until(
+      () => !!el.querySelector('.rside'),
+      () => f.detectChanges(),
+    );
+    expect(say()).toContain('1 of 1 validated');
+  });
+
   it('shows nothing but the access note without Barangay preparedness View', () => {
     TestBed.configureTestingModule({
       providers: [
@@ -293,6 +331,24 @@ describe('Barangay risk profile page (A2)', () => {
     sheet.remove();
     document.body.classList.remove('printing');
     print.mockRestore();
+  });
+
+  it('says in words that no incident was filed in the last 12 months, instead of twelve empty bars (30 Dec 2026)', async () => {
+    const months = (count: number) => ({
+      bucket: 'month' as const,
+      points: Array.from({ length: 12 }, (_, i) => ({
+        start: '2026-' + String(i + 1).padStart(2, '0') + '-01',
+        count: i === 5 ? count : 0,
+      })),
+    });
+    const who = person({ sakuna: { ...prep, subs: ['barangay-preparedness', 'incident-reports'] } });
+    const none = await open(who, row('Synthetic A', { incidents_12mo: 0 }), { trend: months(0) });
+    expect(none.textContent).toContain('None in the last 12 months.');
+    expect(none.querySelector('.cols')).toBeNull();
+    TestBed.resetTestingModule();
+    const one = await open(who, row('Synthetic A', { incidents_12mo: 1 }), { trend: months(1) });
+    expect(one.textContent).not.toContain('None in the last 12 months.');
+    expect(one.querySelectorAll('.cols .bar').length).toBe(12);
   });
 
   it('offers to continue a draft to a person who may edit it', async () => {

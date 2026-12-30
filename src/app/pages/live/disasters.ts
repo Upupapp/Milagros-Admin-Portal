@@ -309,6 +309,11 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
           @if (scheduleError()) { <p class="note bad" role="alert">{{ scheduleError() }}</p> }
           @if (!canSetSchedule()) { <p class="bnote">The MDRRMO head and the Super Admin set these.</p> }
         </section>
+      } @else if (scheduleUnread() && !error()) {
+        <section class="bcard rise" aria-labelledby="dz-sched-h">
+          <div class="bhead"><div><h2 id="dz-sched-h">SitRep schedule</h2><p class="bnote" role="status">The hours couldn’t be read just now.</p></div>
+            <button type="button" class="btn small" [disabled]="scheduleReading()" (click)="scheduleAgain()">Try again</button></div>
+        </section>
       }
     } @else {
       @if (item(); as it) {
@@ -511,18 +516,20 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
                 </dl>
                 @for (n of m.notes; track n) { <p class="bnote">{{ n }}</p> }
                 @if (evacTop().length) {
-                  <ul class="rows" aria-label="Fullest centers">@for (c of evacTop(); track c.id) {
+                  <ul class="rows evtop" aria-label="Fullest centers">@for (c of evacTop(); track c.id) {
                     <li><span class="bn">{{ c.name }}</span><span class="bv">{{ c.present ?? 'Not counted' }}@if (c.capacity !== null) { of {{ c.capacity }} }</span></li>
                   }</ul>
                 }
               } @else if (evacSay()) { <p class="bempty" role="status">{{ evacSay() }} @if (evacFailed()) { <button type="button" class="btn small" (click)="loadEvacuation()">Try again</button> }</p> }
               <!-- Live run H2.ADM.2 (25 Dec 2026): the center directory opens with Center profiles only. -->
-              @if (opens('centre-profiles')) { <a routerLink="/sakuna/evacuation-centres">See today’s counts in Evacuation centers</a> }
-              @if (opens('evacuee-monitoring')) { <a routerLink="/sakuna/evacuee-monitoring">Open Evacuee monitoring</a> }
-              @if (it.figures.evacuees_recorded; as ev) { @if (ev.families > 0 || ev.people > 0) {
-                <h2 class="sub">Evacuees on record</h2>
-                <p class="recorded"><a [routerLink]="[base, it.disaster.id, 'evacuee-lists']">{{ familiesText(ev.families) }} · {{ peopleText(ev.people) }}</a><span class="bnote"> on imported evacuee lists</span></p>
-              } }
+              <div class="evfoot">
+                @if (opens('centre-profiles')) { <a routerLink="/sakuna/evacuation-centres">See today’s counts in Evacuation centers</a> }
+                @if (opens('evacuee-monitoring')) { <a routerLink="/sakuna/evacuee-monitoring">Open Evacuee monitoring</a> }
+                @if (it.figures.evacuees_recorded; as ev) { @if (ev.families > 0 || ev.people > 0) {
+                  <div class="evrec"><h2 class="sub">Evacuees on record</h2>
+                  <p class="recorded"><a [routerLink]="[base, it.disaster.id, 'evacuee-lists']">{{ familiesText(ev.families) }} · {{ peopleText(ev.people) }}</a><span class="bnote"> on imported evacuee lists</span></p></div>
+                } }
+              </div>
             </section>
           }
         }
@@ -613,7 +620,11 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
     .advs .t { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); } .advs .s { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
     .advs .o { font-size: var(--fs-xs); color: var(--gold-800); }
     .evnums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-3); margin: var(--s-3) 0; }
-    .evnums div { display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-1); } .evnums dt { color: var(--slate); font-size: var(--fs-xs); }
+    /* 30 Dec 2026 (no dead space): each figure is a tile that uses its width, and the links stand side by side under them, with the imported lists at the end of their row. */
+    .evnums div { display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-1); padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--paper); } .evnums dt { color: var(--slate); font-size: var(--fs-xs); }
+    .evtop { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 0 var(--s-6); }
+    .evfoot { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-2) var(--s-5); padding-top: var(--s-3); border-top: 1px solid var(--line); font-size: var(--fs-sm); } .evfoot:empty { display: none; }
+    .evrec { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); margin-left: auto; } .evrec h2.sub { margin: 0; font-size: var(--fs-sm); }
     .evnums dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
     @media (max-width: 700px) { .evnums { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .recorded { margin: 0; font-size: var(--fs-sm); } .recorded a { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -677,6 +688,8 @@ export class Disasters {
 
   protected readonly id = signal<string | null>(null);
   protected readonly items = signal<DisasterItem[]>([]);
+  /** The list was read at least once. Before that "0 active disasters" is a guess (30 Dec 2026). */
+  private readonly listRead = signal(false);
   protected readonly item = signal<DisasterItem | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
@@ -831,6 +844,28 @@ export class Disasters {
     return h === 1 ? '1 hour' : `${h} hours`;
   }
   protected readonly schedule = signal<SitrepSchedule | null>(null);
+  /** The hours could not be read: said in their place (30 Dec 2026: the whole card was gone without a word). */
+  protected readonly scheduleUnread = signal(false);
+  protected readonly scheduleReading = signal(false);
+  private async readSchedule(): Promise<SitrepSchedule | null> {
+    const me = this.access.current();
+    if (!opensReports(me) && !canSetSitrepSchedule(me)) return null;
+    try {
+      const s = await this.api.schedule();
+      this.scheduleUnread.set(false);
+      return s;
+    } catch (e) {
+      // Not theirs to see, or a server without it: no card, as before.
+      this.scheduleUnread.set(!(e instanceof ApiError && (e.status === 403 || e.status === 404)));
+      return null;
+    }
+  }
+  protected async scheduleAgain() {
+    this.scheduleReading.set(true);
+    const s = await this.readSchedule();
+    this.scheduleReading.set(false);
+    if (s && !this.scheduleChanged()) this.showSchedule(s);
+  }
   protected readonly hoursDraft = signal<Record<'highest' | 'middle' | 'monitoring', number>>({ highest: 1, middle: 6, monitoring: 12 });
   protected readonly scheduleError = signal('');
   protected readonly scheduleChanged = computed(() => {
@@ -1146,7 +1181,9 @@ export class Disasters {
     return !this.current().length || this.current().some((i) => !!i.figures[block]);
   }
   protected readonly dashFigures = computed<BannerFigure[]>(() => [
-    { value: String(this.activeCount()), label: this.activeCount() === 1 ? 'active disaster' : 'active disasters', tone: 'danger' },
+    this.listRead()
+      ? { value: String(this.activeCount()), label: this.activeCount() === 1 ? 'active disaster' : 'active disasters', tone: 'danger' }
+      : this.fig(null, 'active disasters', true),
     this.fig(
       this.total((i) => i.figures.damage?.families),
       'families affected',
@@ -1957,13 +1994,10 @@ export class Disasters {
         this.ends.remember(it.disaster);
         if (epoch === this.epoch) this.showRead(it);
       } else {
-        const me = this.access.current();
-        const [r, sc] = await Promise.all([
-          this.api.list(),
-          opensReports(me) || canSetSitrepSchedule(me) ? this.api.schedule().catch(() => null) : Promise.resolve(null),
-        ]);
+        const [r, sc] = await Promise.all([this.api.list(), this.readSchedule()]);
         if (epoch === this.epoch) {
           this.items.set(r.items);
+          this.listRead.set(true);
           this.pinned.set(r.items.map((i) => i.disaster));
           // Hours being typed stay, with the version they were typed over: a colleague's change is said at the save.
           if (sc && !this.scheduleChanged()) this.showSchedule(sc);

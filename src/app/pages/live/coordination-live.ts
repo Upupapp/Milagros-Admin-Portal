@@ -274,6 +274,10 @@ export class LiveCoordinationPage {
     if (code === 'NO_ACCESS' || code === 'MISSING_ACTION') return 'Your access does not include it. Nothing was changed.';
     return (this.failText() || 'It could not be read just now.') + ' Nothing was changed.';
   });
+  /** 30 Dec 2026: no clear answer came, so the contact may well be there. */
+  readonly notHereUnread = computed(
+    () => !['OUT_OF_SCOPE', 'NOT_FOUND', 'NO_ACCESS', 'MISSING_ACTION', ...OUTSIDE].includes(this.failCode()),
+  );
   /**
    * Live Flow 4 (14 Dec 2026): when access is the reason, say what the person can see, so the card is not a dead end.
    * Its own line under the reason (15 Dec 2026), not run on after it.

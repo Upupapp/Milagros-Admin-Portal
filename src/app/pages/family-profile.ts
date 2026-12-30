@@ -119,6 +119,13 @@ const SHORT: Record<NeedDomain, string> = { medical: 'Medical', mobility: 'Mobil
     .checks li.on { color: var(--ink); }
     .dot { flex: none; width: var(--s-4); height: var(--s-4); border-radius: 50%; border: 2px solid var(--line); box-sizing: border-box; }
     .checks li.on .dot { border-color: var(--brand); background: var(--brand); }
+    /* 30 Dec 2026: under the page on a tablet the ring stands beside the checks, not above them with both sides empty. */
+    @container rail (min-width: 35rem) {
+      .ready { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s-5); }
+      .ready h2 { grid-column: 1 / -1; }
+      .checks { flex-flow: row wrap; gap: var(--s-2); }
+      .checks li { flex: 1 1 11rem; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); }
+    }
     @media (max-width: 1100px) {
       .fp { grid-template-columns: minmax(0, 1fr); }
     }

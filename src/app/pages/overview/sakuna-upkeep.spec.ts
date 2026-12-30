@@ -443,12 +443,18 @@ describe('FI-49 upkeep list', () => {
     expect(r.items()).not.toContain('Barangay Bacolod');
     expect(r.items()).toContain('Sample rice · batch L1');
     expect(r.el.textContent).toContain('Preparedness reviews due could not be read.');
+    // 30 Dec 2026: behind its name in the Show box it said "(0)", and the counts of all lists together were too low.
+    const choices = () => Array.from(r.el.querySelectorAll('option')).map((o) => o.textContent?.trim() ?? '');
+    expect(choices()).toContain('Preparedness reviews due (not read)');
+    expect(choices()[0]).toMatch(/^Everything \(\d+ so far\)$/);
     (Array.from(r.el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Try again') as HTMLButtonElement).click();
     await until(
       () => r.items().includes('Barangay Bacolod'),
       () => r.f.detectChanges(),
     );
     expect(r.el.textContent).not.toContain('could not be read');
+    expect(choices().some((c) => /^Preparedness reviews due \(\d+\)$/.test(c))).toBe(true);
+    expect(choices()[0]).toMatch(/^Everything \(\d+\)$/);
   });
 
   it('25 Dec 2026: a line that drops later leaves the centers with no team on the screen, and says since when', async () => {

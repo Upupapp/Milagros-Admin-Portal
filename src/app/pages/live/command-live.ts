@@ -770,6 +770,8 @@ export class LiveCommandPage {
    */
   readonly teamsLoading = computed(() => !this.bundle() || this.supportingLoading() || this.resourcesLoading());
   readonly supportingError = signal('');
+  /** The timeline's own read failed: a failed read of the teams or the handover is not the timeline's (30 Dec 2026). */
+  readonly historyLost = signal(false);
   private epoch = 0;
   private listSequence = 0;
   private resourceSequence = 0;
@@ -2276,9 +2278,20 @@ export class LiveCommandPage {
   }
   /** The queue's first page is still on its way. */
   private readonly unread = computed(() => this.busy() && !this.cases().length);
+  /** The queue's own last read failed, and what the page said about it; both go with the next good read. */
+  private readonly casesLost = signal(false);
+  private casesSaid = '';
+  /** The queue could not be read: it is not "0 open", and not "No open reports" (30 Dec 2026). */
+  readonly queueFailed = computed(() => !this.busy() && this.casesLost() && !this.cases().length);
+  private casesGood() {
+    this.casesLost.set(false);
+    if (this.casesSaid && this.error() === this.casesSaid) this.error.set('');
+    this.casesSaid = '';
+  }
   /** The queue's heading; no number is said while only the first part of a long list is in. */
   readonly queueNumbers = computed(() => {
     if (this.firstPart() || this.unread()) return 'Reading the list…';
+    if (this.queueFailed()) return 'Could not be read';
     const closed = this.closedCount();
     return this.filteredCases().length - this.closedShown() + ' open' + (closed ? ' · ' + closed + ' closed' : '');
   });
@@ -2852,6 +2865,7 @@ export class LiveCommandPage {
    * still in the list, or all of it when the list was loaded to the end; new cases past that show in their own block.
    */
   private applyFullRead(rows: CommandCase[]) {
+    this.casesGood();
     if (this.phased()) {
       // Sent back a step between two of its reads, a report is in neither: it stays until it is missing twice in a row.
       const found = new Set(rows.map((c) => c.id)),
@@ -3539,6 +3553,8 @@ export class LiveCommandPage {
     this.tail = null;
     this.tailTooLong.set(false);
     this.firstPart.set(false);
+    this.casesLost.set(false);
+    this.casesSaid = '';
     this.byPhase = false;
     this.missedOnce = new Set();
     this.forgetClosed();
@@ -3890,6 +3906,7 @@ export class LiveCommandPage {
         if (opening && noSuchRecord(e)) this.missing.set(true);
         else {
           this.handle(e);
+          this.casesLost.set(this.view === 'queue');
           this.notMine.set(opening && e instanceof ApiError && e.status === 403);
         }
       }
@@ -4072,6 +4089,7 @@ export class LiveCommandPage {
       if (epoch === this.epoch && sequence === this.listSequence) {
         this.cases.set(more ? [...this.cases(), ...r.items] : r.items);
         this.caseCursor.set(r.next_cursor);
+        this.casesGood();
         // A first page (load, filter change or Reload queue) is a fresh look: nothing is new, and the end is found again.
         if (!more) {
           this.seenCases = new Set(r.items.map((c) => c.id));
@@ -4097,7 +4115,12 @@ export class LiveCommandPage {
         this.hearHelp();
       }
     } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
+      if (epoch === this.epoch) {
+        const newest = sequence === this.listSequence;
+        this.handle(e);
+        this.casesSaid = this.error();
+        if (newest) this.casesLost.set(true);
+      }
     } finally {
       if (epoch === this.epoch && sequence === this.listSequence) this.busy.set(false);
     }
@@ -4344,6 +4367,7 @@ export class LiveCommandPage {
       epoch = this.epoch,
       version = this.bundle()?.incident.version;
     if (!id) return;
+    this.historyLost.set(false);
     try {
       const rows = more ? [...this.history()] : [];
       let cursor = more ? this.historyCursor() : null;
@@ -4362,7 +4386,10 @@ export class LiveCommandPage {
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
-        else this.supportingError.set('The timeline could not be read. ' + describeError(e));
+        else {
+          this.historyLost.set(true);
+          this.supportingError.set('The timeline could not be read. ' + describeError(e));
+        }
       }
     }
   }
@@ -6521,6 +6548,8 @@ export class LiveCommandPage {
    */
   readonly nextReview = signal<{ id: string; ref: string; count: number } | null>(null);
   readonly nextReviewChecked = signal(false);
+  /** 30 Dec 2026: the list could not be read, so the page must not say that nothing else is waiting. */
+  readonly nextReviewUnread = signal(false);
   async findNextReview() {
     const here = this.bundle()?.incident.id,
       epoch = this.epoch;
@@ -6529,8 +6558,11 @@ export class LiveCommandPage {
       if (epoch !== this.epoch) return;
       const others = r.items.filter((c) => c.id !== here).sort((a, b) => a.updated_at.localeCompare(b.updated_at));
       this.nextReview.set(others.length ? { id: others[0].id, ref: others[0].ref, count: others.length } : null);
+      this.nextReviewUnread.set(false);
     } catch {
+      if (epoch !== this.epoch) return;
       this.nextReview.set(null);
+      this.nextReviewUnread.set(true);
     } finally {
       if (epoch === this.epoch) this.nextReviewChecked.set(true);
     }
@@ -7778,6 +7810,7 @@ export class LiveCommandPage {
     const id = this.resource()?.id,
       epoch = this.epoch;
     if (!id) return;
+    this.supportingError.set('');
     try {
       // The server pages from the oldest, so the latest event (the incident a team is out on) is on the last page.
       const rows = more ? [...this.resourceHistory()] : [];

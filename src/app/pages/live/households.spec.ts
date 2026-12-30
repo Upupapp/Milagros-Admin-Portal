@@ -69,7 +69,8 @@ function setup(me: Person) {
   const api = {
     households: vi.fn().mockResolvedValue({ items: ROWS, total: 2, next_cursor: null }),
     household: vi.fn(async (id: string) => structuredClone(DETAILS[id])),
-    resident: vi.fn().mockRejectedValue(new Error('not needed')),
+    // Refused, not failed: a head who can't be read would add "Try again" to the panel.
+    resident: vi.fn().mockRejectedValue(new ApiError(403, 'FORBIDDEN', 'not needed')),
     addMember: vi.fn(),
   };
   TestBed.configureTestingModule({

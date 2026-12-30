@@ -378,6 +378,9 @@ export function lockMessage(kind: ReliefReferenceKind, lock: ReferenceLock) {
     ul.records.few li:first-child:nth-last-child(4),ul.records.few li:first-child:nth-last-child(4)~li{flex-basis:max(min(100%,20rem),calc(50% - var(--s-3)))}
     ul.records.few b{font-size:var(--fs-md);font-weight:600}ul.records.few li>.racts{flex-wrap:wrap}
     .few .rrows .big{font-size:var(--fs-xl);font-weight:600;font-variant-numeric:tabular-nums}.few .rrows small{display:block}
+    /* 30 Dec 2026: nothing in stock beside an item with a long list: the words stand in a box that fills the card. */
+    .few .none{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s-3);text-align:center;padding:var(--s-3);border-radius:var(--r-md);background:var(--paper)}
+    .few .none .rrows>div{display:flex;flex-direction:column;gap:var(--s-0);padding:0;border-top:0}
     @container (min-width: 38rem){.few .rrows{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:var(--s-2) var(--s-5)}.few .rrows>div{display:flex;flex-direction:column;gap:var(--s-0);padding:0;border-top:0}}
     .sub{display:flex;flex-direction:column;gap:var(--s-3);padding:var(--s-3);border-radius:var(--r-md);background:var(--paper);border:1px solid var(--line);container-type:inline-size}
     /* 19 Dec 2026: beside the stock list the form is narrow, so each field takes the whole width there: the Office names and
@@ -453,6 +456,7 @@ export class ReliefReferencesPanel {
   readonly listLabel: Record<ReliefReferenceKind, string> = { warehouse: 'Warehouses', item: 'Items', cycle: 'Operations' };
   /** On a list's own page the tray above names it, so the heading counts instead of repeating the name (STYLE.md, Name once). */
   countLine(kind: 'warehouse' | 'item') {
+    if (!this.context()) return kind === 'warehouse' ? 'Warehouses' : 'Items'; // not read yet: no "0 warehouses"
     const n = kind === 'warehouse' ? this.shownWarehouses().length : this.items().length,
       removed = kind === 'warehouse' && this.warehouseView() === 'removed' ? 'removed ' : '';
     return n + ' ' + removed + (kind === 'warehouse' ? (n === 1 ? 'warehouse' : 'warehouses') : n === 1 ? 'item' : 'items');

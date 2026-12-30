@@ -54,7 +54,7 @@ interface Line {
 const FIGURE_NOTES: Record<string, Line | null> = {
   incident_occurred_at: { title: 'Incidents', sub: 'counted from when the report came in, not from when it happened.' },
   arrival_server_time: { title: 'Arrival of a team', sub: 'the time staff typed in, so it can differ a little from the real one.' },
-  people_served: { title: 'Relief given', sub: 'counted by release and by family, not by person.' },
+  people_served: { title: 'Relief given', sub: 'counted by hand-out and by family, not by person.' },
   historical_capacity_series: null,
   legacy_occupancy_as_admissions: null,
 };
@@ -215,7 +215,7 @@ export function periodRange(v: string, today: string): { from: string; to: strin
               @for (t of totals(); track t.icon) { <div><span class="ico"><app-icon [name]="t.icon" [size]="18" /></span><p><b>{{ t.value }}</b><small>{{ t.label }}</small></p></div> }
             </div>
             <div class="col">
-              <div class="hd">Releases by<div class="two" role="group" aria-label="Releases by"><button type="button" [attr.aria-pressed]="by() === 'barangay'" (click)="by.set('barangay')">Barangay</button><button type="button" [attr.aria-pressed]="by() === 'item'" (click)="by.set('item')">Item</button></div></div>
+              <div class="hd">Handed out by<div class="two" role="group" aria-label="Handed out by"><button type="button" [attr.aria-pressed]="by() === 'barangay'" (click)="by.set('barangay')">Barangay</button><button type="button" [attr.aria-pressed]="by() === 'item'" (click)="by.set('item')">Item</button></div></div>
               <ul class="bars">
                 @for (r of releases(); track $index) { <li [class.off]="!r.share"><span>{{ r.name }}<b>{{ r.value }}</b></span><div><i [style.width.%]="r.share * 100"></i></div></li> }
               </ul>
@@ -224,7 +224,7 @@ export function periodRange(v: string, today: string): { from: string; to: strin
               <div class="hd">Newest @if (newest().length) { <button type="button" class="lk" (click)="pop.set('relief')">See all</button> }</div>
               <ul class="news">
                 @for (r of newest(); track $index) { <li><span class="ico"><app-icon name="box" [size]="16" /></span><p><b>{{ r.barangay }}</b>{{ r.item }} · {{ amount(r.quantity) }} {{ unit(r.unit, r.quantity) }}</p><time>{{ day(r.recorded_at) }}</time></li> }
-                @for (x of blanks(); track x) { <li class="none"><span class="ico"><app-icon name="box" [size]="16" /></span><p><b>{{ !relief() ? 'Not shown' : newest().length ? 'No other release' : ownRelief() ? 'No release yet from your warehouses' : 'No release yet' }}</b></p></li> }
+                @for (x of blanks(); track x) { <li class="none"><span class="ico"><app-icon name="box" [size]="16" /></span><p><b>{{ !relief() ? 'Not shown' : newest().length ? 'No other hand-out' : ownRelief() ? 'No hand-out yet from your warehouses' : 'No hand-out yet' }}</b></p></li> }
               </ul>
             </div>
           </div>
@@ -244,9 +244,9 @@ export function periodRange(v: string, today: string): { from: string; to: strin
     @if (pop() === 'relief') {
       @if (relief(); as d) {
         <app-report-pop heading="Relief given" [wide]="true" (closed)="pop.set('')">
-          <div class="sec"><h3>By barangay</h3><div class="tbl"><table><thead><tr><th scope="col">Barangay</th><th scope="col">Releases</th><th scope="col">Families</th><th scope="col">Items</th></tr></thead>
+          <div class="sec"><h3>By barangay</h3><div class="tbl"><table><thead><tr><th scope="col">Barangay</th><th scope="col">Hand-outs</th><th scope="col">Families</th><th scope="col">Items</th></tr></thead>
             <tbody>@for (b of d.by_barangay; track b.barangay_id) { <tr><th scope="row">{{ b.barangay }}</th><td>{{ n(b.releases) }}</td><td>{{ n(b.families) }}</td><td>@for (i of b.items; track $index) { <div>{{ i.item }}, {{ amount(i.quantity) }} {{ unit(i.unit, i.quantity) }}</div> }</td></tr> }</tbody></table></div></div>
-          <div class="sec"><h3>By item</h3><div class="tbl"><table><thead><tr><th scope="col">Item</th><th scope="col">Quantity</th><th scope="col">Releases</th><th scope="col">Families</th><th scope="col">Barangays</th></tr></thead>
+          <div class="sec"><h3>By item</h3><div class="tbl"><table><thead><tr><th scope="col">Item</th><th scope="col">Quantity</th><th scope="col">Hand-outs</th><th scope="col">Families</th><th scope="col">Barangays</th></tr></thead>
             <tbody>@for (i of d.by_item; track $index) { <tr><th scope="row">{{ i.item }}</th><td>{{ amount(i.quantity) }} {{ unit(i.unit, i.quantity) }}</td><td>{{ n(i.releases) }}</td><td>{{ n(i.families) }}</td><td>{{ n(i.barangays) }}</td></tr> }</tbody></table></div></div>
           <div class="sec"><h3>Newest</h3><div class="tbl"><table><thead><tr><th scope="col">Recorded</th><th scope="col">Barangay</th><th scope="col">Item</th><th scope="col">Quantity</th><th scope="col">Warehouse</th></tr></thead>
             <tbody>@for (r of d.newest; track $index) { <tr><td>{{ when(r.recorded_at) }}</td><th scope="row">{{ r.barangay }}</th><td>{{ r.item }}</td><td>{{ amount(r.quantity) }} {{ unit(r.unit, r.quantity) }}</td><td>{{ r.warehouse }}</td></tr> }</tbody></table></div></div>
@@ -543,7 +543,7 @@ export class ReportsBoard {
   protected readonly totals = computed(() => {
     const t = this.relief()?.totals;
     return [
-      { icon: 'box', value: show(t?.releases), label: t?.releases === 1 ? 'release' : 'releases' },
+      { icon: 'box', value: show(t?.releases), label: t?.releases === 1 ? 'hand-out' : 'hand-outs' },
       { icon: 'users', value: show(t?.families), label: t?.families === 1 ? 'family' : 'families' },
       { icon: 'home', value: show(t?.barangays), label: t?.barangays === 1 ? 'barangay' : 'barangays' },
     ];
@@ -574,14 +574,14 @@ export class ReportsBoard {
     const l = d.left_out,
       alone = d.totals.releases_without_family,
       parts = [
-        l.no_barangay_recorded ? plural(l.no_barangay_recorded, 'release has', 'releases have') + ' no barangay recorded' : '',
+        l.no_barangay_recorded ? plural(l.no_barangay_recorded, 'hand-out has', 'hand-outs have') + ' no barangay recorded' : '',
         l.outside_your_barangays
-          ? plural(l.outside_your_barangays, 'release went', 'releases went') + ' to barangays outside your access'
+          ? plural(l.outside_your_barangays, 'hand-out went', 'hand-outs went') + ' to barangays outside your access'
           : '',
       ].filter(Boolean);
     return [
       parts.length ? 'Not in these figures: ' + parts.join('; ') + '.' : '',
-      alone ? plural(alone, 'release has', 'releases have') + ' no family recorded.' : '',
+      alone ? plural(alone, 'hand-out has', 'hand-outs have') + ' no family recorded.' : '',
     ]
       .filter(Boolean)
       .join(' ');
@@ -911,12 +911,12 @@ export class ReportsBoard {
         title: 'Relief given',
         lines: [
           rel
-            ? plural(rel.totals.releases, 'release', 'releases') + ' · ' + plural(rel.totals.families, 'family', 'families') + ' reached'
+            ? plural(rel.totals.releases, 'hand-out', 'hand-outs') + ' · ' + plural(rel.totals.families, 'family', 'families') + ' reached'
             : this.reliefSay() || 'Not shown.',
           rel && this.ownRelief() ? OWN_NOTE_PRINTED : '',
           this.leftOut(),
         ],
-        heads: ['Barangay', 'Releases', 'Families'],
+        heads: ['Barangay', 'Hand-outs', 'Families'],
         rows: (rel?.by_barangay ?? []).map((b) => [b.barangay, num(b.releases), num(b.families)]),
         empty: rel ? this.noneReleased() : 'Not shown.',
       },
@@ -947,7 +947,7 @@ export class ReportsBoard {
     return 'Every barangay' + (all ? '' : ' in the access of ' + PRINTER);
   }
   private noneReleased() {
-    return this.ownRelief() ? 'No relief was released from your warehouses in this period.' : 'No relief was released in this period.';
+    return this.ownRelief() ? 'No relief was handed out from your warehouses in this period.' : 'No relief was handed out in this period.';
   }
 
   /** The relief figures on screen, on A4: by barangay and item, then the totals. Nothing is sent or stored. */
@@ -960,14 +960,14 @@ export class ReportsBoard {
         rangeText(d.range.from, d.range.to),
         this.disasterLine(),
         this.placeLine(),
-        plural(d.totals.releases, 'release', 'releases') + ' · ' + plural(d.totals.families, 'family', 'families') + ' reached',
+        plural(d.totals.releases, 'hand-out', 'hand-outs') + ' · ' + plural(d.totals.families, 'family', 'families') + ' reached',
         // 26 Dec 2026: figures stay when they can't be read again, and the foot gives only the time of printing.
         'These figures are as of ' + dayTime(this.times().relief ?? Date.now()) + '.',
         this.ownRelief() ? OWN_NOTE_PRINTED : '',
         STOCK_NOTE,
         printed(this.leftOut()),
       ],
-      heads: ['Barangay', 'Item', 'Quantity', 'Releases', 'Families'],
+      heads: ['Barangay', 'Item', 'Quantity', 'Hand-outs', 'Families'],
       rows: d.by_barangay.flatMap((b): (string | number)[][] => [
         ...b.items.map((i) => [b.barangay, i.item, stockAmount(i.quantity) + ' ' + stockUnit(i.unit, i.quantity), i.releases, '']),
         [b.barangay, 'All items', '', b.releases, b.families],

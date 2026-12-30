@@ -296,6 +296,8 @@ export class LiveAlertsPage {
   private historyTurn = 0;
   /** No answer came to that reading (a dropped connection, a busy server), so who wrote it is still not known. */
   private readonly historyDropped = signal(false);
+  /** The history's own read failed: a failed read of the deliveries or the tasks is not the history's (30 Dec 2026). */
+  private readonly historyLost = signal(false);
   readonly withheld = signal(false);
   readonly tasks = signal<AlertTask[]>([]);
   readonly taskCursor = signal<string | null>(null);
@@ -332,6 +334,14 @@ export class LiveAlertsPage {
   /** E2E (10 Dec 2026): the advisories that can replace this one (published, in effect, same office), for a picker. */
   readonly replacements = signal<CanonicalAlert[]>([]);
   readonly replacementError = signal('');
+  /** 30 Dec 2026: "none is in effect" and "none is set up yet" only once the lists were really read. */
+  readonly replacementsReading = signal(false);
+  readonly communitiesRead = signal(false);
+  /** The last read of the lists of residents failed; while the first one is out the form says that it is reading. */
+  readonly communitiesLost = signal(false);
+  private communitiesSaid = '';
+  /** Why the list has no rows, set by its own read only: failed, or refused (the line above says that). */
+  readonly listLost = signal<'' | 'failed' | 'refused'>('');
   readonly completionSource = signal('');
   readonly now = signal(Date.now());
   /**
@@ -914,6 +924,9 @@ export class LiveAlertsPage {
     this.rows.set([]);
     this.cursor.set(null);
     this.communities.set([]);
+    this.communitiesRead.set(false);
+    this.communitiesLost.set(false);
+    this.listLost.set('');
     this.communityCursor.set(null);
     this.bundle.set(null);
     this.lastRead = null;
@@ -948,6 +961,7 @@ export class LiveAlertsPage {
     this.staleMembers.set({});
     this.ask.set(null);
     this.replacements.set([]);
+    this.replacementsReading.set(false);
     this.older.set([]);
     this.allUp.set(false);
     this.allHistory.set(false);
@@ -959,6 +973,9 @@ export class LiveAlertsPage {
     this.justPublished.set(false);
     this.madeFollowup.set(false);
     this.centres.set([]);
+    this.centresReading.set(false);
+    this.centresLost.set(false);
+    this.centresAgain.set(false);
     this.error.set('');
     this.missing.set('');
     this.notice.set('');
@@ -991,6 +1008,7 @@ export class LiveAlertsPage {
       const typing = this.view === 'compose' && e.status !== 401 && this.typed.dirty(),
         saved = this.currentId();
       this.clear();
+      this.listLost.set('refused');
       if (typing && this.canView()) {
         this.error.set(describeError(e, labels) + ' What you typed is still here.');
         // A draft first saved on this page has no id in its link: without it, Save would make a second advisory.
@@ -1070,6 +1088,7 @@ export class LiveAlertsPage {
     const epoch = this.epoch,
       id = this.id() || at;
     this.busy.set(true);
+    this.listLost.set('');
     try {
       const ctx = await this.api.context(this.controller?.signal);
       if (epoch !== this.epoch) return;
@@ -1083,6 +1102,7 @@ export class LiveAlertsPage {
         const b = await this.api.get(id, this.controller?.signal);
         if (epoch !== this.epoch) return;
         this.apply(b);
+        void this.nameCommunities(b.advisory.content.community_ids);
         await this.supporting();
         if (epoch !== this.epoch) return;
         if (this.view === 'review') await this.readReplacing(false);
@@ -1144,10 +1164,16 @@ export class LiveAlertsPage {
         void this.loadCentres();
       }
     } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
+      if (epoch === this.epoch) {
+        this.handle(e);
+        this.listNotRead();
+      }
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+  }
+  private listNotRead() {
+    if (!this.listLost()) this.listLost.set('failed');
   }
   /**
    * FI-35 (24 Dec 2026): the evacuation centers residents can go to, from the list the app shows them
@@ -1155,11 +1181,26 @@ export class LiveAlertsPage {
    * Evacuation centres; anyone else simply sees no picker.
    */
   readonly centres = signal<{ id: string; name: string; barangay: string; status: string; left: number | null }[]>([]);
-  private async loadCentres() {
+  /** 30 Dec 2026: "No center is open here yet" is said only once they were read; one that could not be read may be open. */
+  readonly centresReading = signal(false);
+  readonly centresLost = signal(false);
+  /** Someone pressed Try again: from then on the line stays and says what came of it, also when no center is open. */
+  readonly centresAgain = signal(false);
+  async loadCentres() {
     const me = this.access.current();
     if (!canOpenSub(me, 'sakuna', 'evacuation-centres') || !can(me, 'sakuna', 'Evacuation centres', 'View')) return;
     const epoch = this.epoch;
-    void this.loadManagedCentres(epoch);
+    this.centresReading.set(true);
+    this.centresLost.set(false);
+    await Promise.all([this.loadManagedCentres(epoch), this.loadListedCentres(epoch)]);
+    if (epoch === this.epoch) this.centresReading.set(false);
+  }
+  /** What to do can still be typed by hand. A center this person may not see is not a failed read. */
+  private centreUnread(e: unknown, epoch: number): null {
+    if (epoch === this.epoch && !(e instanceof ApiError && [401, 403, 404].includes(e.status))) this.centresLost.set(true);
+    return null;
+  }
+  private async loadListedCentres(epoch: number) {
     try {
       const r = await this.content.list('/staff/evacuation-centres');
       if (epoch !== this.epoch) return;
@@ -1177,8 +1218,8 @@ export class LiveAlertsPage {
           };
         }),
       );
-    } catch {
-      // No picker: What to do is still typed by hand.
+    } catch (e) {
+      this.centreUnread(e, epoch);
     }
   }
   private addCentres(more: { id: string; name: string; barangay: string; status: string; left: number | null }[]) {
@@ -1215,15 +1256,15 @@ export class LiveAlertsPage {
       for (let i = 0; i < open.length; i += 6) {
         const read = await Promise.all(
           open.slice(i, i + 6).map(async (c) => {
-            const desk = await readiness.get(c.id).then(deskOf, () => null);
+            const desk = await readiness.get(c.id).then(deskOf, (e) => this.centreUnread(e, epoch));
             return desk?.open ? [{ ...c, status: 'Open', left: desk.free }] : [];
           }),
         );
         if (epoch !== this.epoch) return;
         this.addCentres(read.flat());
       }
-    } catch {
-      // Not offered: What to do is still typed by hand.
+    } catch (e) {
+      this.centreUnread(e, epoch);
     }
   }
   /**
@@ -1311,21 +1352,48 @@ export class LiveAlertsPage {
       community_ids: d.community_ids.length ? d.community_ids : ids,
     }));
   }
+  /** The names of an advisory's lists of residents: they may stand on a later page of the directory (30 Dec 2026). */
+  private async nameCommunities(ids: string[]) {
+    const epoch = this.epoch,
+      known = (id: string) => this.communities().some((c) => c.id === id);
+    for (let i = 0; i < 20 && this.communityCursor() && !ids.every(known); i++) {
+      const before = this.communityCursor();
+      await this.loadCommunities(true);
+      if (epoch !== this.epoch || this.communityCursor() === before) return;
+    }
+  }
   async loadCommunities(more = false) {
     const epoch = this.epoch;
+    if (this.communitiesSaid && this.error() === this.communitiesSaid) this.error.set('');
+    this.communitiesSaid = '';
+    this.communitiesLost.set(false);
     try {
       const r = await this.api.communities(more ? (this.communityCursor() ?? undefined) : undefined, this.controller?.signal);
       if (epoch === this.epoch) {
-        this.communities.set(more ? [...this.communities(), ...r.items] : r.items);
+        // Two reads of the same page (Load more, and the names of an advisory's lists) never show a list twice.
+        const have = new Set(this.communities().map((c) => c.id));
+        this.communities.set(more ? [...this.communities(), ...r.items.filter((c) => !have.has(c.id))] : r.items);
+        this.communitiesRead.set(true);
         this.communityCursor.set(r.next_cursor);
       }
     } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
+      if (epoch === this.epoch) {
+        this.handle(e);
+        // Refused: the page was cleared (a new epoch), its own line says why, and there is nothing to read again.
+        if (epoch !== this.epoch) return this.communitiesRead.set(true);
+        this.communitiesLost.set(true);
+        this.communitiesSaid = this.error();
+      }
     }
   }
+  /** What the page says about a list that could not be read; it goes with the next good one. */
+  private listSaid = '';
   async loadList(more = false) {
     const epoch = this.epoch,
       sequence = ++this.listSequence;
+    if (this.listSaid && this.error() === this.listSaid) this.error.set('');
+    this.listSaid = '';
+    this.listLost.set('');
     this.busy.set(true);
     try {
       const r = await this.api.list(
@@ -1340,12 +1408,24 @@ export class LiveAlertsPage {
       if (epoch === this.epoch && sequence === this.listSequence) {
         this.rows.set(more ? [...this.rows(), ...r.items] : r.items);
         this.cursor.set(r.next_cursor);
+        this.listLost.set('');
       }
     } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
+      if (epoch === this.epoch) {
+        const newest = sequence === this.listSequence;
+        this.handle(e);
+        this.listSaid = this.error();
+        if (newest) this.listNotRead();
+      }
     } finally {
       if (epoch === this.epoch && sequence === this.listSequence) this.busy.set(false);
     }
+  }
+  /** "Try again" under the list: when the page's own start could not be read either, all of it is read again. */
+  readListAgain() {
+    if (this.context()) return this.loadList();
+    this.error.set('');
+    return this.load();
   }
   /** DR-57: the ready-made drafts, grouped by hazard, and the one this draft started from. */
   protected readonly draftGroups = advisoryDraftGroups();
@@ -2109,6 +2189,12 @@ export class LiveAlertsPage {
       this.historyDone() !== this.versionKey(b)
     );
   });
+  /** 30 Dec 2026: "Nothing recorded yet" only once the history was really read. */
+  readonly historySaid = computed(() => {
+    const b = this.bundle();
+    if (this.historyDropped() || this.historyLost()) return 'It couldn’t be read just now.';
+    return !!b && this.historyDone() === this.versionKey(b) ? 'Nothing recorded yet.' : 'Reading…';
+  });
   /** Round 3 check of D5 (25 Dec 2026): one dropped request must not open Approve to the writer. Try again reads it once more. */
   readonly writerUnread = computed(() => this.writerUnknown() && this.historyDropped());
   private versionKey(b: AlertBundle) {
@@ -2372,6 +2458,7 @@ export class LiveAlertsPage {
       epoch = this.epoch;
     if (!b || !this.permission('Publish') || this.isEnded(b.advisory.state)) return;
     this.replacementError.set('');
+    this.replacementsReading.set(true);
     try {
       // Every published one is read: the list starts with the oldest, and the one that replaces this is the newest.
       const all = await everyAdvisory(this.api, { state: 'Published', office_id: b.advisory.office_id }, this.controller?.signal);
@@ -2395,6 +2482,8 @@ export class LiveAlertsPage {
       if (this.replacement() && !this.replacements().some((x) => x.id === this.replacement())) this.replacement.set('');
     } catch (e) {
       if (epoch === this.epoch) this.replacementError.set(describeError(e));
+    } finally {
+      if (epoch === this.epoch) this.replacementsReading.set(false);
     }
   }
   /**
@@ -2812,6 +2901,7 @@ export class LiveAlertsPage {
     const turn = ++this.historyTurn;
     if (!more) this.historyDone.set('');
     this.historyDropped.set(false);
+    this.historyLost.set(false);
     let rows = more ? this.history() : [],
       cursor = more ? this.historyCursor() : null,
       dropped = false,
@@ -2836,6 +2926,7 @@ export class LiveAlertsPage {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403, 404].includes(e.status)) this.handle(e);
         else if (turn === this.historyTurn) {
+          this.historyLost.set(true);
           this.supportingError.set(describeError(e));
           dropped = noAnswer(e);
         }
@@ -2862,10 +2953,13 @@ export class LiveAlertsPage {
       }
     }
   }
+  /** The delivery log could not be read, which is not "No sends yet". */
+  readonly deliveriesLost = signal(false);
   async loadDeliveries(more = false) {
     const b = this.bundle(),
       epoch = this.epoch;
     if (!b || !this.permission('Send advisory')) return;
+    this.deliveriesLost.set(false);
     try {
       const r = await this.api.deliveries(b.advisory.id, more ? (this.deliveryCursor() ?? undefined) : undefined, this.controller?.signal);
       if (epoch === this.epoch && this.bundle()?.advisory.version === b.advisory.version) {
@@ -2875,7 +2969,10 @@ export class LiveAlertsPage {
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403, 404].includes(e.status)) this.handle(e);
-        else this.supportingError.set(describeError(e));
+        else {
+          this.deliveriesLost.set(true);
+          this.supportingError.set(describeError(e));
+        }
       }
     }
   }
@@ -2960,6 +3057,6 @@ export class LiveAlertsPage {
     return this.barangaysOf(b.advisory.content.community_ids) || 'the same barangays';
   }
   communityName(id: string) {
-    return this.communities().find((c) => c.id === id)?.name ?? 'Community ' + id + ' (load more to see the name)';
+    return this.communities().find((c) => c.id === id)?.name ?? 'A list of residents (its name isn’t read yet)';
   }
 }

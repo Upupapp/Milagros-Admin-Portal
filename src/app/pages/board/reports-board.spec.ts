@@ -123,7 +123,7 @@ describe('Reports & executive: Overview (API mode)', () => {
     const t = await open();
     await t.settle(() => words(t.card('rb-r')).includes('Bacolod Sample food pack'));
     const relief = t.card('rb-r');
-    expect(Array.from(relief.querySelectorAll('.nums p')).map(words)).toEqual(['4 releases', '3 families', '2 barangays']);
+    expect(Array.from(relief.querySelectorAll('.nums p')).map(words)).toEqual(['4 hand-outs', '3 families', '2 barangays']);
     expect(Array.from(relief.querySelectorAll('.bars li')).slice(0, 2).map(words)).toEqual(['Tawad 3', 'Bacolod 1']);
     expect(words(relief.querySelector('.news'))).toContain('Sample food pack · 1 pack');
     expect(relief.querySelector('table')).toBeNull();
@@ -137,7 +137,7 @@ describe('Reports & executive: Overview (API mode)', () => {
     button(t.main(), 'Details')!.click();
     await t.settle(() => !!t.main().querySelector('app-report-pop'));
     const details = words(t.main().querySelector('app-report-pop'));
-    expect(details).toContain('Not in these figures: 1 release has no barangay recorded.');
+    expect(details).toContain('Not in these figures: 1 hand-out has no barangay recorded.');
     expect(details).toContain(STOCK_NOTE);
     expect(details).not.toContain('test data');
     // The last 90 days, every barangay in the person's access.
@@ -169,7 +169,7 @@ describe('Reports & executive: Overview (API mode)', () => {
     await t.settle(() => !!t.main().querySelector('app-report-pop'));
     const details = words(t.main().querySelector('app-report-pop'));
     expect(details).toContain('How to read these figures');
-    expect(details).toContain('Relief given: counted by release and by family, not by person.');
+    expect(details).toContain('Relief given: counted by hand-out and by family, not by person.');
     expect(details).toContain('A sentence a later server sends.');
     expect(details).not.toMatch(/capacity series|legacy|as admissions|sample centers|later metric|not summed/i);
   });
@@ -340,14 +340,14 @@ describe('Reports & executive: Overview (API mode)', () => {
         return c.path === '/staff/sakuna-analytics/summary' ? { status: 200, body: { stock } } : undefined;
       }, true);
       const t = await open(() => ({ status: 200, body: nothing }));
-      await t.settle(() => words(t.card('rb-r')).includes('No release yet') && button(t.main(), 'Print all')?.disabled === false);
+      await t.settle(() => words(t.card('rb-r')).includes('No hand-out yet') && button(t.main(), 'Print all')?.disabled === false);
       return t;
     };
     const parts = () => Array.from(sheet()!.querySelectorAll('.ps-section')).map((p) => p.textContent!);
 
     it('staff read whose they are, on the cards, in Details and on both sheets', async () => {
       const t = await openAs(false);
-      expect(words(t.card('rb-r'))).toContain('No release yet from your warehouses');
+      expect(words(t.card('rb-r'))).toContain('No hand-out yet from your warehouses');
       expect(words(t.card('rb-r'))).toContain(OWN);
       expect(words(t.card('rb-s'))).toContain('No stock yet in your warehouses');
       button(t.main(), 'Details')!.click();
@@ -360,12 +360,12 @@ describe('Reports & executive: Overview (API mode)', () => {
       expect(low).toContain(PRINTED);
       expect(low).toContain('No stock yet in those warehouses.');
       expect(given).toContain(PRINTED);
-      expect(given).toContain('No relief was released from those warehouses in this period.');
+      expect(given).toContain('No relief was handed out from those warehouses in this period.');
       expect(sheet()!.textContent).not.toMatch(/\byour?\b/i);
       button(t.card('rb-r'), 'Print')!.click();
       expect(sheet()!.querySelector('h1')!.textContent).toBe('Relief distribution');
       expect(sheet()!.textContent).toContain(PRINTED);
-      expect(sheet()!.textContent).toContain('No relief was released from those warehouses in this period.');
+      expect(sheet()!.textContent).toContain('No relief was handed out from those warehouses in this period.');
       expect(sheet()!.textContent).not.toMatch(/\byour?\b/i);
     });
 
@@ -375,7 +375,7 @@ describe('Reports & executive: Overview (API mode)', () => {
       expect(words(t.main())).not.toContain(OWN);
       expect(words(t.card('rb-s'))).toContain('No stock yet');
       button(t.main(), 'Print all')!.click();
-      expect(parts()[5]).toContain('No relief was released in this period.');
+      expect(parts()[5]).toContain('No relief was handed out in this period.');
       expect(sheet()!.textContent).not.toContain(PRINTED);
     });
   });
@@ -490,7 +490,7 @@ describe('Reports & executive: Overview (API mode)', () => {
       );
       const first = () => words(t.card('rb-r').querySelector('.nums p'));
       const again = () => t.main().querySelector<HTMLButtonElement>('[aria-label="Refresh the figures"]');
-      await t.settle(() => first() === '4 releases' && again()?.disabled === false);
+      await t.settle(() => first() === '4 hand-outs' && again()?.disabled === false);
       /** The next answers wait for this, then fail. */
       const hold = () => {
         let answer!: () => void;
@@ -506,17 +506,17 @@ describe('Reports & executive: Overview (API mode)', () => {
       expect(words(t.main())).toMatch(/As of \d{1,2}:\d\d [AP]M/);
       t.server.releases = 9;
       t.again()!.click();
-      await t.settle(() => t.first() === '9 releases');
+      await t.settle(() => t.first() === '9 hand-outs');
       t.server.down = true;
       t.again()!.click();
       await t.settle(() => !!button(t.main(), 'Try again'));
-      expect(t.first()).toBe('9 releases');
+      expect(t.first()).toBe('9 hand-outs');
       expect(words(t.main().querySelector('.say.bad'))).toMatch(/What you see is from .+ [AP]M\. Try again$/);
       expect(words(t.main())).not.toMatch(/Loading…|Printing waits/);
       t.server.down = false;
       t.server.releases = 10;
       button(t.main(), 'Try again')!.click();
-      await t.settle(() => t.first() === '10 releases');
+      await t.settle(() => t.first() === '10 hand-outs');
       expect(button(t.main(), 'Try again')).toBeUndefined();
     });
 
@@ -544,10 +544,10 @@ describe('Reports & executive: Overview (API mode)', () => {
         vi.setSystemTime(new Date('2026-12-25T16:01:00Z'));
         TestBed.inject(Clock).tick();
         await t.settle(() => asked.at(-1)!.includes('to=2026-12-26'));
-        expect(t.first()).toBe('4 releases');
+        expect(t.first()).toBe('4 hand-outs');
         answer();
         await t.settle(() => !!button(t.main(), 'Try again'));
-        expect(t.first()).toBe('4 releases');
+        expect(t.first()).toBe('4 hand-outs');
         expect(words(t.main())).toContain('What you see is from 25 Dec, 11:50 PM.');
         expect(words(t.main())).toContain('As of 25 Dec, 11:50 PM');
         // The foot of the sheet gives the time of printing only, so the sheet says from when its figures are.

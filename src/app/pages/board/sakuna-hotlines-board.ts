@@ -79,7 +79,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
   template: `
     <app-page-frame [tab]="tab" active="hotlines" title="Hotlines" [board]="true" [live]="true" icon="phone" [desc]="desc">
       @if (canAdd()) { <a inBanner class="btn light" [routerLink]="contactLink('new')"><app-icon name="plus" [size]="16" />Add contact</a> }
-      @if (!loading() && !error() && !publicLoading()) { <button inBanner type="button" class="btn light" (click)="print()"><app-icon name="doc" [size]="16" />Print list</button> }
+      @if (!loading() && !error() && !publicLoading() && !contactsUnread()) { <button inBanner type="button" class="btn light" (click)="print()"><app-icon name="doc" [size]="16" />Print list</button> }
     </app-page-frame>
     <!-- Test matrix E6.1 (FI-55): the list narrowed to the contacts marked for a disaster, as in the Coordination directory. -->
     <div class="viewrow">
@@ -111,15 +111,25 @@ const CONTACT = '/sakuna/hotlines/verify/';
               <p class="num">{{ n.number }}</p>
             </div>
           </article>
+        } @else if (nationalUnread()) {
+          <article class="hcard fixed">
+            <span class="move"><span class="pos">1</span></span>
+            <span class="ico" aria-hidden="true"><app-icon name="alert" [size]="20" /></span>
+            <div class="body">
+              <h3><span>National emergency number</span></h3>
+              <p class="bnote" role="status">{{ nationalReading() ? 'Reading it again…' : 'It couldn’t be read just now. The app still has its own 911 button.' }}@if (!nationalReading() && !contactsUnread()) { {{ ' ' }}<button type="button" class="btn small" (click)="load()">Try again</button> }</p>
+            </div>
+          </article>
         }
         @if (publicOnly()) {
           <!-- Without the Coordination directory sub function the staff list is refused (403). Show the same public
                list residents read instead of an error, read-only. -->
           <p class="note" role="status">You are seeing the contacts residents see in the app. {{ noScope() ? 'Editing, verifying and the order need a contacts area, which a Super Admin sets on your page in Access control › Admin users.' : 'The MDRRMO changes them, so tell them if a number is wrong.' }}</p>
-          @if (!publicLoading() && !publicList().length) { <p class="bnote">No contact is live in the app right now.</p> }
+          @if (contactsUnread()) { <p class="bnote" role="status">The contacts couldn’t be read just now. <button type="button" class="btn small" (click)="load()">Try again</button></p> }
+          @else if (!publicLoading() && !publicList().length) { <p class="bnote">No contact is live in the app right now.</p> }
           @for (p of publicList(); track p.id; let i = $index) {
             <article class="hcard">
-              <div class="move"><span class="pos">{{ i + (national() ? 2 : 1) }}</span></div>
+              <div class="move"><span class="pos">{{ i + firstNo() }}</span></div>
               <span class="ico" aria-hidden="true"><app-icon name="phone" [size]="20" /></span>
               <div class="body">
                 <h3><span>{{ p.name }}</span><ng-container [ngTemplateOutlet]="about" [ngTemplateOutletContext]="{ name: p.name, office: p.organization, source: p.public_source_label }" /><span class="tag tone-slate">{{ groupLabel(p.group) }}</span><span class="tag tone-green">Live in the app</span></h3>
@@ -139,7 +149,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
               @if (canMove()) {
                 <button type="button" class="arrow" [disabled]="busy() || first" (click)="move(i, -1)" [attr.aria-label]="'Move ' + c.state.data.name + ' up'"><app-icon name="down" [size]="14" class="up" /></button>
               }
-              <span class="pos">{{ items().indexOf(c) + (national() ? 2 : 1) }}</span>
+              <span class="pos">{{ items().indexOf(c) + firstNo() }}</span>
               @if (canMove()) {
                 <button type="button" class="arrow" [disabled]="busy() || last" (click)="move(i, 1)" [attr.aria-label]="'Move ' + c.state.data.name + ' down'"><app-icon name="down" [size]="14" /></button>
               }
@@ -347,6 +357,13 @@ export class SakunaHotlinesBoard {
   protected readonly askingWhy = signal('');
   /** The protected national 911 from the public hotlines (GET /hotlines, kind emergency, number 911). */
   protected readonly national = signal<{ name: string; number: string } | null>(null);
+  /** 30 Dec 2026: when it could not be read its line stood missing without a word, as if the app had no 911. */
+  protected readonly nationalUnread = signal(false);
+  protected readonly nationalReading = signal(false);
+  /** Someone who sees only the residents' list, while that could not be read: its line has the one "Try again". */
+  protected readonly contactsUnread = computed(() => this.publicOnly() && !this.publicLoading() && !this.publicAvailable());
+  /** The number of the first contact under it. */
+  protected readonly firstNo = computed(() => (this.national() || this.nationalUnread() ? 2 : 1));
   protected readonly reason = signal('');
   private epoch = 0;
   /** True when the staff list is refused (no Coordination directory access): the board shows the public list read-only. */
@@ -360,7 +377,10 @@ export class SakunaHotlinesBoard {
 
   protected readonly chips = computed(() =>
     // Sakuna review (23 Dec 2026): the count matches the numbered list, the fixed 911 line included.
-    groupChips('hotlines', this.access.current(), { '/sakuna/hotlines': this.publicList().length + (this.national() ? 1 : 0) }),
+    groupChips('hotlines', this.access.current(), {
+      // Not read, not counted (30 Dec 2026).
+      '/sakuna/hotlines': this.publicAvailable() && !this.nationalUnread() ? this.publicList().length + (this.national() ? 1 : 0) : null,
+    }),
   );
   private can(action: string) {
     return this.context()?.actions.includes(action) ?? false;
@@ -500,6 +520,7 @@ export class SakunaHotlinesBoard {
   }
 
   private async loadNational(epoch: number) {
+    this.nationalReading.set(true);
     try {
       const r = await this.client.get<{ items?: { name: string; number: string | null; kind: string }[] }>('/hotlines', {
         anonymous: true,
@@ -507,8 +528,13 @@ export class SakunaHotlinesBoard {
       if (epoch !== this.epoch) return;
       const n = (r?.items ?? []).find((h) => h.kind === 'emergency' && h.number === '911');
       this.national.set(n ? { name: n.name, number: '911' } : null);
+      this.nationalUnread.set(false);
     } catch {
-      if (epoch === this.epoch) this.national.set(null);
+      if (epoch !== this.epoch) return;
+      this.national.set(null);
+      this.nationalUnread.set(true);
+    } finally {
+      if (epoch === this.epoch) this.nationalReading.set(false);
     }
   }
 
@@ -531,7 +557,8 @@ export class SakunaHotlinesBoard {
 
   /** FE-27: the contacts on this board, in the app's order (911 first), as an A4 list. */
   protected print() {
-    const n = this.national();
+    // 911 stands on every printed list, also while its own line could not be read: the app always shows it.
+    const n = this.national() ?? (this.nationalUnread() ? { name: 'National emergency number', number: '911' } : null);
     const rows: (string | number)[][] = n ? [[1, n.name, 'Emergency', n.number, '', '', 'Always shown in the app']] : [];
     const at = rows.length + 1;
     // The staff list with each contact's state, then any contact live in the app that the staff list did not include

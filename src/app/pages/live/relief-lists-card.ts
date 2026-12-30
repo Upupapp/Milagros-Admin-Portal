@@ -41,7 +41,7 @@ const WHY_NOT: Record<NoListWhy, string> = {
           </div>
           <p class="rhint">For many families at once: a list is approved one time, then each family gets its pack at the counter without a request in the app.</p>
           @if (failed()) {
-            <p class="rnote warn" role="status">{{ failed() }} <button type="button" class="rlink" (click)="load()">Try again</button></p>
+            <p class="rnote warn" role="status">@if (reading()) { Reading the lists again… } @else { {{ failed() }} <button type="button" class="rlink" (click)="load()">Try again</button> }</p>
           }
           @if (making()) {
             <form class="make" (ngSubmit)="make()">
@@ -91,6 +91,11 @@ const WHY_NOT: Record<NoListWhy, string> = {
           }
         </section>
       }
+    } @else if (failed()) {
+      <section class="rcard" aria-labelledby="op-lists">
+        <div class="rtitle"><h2 id="op-lists">Relief by list</h2></div>
+        <p class="rnote warn" role="status">@if (reading()) { Reading the lists again… } @else { {{ failed() }} <button type="button" class="rlink" (click)="load()">Try again</button> }</p>
+      </section>
     }
   `,
   styles: [
@@ -161,6 +166,7 @@ export class ReliefListsCard {
   }
   async load() {
     const epoch = ++this.epoch;
+    this.reading.set(true);
     try {
       const d = await this.api.lists(this.operation());
       if (epoch !== this.epoch) return;
@@ -171,10 +177,16 @@ export class ReliefListsCard {
     } catch (e) {
       if (epoch !== this.epoch) return;
       // An older server has no lists, and staff of another relief office aren't sent these.
-      if (e instanceof ApiError && (e.status === 404 || e.status === 403)) this.data.set(null);
-      else if (this.data()) this.failed.set('The lists could not be read again. ' + describeError(e) + shownFrom(this.readAt));
+      if (e instanceof ApiError && (e.status === 404 || e.status === 403)) {
+        this.data.set(null);
+        this.failed.set('');
+      } else if (this.data()) this.failed.set('The lists could not be read again. ' + describeError(e) + shownFrom(this.readAt));
+      else this.failed.set('The lists could not be read. ' + describeError(e));
+    } finally {
+      if (epoch === this.epoch) this.reading.set(false);
     }
   }
+  protected readonly reading = signal(false);
   protected start() {
     this.key = crypto.randomUUID();
     this.problem.set('');

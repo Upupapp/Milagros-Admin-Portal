@@ -1887,6 +1887,18 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(link.getAttribute('href')).toBe('/sakuna/centre-readiness/centre-1');
   });
 
+  it('30 Dec 2026: says when it couldn’t read whether the center can take people, and reads it again on a press', async () => {
+    unread = ['centre-1'];
+    await open();
+    await shows('Whether this center can take people, and who is inside, couldn’t be read just now.');
+    unread = [];
+    button('Try again')!.click();
+    tick();
+    expect(text()).toContain('Reading again whether this center can take people…');
+    await until(() => !page.readinessLost(), tick);
+    expect(text()).not.toContain('couldn’t be read just now');
+    expect(button('Try again')).toBeUndefined();
+  });
   it('opens only for the person’s own account with both views; viewing as someone else reads nothing', async () => {
     viewingAs.set('other');
     await open();

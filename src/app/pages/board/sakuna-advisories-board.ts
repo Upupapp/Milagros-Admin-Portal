@@ -383,7 +383,8 @@ export class SakunaAdvisoriesBoard {
 
   protected readonly chips = computed<BoardTab[]>(() => {
     const l = this.lists(),
-      n = (x: unknown[]) => (this.loading() ? null : x.length);
+      // Not read, not counted: "History 0" stood beside the reason (30 Dec 2026).
+      n = (x: unknown[]) => (this.loading() || this.error() ? null : x.length);
     return [
       { label: 'Live now', value: 'live', count: this.noOffice() ? null : n(l.live) },
       ...(this.canCompose() ? [{ label: 'Compose', link: BASE + '/compose' }] : []),

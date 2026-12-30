@@ -44,6 +44,7 @@
     @case ('search') {
       <!-- FI-1 (24 Dec 2026): who approves it again, and its readiness page, beside the reason check-in is closed. -->
       @if (notReady(); as why) { <p class="note warn" role="status">{{ why }}@if (approverWords(); as who) { {{ ' ' + who }} }@if (readinessLink(); as l) { {{ ' ' }}<a [routerLink]="l">Open its readiness</a> }@if (centres().length > 1) { {{ ' ' }}<button type="button" class="linkish" (click)="choosing.set(true)">Choose another center</button> }@if (stopped()) { {{ ' ' }}<a routerLink="/sakuna/evacuee-monitoring" [queryParams]="{ center: centreId(), status: 'inside' }">See who is inside</a> }</p> }
+      @if (readinessLost()) { <p class="note warn" role="status">@if (readinessAgain()) { Reading again whether this center can take people… } @else { Whether this center can take people, and who is inside, couldn’t be read just now. You can go on: it is checked again when you check a family in. <button type="button" class="linkish" (click)="readReadiness(true)">Try again</button> }</p> }
       @if (attention(); as who) { <p class="note warn" role="status">{{ who }}{{ ' ' }}<a routerLink="/sakuna/evacuee-monitoring" [queryParams]="{ center: centreId(), status: 'inside' }">See who is inside</a></p> }
       <section class="card">
         @if (!canSearch()) { <p class="fine">Finding a family needs Register evacuees on Evacuee monitoring. Ask an administrator, or open the family from Evacuees.</p> } @else {

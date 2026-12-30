@@ -192,7 +192,12 @@ describe('S04 connected authority', () => {
 
 describe('AC 1.3 office assignment hint on the advisory library', () => {
   const advisory = { id: 'a1', version: 1, state: 'Draft', content: { ...emptyAlertContent(), title: 'Sample advisory' } };
-  async function render(offices: number, items: unknown[] = []) {
+  async function render(
+    offices: number,
+    items: unknown[] = [],
+    list = vi.fn().mockResolvedValue({ items, next_cursor: null }),
+    shows = items.length ? 'Sample advisory' : 'No matching advisories',
+  ) {
     const current = signal(actor(['View'])),
       hint = officeHint({ offices, extra: null });
     const api = {
@@ -204,7 +209,7 @@ describe('AC 1.3 office assignment hint on the advisory library', () => {
         notice: 'Sample notice.',
       }),
       communities: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
-      list: vi.fn().mockResolvedValue({ items, next_cursor: null }),
+      list,
     };
     TestBed.configureTestingModule({
       imports: [LiveAlertsPage],
@@ -219,13 +224,10 @@ describe('AC 1.3 office assignment hint on the advisory library', () => {
     const fixture = TestBed.createComponent(LiveAlertsPage);
     const text = () => (fixture.nativeElement as HTMLElement).textContent!;
     await until(
-      () =>
-        api.list.mock.calls.length > 0 &&
-        !fixture.componentInstance.busy() &&
-        text().includes(items.length ? 'Sample advisory' : 'No matching advisories'),
+      () => api.list.mock.calls.length > 0 && !fixture.componentInstance.busy() && text().includes(shows),
       () => fixture.detectChanges(),
     );
-    if (!items.length) await settleHint(fixture, hint.asked);
+    if (shows === 'No matching advisories') await settleHint(fixture, hint.asked);
     else {
       await fixture.whenStable();
       fixture.detectChanges();
@@ -233,6 +235,28 @@ describe('AC 1.3 office assignment hint on the advisory library', () => {
     return { fixture, hint };
   }
   afterEach(() => vi.restoreAllMocks());
+  it('a list that could not be read is never "none", and its message goes with the next good read (30 Dec 2026)', async () => {
+    const list = vi.fn().mockRejectedValueOnce(new ApiError(503, 'SERVICE_UNAVAILABLE', 'Down.'));
+    list.mockResolvedValue({ items: [], next_cursor: null });
+    const { fixture } = await render(1, [], list, 'The advisories couldn’t be read just now.');
+    const el = fixture.nativeElement as HTMLElement,
+      page = fixture.componentInstance;
+    expect(el.textContent).not.toContain('No matching advisories');
+    expect(page.error()).not.toBe('');
+    Array.from(el.querySelectorAll('button'))
+      .find((b) => b.textContent!.trim() === 'Try again')!
+      .click();
+    await until(
+      () => el.textContent!.includes('No matching advisories'),
+      () => fixture.detectChanges(),
+    );
+    expect(page.error()).toBe('');
+    // 30 Dec 2026: what fails beside the list is not the list's: it was read, and it is empty.
+    page.error.set('The service is not available right now.');
+    fixture.detectChanges();
+    expect(el.textContent).toContain('No matching advisories');
+    expect(el.textContent).not.toContain('The advisories couldn’t be read');
+  });
   it('explains an empty library to staff with Advisories & alerts but no office', async () => {
     const { fixture, hint } = await render(0);
     expect(hint.asked).toEqual(['alert']);
@@ -1356,6 +1380,19 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
     expect(page.error()).toContain('This advisory was withdrawn');
   });
 
+  it('the bar beside "Sent at publication" is empty when it was sent to nobody, not full (30 Dec 2026)', async () => {
+    const { el, page, fixture } = await render({ state: 'Withdrawn', withdrawal_reason: 'Sample reason' }, undefined, {}, {});
+    const bar = () => el.querySelector<HTMLElement>('.meter .mbar i')!;
+    const sentTo = (recipient_count: number) => {
+      const b = page.bundle()!;
+      page.bundle.set({ ...b, advisory: { ...b.advisory, publication: { recipient_count } } } as AlertBundle);
+      fixture.detectChanges();
+      return [text(el.querySelector('.meter .mrow')), bar().style.width];
+    };
+    expect(sentTo(0)).toEqual(['Sent at publication0', '0%']);
+    expect(sentTo(3)).toEqual(['Sent at publication3', '100%']);
+  });
+
   it('e2e (11 Dec 2026): the Owner "i" sits on its label’s line, as every field’s does', async () => {
     const { el } = await render({}, ['View', 'Manage advisory followup'], {}, {}, 'coverage');
     const owner = el.querySelector('select[name="followup-owner"]')!.closest('label')!;
@@ -2179,6 +2216,91 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
   }
   const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 
+  describe('30 Dec 2026: "none" is said only once it was read', () => {
+    const down = () => new ApiError(503, 'SERVICE_UNAVAILABLE', 'Down.');
+    it('the history of an advisory', async () => {
+      const history = vi.fn().mockRejectedValue(down());
+      const { el, fixture, page } = await open('review', live('Published'), undefined, {}, { history });
+      const fold = () => text(el.querySelector('#rv-history summary'));
+      await until(
+        () => fold().includes('It couldn’t be read just now.'),
+        () => fixture.detectChanges(),
+      );
+      expect(text(el)).not.toContain('Nothing recorded yet');
+      history.mockResolvedValue({ items: [], next_cursor: null, withheld_scopes: false });
+      await page.supporting();
+      fixture.detectChanges();
+      expect(fold()).toContain('Nothing recorded yet.');
+      // A failed read of something beside it is not the history's.
+      page.supportingError.set('The service is not available right now.');
+      fixture.detectChanges();
+      expect(fold()).toContain('Nothing recorded yet.');
+    });
+    it('the lists of residents an advisory can go to', async () => {
+      const communities = vi.fn().mockRejectedValue(down());
+      const { el, fixture, page } = await open('compose', live('Draft'), undefined, {}, { communities });
+      page.draft.update((d) => ({ ...d, audience: 'communities' }));
+      page.audOpen.set(true);
+      fixture.detectChanges();
+      const pop = () => text(el.querySelector('#cf-aud'));
+      expect(pop()).toContain('The lists of residents couldn’t be read just now.');
+      expect(pop()).not.toContain('No communities to show yet');
+      expect(pop()).not.toContain('none is set up for your area yet');
+      expect(page.error()).not.toBe('');
+      let answer!: (r: unknown) => void;
+      communities.mockReturnValue(new Promise((r) => (answer = r)));
+      const read = page.loadCommunities();
+      fixture.detectChanges();
+      // While it reads there is nothing to press, and no word of a failure.
+      expect(pop()).toContain('Reading the lists of residents…');
+      answer({ items: [], next_cursor: null });
+      await read;
+      fixture.detectChanges();
+      expect(pop()).toContain('No communities to show yet.');
+      expect(page.error()).toBe('');
+    });
+    it('a page of the directory that is read twice at the same time shows each list once', async () => {
+      const row = (id: string) => ({ id, name: 'List ' + id, barangay_id: 'b1', active: true });
+      const communities = vi.fn(async (cursor?: string) =>
+        cursor ? { items: [row('c2')], next_cursor: null } : { items: [row('c1')], next_cursor: 'p2' },
+      );
+      const { page } = await open('compose', live('Draft'), undefined, {}, { communities });
+      await until(() => page.communities().length > 0);
+      page.communities.set([row('c1')] as never);
+      page.communityCursor.set('p2');
+      await Promise.all([page.loadCommunities(true), page.loadCommunities(true)]);
+      expect(page.communities().map((c) => c.id)).toEqual(['c1', 'c2']);
+    });
+    it('a list of residents on a later page of the directory is read on, so it has its name, never a number', async () => {
+      const row = (id: string, name: string) => ({ id, name, barangay_id: 'b1', active: true });
+      const communities = vi.fn(async (cursor?: string) =>
+        cursor
+          ? { items: [row('c1', 'Sample creekside')], next_cursor: null }
+          : { items: [row('c0', 'Sample hillside')], next_cursor: 'p2' },
+      );
+      const { page, fixture } = await open('review', live('Published'), undefined, {}, { communities });
+      await until(
+        () => page.communities().length === 2,
+        () => fixture.detectChanges(),
+      );
+      expect(page.communityName('c1')).toBe('Sample creekside');
+      expect(page.communityName('unknown')).toBe('A list of residents (its name isn’t read yet)');
+    });
+    it('a newer advisory that could replace this one', async () => {
+      const { el, fixture, page, api } = await open('review', live('Published'));
+      let answer!: (r: unknown) => void;
+      api.list.mockImplementation(() => new Promise((r) => (answer = r)));
+      const reading = page.loadReplacements();
+      fixture.detectChanges();
+      expect(text(el)).toContain('Looking for a newer advisory…');
+      expect(text(el)).not.toContain('No newer advisory from this office is in effect');
+      answer({ items: [], next_cursor: null });
+      await reading;
+      fixture.detectChanges();
+      expect(text(el)).toContain('No newer advisory from this office is in effect');
+    });
+  });
+
   describe('WA3 (25 Dec 2026): who may approve, said before an approver writes', () => {
     const note = (el: Element) => text(el.querySelector('#approver-note'));
     const others = { action: 'create', acting_person_id: 'other', snapshot: { content_revision: 1 } };
@@ -2820,6 +2942,57 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
     readiness.get.mockRejectedValue(new ApiError(403, 'FORBIDDEN', 'x'));
     await page['loadManagedCentres'](page['epoch']);
     expect(page.openCentres()).toEqual([]);
+    expect(page.centresLost()).toBe(false);
+  });
+  it('30 Dec 2026: "No center is open here yet" is said only once the centers were read', async () => {
+    const { el, fixture, page } = await open('compose', live('Draft'));
+    page.draft.update((d) => ({ ...d, audience: 'municipality_public', community_ids: [] }));
+    const profiles = {
+      list: vi.fn().mockResolvedValue({
+        items: [{ id: 'm1', state: { profile: { name: 'Sample gym', barangay_id: 'b1', reported_status: 'Open' } } }],
+        next_cursor: null,
+      }),
+      barangays: vi.fn().mockResolvedValue({ items: [{ id: 'b1', name: 'Tawad' }] }),
+    };
+    let answer!: (r: unknown) => void, fail!: (e: unknown) => void;
+    const readiness = { get: vi.fn(() => new Promise((ok, no) => ((answer = ok), (fail = no)))) };
+    vi.spyOn(page['injector'], 'get').mockImplementation(((t: unknown) => (t === CentreProfilesApi ? profiles : readiness)) as never);
+    vi.spyOn(page, 'loadCentres').mockImplementation(async () => {
+      page.centresReading.set(true);
+      page.centresLost.set(false);
+      await page['loadManagedCentres'](page['epoch']);
+      page.centresReading.set(false);
+    });
+    const picker = () => text(el.querySelector('.ocpick'));
+    const first = page.loadCentres();
+    await until(
+      () => picker().includes('Reading which centers are open…'),
+      () => fixture.detectChanges(),
+    );
+    expect(picker()).not.toContain('No center is open here yet');
+    expect(picker()).not.toContain('Not open yet');
+    fail(new ApiError(503, 'SERVICE_UNAVAILABLE', 'Down.'));
+    await first;
+    fixture.detectChanges();
+    expect(picker()).not.toContain('No center is open here yet');
+    expect(picker()).toContain('Not known to be open: Sample gym, Tawad');
+    expect(picker()).toContain('Not every center could be read just now, so an open one may be missing.');
+    Array.from(el.querySelectorAll<HTMLButtonElement>('.ocpick button'))
+      .find((b) => text(b) === 'Try again')!
+      .click();
+    await until(() => readiness.get.mock.calls.length === 2);
+    answer({
+      declaration: { state: 'approved', material: { centre_limit: 60, rooms: [] } },
+      basis: { counts: { present: 10, reserved: 5, rooms: [] } },
+      counter: null,
+      applicability: { available: true, reasons: [] },
+    });
+    await until(
+      () => picker().includes('Point residents to an open center:'),
+      () => fixture.detectChanges(),
+    );
+    expect(text(el.querySelector('.ocpick .cpbtn'))).toBe('Sample gym, Tawad · 45 places left');
+    expect(picker()).not.toContain('could be read');
   });
 
   it('matrix S S2.75: a published advisory offers Write its replacement, also where nothing can replace it yet', async () => {

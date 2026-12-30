@@ -346,8 +346,12 @@ function arrivable(c: EvacBundle) {
     .fsteps .btn { flex: 1 1 14rem; justify-content: center; text-align: center; }
     .aidform > summary { list-style: none; align-self: flex-start; display: inline-flex; }
     .aidform > summary::-webkit-details-marker { display: none; }
-    .aidform[open] > summary { margin-bottom: var(--s-3); }
-    .agrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: var(--s-3); }
+    .aidform[open] > summary { margin-bottom: var(--s-3); background: var(--white); border-color: var(--line); color: var(--ink); }
+    .aidform .opened, .aidform[open] .shut { display: none; } .aidform[open] .opened { display: inline; }
+    /* 30 Dec 2026: without this the browser draws its own grey outline round the form. */
+    fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+    /* 30 Dec 2026: three in a row at most, or the sixth box stood alone beside an empty row. */
+    .agrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(13rem, 30%)), 1fr)); gap: var(--s-3); }
     .agrid textarea { min-height: var(--ctl-lg); }
     .arow { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); }
     .arow h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0; }

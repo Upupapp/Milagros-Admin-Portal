@@ -59,6 +59,10 @@ describe('relief plan 4.1 and 5.10: the Operations list', () => {
     expect(
       operationDates({ opens_at: opens, closes_at: '2027-12-01T00:00:00+08:00', closed_at: '2026-12-18T05:00:00Z', active: false }),
     ).toBe('1 Dec 2026 to 18 Dec 2026');
+    // 30 Dec 2026: closed on the day it opened, it names that day once.
+    expect(
+      operationDates({ opens_at: opens, closes_at: '2027-12-01T00:00:00+08:00', closed_at: '2026-12-01T05:00:00Z', active: false }),
+    ).toBe('1 Dec 2026');
   });
 });
 

@@ -747,7 +747,7 @@ describe('Evacuation-center profiles registry table', () => {
   class SummaryStub {
     readonly layout = input('card');
   }
-  async function registry(n: number, nextCursor: string | null) {
+  async function registry(n: number, nextCursor: string | null, down = false) {
     const listed = Array.from({ length: n }, (_, i) => ({
       ...centre(),
       id: 'centre-' + i,
@@ -763,6 +763,7 @@ describe('Evacuation-center profiles registry table', () => {
         .mockResolvedValueOnce({ items: listed, next_cursor: nextCursor })
         .mockResolvedValue({ items: [{ ...listed[0], id: 'centre-more' }], next_cursor: null }),
     };
+    if (down) api.context.mockRejectedValue(new ApiError(503, 'SERVICE_UNAVAILABLE', 'x'));
     const me = { id: 'actor', superAdmin: true };
     TestBed.configureTestingModule({
       imports: [LiveCentreProfiles],
@@ -780,12 +781,17 @@ describe('Evacuation-center profiles registry table', () => {
     const fixture = TestBed.createComponent(LiveCentreProfiles);
     fixture.detectChanges();
     await until(
-      () => !fixture.componentInstance.busy() && fixture.componentInstance.rows().length > 0,
+      () => !fixture.componentInstance.busy() && (down ? !!fixture.componentInstance.error() : fixture.componentInstance.rows().length > 0),
       () => fixture.detectChanges(),
     );
     fixture.detectChanges();
     return { fixture, page: fixture.componentInstance, api, el: fixture.nativeElement as HTMLElement };
   }
+  it('30 Dec 2026: a list that could not be read is not "No center profiles in your area"', async () => {
+    const { el } = await registry(3, null, true);
+    expect(el.querySelector('[role=alert]')).not.toBeNull();
+    expect(el.textContent).not.toContain('No center profiles in your area');
+  });
   const names = (el: HTMLElement) => Array.from(el.querySelectorAll('table.plist tbody tr b')).map((b) => b.textContent);
   it('has one set of header actions: Add center, Upload center profiles and Refresh', async () => {
     const { el } = await registry(3, null);
@@ -1914,6 +1920,7 @@ describe('center page: the team for an open disaster', () => {
     const pinned = TestBed.inject(PinnedDisasters),
       teams = TestBed.inject(DisastersApi);
     vi.spyOn(pinned, 'refresh').mockResolvedValue(undefined);
+    pinned.known.set(true);
     pinned.items.set([
       { id: 'd1', name: 'TEST Typhoon Ada', state: 'active', started_on: '2026-12-20' },
       { id: 'd2', name: 'TEST Flood', state: 'monitoring', started_on: '2026-12-01' },
@@ -1980,6 +1987,47 @@ describe('center page: the team for an open disaster', () => {
     fixture.detectChanges();
     expect(el.querySelector('.snone')).toBeNull();
     expect(el.querySelector('.smap')!.getAttribute('aria-label')).toBe('Map around Sample center; location not confirmed');
+  });
+  it('teams that could not be read are said, with a Try again (30 Dec 2026)', async () => {
+    const { PinnedDisasters, DisastersApi } = await import('../../core/disasters-api');
+    const { page: p, fixture } = await setup();
+    const pinned = TestBed.inject(PinnedDisasters),
+      teams = vi.spyOn(TestBed.inject(DisastersApi), 'teams').mockRejectedValue(new Error('Down.'));
+    vi.spyOn(pinned, 'refresh').mockResolvedValue(undefined);
+    const el = fixture.nativeElement as HTMLElement;
+    const said = () =>
+      Array.from(el.querySelectorAll('p[role="status"]')).find((x) => x.textContent!.includes('Whether this center has a team'));
+    const read = async () => {
+      await p.loadTeams((p as unknown as { generation: number }).generation, 'centre');
+      fixture.detectChanges();
+    };
+    // The list of disasters was never read: that is not "no open disaster".
+    pinned.known.set(false);
+    pinned.failed.set(new Error('Down.'));
+    await read();
+    expect(said()).toBeTruthy();
+    // Refused: they may not see it, so no word about it.
+    pinned.failed.set(new ApiError(403, 'FORBIDDEN', 'x'));
+    await read();
+    expect(said()).toBeUndefined();
+    // The disasters are there, one of their teams is not.
+    pinned.known.set(true);
+    pinned.items.set([{ id: 'd1', name: 'TEST Typhoon Ada', state: 'active', started_on: '2026-12-20' }] as any);
+    await read();
+    expect(said()).toBeTruthy();
+    expect(el.querySelector('.teambar')).toBeNull();
+    teams.mockResolvedValue({
+      disaster: { id: 'd1', name: 'TEST Typhoon Ada', state: 'active' },
+      can_assign: true,
+      centres: [{ centre: { id: 'centre', name: 'Sample center', barangay: 'Test barangay', status: 'Open' }, team: null }],
+      staff: [],
+    } as any);
+    said()!.querySelector('button')!.click();
+    await until(
+      () => !!el.querySelector('.teambar'),
+      () => fixture.detectChanges(),
+    );
+    expect(said()).toBeUndefined();
   });
   it('shows no team bar to someone who can’t list disasters', async () => {
     const { DisastersApi } = await import('../../core/disasters-api');

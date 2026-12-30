@@ -164,6 +164,13 @@ export class CentreTeamsPage {
   protected readonly picked = computed(() => this.data()?.centres.find((c) => c.centre.id === this.pickedId()) ?? null);
   protected readonly withTeam = computed(() => (this.data()?.centres ?? []).filter((c) => c.team?.members.length).length);
   protected readonly figures = computed<BannerFigure[]>(() => {
+    // 30 Dec 2026: "0 of 0 centers with a team" and "0 officers" stood there when the teams could not be read.
+    if (!this.data())
+      return [
+        { value: '…', label: 'centers with a team' },
+        { value: '…', label: 'officers assigned' },
+        { value: '…', label: 'centers without a team leader' },
+      ];
     const cs = this.data()?.centres ?? [];
     const leaderless = cs.filter((c) => c.team?.members.length && !c.team.members.some((m) => m.role === 'leader')).length;
     return [

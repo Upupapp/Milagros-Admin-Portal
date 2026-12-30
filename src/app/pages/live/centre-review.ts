@@ -77,6 +77,8 @@ export class LiveCentreReview {
   readonly policy = signal<ReviewPolicy | null>(null);
   readonly manifest = signal<ReviewManifest | null>(null);
   readonly cases = signal<ReviewSummary[]>([]);
+  /** 30 Dec 2026: "No cases" only once they were read. */
+  readonly casesRead = signal(false);
   readonly current = signal<ReviewCurrent | null>(null);
   readonly events = signal<ReviewEvent[]>([]);
   readonly caseCursor = signal<string | null>(null);
@@ -254,6 +256,7 @@ export class LiveCentreReview {
     this.policy.set(null);
     this.manifest.set(null);
     this.cases.set([]);
+    this.casesRead.set(false);
     this.current.set(null);
     this.events.set([]);
     this.receipt.set(null);
@@ -448,6 +451,7 @@ export class LiveCentreReview {
     }
     if (!(await this.freshContext(n))) return;
     this.cases.set(list.items);
+    this.casesRead.set(true);
     this.caseCursor.set(list.next_cursor);
     this.manifest.set(manifest);
     this.source = p.provenance?.source ?? '';

@@ -215,6 +215,11 @@ export class LiveExecutivePage {
         ? 'Not shown'
         : 'No report yet',
   );
+  /** The disaster's SitReps were never read, so the incidents card, which stands for them too, can't say "No report yet" (30 Dec 2026). */
+  private readonly sitrepsUnread = signal(false);
+  noReportOf(id: string) {
+    return id === 'situation' && this.sitrepsUnread() && this.noReport() === 'No report yet' ? 'Not shown' : this.noReport();
+  }
   readonly listSay = computed(() =>
     this.listRefused()
       ? 'One of this disaster’s saved reports can’t be opened with your access, so ' +
@@ -803,7 +808,7 @@ export class LiveExecutivePage {
     this.scope.set({ event_id, office_ids, barangay_ids });
     await this.loadLibrary(true);
   }
-  /** F5.8: the disaster's SitReps; a failure only leaves them out (the disaster's own page lists them too). */
+  /** F5.8: the disaster's SitReps; the disaster's own page lists them too. A failure is said, and their card says no "none". */
   private async loadSitreps(event: string, live: () => boolean) {
     try {
       const it = await this.disasters.get(event, this.controller?.signal);
@@ -811,10 +816,15 @@ export class LiveExecutivePage {
       const all = (it.sitrep?.reports ?? []).filter((r) => r.kind === 'sitrep');
       this.sitreps.set([...all].sort((a, b) => b.number - a.number));
       this.sitrepsAt = new Date().toISOString();
-    } catch {
-      // Left out when it was never read; nothing else on the page depends on it.
-      if (live() && this.sitreps().length && !this.listFailure())
-        this.listFailure.set('The disaster’s SitReps could not be read again.' + shownFrom(this.sitrepsAt));
+      this.sitrepsUnread.set(false);
+    } catch (e) {
+      const had = this.sitreps().length > 0,
+        // Someone without the disaster's page has no SitReps to miss: left out, as before.
+        refused = e instanceof ApiError && (e.status === 403 || e.status === 404);
+      if (!live() || (refused && !had)) return;
+      if (!had) this.sitrepsUnread.set(true);
+      if (!this.listFailure())
+        this.listFailure.set('The disaster’s SitReps could not be read' + (had ? ' again.' + shownFrom(this.sitrepsAt) : '.'));
     }
   }
   private clearLibrary() {
@@ -823,6 +833,7 @@ export class LiveExecutivePage {
     this.listRefused.set(false);
     this.counts.set(null);
     this.sitreps.set([]);
+    this.sitrepsUnread.set(false);
     this.listAt.set('');
     this.listFailure.set('');
     this.listFor = '';

@@ -502,6 +502,13 @@ export class ReliefIntakesPage {
       after = at >= 0 ? rows.slice(at + 1).find((r) => r.intake.id !== id) : undefined;
     return (after ?? rows.find((r) => r.intake.id !== id))?.intake.id ?? null;
   });
+  /** 30 Dec 2026: nobody else is waiting only once the list was read; '' when there is a next request. */
+  noNext(none: string): string {
+    if (this.nextRequest()) return '';
+    if (this.list.page() ?? this.lastPage()) return none;
+    if (this.list.busy()) return 'Looking for the next one…';
+    return this.list.error() ? 'The list couldn’t be read, so others may be waiting.' : '';
+  }
   nextPage() {
     const c = this.nextCursor();
     if (!c || this.list.busy()) return;

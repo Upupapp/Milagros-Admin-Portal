@@ -392,7 +392,8 @@ function verificationChanges(attempts: Submission[]): Change[] {
                   <h2 id="ct-h">Contact</h2>
                   <dl class="facts one">
                     <div><dt>Mobile</dt><dd>{{ p.mobile || 'Not recorded' }}@if (mobileLabel(); as ml) {{{ ' ' }}<span class="pill" [class]="'pill tone-' + mobileTone()" style="margin-left: var(--s-1)">{{ ml }}</span> }</dd></div>
-                    <div><dt>Email</dt><dd>{{ p.email || 'Not recorded' }}</dd></div>
+                    @let mail = emailParts(p.email);
+                    <div><dt>Email</dt><dd>{{ mail[0] }}<wbr>{{ mail[1] }}</dd></div>
                   </dl>
                   <!-- FE-31 (owner, 19 Nov 2026): a number the resident verified is theirs; staff may only remove it, with a reason. -->
                   @if (mode() === 'view' && canEdit()) {
@@ -404,13 +405,13 @@ function verificationChanges(attempts: Submission[]): Change[] {
                   <h2 id="hm-h">Home</h2>
                   <dl class="facts home">
                     <!-- E2E 11 Dec 2026: "Purok 1, Purok 2" joined the address and the purok; each is shown under its own name. -->
-                    <div class="line"><dt>Address</dt><dd>{{ p.address || 'Not recorded' }}</dd></div>
+                    <div class="addr"><dt>Address</dt><dd>{{ p.address || 'Not recorded' }}</dd></div>
                     <div><dt>Sitio / Purok</dt><dd>{{ p.purok || 'Not recorded' }}</dd></div>
                     <div><dt>Housing ownership</dt><dd>{{ p.household?.housingOwnership?.trim() || 'Not recorded' }}</dd></div>
                   </dl>
                   @if (p.householdId && canHouseholds()) { <a class="go" [routerLink]="['/residents/household', p.householdId]">Open the household</a> }
                 </section>
-                <section class="card stack span2" style="gap: var(--s-3)" aria-labelledby="ab-h">
+                <section class="card stack" [class.span2]="changes().length" [class.whole]="!changes().length" style="gap: var(--s-3)" aria-labelledby="ab-h">
                   <h2 id="ab-h">About</h2>
                   <dl class="facts three">
                     <div><dt>Date of birth</dt><dd>{{ date(p.birthdate) || 'Not recorded' }}@if (p.age !== null) { ({{ p.age }}) }</dd></div>
@@ -429,17 +430,17 @@ function verificationChanges(attempts: Submission[]): Change[] {
                     </ul>
                   }
                 </section>
+                @if (changes().length) {
                 <section class="card stack" style="gap: var(--s-2)" aria-labelledby="lc-h">
                   <h2 id="lc-h">Latest changes</h2>
-                  @if (changes().length) {
                     <div class="mix" aria-hidden="true">@for (m of mix(); track m.label) { <span [style.width.%]="m.share" [style.background]="m.color"></span> }</div>
                     <small class="muted">{{ mixText() }}</small>
                     <ol class="tl">
                       @for (h of changes().slice(0, 3); track $index) { <li [style.--dot]="kindColor(h)"><span>{{ label(h) }}</span></li> }
                     </ol>
                     <button type="button" class="go" (click)="tab.set('history')">All {{ changes().length }} in History</button>
-                  } @else { <p class="muted">No changes yet.</p> }
                 </section>
+                }
               </div>
             }
             <div role="tabpanel" id="p-rq" aria-labelledby="t-rq" [hidden]="tab() !== 'requests'"><app-resident-requests [accountId]="p.id" (count)="requestCount.set($event)" /></div>
@@ -487,9 +488,9 @@ function verificationChanges(attempts: Submission[]): Change[] {
 
     /* Resident record B: overview cards. */
     .ov { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); align-items: stretch; }
-    .ov .span2 { grid-column: span 2; }
+    .ov .span2 { grid-column: span 2; } .ov .whole { grid-column: 1 / -1; }
     .ov .card > .go { margin-top: auto; }
-    @media (max-width: 960px) { .ov { grid-template-columns: minmax(0, 1fr); } .ov .span2 { grid-column: auto; } }
+    @media (max-width: 960px) { .ov { grid-template-columns: minmax(0, 1fr); } .ov .span2, .ov .whole { grid-column: auto; } }
     .prof-top { flex: 1; display: flex; align-items: center; justify-content: center; gap: var(--s-4); }
     .ring { position: relative; display: inline-flex; flex: none; }
     .ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--fs-xl); font-weight: 600; color: var(--ink); }
@@ -500,7 +501,7 @@ function verificationChanges(attempts: Submission[]): Change[] {
     .ov .facts > div { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); }
     .ov .facts.one { grid-auto-rows: 1fr; }
     /* 29 Dec 2026: the address over the two short facts. Three equal rows, each as tall as a long address, left all three cards half empty. */
-    .ov .facts.home { display: flex; flex-wrap: wrap; } .ov .facts.home > div { flex: 1 1 8rem; } .ov .facts.home > .line { flex-basis: 100%; }
+    .ov .facts.home { display: flex; flex-wrap: wrap; } .ov .facts.home > div { flex: 1 1 8rem; } .ov .facts.home > .addr { flex-basis: 100%; }
     .ov .facts.three { display: flex; flex-wrap: wrap; } .ov .facts.three > div { flex: 1 1 calc(33% - var(--s-3)); }
     @media (max-width: 720px) { .ov .facts.three > div { flex-basis: calc(50% - var(--s-3)); } .rhead .who { flex-basis: 12rem; } }
     .secs { list-style: none; margin: 0; padding: var(--s-3) 0 0; border-top: 1px solid var(--slate-50); display: flex; flex-wrap: wrap; gap: var(--s-2); }
@@ -699,6 +700,12 @@ export class LiveResidentPage {
    * The line under the profile's percentage. It never says something is missing beside 100%, nor that everything is
    * recorded below it: when the missing details are ones this page does not show, it names the app's parts not complete.
    */
+  /** In a narrow card an email address breaks behind its @, not inside a word (30 Dec 2026). */
+  protected emailParts(email: string | null | undefined): [string, string] {
+    const e = email || 'Not recorded',
+      cut = e.indexOf('@') + 1;
+    return [e.slice(0, cut), e.slice(cut)];
+  }
   protected readonly completeNote = computed(() => {
     const p = this.r();
     if (!p) return '';

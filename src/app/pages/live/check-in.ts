@@ -271,6 +271,10 @@ export class CheckInPage {
     return (id && this.barangayNames().get(id)) || '';
   });
   private readonly readiness = signal<RView | null>(null);
+  /** 30 Dec 2026: it could not be read. Without a word the desk learned that a center is closed only from a refused check-in. */
+  readonly readinessLost = signal(false);
+  /** Someone pressed Try again, and the answer is still on its way. */
+  readonly readinessAgain = signal(false);
   /** What the last check-in left inside: newer than the readiness record read when the page opened. */
   private readonly after = signal<{ people: number; reserved: number } | null>(null);
   private readonly continued = signal('');
@@ -829,6 +833,7 @@ export class CheckInPage {
     this.centreId.set(id);
     this.profile.set(null);
     this.readiness.set(null);
+    this.readinessLost.set(false);
     this.after.set(null);
     this.limit.set(null);
     this.hereAll.set(false);
@@ -874,24 +879,31 @@ export class CheckInPage {
     }
   }
   /** The center's approval, count and people inside: when it is chosen, after a check-in, and back at the search. */
-  private readReadiness() {
+  readReadiness(again = false) {
     const epoch = this.centreEpoch,
       id = this.centreId(),
       read = ++this.readinessEpoch;
+    this.readinessAgain.set(false);
     if (!id || !this.canOpenReadiness()) return;
+    this.readinessAgain.set(again);
     void this.injector
       .get(CentreReadinessApi)
       .get(id)
       .then((v) => {
         if (epoch !== this.centreEpoch || read !== this.readinessEpoch) return;
+        this.readinessAgain.set(false);
         this.readiness.set(v);
+        this.readinessLost.set(false);
         this.after.set(null);
         this.limit.update((n) => factsInForce(v)?.centre_limit ?? n);
         this.readApprovers(v, epoch, read);
       })
-      .catch(() => {
+      .catch((e) => {
+        if (epoch !== this.centreEpoch || read !== this.readinessEpoch) return;
         // An old list would name people who may have left.
-        if (epoch === this.centreEpoch && read === this.readinessEpoch) this.readiness.set(null);
+        this.readinessAgain.set(false);
+        this.readiness.set(null);
+        this.readinessLost.set(!(e instanceof ApiError && [401, 403, 404].includes(e.status)));
       });
   }
   readonly stage = computed<'center' | 'warn' | 'search' | 'family' | 'done'>(() => {

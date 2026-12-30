@@ -91,6 +91,17 @@ describe('relief by list on an operation’s page', () => {
     expect(s.el.querySelector('a')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/lists/l1');
   });
 
+  it('30 Dec 2026: a first read that failed says so with Try again; the card was left out without a word', async () => {
+    const s = await setup(new ApiError(503, 'SERVICE_UNAVAILABLE', 'x'));
+    await until(() => s.text().includes('The lists could not be read.'));
+    expect(s.el.querySelector('h2')!.textContent).toBe('Relief by list');
+    s.api.lists.mockResolvedValue(lists({ items: [list] }));
+    s.press('Try again');
+    await until(() => s.text().includes('Covered court'));
+    expect(s.text()).not.toContain('could not be read');
+    expect(s.el.querySelectorAll('h2')).toHaveLength(1);
+  });
+
   it('makes a list from the centers and the damage reports, and opens it; a lost answer is sent again as it was', async () => {
     const s = await setup(lists());
     await until(() => s.text().includes('Make a list'));

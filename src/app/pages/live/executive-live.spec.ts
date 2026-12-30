@@ -555,6 +555,7 @@ describe('Reports: six cards, one place to make a report', () => {
     query: Record<string, string> = {},
     plans: ExecutiveImprovement[] = [],
     has: Partial<ExecutiveContext> = {},
+    disaster: () => Promise<object> = async () => ({ sitrep: null }),
   ) {
     const actor = signal(structuredClone(person)),
       params = new BehaviorSubject(convertToParamMap(query));
@@ -576,6 +577,7 @@ describe('Reports: six cards, one place to make a report', () => {
         { provide: ActivatedRoute, useValue: { queryParamMap: params } },
         { provide: AccessService, useValue: { current: actor, signedIn: actor, viewingAs: () => false } },
         { provide: ExecutiveApi, useValue: api },
+        { provide: DisastersApi, useValue: { list: async () => ({ items: [] }), get: disaster } },
         officeHint({ offices: 1, extra: null }).provider,
       ],
     });
@@ -911,6 +913,22 @@ describe('Reports: six cards, one place to make a report', () => {
       press(el, 'Try again');
       await settle();
       expect(el.querySelectorAll('.kt .hit')).toHaveLength(1);
+      expect(alerts(el)).toEqual([]);
+    });
+    it('30 Dec 2026: SitReps that can’t be read are said; the incidents card is "Not shown", never "No report yet"', async () => {
+      let off = true;
+      const { el, settle } = await library([], {}, [], {}, async () => {
+        if (off) throw down();
+        return { sitrep: { reports: [{ id: 's1', number: 1, kind: 'sitrep', created_at: '2026-10-20T00:00:00.000Z' }] } };
+      });
+      const card = () => words(el.querySelector('section[aria-label="Incidents"] .big'));
+      expect(card()).toBe('Not shown');
+      expect(figures(el).filter((f) => f.startsWith('No report yet'))).toHaveLength(5);
+      expect(alerts(el)).toEqual(['The disaster’s SitReps could not be read. Try again']);
+      off = false;
+      press(el, 'Try again');
+      await settle();
+      expect(card()).toContain('SitRep 1');
       expect(alerts(el)).toEqual([]);
     });
     it('improvements that can’t be counted again keep their number, and the page says from when it is', async () => {

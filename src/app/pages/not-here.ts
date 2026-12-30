@@ -11,7 +11,7 @@ import { Icon } from '../core/ui';
   imports: [RouterLink, Icon],
   template: `
     <section class="card stack" style="gap: var(--s-2); max-width: 560px">
-      <h1 style="font-size: var(--fs-xl); font-weight: 600">That {{ what() }} is not here</h1>
+      <h1 style="font-size: var(--fs-xl); font-weight: 600">That {{ what() }} {{ unread() ? 'couldn’t be read just now' : 'is not here' }}</h1>
       <p class="muted">{{ why() }}</p>
       @if (can()) {
         <p>{{ can() }}</p>
@@ -35,6 +35,8 @@ export class NotHere {
   readonly can = input('');
   readonly to = input<string | (string | number)[]>('/');
   readonly label = input('Go to my first page');
+  /** 30 Dec 2026: the read failed, so nothing is known about the record: it is not called "not here". */
+  readonly unread = input(false);
   /** Optional second action that reads the record again ("Try again"); empty shows no button. */
   readonly retryLabel = input('');
   /** True while the page reads again: the button waits. */

@@ -280,6 +280,11 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
     TestBed.resetTestingModule();
     const all = await setup({ rows: [], superAdmin: true });
     expect(gets(all)).toContain('No program gives relief in it yet.');
+    TestBed.resetTestingModule();
+    // 30 Dec 2026: once it is closed, "None now." is no card of its own; the other one has the whole row.
+    const over = await setup({ rows: [], superAdmin: true, op: cycle({ active: false, closed_at: '2026-12-20T00:00:00Z' }) });
+    expect(over.el.querySelector('section[aria-labelledby="op-programs"]')).toBeNull();
+    expect(over.el.querySelector('.opgrid')!.classList.contains('one')).toBe(true);
   });
 
   it('shows what families get, with Change only for whoever may change it, and no Open Programs (owner, 22 Dec 2026)', async () => {

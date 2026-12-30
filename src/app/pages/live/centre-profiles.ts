@@ -634,6 +634,8 @@ export class LiveCentreProfiles {
   private readonly pinned = inject(PinnedDisasters);
   /** FI-50 (24 Dec 2026): who leads this center for each open disaster, read from that disaster's center teams. */
   readonly openTeams = signal<OpenTeam[]>([]);
+  /** 30 Dec 2026: the teams were never read, so the page says that instead of leaving the bar out without a word. */
+  readonly teamsUnread = computed(() => !this.openTeams().length && !!this.teamsError());
   readonly setupView = signal<OView | null>(null);
   /** The setup was read (a center with no configuration yet has none of its parts). */
   readonly setupKnown = signal(false);
@@ -1164,7 +1166,8 @@ export class LiveCentreProfiles {
     const before = this.openTeams();
     let failed = '';
     try {
-      await this.pinned.refresh();
+      // It fails when the disasters were never read, so the page doesn't look as if there were none.
+      await this.pinned.open();
       const open = this.pinned.ordered().slice(0, PINNED_LIMIT);
       const rows = await Promise.all(
         open.map(async (d): Promise<OpenTeam | null> => {
@@ -1180,9 +1183,9 @@ export class LiveCentreProfiles {
               assign: t.can_assign,
             };
           } catch (e) {
-            const kept = notTheirs(e) ? undefined : before.find((t) => t.disaster.id === d.id);
-            if (kept) failed = describeError(e);
-            return kept ?? null;
+            if (notTheirs(e)) return null;
+            failed = describeError(e);
+            return before.find((t) => t.disaster.id === d.id) ?? null;
           }
         }),
       );
@@ -1191,9 +1194,13 @@ export class LiveCentreProfiles {
       this.teamsError.set(failed);
       if (!failed) this.readNow('teams');
     } catch (e) {
-      // The team bar is left out when it was never read; the rest of the page stands.
-      if (g === this.generation) this.teamsError.set(describeError(e));
+      // The rest of the page stands; a line in the bar's place says that the teams could not be read.
+      if (g === this.generation) this.teamsError.set(notTheirs(e) ? '' : describeError(e));
     }
+  }
+  readTeamsAgain() {
+    const id = this.record()?.id;
+    if (id) void this.loadTeams(this.generation, id);
   }
   /** "Leader: MDRRMO Staff 2 · 3 more on the team", or that no team is named yet. */
   teamLine(t: OpenTeam) {

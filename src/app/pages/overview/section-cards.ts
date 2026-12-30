@@ -78,7 +78,7 @@ export interface SectionCard {
                   @case ('line') { <span class="kline" aria-hidden="true"><app-kpi-chart [points]="g.points" /></span> }
                   @case ('bars') {
                     <span class="kbars">@for (b of g.bars; track b.label) {
-                      <span class="kbar"><span class="plot" aria-hidden="true"><span class="col" [style.height.%]="barHeight(g.bars, b.value)" [style.background]="b.value ? b.tone : 'var(--line)'"></span></span><span class="bl">{{ b.label }} · {{ b.value }}</span></span>
+                      <span class="kbar"><span class="plot" aria-hidden="true"><span class="col" [style.height.%]="barHeight(g.bars, b.value)" [style.background]="b.value ? b.tone : 'var(--line)'"></span></span><span class="bl">{{ b.label }}<i> · </i><b>{{ b.value }}</b></span></span>
                     }</span>
                   }
                   @case ('share') {
@@ -167,7 +167,9 @@ export interface SectionCard {
     /* Each bar stands in a pale column, so with no one waiting the chart reads as empty, not as a gap in the tile (30 Dec 2026). */
     .kbar .plot { flex: 1 1 auto; min-height: 0; position: relative; border-radius: calc(var(--r-sm) - var(--s-0)) calc(var(--r-sm) - var(--s-0)) var(--s-0) var(--s-0); background: var(--slate-50); overflow: hidden; }
     .kbar .col { position: absolute; inset: auto 0 0; min-height: var(--s-1); border-radius: inherit; }
-    .kbar .bl { font-size: var(--fs-2xs); color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kbar .bl { font-size: var(--fs-2xs); color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .bl i { font-style: normal; } .bl b { font-weight: 500; color: var(--ink); }
+    /* 30 Dec 2026: in a narrow tile the number stands under its words; at their end it was the part that was cut off. */
+    @container card (max-width: 20rem) { .kbars { gap: var(--s-1); padding-inline: var(--s-3); } .bl i { display: none; } .bl b { display: block; } }
     .kshare { flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; gap: calc(var(--s-1) + var(--s-0)); padding: 0 var(--s-4) calc(var(--s-7) + var(--s-1)); }
     .kshare .sl { display: flex; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-2xs); color: var(--muted); } .kshare b { font-weight: 600; color: var(--ink); }
     .kshare .trk { display: block; height: 14px; border-radius: var(--r-pill); background: var(--brand-50); overflow: hidden; }

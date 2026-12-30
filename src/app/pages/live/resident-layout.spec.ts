@@ -105,6 +105,19 @@ describe('Resident record B (signed up in the app)', () => {
   });
 });
 
+describe('Resident record B with nothing changed yet (30 Dec 2026)', () => {
+  it('has no empty "Latest changes" card; About takes the whole row, and a long email breaks behind its @', async () => {
+    const s = setup(resident({ history: [], email: 'synthetic.citizen@milagros.invalid' }));
+    await until(() => s.text().includes('Household 1') || !!s.el.querySelector('.ov .whole'));
+    expect(s.text()).not.toContain('Latest changes');
+    expect(s.text()).not.toContain('No changes yet');
+    expect(s.el.querySelector('.ov .whole h2')!.textContent).toBe('About');
+    const email = Array.from(s.el.querySelectorAll('.ov .facts.one dd')).find((d) => d.textContent!.includes('@'))!;
+    expect(email.textContent).toBe('synthetic.citizen@milagros.invalid');
+    expect(email.querySelector('wbr')!.previousSibling!.textContent).toBe('synthetic.citizen@');
+  });
+});
+
 describe('Walk-in record B (added by staff)', () => {
   it('shows the fact strip, one details sheet with Add on empty fields, and the rail, without tabs', async () => {
     const s = setup(

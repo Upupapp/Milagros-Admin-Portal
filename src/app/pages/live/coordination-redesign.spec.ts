@@ -717,6 +717,17 @@ describe('Board 30 A: a contact outside your access', () => {
     expect(el.querySelector('h1')!.textContent).toContain('Sample Rescue Desk');
   });
 
+  it('a contact that could not be read is not called "not here" (30 Dec 2026)', async () => {
+    let calls = 0;
+    const { el, text, button, settle } = await setup('verify', {
+      get: () => (++calls === 1 ? Promise.reject(new ApiError(503, 'SERVICE_UNAVAILABLE', 'x')) : Promise.resolve(contact())),
+    });
+    await settle(() => text().includes('That contact couldn’t be read just now'));
+    expect(text()).not.toContain('is not here');
+    button('Try again')!.click();
+    await settle(() => el.querySelector('h1')?.textContent?.includes('Sample Rescue Desk') ?? false);
+  });
+
   it('says a contact outside directory access in the same card', async () => {
     const { text, settle } = await setup('verify', { get: () => Promise.reject(new ApiError(403, 'DIRECTORY_OBJECT_SCOPE', 'x')) });
     await settle(() => text().includes('That contact is not here'));

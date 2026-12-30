@@ -169,6 +169,8 @@ async function setup(
     advisories?: object;
     centres?: object;
     relief?: ReliefCycle[];
+    /** What cannot be read when the page opens. */
+    down?: ('list' | 'schedule')[];
   } = {},
 ) {
   const who = opts.who ?? person({ 'Reports & executive': ['View', 'Manage disasters'], 'Evacuee monitoring': ['View'] });
@@ -195,6 +197,7 @@ async function setup(
         disaster({ version: 2, ...(b as Partial<Disaster>), ended_on: b.state === 'completed' ? '2026-09-25' : null }),
       ),
   };
+  for (const d of opts.down ?? []) api[d].mockRejectedValueOnce(new ApiError(503, 'SERVICE_UNAVAILABLE', 'x'));
   const pinned = { items: signal<Disaster[]>([]), set: vi.fn(), refresh: vi.fn().mockResolvedValue(undefined) };
   const register = {
     list: vi.fn().mockResolvedValue({ items: opts.linked ?? LINKED, next_cursor: null, sources: {} }),
@@ -650,6 +653,35 @@ describe('Sakuna step 2: Disasters', () => {
     expect(reader.el().querySelector<HTMLInputElement>('#dz-h-highest')!.disabled).toBe(true);
     expect(reader.text()).toContain('The MDRRMO head and the Super Admin set these.');
     expect(reader.text()).not.toContain('Save schedule');
+  });
+
+  it('30 Dec 2026: what could not be read is said: no "0 active disasters", and the SitRep schedule keeps its place', async () => {
+    const again = (s: Awaited<ReturnType<typeof setup>>) =>
+      Array.from(s.el().querySelectorAll('button')).filter((b) => b.textContent!.includes('Try again'));
+    // The whole list: no count, and one button for one problem.
+    const none = await setup({ list: [item(disaster())], down: ['list', 'schedule'] });
+    expect(none.text()).not.toMatch(/active disasters\s*0(?!\d)/);
+    expect(none.text()).toMatch(/active disasters\s*Not counted yet/);
+    expect(none.text()).not.toContain('SitRep schedule');
+    expect(again(none)).toHaveLength(1);
+    again(none)[0].click();
+    await until(() => /active disaster\s*1(?!\d)/.test(none.text()));
+    expect(none.el().querySelector<HTMLInputElement>('#dz-h-highest')!.value).toBe('1');
+    TestBed.resetTestingModule();
+    // Only the schedule: its card says so, and is read again by itself.
+    const s = await setup({ list: [item(disaster())], down: ['schedule'] });
+    expect(s.text()).toContain('The hours couldn’t be read just now.');
+    expect(s.el().querySelector('form.sched')).toBeNull();
+    again(s)[0].click();
+    await until(() => !!s.el().querySelector('form.sched'));
+    expect(s.text()).not.toContain('couldn’t be read');
+    expect(s.api.list).toHaveBeenCalledTimes(1);
+    TestBed.resetTestingModule();
+    // Refused, or a server without it: no card, as before.
+    const refused = await setup({ list: [item(disaster())] });
+    refused.api.schedule.mockRejectedValue(new ApiError(403, 'FORBIDDEN', 'x'));
+    await refused.page.load();
+    expect(refused.text()).not.toContain('couldn’t be read');
   });
 
   it('Test matrix F5.6 (24 Dec 2026): a wrong number of hours is explained beside its own box', async () => {

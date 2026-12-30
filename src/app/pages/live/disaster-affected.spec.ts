@@ -140,6 +140,13 @@ describe('Sakuna step 5b: affected people and the disaster SitRep', () => {
     expect(s.text()).toContain('2 of 7');
     expect(s.text()).toContain('Not available: the person who generated it does not open Damage & needs.');
     expect(s.text()).not.toContain('Evacuees on record');
+    // 30 Dec 2026: an operation, as on every other page; it stands with the incidents, not in a card of its own.
+    expect([...s.el().querySelectorAll('section[aria-labelledby="sr-i"] dt')].map((d) => d.textContent)).toEqual([
+      'Incidents linked',
+      'Still open',
+      'Relief operations',
+    ]);
+    expect(s.text()).not.toContain('Relief cycles');
     // An older SitRep (or server) has no check-ins: no card for them.
     expect(s.text()).not.toContain('Checked in at evacuation centers');
   });

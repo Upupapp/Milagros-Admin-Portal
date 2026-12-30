@@ -233,7 +233,7 @@
       </tbody>
     </table>
   </div>
-  } @empty { @if (!busy()) {
+  } @empty { @if (!busy() && !error()) {
   <p class="empty">No matching barangays. Change the search or filters.</p>
   } }
   <div class="lfoot">
@@ -283,7 +283,7 @@
       </tbody>
     </table>
   </div>
-  } @else if (!busy()) {
+  } @else if (!busy() && !error()) {
   <p class="empty">No checks match these filters.</p>
   }
   <div class="lfoot">

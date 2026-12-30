@@ -116,7 +116,7 @@ describe('staff operational overview semantics', () => {
     const { f, section } = await setup();
     expect(section('stock-title').textContent).toContain('7.000');
     expect(section('stock-title').textContent).toContain('opening stock known for 1 of 1 batches');
-    expect(section('stock-title').textContent).toContain('Free to release');
+    expect(section('stock-title').textContent).toContain('Free to give');
     // 25 Dec 2026: true whether the server counts the centers assigned to the person or every center they oversee.
     expect(section('centres-title').textContent).toContain('Centers you can see');
     // Ella, 22 Dec 2026: stock kept back is never shown, even when the server reports some.

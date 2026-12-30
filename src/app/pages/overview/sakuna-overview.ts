@@ -6,6 +6,7 @@ import { reasonText } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ServerClock } from '../../core/server-clock';
 import { seesAllRelief } from '../../core/relief-catalogue-access';
+import { plainQty, qtyUnit } from '../../core/relief-qty';
 import { advisoriesLeftOut, limitedArea, noAdvisoryLine } from '../../core/advisory-scope';
 import { INCIDENT_TYPE_LABELS } from '../../core/incident-register-api';
 import {
@@ -280,9 +281,9 @@ const SECTION_ICON: Record<string, string> = {
       } @else if (evRows()[0].note) { <p class="muted rowfold">{{ evRows()[0].note }}</p> }
 
       @if (evRows()[1].show) {
-      <app-overview-block heading="Relief releases by barangay" [span]="reliefBare() ? 'one' : 'two'" subject="Relief release figures" [state]="reliefBrgyState()" [source]="reliefBrgySrc()" [error]="sum.error()" (retry)="sum.retry()"
-        [aside]="reliefBrgyAside()" [emptyText]="ownRelief() ? 'No relief was released from your warehouses in this range.' : 'No relief was released in this range.'" [link]="reliefLink()" [bareEmpty]="true">
-        <app-label-bars name="Relief releases by barangay" [rows]="reliefBars()" [height]="8" [spread]="reliefBars().length < 5" />
+      <app-overview-block heading="Relief handed out by barangay" [span]="reliefBare() ? 'one' : 'two'" subject="Relief hand-out figures" [state]="reliefBrgyState()" [source]="reliefBrgySrc()" [error]="sum.error()" (retry)="sum.retry()"
+        [aside]="reliefBrgyAside()" [emptyText]="ownRelief() ? 'No relief was handed out from your warehouses in this range.' : 'No relief was handed out in this range.'" [link]="reliefLink()" [bareEmpty]="true">
+        <app-label-bars name="Relief handed out by barangay" [rows]="reliefBars()" [height]="8" [spread]="reliefBars().length < 5" />
       </app-overview-block>
 
       <app-overview-block heading="Operational reports" [span]="reliefBare() ? 'two' : 'one'" subject="Operational reports" [state]="reportsState()" emptyText="None of these reports is in your access.">
@@ -303,17 +304,17 @@ const SECTION_ICON: Record<string, string> = {
       </app-overview-block>
 
       <app-overview-block heading="Relief and stock" span="one" subject="Relief figures" [state]="reliefState()" [source]="reliefSrc()" [error]="sum.error()" [notes]="reliefNotes()" (retry)="sum.retry()"
-        [caption]="ownRelief() ? 'Releases and low stock of your warehouses, and relief requests waiting for review' : 'Releases, low stock and relief requests waiting for review'"
-        [emptyText]="ownRelief() ? 'No relief requests are waiting for review. Your warehouses have no releases in this range and no stock below its low-stock level.' : 'No relief requests are waiting for review, no releases in this range and no stock below its low-stock level.'" [chips]="stockChips()" [link]="reliefLink()">
+        [caption]="ownRelief() ? 'Hand-outs and low stock of your warehouses, and relief requests waiting for review' : 'Hand-outs, low stock and relief requests waiting for review'"
+        [emptyText]="ownRelief() ? 'No relief requests are waiting for review. Your warehouses have no hand-outs in this range and no stock below its low-stock level.' : 'No relief requests are waiting for review, no hand-outs in this range and no stock below its low-stock level.'" [chips]="stockChips()" [link]="reliefLink()">
         <dl class="kv stats">
           @if (rel(); as r) { <div><dt>Waiting for review</dt><dd>{{ pendingReview(r) }}</dd></div> }
           @if (stk(); as s) { <div><dt>Batches running low</dt><dd>{{ s.low_stock_lots }} of {{ s.lots }}</dd></div> }
-          @if (rel(); as r) { <div><dt>Releases in range</dt><dd>{{ r.releases_in_range }}</dd></div> }
+          @if (rel(); as r) { <div><dt>Hand-outs in range</dt><dd>{{ r.releases_in_range }}</dd></div> }
         </dl>
         @if (stk(); as s) {
           @if (s.items_low.length) {
             <p class="cap">Below the low-stock level</p>
-            <ul class="low">@for (i of s.items_low.slice(0, listMax()); track i.lot_id) { <li><span>{{ i.item }} <span class="muted">· {{ i.warehouse }}</span></span><span class="oh"><b>{{ i.available ?? 'Not recorded' }}</b> on hand · level {{ i.line }} {{ i.unit_code }}</span></li> }</ul>
+            <ul class="low">@for (i of s.items_low.slice(0, listMax()); track i.lot_id) { <li><span>{{ i.item }} <span class="muted">· {{ i.warehouse }}</span></span><span class="oh"><b>{{ i.available === null ? 'Not counted' : plainQty(i.available) }}</b> free to give · level {{ qtyUnit(i.line, i.unit_code) }}</span></li> }</ul>
             @if (s.items_low.length > listMax()) { <p class="muted">{{ s.items_low.length - listMax() }} more on the stock page.</p> }
           }
         }
@@ -405,6 +406,8 @@ export class SakunaOverview {
   private readonly serverClock = inject(ServerClock);
   private readonly access = inject(AccessService);
   protected readonly plural = plural;
+  protected readonly plainQty = plainQty;
+  protected readonly qtyUnit = qtyUnit;
   readonly ctl = new OverviewController('sakuna', { apiSectionKey: 'type', sectionValues: () => Object.keys(INCIDENT_TYPE_LABELS) });
   // QA2-04: each reply is checked for the figures the page reads; anything else is the blocks' error state.
   // A figures route the person's sub functions don't cover is not asked: its blocks read as not in access.
@@ -513,9 +516,10 @@ export class SakunaOverview {
     ].filter(Boolean),
   );
   readonly reliefNotes = computed(() =>
-    [this.note(this.relState(), 'Relief release figures', this.relief()), this.note(this.stkState(), 'Stock figures', this.stock())].filter(
-      Boolean,
-    ),
+    [
+      this.note(this.relState(), 'Relief hand-out figures', this.relief()),
+      this.note(this.stkState(), 'Stock figures', this.stock()),
+    ].filter(Boolean),
   );
   private note(s: BlockState, subject: string, src: Source<unknown> | null): string {
     return s === 'denied' || s === 'unavailable' ? blockSentence(s, subject, src) : '';
@@ -618,6 +622,7 @@ export class SakunaOverview {
       want = (kinds ?? WAITING_KINDS.map((k) => k.key)).filter((k) => (st[k]?.state ?? 'off') !== 'off');
     if (!want.length) return { key, label, state: 'denied' };
     if (want.some((k) => st[k]?.state === 'loading')) return { key, label, state: 'loading' };
+    if (want.every((k) => st[k]?.state === 'error')) return { key, label, state: 'error' };
     const n = waitingShown(this.waiting.rows(), this.ctl.filters().barangay, show, this.waiting.now()).length;
     const since = this.waiting.staleSince(want),
       short = want.some((k) => st[k]?.state !== 'ok'),
@@ -661,6 +666,7 @@ export class SakunaOverview {
       want = (kinds ?? UPKEEP_KINDS.map((k) => k.key)).filter((k) => (st[k]?.state ?? 'off') !== 'off');
     if (!want.length) return { key, label, state: 'denied' };
     if (want.some((k) => st[k]?.state === 'loading')) return { key, label, state: 'loading' };
+    if (want.every((k) => st[k]?.state === 'error')) return { key, label, state: 'error' };
     const n = upkeepShown(this.upkeep.rows(), this.ctl.filters().barangay, show, this.upkeep.today()).length;
     const since = this.upkeep.staleSince(want),
       short = want.some((k) => st[k]?.state !== 'ok');
@@ -844,8 +850,8 @@ export class SakunaOverview {
     return d
       ? plural(
           d.reduce((n, r) => n + r.releases, 0),
-          'release',
-          'releases',
+          'hand-out',
+          'hand-outs',
         ) + ' in range'
       : '';
   });
@@ -867,7 +873,7 @@ export class SakunaOverview {
           this.sitrepRow(),
           { name: 'Evacuation summary', sub: 'Centers, families and people now', path: '/sakuna/reports-and-executive/evacuation' },
           { name: 'Damage & needs', sub: 'Assessments and requests', path: '/sakuna/reports-and-executive/damage' },
-          { name: 'Relief distribution', sub: 'Releases by barangay and item', path: '/sakuna/reports-and-executive/relief' },
+          { name: 'Relief distribution', sub: 'Hand-outs by barangay and item', path: '/sakuna/reports-and-executive/relief' },
         ]
       : [],
   );
@@ -977,6 +983,8 @@ export class SakunaOverview {
             ' Warning · ' +
             adv.lv('info') +
             ' Info' +
+            // No advisory is counted by barangay for a person who sees them all: say so beside a barangay's own figures.
+            (!this.ownArea() && this.ctl.filters().barangay ? ' · every barangay' : '') +
             (al?.in_effect_now ? ' · ' + formatCount(al.in_effect_now) + ' older-app not counted' : '') +
             (this.ownArea() ? ' · town-wide ones not counted' : ''),
           link: this.links().advisories,
@@ -1023,7 +1031,7 @@ export class SakunaOverview {
       sub: () => 'In those centers now',
       link: this.links().evacuees,
     });
-    const releases = kpi('releases', 'Relief releases', this.relief(), {
+    const releases = kpi('releases', 'Relief hand-outs', this.relief(), {
       error: this.sum.error() ? 'x' : '',
       value: (d) => d.releases_in_range,
       sub: () => (this.ownRelief() ? 'From your warehouses, in this range' : 'Recorded in this range'),
@@ -1227,7 +1235,7 @@ export class SakunaOverview {
         ...(this.needsHidden() ? [] : [rowBlock(this.needsState(), 'Family support needs', this.needsSrc())]),
       ],
       [
-        rowBlock(this.reliefBrgyState(), 'Relief releases by barangay', this.reliefBrgySrc()),
+        rowBlock(this.reliefBrgyState(), 'Relief handed out by barangay', this.reliefBrgySrc()),
         rowBlock(this.reportsState(), 'Operational reports'),
       ],
       [

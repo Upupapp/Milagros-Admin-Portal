@@ -609,6 +609,55 @@ describe('New relief operation for a disaster (19 Dec 2026)', () => {
     }
   });
 
+  it('30 Dec 2026: one failed read doesn’t turn the three steps into the short form of an older server', async () => {
+    const { page, el, render, api } = await setup({ who: recorder(), cyclesFail: new ApiError(503, 'SERVICE_UNAVAILABLE', 'x') });
+    await vi.waitFor(() => expect(render()).toContain('The relief operations couldn’t be read, so a new one can’t be planned yet.'));
+    expect(el.querySelector('.nr')).toBeNull();
+    // Being read again: neither form until it is known.
+    let answer!: (v: object) => void;
+    api.cycles.mockReturnValue(new Promise((done) => (answer = done)));
+    const again = () => [...el.querySelectorAll('button')].filter((b) => b.textContent!.trim() === 'Try again');
+    again()[0]!.click();
+    expect(render()).toContain('Reading the current relief operation…');
+    expect(el.querySelector('.nr')).toBeNull();
+    answer({
+      items: [{ id: 'old', draft: false, code: 'X', name: 'Sample earlier operation', opens_at: '2026-01-01T00:00:00Z' }],
+      next_cursor: null,
+    });
+    await vi.waitFor(() => {
+      render();
+      expect(el.querySelector('.nr')).not.toBeNull();
+    });
+    page.choose('regular');
+    expect(render()).toContain('Where goods come from');
+    expect(again()).toHaveLength(0);
+  });
+
+  it('30 Dec 2026: with the operations and the running one both unread there is one message, and one press reads both', async () => {
+    const ben = damageEvent('00000000-0000-4000-8000-0000000000e4', 'Typhoon Ben', '2026-11-20');
+    const { page, el, render, api } = await setup({
+      who: recorder(),
+      events: [ben],
+      query: { kind: 'disaster', event: ben.id, plan: '1' },
+      cyclesFail: new ApiError(503, 'SERVICE_UNAVAILABLE', 'x'),
+    });
+    await vi.waitFor(() => expect(page.lookFailed()).not.toBe(''));
+    render();
+    const again = () => [...el.querySelectorAll('button')].filter((b) => b.textContent!.trim() === 'Try again');
+    expect(again()).toHaveLength(1);
+    api.cycles.mockResolvedValue({
+      items: [{ id: 'old', draft: false, code: 'X', name: 'Sample earlier operation', opens_at: '2026-01-01T00:00:00Z' }],
+      next_cursor: null,
+    });
+    again()[0]!.click();
+    await vi.waitFor(() => {
+      render();
+      expect(el.querySelector('.nr')).not.toBeNull();
+    });
+    expect(again()).toHaveLength(0);
+    expect(render()).toContain('Where goods come from');
+  });
+
   it('matrix G N23.b: a draft link that can’t be read says so with the way back, not a blank form', async () => {
     const { page, render } = await setup({ query: { draft: 'bogus' }, draftFails: new ApiError(400, 'VALIDATION_FAILED', 'x') });
     await vi.waitFor(() => expect(page.draftError()).not.toBe(''));

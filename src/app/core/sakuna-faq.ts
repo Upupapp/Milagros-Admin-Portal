@@ -113,33 +113,33 @@ const FAQ_GROUPS: FaqGroup[] = [
           'No. Unknown is not zero, and a blank count means unknown. A count is zero only when someone recorded a zero from a source, such as a counted empty batch or a sourced head count. Nothing is assumed: not an empty list, not a zero opening, not a decision. Missing support details mean unknown, not none, and a restriction that is not recorded is no proof that there is none.',
           'When details are withheld from your access, or are offline or not loaded, that says nothing about what exists. There may still be records, original files, history events, sources, people in a center, a policy or an approval.',
         ],
-        where: 'Command overview, Center readiness, Center configuration, Evidence files, Relief stock, Stock correction, Damage & needs',
+        where: 'Command overview, Center readiness, Center configuration, Evidence files, Relief & logistics, Damage & needs',
       },
       {
         id: 'empty-list',
         q: 'A list is empty or shows one page. Does that mean there is nothing else?',
         a: [
-          'No. A list shows only what your offices, barangays and assignment let you see, and what has loaded so far. An empty list does not mean there are no incidents, history events, needs or ledger movements: there may be records outside your access, private drafts, or a read that failed.',
+          'No. A list shows only what your offices, barangays and assignment let you see, and what has loaded so far. An empty list does not mean there are no incidents, history events, needs or stock movements: there may be records outside your access, private drafts, or a read that failed.',
           'A loaded page is not a municipality-wide total. Use Load more for the next page.',
         ],
-        where: 'Incident queue, Submitted relief needs, Relief stock ledger, Damage & needs',
+        where: 'Incident queue, Relief & logistics, Damage & needs',
       },
       {
         id: 'as-of',
         q: 'Are the counts on these screens live?',
         a: [
-          'No. Each count is what the server held when it was read ("Last checked", "Server checked", "As of"). It is not a live head count or a fresh physical observation, and it may already be out of date. A recorded status is not someone checking the person now.',
+          'No. Each count is what the server held when it was read ("Last checked", "As of"). It is not a live head count or a fresh physical observation, and it may already be out of date. A recorded status is not someone checking the person now.',
           'A lookup or a comparison shows one moment. It is no guarantee that it still holds, and it gives no authority or approval to act. Read again before you rely on a figure, and check the physical records again before any physical action.',
         ],
-        where: 'Family registry, Record departures, relief QR lookup',
+        where: 'Family registry, Record departures, Hand out',
       },
       {
         id: 'drafts',
         q: 'Does a saved draft count as done?',
         a: [
-          'No. A saved draft is not a submitted request, a check-in or validated evidence. Saving or opening a draft does not send a command, record an arrival, or approve, reserve, promise or deliver relief. Draft history is not a stock movement ledger.',
+          'No. A saved draft is not a submitted request, a check-in or validated evidence. Saving or opening a draft does not send a command, record an arrival, or approve, reserve, promise or deliver relief.',
         ],
-        where: 'Relief references & family drafts, Check in, Damage & needs',
+        where: 'Relief & logistics, Check in, Damage & needs',
       },
       {
         id: 'history',
@@ -147,7 +147,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         a: [
           'No. A past event is not the current status. A previous review kept as history does not approve a closure now, and old decision text alone does not show that a decision still applies. Open the record to see its current state.',
         ],
-        where: 'Incident closure, Center readiness',
+        where: 'Incident queue, Center readiness',
       },
       {
         id: 'summed',
@@ -156,7 +156,7 @@ const FAQ_GROUPS: FaqGroup[] = [
           'No. The household and people counts of all the reports are added together. Two reports can count the same family, and nobody has taken out the doubles, so the sum is not the number of households or people affected.',
           'When identity coverage is incomplete, the identified count is not the total affected population, and no claim is made that every barangay has reported. Incident counts are recorded cases, not population or hazard coverage.',
         ],
-        where: 'Command overview, Damage & needs summary',
+        where: 'Command overview, Damage & needs',
       },
       {
         id: 'overview-charts',
@@ -191,7 +191,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         id: 'overview-filters',
         q: 'Which Sakuna overview blocks ignore the filters?',
         a: [
-          'The incident type filter does not apply to the evacuation centers block (approved centers, fullest first), to evacuation movements, or to relief (releases, low stock and requests waiting for review).',
+          'The incident type filter does not apply to the evacuation centers block (approved centers, fullest first), to evacuation movements, or to relief (hand-outs, low stock and requests to review).',
           'Advisories show their states as stored: neither the barangay nor the incident type filter applies.',
         ],
         where: 'Sakuna overview',
@@ -209,7 +209,7 @@ const FAQ_GROUPS: FaqGroup[] = [
           'Open the report: it opens on Check the report. Choose Validate, say who confirmed it, write a note, and tick the team that goes. A team without a current readiness check has a short check right there. Then press "Check and send the team".',
           'To choose the team later, or to look for one in other barangays, press "Check only, send later". If the report is saved but the team can’t be sent, Send a team opens with what you entered and says why.',
         ],
-        where: 'Incident queue, Dispatch',
+        where: 'Incident queue',
       },
       {
         id: 'resource-ready',
@@ -219,7 +219,7 @@ const FAQ_GROUPS: FaqGroup[] = [
           'Showing as available is not the same as being assigned: all resources and people are checked together when you dispatch. Resource units assigned to incidents are not a count of responders.',
           'At the start of a shift, open Teams & assets: it lists the teams of all barangays. Press "Check teams for this shift", tick what was checked for each team, say who confirmed it and save them in one go.',
         ],
-        where: 'Teams & assets, Dispatch',
+        where: 'Teams & assets',
       },
       {
         id: 'destination',
@@ -228,7 +228,7 @@ const FAQ_GROUPS: FaqGroup[] = [
           'No. A proposed destination is not a center reservation, not admission to a center and not an approved route. Typing one does not mean the center has room; its capacity and accessibility still need confirming.',
           "Office coordination, including the receiving office's acknowledgment, is never center admission.",
         ],
-        where: 'Dispatch, Incident queue, Transport manifest and admission evidence, Family registry',
+        where: 'Incident queue, Family registry',
       },
       {
         id: 'admission-evidence',
@@ -238,7 +238,7 @@ const FAQ_GROUPS: FaqGroup[] = [
           'Linking evidence does not admit people again or change occupancy, and later movement does not erase an admission already recorded. If current movement is unavailable, that does not mean the people departed or that the center is empty.',
           'A check-in does not say which disaster it was for, so check that yourself.',
         ],
-        where: 'Transport manifest and admission evidence',
+        where: 'Incident queue',
       },
       {
         id: 'caller',
@@ -263,7 +263,7 @@ const FAQ_GROUPS: FaqGroup[] = [
           "No. File details alone do not count as checking or reviewing evidence; open the original. A file's identity does not establish its authenticity or safety, an assessor's qualification or any authority to admit people, and a file on its own is not a qualification. A virus scan result does not prove that a file is clean.",
           'Original files stay private and their history is kept. Copies from the older app are labeled as copies. Saved proposal inputs and original files are administrative evidence only.',
         ],
-        where: 'Incident evidence, Evidence files',
+        where: 'Incident queue, Evidence files',
       },
     ],
   },
@@ -460,7 +460,7 @@ const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         id: 'stock-changes',
-        q: 'Does a new batch, a stock count or a cancelled release change what is on hand?',
+        q: 'Does a new batch or a stock count change what is on hand?',
         a: [
           'A new batch is empty: add goods to it with Receive stock.',
           'Correct a count records what is really on the shelf. It is not a delivery, and it never renews an expiry.',

@@ -298,6 +298,8 @@ describe('ReliefReferencesPanel', () => {
     const x = await setup({ who: person(['View']) });
     expect(x.text()).not.toContain('New warehouse');
     expect(x.api.context).not.toHaveBeenCalled();
+    // 30 Dec 2026: lists that were not read are not "0 warehouses" and "0 items".
+    expect([x.panel.countLine('warehouse'), x.panel.countLine('item')]).toEqual(['Warehouses', 'Items']);
     fill(x.panel, draft());
     await x.panel.save();
     expect(x.api.createWarehouse).not.toHaveBeenCalled();
@@ -1144,6 +1146,10 @@ describe('A few items: each card says how much there is and where (28 Dec 2026)'
     ]);
     expect(food.querySelector('.racts a')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-receive?item=i-packs');
     expect(facts(card(x, 'Hygiene kit'))).toEqual([['In stock', 'None yet']]);
+    // 30 Dec 2026: with nothing in stock the button stands where the words are, and not a second time at the foot.
+    const kit = card(x, 'Hygiene kit');
+    expect(kit.querySelector('.none a')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-receive?item=i-kits');
+    expect([...kit.querySelectorAll('.racts a, .racts button')].map((b) => b.textContent!.trim())).toEqual(['Edit']);
   });
 
   it('says "None in your warehouses" to staff with their own warehouses, and offers no Receive stock without the right', async () => {

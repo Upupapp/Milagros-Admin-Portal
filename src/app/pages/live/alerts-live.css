@@ -1291,6 +1291,20 @@ input.switch:disabled {
   .over > .rvright {
     grid-area: 1 / 2 / span 3;
   }
+  /* 30 Dec 2026: what happened, its reason and the next step fill the card; they stood in one line under an empty half. */
+  .over .ended {
+    flex: 1 1 auto;
+    flex-flow: column nowrap;
+    justify-content: center;
+    text-align: center;
+  }
+  .over .ended > span:nth-child(2) {
+    flex: none;
+    gap: var(--s-1);
+  }
+  .over .ended b {
+    font-size: var(--fs-lg);
+  }
 }
 .rvmsg {
   display: flex;

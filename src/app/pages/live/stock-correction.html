@@ -8,6 +8,9 @@
 @if (error()) {
   <p class="rnote bad" role="alert" data-reveal>{{ error() }}</p>
 }
+@if (lotsLost()) {
+  <p class="rnote warn" role="status">The batches in this warehouse couldn’t be read. {{ lotsLost() }}@if (!lotsRefused()) { {{ ' ' }}<button type="button" class="rlink" (click)="inventory()">Try again</button> }</p>
+}
 @if (notice()) {
   <p [appDidNote]="notice()" role="status">{{ notice() }}</p>
 }
@@ -146,7 +149,7 @@
                   >
                   <label class="rfield"
                     >Batch<select name="lot" [ngModel]="selected()?.lot_id ?? ''" (ngModelChange)="selectBatch($event)" [disabled]="locked() || !warehouse()">
-                      <option value="">{{ busy() ? 'Reading batches…' : !warehouse() ? 'Choose a warehouse first' : lots().length ? 'Choose the batch you counted' : 'No batches in this warehouse yet' }}</option>
+                      <option value="">{{ busy() ? 'Reading batches…' : !warehouse() ? 'Choose a warehouse first' : lots().length ? 'Choose the batch you counted' : lotsLost() ? 'The batches couldn’t be read just now' : 'No batches in this warehouse yet' }}</option>
                       @for (l of lots(); track l.lot_id) {
                         <option [value]="l.lot_id">{{ l.item.name }} · {{ batchName(l.lot_code) }} · {{ amount(l.balance.on_hand, l.unit.unit_code) }} on hand</option>
                       }

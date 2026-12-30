@@ -78,9 +78,7 @@ describe('DB-02 OverviewBlock: the seven states', () => {
     const { el, text } = render('partial', src('partial', ['SOME_CENTRES_UNKNOWN'], {}));
     expect(el.querySelector('.figure')).not.toBeNull();
     expect(el.querySelector('.pill.tone-gold')?.textContent).toBe('Partial data');
-    expect(text).toContain(
-      'Some records couldn’t be read, so the real numbers may be higher: some centers have no approved readiness yet.',
-    );
+    expect(text).toContain('Some centers have no approved readiness yet, so the real numbers may be higher.');
   });
   it('unavailable: why, in words', () => {
     const { el, text } = render('unavailable', src('unavailable', ['ANALYTICS_LOCAL_LIMIT']));

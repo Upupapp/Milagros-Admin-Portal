@@ -2201,6 +2201,43 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       await when(() => shown() === 1);
       expect(card().textContent).not.toContain('No open report matches.');
     });
+    it('30 Dec 2026: a list that could not be read is not "0 open" nor "No open reports", and Try again reads it', async () => {
+      const server = queueServer([c(10, 'received')]);
+      let down = true;
+      const list = vi.fn().mockImplementation(async (q: { phase?: string }) => {
+        if (down) throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'x');
+        return server(q);
+      });
+      const overview = vi.fn().mockResolvedValue({ phases: { received: 1 } });
+      const { el, fixture } = await render(['View'], caseAt('received', null), 'queue', '#cq-h', { list, overview });
+      const card = () => el.querySelector('section[aria-labelledby="cq-h"]')!.textContent!.replace(/\s+/g, ' ');
+      const when = (ready: () => boolean) => until(ready, () => fixture.detectChanges());
+      await when(() => card().includes('The list couldn’t be read, so reports may be waiting.'));
+      expect(el.querySelector('#cq-h .bnote')!.textContent).toBe('Could not be read');
+      expect(card()).not.toContain('No open reports');
+      down = false;
+      Array.from(el.querySelectorAll<HTMLButtonElement>('section[aria-labelledby="cq-h"] button'))
+        .find((b) => b.textContent!.trim() === 'Try again')!
+        .click();
+      await when(() => el.querySelectorAll('.blist tbody button.rowpick').length === 1);
+      expect(el.querySelector('#cq-h .bnote')!.textContent).toBe('1 open');
+    });
+    it('30 Dec 2026: "could not be read" goes with the next good read, also when that one is empty', async () => {
+      const list = vi.fn().mockRejectedValue(new ApiError(503, 'SERVICE_UNAVAILABLE', 'x'));
+      const { el, fixture, page } = await render(['View'], caseAt('received', null), 'queue', '#cq-h', { list });
+      const card = () => el.querySelector('section[aria-labelledby="cq-h"]')!.textContent!.replace(/\s+/g, ' ');
+      const when = (ready: () => boolean) => until(ready, () => fixture.detectChanges());
+      await when(() => card().includes('The list couldn’t be read, so reports may be waiting.'));
+      list.mockImplementation(queueServer([]));
+      await page.loadCases();
+      await when(() => card().includes('No open reports in the offices and barangays you can see.'));
+      expect(card()).not.toContain('couldn’t be read');
+      expect(page.error()).toBe('');
+      // Another failure on the page is not the list's.
+      page.error.set('The service is not available right now.');
+      fixture.detectChanges();
+      expect(card()).toContain('No open reports in the offices and barangays you can see.');
+    });
     it('with no open report the queue says so; more closed ones than are read here open in Incident reports', async () => {
       const list = queueServer([]);
       const { page, el, card, line, when } = await open(list, { closed: 620 });
@@ -3389,6 +3426,62 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(page.historyWord('admission.confirm')).toBe('Center admission confirmed');
     // Live run H1.6: the outcome and the people helped stand side by side.
     expect(Array.from(form.querySelectorAll('.formgrid > label.field select, .formgrid > label.field input')).length).toBe(2);
+  });
+  describe('30 Dec 2026: a list that could not be read is never "none"', () => {
+    const down = () => new ApiError(503, 'SERVICE_UNAVAILABLE', 'Down.');
+    const again = (box: Element) => Array.from(box.querySelectorAll('button')).find((b) => b.textContent!.trim() === 'Try again')!;
+    it('Dispatch: the teams of the barangay, with a Try again', async () => {
+      const resources = vi.fn().mockRejectedValue(down());
+      const { fixture, el } = await render(['View', 'Respond'], caseAt('validated', null), 'dispatch', 'section.disp', { resources });
+      const card = () => el.querySelector('section.disp')!;
+      await until(
+        () => card().textContent!.includes('The teams couldn’t be read just now.'),
+        () => fixture.detectChanges(),
+      );
+      expect(card().textContent).not.toContain('No response teams or assets');
+      resources.mockResolvedValue({ items: [], next_cursor: null });
+      again(card()).click();
+      await until(
+        () => card().textContent!.includes('No response teams or assets serve this barangay yet.'),
+        () => fixture.detectChanges(),
+      );
+      expect(card().textContent).not.toContain('couldn’t be read');
+    });
+    it('the timeline', async () => {
+      const { fixture, el, page } = await render(['View', 'Respond'], caseAt('responding', null), 'response', '#cl-disaster-now', {
+        history: vi.fn().mockRejectedValue(down()),
+      });
+      page.timeline.set(true);
+      await until(
+        () => el.textContent!.includes('The timeline couldn’t be read just now.'),
+        () => fixture.detectChanges(),
+      );
+      expect(el.textContent).not.toContain('Nothing has happened on this incident yet.');
+    });
+    it('a timeline that was read stays "nothing yet" when only the teams could not be read', async () => {
+      const { fixture, el, page } = await render(['View', 'Respond'], caseAt('responding', null), 'response', '#cl-disaster-now', {
+        history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+        assignments: vi.fn().mockRejectedValue(down()),
+      });
+      page.timeline.set(true);
+      await until(
+        () => !!page.supportingError() && el.textContent!.includes('Nothing has happened on this incident yet.'),
+        () => fixture.detectChanges(),
+      );
+      expect(el.textContent).not.toContain('The timeline couldn’t be read just now.');
+    });
+    it('the other closures that wait', async () => {
+      const list = vi.fn().mockRejectedValue(down());
+      const { fixture, el, page } = await render(['View', 'Close'], caseAt('closure_review', null), 'closure-review', '.rpanel', { list });
+      await page.findNextReview();
+      fixture.detectChanges();
+      expect(el.querySelector('.nextrev')!.textContent).toContain('Whether other closures are waiting couldn’t be read just now.');
+      expect(el.querySelector('.nextrev')!.textContent).not.toContain('No other closures');
+      list.mockResolvedValue({ items: [], next_cursor: null });
+      await page.findNextReview();
+      fixture.detectChanges();
+      expect(el.querySelector('.nextrev')!.textContent).toContain('No other closures are waiting for approval.');
+    });
   });
   it('E2E round 9: a readiness time is to the minute in its field', async () => {
     const changed = new Date(Date.now() - 2 * 3_600_000).toISOString();
@@ -4842,6 +4935,14 @@ describe('Edge case N10 (25 Dec 2026): a link to a report or a team that is not 
     const { el } = await render('resource-edit', new ApiError(404, 'NOT_FOUND', 'Not found'));
     expect(el.querySelector('app-not-here')!.textContent).toContain('That response team or asset is not here');
     expect(el.querySelector('app-not-here a')!.getAttribute('href')).toBe('/sakuna/command-and-response/resources');
+  });
+  it('a team that could not be read shows no empty form, only what happened and Try again (30 Dec 2026)', async () => {
+    const { page, el } = await render('resource-edit', new ApiError(503, 'SERVICE_UNAVAILABLE', 'Down.'));
+    expect(page.missing()).toBe(false);
+    expect(el.textContent).toContain('This team or asset couldn’t be read just now');
+    expect(el.querySelector('.teampage')).toBeNull();
+    expect(el.textContent).not.toContain('No members yet.');
+    expect([...el.querySelectorAll('button')].filter((b) => b.textContent!.trim() === 'Try again').length).toBe(1);
   });
   it('a report of a disaster this person isn’t assigned to says whom to ask, without a "Try again" that can’t work', async () => {
     const { page, el } = await render('incident', new ApiError(403, 'COMMAND_EVENT_OUT_OF_SCOPE', 'no'));

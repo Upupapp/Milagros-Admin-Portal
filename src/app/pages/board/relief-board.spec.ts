@@ -341,6 +341,116 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     );
     expect(read(single.el)).toEqual(['3 | requests to review | oldest sent 4 days ago']);
     expect(single.el.querySelector('.top')!.classList).toContain('one');
+    TestBed.resetTestingModule();
+    // One item that is low in two warehouses is one item, and says where; an appeal waits since it was sent.
+    const appeal = {
+      intake: {
+        stage: 'appeal_under_review',
+        history: [
+          { kind: 'requested', recorded_at: ago(34) },
+          { kind: 'declined', recorded_at: ago(20) },
+          { kind: 'appeal_under_review', recorded_at: ago(1) },
+        ],
+      },
+    };
+    intake = {
+      context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
+      queue: vi.fn((q: { stage?: string }) => Promise.resolve({ items: q.stage ? [] : [appeal], next_cursor: null })),
+    } as never;
+    const two = await render(
+      undefined,
+      [],
+      [low('a'), { ...low('a'), lot_id: 'a2', warehouse: { id: 'w2', name: 'Second warehouse' } }],
+      [
+        { id: 'w1', name: 'Sample warehouse' },
+        { id: 'w2', name: 'Second warehouse' },
+      ],
+    );
+    await until(
+      () => read(two.el).length === 2,
+      () => two.f.detectChanges(),
+    );
+    expect(read(two.el)).toEqual(['1 | request to review | sent yesterday', '1 | item is low | Sample item a in 2 warehouses']);
+    intake = {
+      context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
+      queue: vi.fn().mockResolvedValue({ items: queueRows(), next_cursor: null }),
+    };
+  });
+  it('30 Dec 2026: stock that could not be read is never "No stock yet"', async () => {
+    const { f, el, card } = await render();
+    const stock = TestBed.inject(ReliefStockApi) as unknown as { context: ReturnType<typeof vi.fn>; inventory: ReturnType<typeof vi.fn> };
+    stock.context.mockResolvedValue({
+      capabilities: { view_inventory: true },
+      warehouses: [{ id: 'w1', name: 'Sample warehouse' }],
+      items: [],
+    });
+    stock.inventory.mockRejectedValue(new Error('No answer in this test'));
+    await f.componentInstance.load();
+    f.detectChanges();
+    expect(card('rs-h').textContent).toContain('The stock couldn’t be read, so nothing is listed here.');
+    expect(el.textContent).not.toContain('No stock yet');
+    stock.inventory.mockResolvedValue({ items: [], next_cursor: null });
+    await f.componentInstance.load();
+    f.detectChanges();
+    expect(card('rs-h').textContent).toContain('No stock yet');
+  });
+  it('30 Dec 2026: "Nothing needs you now." is said only when everything was read; what could not be read is named, and Try again reads it', async () => {
+    const card = (el: HTMLElement) => el.querySelector('.now')!.textContent!.replace(/\s+/g, ' ').trim();
+    let down = true;
+    intake = {
+      context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
+      queue: vi.fn(() => (down ? Promise.reject(new Error('No answer in this test')) : Promise.resolve({ items: [], next_cursor: null }))),
+    } as never;
+    const { f, el } = await render();
+    await until(
+      () => card(el).includes('Couldn’t read'),
+      () => f.detectChanges(),
+    );
+    expect(card(el)).toContain('Couldn’t read the requests to review and the families ready to hand out, so more may need you.');
+    expect(card(el)).not.toContain('Nothing needs you now.');
+    down = false;
+    [...el.querySelectorAll<HTMLButtonElement>('.now button')].find((b) => b.textContent!.includes('Try again'))!.click();
+    await until(
+      () => card(el).includes('Nothing needs you now.'),
+      () => f.detectChanges(),
+    );
+    expect(card(el)).not.toContain('Couldn’t read');
+    // The operations that end within a week stand here too: unread, they are named, and Try again reads every program again.
+    const round = TestBed.inject(CurrentRound);
+    round.reading.set(true);
+    f.detectChanges();
+    expect(card(el)).toContain('Checking requests and stock…');
+    round.rows.set([]);
+    round.reading.set(false);
+    f.detectChanges();
+    expect(card(el)).toContain('Couldn’t read the operations that end soon, so more may need you.');
+    expect(card(el)).not.toContain('Nothing needs you now.');
+    const load = vi.spyOn(round, 'load').mockImplementation(async () => round.complete.set(true));
+    [...el.querySelectorAll<HTMLButtonElement>('.now button')].find((b) => b.textContent!.includes('Try again'))!.click();
+    expect(load.mock.calls).toEqual([[true]]);
+    await until(
+      () => card(el).includes('Nothing needs you now.'),
+      () => f.detectChanges(),
+    );
+    TestBed.resetTestingModule();
+    // Someone who reviews nothing: the lists are refused, and the reason comes a moment later. Nothing "could not be read".
+    let answer: (v: object) => void = () => undefined;
+    intake = {
+      context: vi.fn(() => new Promise((done) => (answer = done))),
+      queue: vi.fn().mockRejectedValue(new Error('Refused in this test')),
+    } as never;
+    const none = await render();
+    await until(
+      () => none.el.textContent!.includes('Not counted'),
+      () => none.f.detectChanges(),
+    );
+    expect(card(none.el)).toContain('Checking requests and stock…');
+    answer({ capabilities: { view_queue: { allowed: false, reasons: [] } } });
+    await until(
+      () => card(none.el).includes('Nothing needs you now.'),
+      () => none.f.detectChanges(),
+    );
+    expect(card(none.el)).not.toContain('Couldn’t read');
     intake = {
       context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
       queue: vi.fn().mockResolvedValue({ items: queueRows(), next_cursor: null }),

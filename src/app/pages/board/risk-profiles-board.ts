@@ -40,34 +40,38 @@ const DAY_MS = 86_400_000;
   imports: [PageFrame, RouterLink, Icon, ListState, KpiCard, FilterPanel, TableSearch, TableFoot],
   template: `
     <app-page-frame [tab]="tab" active="barangay-preparedness" title="Barangay preparedness" [board]="true" [live]="true" icon="check" [desc]="desc">
-      <div bannerAside class="season" aria-label="Season progress">
+      <!-- 30 Dec 2026: a list that couldn't be read showed "0 of 0 validated", "0 high risk" and "No planning check is open." Now only
+           what was read is counted: "…" while it loads, and the reason alone when it failed. -->
+      @if (read()) { <div bannerAside class="season" aria-label="Season progress">
         <div class="shead"><span>Season progress</span><span><b>{{ count('validated') }}</b> of {{ rows().length }} validated</span></div>
         <div class="meter" aria-hidden="true">
           <span class="v" [style.width.%]="pct('validated')"></span><span class="p" [style.width.%]="pct('pending')"></span><span class="d" [style.width.%]="pct('stale')"></span>
         </div>
         <!-- FI-54 (24 Dec 2026): each count opens the list on its group, kept in the address. -->
         <div class="slegend"><a [routerLink]="[base, 'risk']" [queryParams]="{ group: 'pending' }">{{ count('pending') }} not official yet</a><a [routerLink]="[base, 'risk']" [queryParams]="{ group: 'stale' }">{{ count('stale') }} review expired</a><a [routerLink]="[base, 'risk']" [queryParams]="{ group: 'unassessed' }">{{ count('unassessed') }} not assessed</a></div>
-      </div>
+      </div> }
     </app-page-frame>
     @if (canView()) {
+      @if (!error()) {
       <section class="cards" aria-label="Key figures" [attr.aria-busy]="busy()">
-        <app-kpi-card class="rise d1" label="High risk · validated" icon="alert" tone="tone-rose" [value]="'' + highValidated()" note="Validated and still current" [chart]="false" [side]="true">
+        <app-kpi-card class="rise d1" label="High risk · validated" icon="alert" tone="tone-rose" [value]="fig(highValidated())" note="Validated and still current" [chart]="false" [side]="read()">
           <span kpiSide class="kb" role="img" [attr.aria-label]="mixWords(riskMix())"><span class="kseg">@for (m of riskMix(); track m.label) { <i [class]="m.tone" [style.flex-grow]="m.n"></i> }</span>@for (m of riskMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
-        <app-kpi-card class="rise d1" label="Open checks" icon="check" tone="tone-gold" [value]="'' + openChecks()" [note]="acrossWords()" [chart]="false" [side]="true">
+        <app-kpi-card class="rise d1" label="Open checks" icon="check" tone="tone-gold" [value]="fig(openChecks())" [note]="acrossWords()" [chart]="false" [side]="read()">
           <span kpiSide class="kb" role="img" [attr.aria-label]="mixWords(checkMix())"><span class="kseg">@for (m of checkMix(); track m.label) { <i [class]="m.tone" [style.flex-grow]="m.n"></i> }</span>@for (m of checkMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
-        <app-kpi-card class="rise d1" label="Exposed households" icon="home" tone="tone-brand-soft" [value]="exposed().total.toLocaleString('en-PH')" [note]="'In ' + exposed().n + ' of ' + rows().length + ' assessments'" [chart]="false" [side]="true">
+        <app-kpi-card class="rise d1" label="Exposed households" icon="home" tone="tone-brand-soft" [value]="fig(exposed().total)" [note]="read() ? 'In ' + exposed().n + ' of ' + rows().length + ' assessments' : ''" [chart]="false" [side]="read()">
           <span kpiSide class="kb" role="img" [attr.aria-label]="'Most exposed: ' + mixWords(topExposed())">@for (m of topExposed(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> } @empty { <span class="kl">None recorded yet</span> }</span>
         </app-kpi-card>
-        <app-kpi-card class="rise d1" label="Not validated" icon="clock" tone="tone-slate" [value]="'' + (rows().length - count('validated'))" [note]="'Of ' + rows().length + ' barangays'" [chart]="false" [side]="true">
+        <app-kpi-card class="rise d1" label="Not validated" icon="clock" tone="tone-slate" [value]="fig(rows().length - count('validated'))" [note]="read() ? 'Of ' + rows().length + ' barangays' : ''" [chart]="false" [side]="read()">
           <span kpiSide class="kb" role="img" [attr.aria-label]="mixWords(stateMix())"><span class="kseg">@for (m of stateMix(); track m.label) { <i [class]="m.tone" [style.flex-grow]="m.n"></i> }</span>@for (m of stateMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
       </section>
-      <div class="rgrid" [class.few]="!busy() && shown().length < 6">
+      }
+      <div class="rgrid" [class.few]="!read() || shown().length < 6">
         <section class="bcard tcard rise d2 span2" aria-labelledby="rp-h" [attr.aria-busy]="busy()">
-          <div class="bhead"><h2 id="rp-h">Barangays</h2><span class="tcount">{{ rows().length }}</span><span class="bnote">As of {{ asOf() }}</span></div>
-          <div class="ttools">
+          <div class="bhead"><h2 id="rp-h">Barangays</h2>@if (read()) {<span class="tcount">{{ rows().length }}</span><span class="bnote">As of {{ asOf() }}</span>}</div>
+          @if (!error()) { <div class="ttools">
             <app-table-search label="Search barangays" placeholder="Search barangay or hazard" [(value)]="find" />
             <app-filter-panel align="right" [active]="filtersOn()" [results]="shown().length" [noun]="['barangay', 'barangays']" (clear)="clearFilters()">
               <label class="fl"><span>Recorded risk</span>
@@ -92,7 +96,7 @@ const DAY_MS = 86_400_000;
                 <option value="attention" [selected]="sort() === 'attention'">Needs attention</option>
                 <option value="name" [selected]="sort() === 'name'">A to Z</option>
               </select></label>
-          </div>
+          </div> }
           <app-list-state [loading]="busy()" [error]="error()" [count]="shown().length" what="barangays" [empty]="rows().length ? 'No barangays match these filters.' : 'No barangays in your access.'" (retry)="load()" />
           @if (shown().length) {
             <!-- FI-57 (24 Dec 2026): below 60rem each barangay is a short card, not a 760 px table to scroll sideways. -->
@@ -123,7 +127,7 @@ const DAY_MS = 86_400_000;
           }
         </section>
         <!-- Live run H1.6 (25 Dec 2026): two cards side by side under the table, not one long card down the page. -->
-        <div class="rside">
+        @if (read()) { <div class="rside">
         <section class="bcard rise d3" aria-labelledby="rc-h">
           <h2 id="rc-h">Planning checks by area</h2>
           <p class="bnote">Counted from the {{ count('validated') }} validated, current assessments.</p>
@@ -146,7 +150,7 @@ const DAY_MS = 86_400_000;
             }</ul>
           } @else { <p class="bnote">None in the next 30 days.</p> }
         </section>
-        </div>
+        </div> }
       </div>
     } @else {
       <p class="bempty">Needs Barangay preparedness access.</p>
@@ -240,6 +244,11 @@ export class RiskProfilesBoard {
   protected readonly asOfDay = signal('');
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  /** The list is here. Until then every count on this page would be a 0 that means nothing. */
+  protected readonly read = signal(false);
+  protected fig(n: number) {
+    return this.read() ? n.toLocaleString('en-PH') : '…';
+  }
   protected readonly risk = signal('all');
   protected readonly group = signal('all');
   /** Planning checks (owner, 13 Dec 2026: the Planning list became this filter): all, not all complete, or all five complete. */
@@ -414,6 +423,7 @@ export class RiskProfilesBoard {
   async load() {
     const epoch = ++this.epoch;
     this.all.set([]);
+    this.read.set(false);
     this.error.set('');
     if (!this.canView()) return;
     this.busy.set(true);
@@ -421,6 +431,7 @@ export class RiskProfilesBoard {
       const r = await this.api.list();
       if (epoch !== this.epoch) return;
       this.all.set(r.items);
+      this.read.set(true);
       // A page past the end (fewer barangays since the link was made) opens the last one.
       this.page.update((p) => Math.min(p, Math.max(0, Math.ceil(this.shown().length / 10) - 1)));
       this.asOfDay.set(r.as_of);

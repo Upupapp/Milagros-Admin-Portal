@@ -69,6 +69,8 @@ import { textHas } from '../../core/text-match';
 import { BackLink } from '../back-link';
 import { WhoCanNote } from './who-can';
 
+/** The person may not see it, or there is no such record: not the same as a read that failed. */
+const refused = (e: unknown) => e instanceof ApiError && (e.status === 403 || e.status === 404);
 /** "Still needed: full name and relationship to the head." */
 const stillNeeded = (list: string[]) =>
   'Still needed: ' + (list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1] : list.join('')) + '.';
@@ -269,6 +271,7 @@ const stillNeeded = (list: string[]) =>
         @if (!canEdit()) { <ng-container [ngTemplateOutlet]="readOnly" /> }
         @if (saved()) { <p class="did-note" role="status">{{ saved() }}</p> }
         @if (failed()) { <p class="note" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert" data-reveal tabindex="-1">{{ failed() }}</p> }
+        @if (missingParts()) { <p class="note" role="status">{{ missingParts() }} <button type="button" class="btn small" (click)="readParts()">Try again</button></p> }
       </div>
       <div class="detail panel-body">
         @if (editing() === 'home') { <ng-container [ngTemplateOutlet]="homeForm" /> }
@@ -312,6 +315,7 @@ const stillNeeded = (list: string[]) =>
             @if (!canEdit()) { <div class="wide"><ng-container [ngTemplateOutlet]="readOnly" /></div> }
             @if (saved()) { <p class="did-note wide" role="status">{{ saved() }}</p> }
             @if (failed()) { <p class="note wide" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert" data-reveal tabindex="-1">{{ failed() }}</p> }
+            @if (missingParts()) { <p class="note wide" role="status">{{ missingParts() }} <button type="button" class="btn small" (click)="readParts()">Try again</button></p> }
           </app-family-head>
           <ul class="counts" [class.three]="counts().length === 3" aria-label="Counts">
             @for (t of counts(); track t.label) { <li [class.alert]="t.alert && t.n !== 0"><span class="kv"><b>{{ t.n + ' ' }}</b><span>{{ t.label }}</span></span>@if (t.side) {
@@ -879,6 +883,23 @@ export class LiveHouseholdPage {
 
   /** The head's own record (age, occupation), when the person may open residents. */
   protected readonly headRecord = signal<ResidentDetail | null>(null);
+  /** 30 Dec 2026: parts of the page that could not be read just now; without a word the head counted as "Not recorded". */
+  private readonly headUnread = signal(false);
+  private readonly supportUnread = signal(false);
+  protected readonly missingParts = computed(() => {
+    const head = this.headUnread(),
+      help = this.supportUnread();
+    if (!head && !help) return '';
+    if (!head) return 'Who needs help in this family couldn’t be read just now.';
+    return `The age, sex and work of the head of household couldn’t be read just now, so they show as not recorded${help ? '. Who needs help couldn’t be read either' : ''}.`;
+  });
+  /** Reads only the parts that failed: a form that is open keeps the household it was opened from. */
+  protected readParts() {
+    const d = this.h();
+    if (!d) return;
+    if (this.headUnread()) void this.loadHead(d, this.loads);
+    if (this.supportUnread()) void this.loadSupport(d, this.loads);
+  }
 
   /** The head of household first ("Head"), then the members, so the rows add up to the people count. */
   protected rowsOf(f: HouseholdDetail['families'][number]): HouseholdMember[] {
@@ -983,7 +1004,9 @@ export class LiveHouseholdPage {
     this.loads++;
     this.h.set(null);
     this.headRecord.set(null);
+    this.headUnread.set(false);
     this.support.set(null);
+    this.supportUnread.set(false);
     this.apps.set(null);
     this.appsError.set('');
     this.listing.set(false);
@@ -1009,13 +1032,7 @@ export class LiveHouseholdPage {
         void this.loadApps();
         void this.loadSupport(d, mine);
       }
-      if (d.head && this.canRegistry())
-        this.api
-          .resident(d.head.account_id)
-          .then((r) => {
-            if (mine === this.loads) this.headRecord.set(r);
-          })
-          .catch(() => {});
+      void this.loadHead(d, mine);
     } catch (e) {
       if (mine !== this.loads) return;
       if (e instanceof ApiError && (e.status === 404 || e.status === 403))
@@ -1023,15 +1040,31 @@ export class LiveHouseholdPage {
       else this.error.set(describeError(e));
     }
   }
+  /** The head's own record, when the person may open residents. A refusal is not a failed read: they may not see it. */
+  private async loadHead(d: HouseholdDetail, mine: number) {
+    if (!d.head || !this.canRegistry()) return this.headUnread.set(false);
+    try {
+      const r = await this.api.resident(d.head.account_id);
+      if (mine !== this.loads) return;
+      this.headRecord.set(r);
+      this.headUnread.set(false);
+    } catch (e) {
+      if (mine === this.loads) this.headUnread.set(!refused(e));
+    }
+  }
   /** The first family's vulnerability record, when the person may read it; without it the cards have no need row. */
   private async loadSupport(d: HouseholdDetail, mine: number) {
     const f = d.families[0];
-    if (!f || !this.canSupport()) return;
+    if (!f || !this.canSupport()) return this.supportUnread.set(false);
     try {
       const b = await this.vulnerability.family(f.id);
-      if (mine === this.loads) this.support.set(b);
-    } catch {
-      if (mine === this.loads) this.support.set(null);
+      if (mine !== this.loads) return;
+      this.support.set(b);
+      this.supportUnread.set(false);
+    } catch (e) {
+      if (mine !== this.loads) return;
+      this.support.set(null);
+      this.supportUnread.set(!refused(e));
     }
   }
   /** The members' Dokyu requests and Tulong applications for the charts; the server leaves out a kind the person cannot open. */

@@ -84,6 +84,22 @@ export abstract class ListReader<K extends string, R extends { kind: K }> {
       ...[...since].map(([at, lists]) => 'Could not update since ' + at + ': ' + lists.join('; ') + '.'),
     ];
   });
+  /**
+   * The number behind a choice of the Show box (30 Dec 2026: a list that could not be read said "(0)"). One list: its count, or
+   * "not read" when it never answered. All lists together: "so far" while one of them is missing.
+   */
+  tally(show: string, n: number): string {
+    const one = this.kinds().find((k) => k.key === show),
+      unread = (one ? [one] : this.kinds()).filter((k) => !this.states()[k.key]?.at);
+    if (!unread.length) return ` (${n})`;
+    if (one) return this.states()[one.key]?.state === 'error' ? ' (not read)' : '';
+    return n ? ` (${n} so far)` : '';
+  }
+  /** The list chosen under Show never answered: it is neither empty nor left out by a filter. */
+  unread(show: string): boolean {
+    const one = this.kinds().find((k) => k.key === show);
+    return !!one && !this.states()[one.key]?.at;
+  }
   /** Since when some of these lists could not be read again ("10:41 AM"), for the figure that counts them; '' when they all were. */
   staleSince(kinds: readonly K[]): string {
     const at = kinds.map((k) => this.states()[k]).flatMap((s) => (s?.stale && s.at ? [s.at] : []));

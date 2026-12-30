@@ -162,6 +162,32 @@ async function ready(s: ReturnType<typeof setup>, count = '8.250') {
   await s.page.prepareReview();
 }
 describe('stock correction original/current and command protection', () => {
+  it('30 Dec 2026: batches that couldn’t be read are not "no batches yet", and the line goes once they are read', async () => {
+    const s = setup(),
+      el = s.fixture.nativeElement as HTMLElement;
+    const text = () => {
+      s.fixture.detectChanges();
+      return el.textContent!.replace(/\s+/g, ' ');
+    };
+    s.stock.inventory.mockRejectedValueOnce(new ApiError(503, 'SERVICE_UNAVAILABLE', 'x'));
+    await until(() => !!s.page.context() && !s.page.busy() && !!s.page.lotsLost(), text);
+    expect(text()).toContain('The batches in this warehouse couldn’t be read.');
+    expect(text()).toContain('The batches couldn’t be read just now');
+    expect(text()).not.toContain('No batches in this warehouse yet');
+    expect(s.page.error()).toBe('');
+    [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Try again')!.click();
+    await until(() => s.page.lots().length === 1 && !s.page.busy(), text);
+    expect(text()).not.toContain('couldn’t be read');
+    // Refused, there is nothing to try again, and still no "No batches".
+    s.stock.inventory.mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'x'));
+    await s.page.filters(s.page.warehouse(), '');
+    expect(text()).toContain('The batches in this warehouse couldn’t be read.');
+    expect(text()).not.toContain('No batches in this warehouse yet');
+    expect([...el.querySelectorAll('button')].some((b) => b.textContent!.trim() === 'Try again')).toBe(false);
+    // With no warehouse chosen the line goes.
+    await s.page.filters('', '');
+    expect(text()).not.toContain('couldn’t be read');
+  });
   it('binds initial and deliberate retry dispatch to retained actor and current authority', async () => {
     const s = setup();
     await ready(s);

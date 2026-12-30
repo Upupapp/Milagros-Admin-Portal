@@ -124,11 +124,12 @@ import { printSheet } from '../../core/print';
               <div><dt>Goods from</dt><dd>Chosen on hand-out day</dd></div>
             }
             @if (!open() && c.close_reason) {
-              <div><dt>Why it closed</dt><dd>{{ c.close_reason }}</dd></div>
+              <div class="why"><dt>Why it closed</dt><dd>{{ c.close_reason }}</dd></div>
             }
           </dl>
         </section>
-        <div class="opgrid">
+        <div class="opgrid" [class.one]="!showsGets()">
+          @if (showsGets()) {
           <section class="rcard" aria-labelledby="op-programs">
             <h3 id="op-programs">What families get</h3>
             @if (gets(); as list) {
@@ -194,6 +195,7 @@ import { printSheet } from '../../core/print';
               </div>
             }
           </section>
+          }
           <section class="rcard fams" aria-labelledby="op-requests">
             <h3 id="op-requests">Families</h3>
             @if (impact(); as n) {
@@ -325,8 +327,10 @@ import { printSheet } from '../../core/print';
       .about { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: var(--s-5); }
       .about h3 { flex: 0 0 100%; }
       /* The facts spread evenly across the strip, so it never ends part-way with an empty right end. */
-      .about .rrows { flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--s-2) var(--s-5); }
-      .about .rrows > div { display: flex; flex-direction: column; gap: var(--s-0); padding: 0; border-top: 0; }
+      .about .rrows { flex: 1 1 auto; display: flex; flex-flow: row wrap; gap: var(--s-2) var(--s-5); }
+      .about .rrows > div { flex: 1 1 9rem; display: flex; flex-direction: column; gap: var(--s-0); padding: 0; border-top: 0; }
+      .about .rrows > .why { flex-basis: 100%; }
+      .opgrid.one { grid-template-columns: minmax(0, 1fr); }
       @media (max-width: 1000px) { .opgrid { grid-template-columns: minmax(0, 1fr); } }
       .gets { flex: 1 1 auto; margin: 0; padding: 0; list-style: none; display: grid; align-content: space-evenly; gap: var(--s-2); }
       .gets li { display: grid; gap: var(--s-0); padding-top: var(--s-2); border-top: 1px solid var(--line); }
@@ -607,6 +611,10 @@ export class ReliefOperationDetailPage {
   );
   /** The relief programs, or one of them, could not be read: an empty list doesn't mean that nothing is given here. */
   readonly programsFailed = computed(() => !!this.current.rows() && !this.current.complete());
+  /** Once an operation is closed and no program names it, "None now." is no card of its own (30 Dec 2026). */
+  readonly showsGets = computed(
+    () => this.open() || this.ownOnly() || !this.gets() || this.gets()!.length > 0 || this.programsFailed() || !!this.programsFrom(),
+  );
   /** What families get stays when it can't be read again; '' while it is as new as the page, or the page itself says it. */
   protected readonly programsFrom = computed(() =>
     this.current.stale?.() && !this.current.reading?.() && !this.stale() ? shownFrom(this.current.shownAt()) : '',

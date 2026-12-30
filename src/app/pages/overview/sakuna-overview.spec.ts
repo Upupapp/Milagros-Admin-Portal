@@ -378,14 +378,14 @@ describe('DB-13 Sakuna overview', () => {
     ]);
     TestBed.resetTestingModule();
     const e = await render({}, {}, [], 'evacuation');
-    expect(e.kpiLabels()).toEqual(['Centers in use', 'Families sheltered', 'People in centers', 'Relief releases']);
+    expect(e.kpiLabels()).toEqual(['Centers in use', 'Families sheltered', 'People in centers', 'Relief hand-outs']);
     expect(e.tile('Centers in use')).toBe('Centers in use 1 With people checked in');
     expect(e.tile('Families sheltered')).toBe('Families sheltered 240 In those centers now');
-    expect(e.tile('Relief releases')).toBe('Relief releases 4 Recorded in this range');
+    expect(e.tile('Relief hand-outs')).toBe('Relief hand-outs 4 Recorded in this range');
     expect(Array.from(e.el.querySelectorAll('app-overview-block h2')).map((h) => h.textContent)).toEqual([
       'Evacuation center occupancy',
       'Family support needs',
-      'Relief releases by barangay',
+      'Relief handed out by barangay',
       'Operational reports',
       'Evacuee flows',
       'Relief and stock',
@@ -491,6 +491,15 @@ describe('DB-13 Sakuna overview', () => {
     const hrefs = Array.from(el.querySelectorAll('.advs a')).map((a) => a.getAttribute('href'));
     expect(hrefs).toEqual(['/sakuna/advisories-and-alerts/review/a1', '/sakuna/advisories-and-alerts/review/a2']);
     expect(block('Advisories in effect')).toContain('Open Advisories & alerts');
+  });
+
+  it('with a barangay chosen, the advisories figure says that it counts every barangay', async () => {
+    expect((await render()).tile('Advisories in effect')).not.toContain('every barangay');
+    TestBed.resetTestingModule();
+    const person = { id: 'p', name: 'Synthetic staff', role: 'x', superAdmin: true, scope: 'lgu', tabs: {} };
+    const tawad = { current: signal(person), signedIn: signal(person), scopeFilter: signal('Tawad'), mode: 'api', tabs: signal([]) };
+    const one = await render({}, {}, [{ provide: AccessService, useValue: tawad }]);
+    expect(one.tile('Advisories in effect')).toContain('Info · every barangay');
   });
 
   it('Edge matrix M8 (25 Dec 2026): staff limited to a barangay are told that town-wide advisories are not in the figure or the list', async () => {
@@ -830,8 +839,8 @@ describe('DB-13 Sakuna overview', () => {
 
   it('board 2: relief releases by barangay, and the operational reports open the report each names', async () => {
     const { block, el } = await render({}, {}, [], 'evacuation');
-    expect(block('Relief releases by barangay')).toContain('4 releases in range');
-    expect(block('Relief releases by barangay')).toMatch(/Tawad 3 5 families.*Bacolod 1 2 families/);
+    expect(block('Relief handed out by barangay')).toContain('4 hand-outs in range');
+    expect(block('Relief handed out by barangay')).toMatch(/Tawad 3 5 families.*Bacolod 1 2 families/);
     expect(Array.from(el.querySelectorAll('.reps a')).map((a) => a.getAttribute('href'))).toEqual([
       // 25 Dec 2026: a SitRep is made on its disaster's page; the old address opened a new Incidents report.
       '/sakuna/disasters',
@@ -840,10 +849,10 @@ describe('DB-13 Sakuna overview', () => {
       '/sakuna/reports-and-executive/relief',
     ]);
     // Owner, 1 Dec 2026: Relief distribution has its report page now.
-    expect(block('Operational reports')).toContain('Relief distribution Releases by barangay and item View');
+    expect(block('Operational reports')).toContain('Relief distribution Hand-outs by barangay and item View');
     // 30 Dec 2026 (no dead space): with figures the relief card is the wide one; without, the four reports are, two by two.
     const widths = (page: HTMLElement) =>
-      ['Relief releases by barangay', 'Operational reports']
+      ['Relief handed out by barangay', 'Operational reports']
         .map((h) => Array.from(page.querySelectorAll('app-overview-block')).find((b) => b.querySelector('h2')?.textContent === h)!)
         .map((c) => (c.classList.contains('span-two') ? 'wide' : c.classList.contains('span-one') ? 'narrow' : c.className))
         .concat(page.querySelector('.reps.duo') ? 'two by two' : 'one below the other');
@@ -851,7 +860,7 @@ describe('DB-13 Sakuna overview', () => {
     TestBed.resetTestingModule();
     const { relief_by_barangay: _r, relief_by_item: _i, ...olderRelief } = SUMMARY.relief.data;
     const old = await render({ summary: { ...SUMMARY, relief: ok(olderRelief) } }, {}, [], 'evacuation');
-    expect(old.block('Relief releases by barangay')).toContain('this needs the latest server');
+    expect(old.block('Relief handed out by barangay')).toContain('this needs the latest server');
     expect(widths(old.el)).toEqual(['narrow', 'wide', 'two by two']);
     TestBed.resetTestingModule();
     const nothing = await render(
@@ -860,9 +869,9 @@ describe('DB-13 Sakuna overview', () => {
       [],
       'evacuation',
     );
-    expect(nothing.block('Relief releases by barangay')).toContain('No relief was released in this range.');
+    expect(nothing.block('Relief handed out by barangay')).toContain('No relief was handed out in this range.');
     expect(widths(nothing.el)).toEqual(['narrow', 'wide', 'two by two']);
-    expect(old.block('Relief and stock')).toContain('Releases in range 4');
+    expect(old.block('Relief and stock')).toContain('Hand-outs in range 4');
   });
 
   it('a scoped person sees only their barangay, never the others drawn as 0', async () => {
@@ -960,7 +969,7 @@ describe('DB-13 Sakuna overview', () => {
       'evacuation',
     );
     expect(block('Relief and stock')).toContain('Waiting for review 3');
-    expect(block('Relief and stock')).toContain('Releases in range 0');
+    expect(block('Relief and stock')).toContain('Hand-outs in range 0');
     const none = await (TestBed.resetTestingModule(),
     render(
       {
@@ -975,7 +984,7 @@ describe('DB-13 Sakuna overview', () => {
       'evacuation',
     ));
     expect(none.block('Relief and stock')).toContain(
-      'No relief requests are waiting for review, no releases in this range and no stock below its low-stock level.',
+      'No relief requests are waiting for review, no hand-outs in this range and no stock below its low-stock level.',
     );
   });
 
@@ -993,19 +1002,19 @@ describe('DB-13 Sakuna overview', () => {
     };
     const staff = { superAdmin: false, tabs: { sakuna: { subs: ['relief-and-logistics'], items: {} } } };
     const own = await render({ summary }, staff, [], 'evacuation');
-    expect(own.tile('Relief releases')).toContain('From your warehouses, in this range');
-    expect(own.block('Relief releases by barangay')).toContain('No relief was released from your warehouses in this range.');
+    expect(own.tile('Relief hand-outs')).toContain('From your warehouses, in this range');
+    expect(own.block('Relief handed out by barangay')).toContain('No relief was handed out from your warehouses in this range.');
     expect(own.block('Relief and stock')).toContain(
-      'Your warehouses have no releases in this range and no stock below its low-stock level.',
+      'Your warehouses have no hand-outs in this range and no stock below its low-stock level.',
     );
     TestBed.resetTestingModule();
     const all = await render({ summary }, {}, [], 'evacuation');
-    expect(all.tile('Relief releases')).toContain('Recorded in this range');
-    expect(all.block('Relief releases by barangay')).toContain('No relief was released in this range.');
+    expect(all.tile('Relief hand-outs')).toContain('Recorded in this range');
+    expect(all.block('Relief handed out by barangay')).toContain('No relief was handed out in this range.');
     const card = Array.from(all.el.querySelectorAll('app-overview-block')).find(
-      (b) => b.querySelector('h2')?.textContent === 'Relief releases by barangay',
+      (b) => b.querySelector('h2')?.textContent === 'Relief handed out by barangay',
     );
-    expect(card?.querySelector('.say.none')?.textContent?.trim()).toBe('No relief was released in this range.');
+    expect(card?.querySelector('.say.none')?.textContent?.trim()).toBe('No relief was handed out in this range.');
     expect(card?.querySelector('.body')).toBeNull();
   });
 
@@ -1135,7 +1144,7 @@ describe('DB-13 Sakuna overview', () => {
     expect(Array.from(el.querySelectorAll('.banner .pill')).map((p) => p.textContent?.trim())).toContain('Test data');
     expect(block('Relief and stock')).toContain('Test stock');
     // GF-06 (S-11): the board's low-stock list: item, on hand, its line.
-    expect(block('Relief and stock')).toContain('Sample rice (test only) · Sample warehouse 3.750 on hand · level 4.000 kg');
+    expect(block('Relief and stock')).toContain('Sample rice (test only) · Sample warehouse 3.75 free to give · level 4 kg');
   });
 });
 describe('Sakuna review (23 Dec 2026): the open disasters lead the overview', () => {

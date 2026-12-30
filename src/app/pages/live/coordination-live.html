@@ -1,5 +1,6 @@
 @if(view==='verify'){ @if(notHere()){<app-not-here
   what="contact"
+  [unread]="notHereUnread()"
   [why]="notHereWhy()"
   [can]="notHereCan()"
   to="/sakuna/hotlines/coordination"

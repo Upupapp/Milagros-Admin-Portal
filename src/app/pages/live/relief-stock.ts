@@ -170,6 +170,9 @@ export class ReliefStockPage {
   readonly item = signal('');
   /** The chosen warehouse's batches of the chosen item: the Batch box's choices. */
   readonly lots = signal<StockLot[]>([]);
+  /** 30 Dec 2026: the warehouse and item whose batches were read. "No batch here yet" is said only then, or a second one is made. */
+  private readonly lotsFor = signal('');
+  readonly lotsRead = computed(() => this.lotsFor() === this.warehouse() + '|' + this.item());
   /** Master table (Ella, 22 Dec 2026): the Batch box holds a batch, or 'new' for "A new batch" (made on this page, FI-59). */
   readonly batchChoice = signal('');
   private readonly batchApi = inject(StockBatchApi);
@@ -321,6 +324,7 @@ export class ReliefStockPage {
     this.controller = new AbortController();
     this.context.set(null);
     this.lots.set([]);
+    this.lotsFor.set('');
     this.selected.set(null);
     this.latest.set(null);
     this.warehouse.set('');
@@ -425,6 +429,9 @@ export class ReliefStockPage {
     this.item.set(item);
     await this.reread();
   }
+  async readBatchesAgain() {
+    if (!this.locked() && !this.makingBatch()) await this.reread();
+  }
   /** The Batch box: a batch is read afresh (its current counts) before anything is entered; "A new batch" opens none. */
   async pickBatch(choice: string) {
     if (this.locked() || this.busy() || this.makingBatch()) return;
@@ -448,6 +455,7 @@ export class ReliefStockPage {
     this.selected.set(null);
     this.latest.set(null);
     this.lots.set([]);
+    this.lotsFor.set('');
     this.outcome.set(null);
     this.conflict.set(false);
     this.error.set('');
@@ -575,6 +583,7 @@ export class ReliefStockPage {
     const all = await readAllLots(this.api, w, i, this.controller?.signal);
     if (epoch !== this.epoch || w !== this.warehouse() || i !== this.item()) return;
     this.lots.set(all);
+    this.lotsFor.set(w + '|' + i);
     if (all.some((l) => l.record_expiry)) this.expiryLater.set(true);
   }
   /** With one batch of the item there, it is chosen for you. */

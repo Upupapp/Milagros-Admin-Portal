@@ -107,7 +107,7 @@ export function changedSince(was: StockLot, now: StockLot): boolean {
           <label class="rfield"
             >Batch<span class="req-mark" aria-hidden="true">*</span
             ><select name="lot" [ngModel]="lotId()" (ngModelChange)="pickLot($event)" [disabled]="sending() || busy()">
-              <option value="">{{ busy() ? 'Reading batches…' : movable().length ? 'Choose the batch' : 'No batch here has stock free to move' }}</option>
+              <option value="">{{ busy() ? 'Reading batches…' : movable().length ? 'Choose the batch' : lotsLost() ? 'The batches couldn’t be read just now' : 'No batch here has stock free to move' }}</option>
               @for (l of movable(); track l.lot_id) {
                 <option [value]="l.lot_id">{{ l.item.name }} · {{ batchName(l.lot_code) }} · {{ qty(l.balance.available, l) }} free</option>
               }
@@ -158,6 +158,9 @@ export function changedSince(was: StockLot, now: StockLot): boolean {
         </div>
         @if (error()) {
           <p class="rnote bad" role="alert">{{ error() }}</p>
+        }
+        @if (lotsLost()) {
+          <p class="rnote warn" role="status">The batches in this warehouse couldn’t be read. {{ lotsLost() }}@if (!lotsRefused()) { {{ ' ' }}<button type="button" class="rlink" (click)="readLotsAgain()">Try again</button> }</p>
         }
         <!-- The main button at the bottom right, as on Receive stock and Correct a count; what still stops it at its left. -->
         <div class="racts">
@@ -215,6 +218,12 @@ export class StockMovePage {
   readonly busy = signal(false);
   readonly sending = signal(false);
   readonly error = signal('');
+  /** 30 Dec 2026: why the warehouse's batches could not be read, which is not "no batch here". */
+  readonly lotsLost = signal('');
+  /** Refused, reading them again changes nothing. */
+  readonly lotsRefused = signal(false);
+  /** The batch the address named, for reading them again. */
+  private wanted = '';
   readonly done = signal<{ outcome: StockMoveOutcome; quantity: string; lot: StockLot; to: string } | null>(null);
   /** Whether this account may move stock, from the server's capabilities (absent on an older server: no). */
   readonly canMove = computed(() => !!this.ctx()?.capabilities.transfer_stock);
@@ -267,6 +276,8 @@ export class StockMovePage {
     this.lots.set([]);
     this.lotId.set('');
     this.set('to', '');
+    this.lotsLost.set('');
+    this.wanted = lot;
     if (!id) return;
     this.busy.set(true);
     try {
@@ -276,10 +287,20 @@ export class StockMovePage {
       if (lots.some((l) => l.lot_id === lot)) this.lotId.set(lot);
       else if (lot) this.error.set('That batch isn’t in this warehouse’s list. Choose the batch to move.');
     } catch (e) {
-      if (epoch === this.epoch && !controller.signal.aborted) this.error.set(describeError(e));
+      if (epoch === this.epoch && !controller.signal.aborted) {
+        this.lotsRefused.set(e instanceof ApiError && [401, 403, 404].includes(e.status));
+        this.lotsLost.set(describeError(e));
+      }
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+  }
+  /** The same warehouse again: the receiving warehouse chosen meanwhile stays. */
+  readLotsAgain() {
+    const to = this.draft().to,
+      read = this.pickWarehouse(this.warehouse(), this.wanted);
+    this.set('to', to);
+    return read;
   }
   private async refreshLots() {
     const id = this.warehouse();

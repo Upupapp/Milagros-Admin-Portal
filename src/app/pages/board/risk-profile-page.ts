@@ -205,7 +205,9 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
             <p class="bempty">You don’t have access to this.</p>
           }
           <h3 class="bsub">Incidents by month, last 12</h3>
-          @if (trend(); as t) {
+          @if (quiet()) {
+            <p class="bempty grow mid">None in the last 12 months.</p>
+          } @else if (trend(); as t) {
             <div class="cols" role="img" [attr.aria-label]="trendLabel()">
               @for (p of t; track p.start) { <span class="bar" [class.top]="p.top" [style.height.%]="p.h" [attr.title]="p.m + ': ' + p.count"></span> }
             </div>
@@ -253,7 +255,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
     }
     @media (max-width: 700px) { .rgrid { grid-template-columns: minmax(0, 1fr); } .rgrid > * { grid-column: 1 !important; } .rgrid > :first-child { display: flex; align-items: stretch; } }
     .lnk { margin-top: auto; align-self: flex-start; font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); text-decoration: underline; text-underline-offset: 3px; }
-    .grow { flex: 1 1 auto; }
+    .grow { flex: 1 1 auto; } .mid { display: grid; place-content: center; text-align: center; }
     .muted { color: var(--muted); }
     /* readiness */
     .ring { display: flex; align-items: center; gap: var(--s-4); }
@@ -458,6 +460,8 @@ export class RiskProfilePage {
       m: MONTHS[Number(p.start.slice(5, 7)) - 1] ?? '',
     }));
   });
+  /** No incident in any of the twelve months: said in words, not as twelve empty bars (30 Dec 2026). */
+  protected readonly quiet = computed(() => this.trend()?.every((p) => p.count === 0) ?? false);
   protected readonly trendLabel = computed(
     () => 'Incidents by month: ' + (this.trend() ?? []).map((p) => `${p.m} ${p.start.slice(0, 4)} ${p.count}`).join(', '),
   );

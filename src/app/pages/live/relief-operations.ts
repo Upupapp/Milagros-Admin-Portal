@@ -211,7 +211,7 @@ export function handedOutText(h: HandedOut | undefined): string {
 }
 export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | 'closed_at' | 'active'>) {
   const from = fmtDate(c.opens_at);
-  if (c.closed_at) return `${from} to ${fmtDate(c.closed_at)}`;
+  if (c.closed_at) return from === fmtDate(c.closed_at) ? from : `${from} to ${fmtDate(c.closed_at)}`;
   return Date.parse(c.closes_at) - Date.parse(c.opens_at) > 200 * 86400_000
     ? `${from}, until closed`
     : `${from} to ${fmtDate(c.closes_at)}`;

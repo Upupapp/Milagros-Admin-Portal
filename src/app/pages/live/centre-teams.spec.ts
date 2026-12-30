@@ -60,10 +60,10 @@ const teams = (canAssign = true): CentreTeams => ({
     : [],
 });
 
-async function setup(opts: { who?: Person; data?: CentreTeams } = {}) {
+async function setup(opts: { who?: Person; data?: CentreTeams; down?: boolean } = {}) {
   const who = opts.who ?? person({ 'Reports & executive': ['View', 'Manage disasters'] });
   const api = {
-    teams: vi.fn().mockResolvedValue(opts.data ?? teams()),
+    teams: opts.down ? vi.fn().mockRejectedValue(new Error('Down.')) : vi.fn().mockResolvedValue(opts.data ?? teams()),
     teamHistory: vi.fn().mockResolvedValue({
       items: [{ id: 'h1', recorded_at: '2026-11-19T02:00:00Z', by: 'Sample Leader', before: [], after: teams().centres[0]!.team!.members }],
     }),
@@ -114,6 +114,12 @@ describe('Sakuna step 4: center teams', () => {
     expect(s.el().querySelector<HTMLSelectElement>('#ct-slot-0')!.value).toBe('lead');
     expect(s.el().querySelector<HTMLSelectElement>('#ct-slot-1')!.value).toBe('m1');
     expect(s.text()).toContain('Sample Leader: set the team: Sample Leader (leader), Sample Member');
+  });
+
+  it('teams that could not be read are not "0 of 0 centers with a team" (30 Dec 2026)', async () => {
+    const s = await setup({ down: true });
+    expect(s.text()).not.toContain('0 of 0');
+    expect(s.text()).toMatch(/centers with a team\s*…/);
   });
 
   it('assigns a new center with a leader first, and keeps an officer from being on two centers', async () => {

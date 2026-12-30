@@ -153,6 +153,10 @@ export class StockCorrectionPage {
   readonly warehouse = signal('');
   readonly item = signal('');
   readonly lots = signal<StockLot[]>([]);
+  /** 30 Dec 2026: why the warehouse's batches could not be read, which is not "no batches yet". */
+  readonly lotsLost = signal('');
+  /** Refused, reading them again changes nothing. */
+  readonly lotsRefused = signal(false);
   readonly cursor = signal<string | null>(null);
   readonly selected = signal<StockLot | null>(null);
   readonly latest = signal<StockLot | null>(null);
@@ -342,6 +346,7 @@ export class StockCorrectionPage {
     this.authorityLost.set(false);
     this.storageError.set(false);
     this.error.set('');
+    this.lotsLost.set('');
     this.notice.set('');
     this.ledgerError.set('');
     if (!this.canView()) return;
@@ -366,6 +371,7 @@ export class StockCorrectionPage {
       this.selected.set(null);
       this.latest.set(null);
       this.lots.set([]);
+      this.lotsLost.set('');
       this.entries.set([]);
       this.outcome.set(null);
       this.input.set(blank());
@@ -409,8 +415,20 @@ export class StockCorrectionPage {
     const epoch = this.epoch,
       w = this.warehouse(),
       i = this.item();
-    const page = await this.stock.inventory(w, i || undefined, more ? (this.cursor() ?? undefined) : undefined, this.controller?.signal);
-    if (epoch !== this.epoch || w !== this.warehouse() || i !== this.item()) return;
+    const current = () => epoch === this.epoch && w === this.warehouse() && i === this.item();
+    if (!more) this.lotsLost.set('');
+    let page: Awaited<ReturnType<ReliefStockApi['inventory']>>;
+    try {
+      page = await this.stock.inventory(w, i || undefined, more ? (this.cursor() ?? undefined) : undefined, this.controller?.signal);
+    } catch (e) {
+      // Without the right to see any stock the whole page says so; "Show more batches" that failed stays the red line.
+      if (more || (e instanceof ApiError && [401, 403].includes(e.status))) throw e;
+      if (!current()) return;
+      this.lotsRefused.set(e instanceof ApiError && e.status === 404);
+      this.lotsLost.set(describeError(e));
+      return;
+    }
+    if (!current()) return;
     this.lots.set(more ? [...this.lots(), ...page.items] : page.items);
     this.cursor.set(page.next_cursor);
   }
@@ -418,6 +436,7 @@ export class StockCorrectionPage {
     if (this.locked()) return;
     this.warehouse.set(warehouse);
     this.item.set(item);
+    this.lotsLost.set('');
     this.selected.set(null);
     this.outcome.set(null);
     this.latest.set(null);

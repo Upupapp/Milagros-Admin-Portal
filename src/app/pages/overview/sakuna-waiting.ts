@@ -761,9 +761,9 @@ export function waitingShown(rows: WaitingRow[], barangay: string, show: string,
       [aside]="anyUrgent() ? 'Urgent reports first, then waiting longest' : 'Waiting longest first'" [emptyText]="emptyText()" (retry)="reader().retry()">
       <span head class="show"><label>Show
         <select (change)="setShow($any($event.target).value)">
-          <option value="" [selected]="show() === ''">Everything ({{ count('') }})</option>
-          <option value="old" [selected]="show() === 'old'">Waiting over a day ({{ count('old') }})</option>
-          @for (k of reader().kinds(); track k.key) { <option [value]="k.key" [selected]="show() === k.key">{{ k.label }} ({{ count(k.key) }})</option> }
+          <option value="" [selected]="show() === ''">Everything{{ tally('') }}</option>
+          <option value="old" [selected]="show() === 'old'">Waiting over a day{{ tally('old') }}</option>
+          @for (k of reader().kinds(); track k.key) { <option [value]="k.key" [selected]="show() === k.key">{{ k.label }}{{ tally(k.key) }}</option> }
         </select></label></span>
       @if (paged().rows.length) {
         <!-- FI-57: below 60rem each row is a short card (styles.css, table.as-cards.wide). -->
@@ -825,7 +825,9 @@ export class SakunaWaitingList {
   }
   protected readonly shown = computed(() => waitingShown(this.reader().rows(), this.barangay(), this.show(), this.reader().now()));
   protected readonly paged = computed(() => pageOf(this.shown(), this.page()));
-  protected readonly filteredOut = computed(() => !this.shown().length && !!this.reader().rows().length);
+  protected readonly filteredOut = computed(
+    () => !this.shown().length && !!this.reader().rows().length && !this.reader().unread(this.show()),
+  );
   protected readonly notes = computed(() => this.reader().notes());
   protected readonly anyUrgent = computed(() => this.shown().some((r) => !!r.urgent));
   /** Only what these lists cover is called clear: a team to send and a family's relief request wait on their own pages. */
@@ -833,6 +835,7 @@ export class SakunaWaitingList {
     const r = this.reader(),
       me = this.access.current();
     if (r.viewingAs()) return 'This list is the signed-in person’s own work. Stop viewing as someone else to see yours.';
+    if (r.unread(this.show())) return 'This list is not read yet.';
     if (r.loading().length || r.failed()) return 'Nothing is waiting for you in the lists read so far.';
     return (
       'Nothing is waiting for you in the lists under Show.' +
@@ -853,8 +856,8 @@ export class SakunaWaitingList {
     if (kinds.every((k) => r.states()[k.key]?.state === 'error')) return 'error';
     return this.shown().length ? 'ok' : 'empty';
   });
-  protected count(show: string): number {
-    return waitingShown(this.reader().rows(), this.barangay(), show, this.reader().now()).length;
+  protected tally(show: string): string {
+    return this.reader().tally(show, waitingShown(this.reader().rows(), this.barangay(), show, this.reader().now()).length);
   }
   protected word(r: WaitingRow): string {
     return KIND[r.kind].word;

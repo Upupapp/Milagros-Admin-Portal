@@ -206,7 +206,7 @@ export class KpiChart {
           @if (say()) {
             <span class="say" [attr.title]="say()">{{ say() }}</span>
           } @else {
-            <b class="val" [class.words]="words()" [attr.title]="words() ? value() : null">{{ value() }}@if (unit()) { <span class="unit">{{ unit() }}</span> }</b>
+            <b class="val" [class.words]="words()" [class.long]="!words() && value().length > 10" [attr.title]="words() ? value() : null">{{ value() }}@if (unit()) { <span class="unit">{{ unit() }}</span> }</b>
           }
           @if (delta(); as d) {
             <span [class]="'chg ' + d.tone" [attr.title]="d.words || d.text">@if (d.words) { <span aria-hidden="true">{{ d.text }}</span><span class="sr-only">{{ d.words }}</span> } @else { {{ d.text }} }</span>
@@ -260,14 +260,16 @@ export class KpiChart {
     .val { flex: none; font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .val.words, .say { flex: 0 1 auto; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; line-height: 1; }
     .val.words { font-size: var(--fs-lg); letter-spacing: 0; }
+    /* 30 Dec 2026: an amount such as ₱1,234,567.00 was cut off at the card's edge in a narrow window. */
+    @media (max-width: 1150px) { .val.long { font-size: var(--fs-xl); } }
     .say { font-size: var(--fs-sm); line-height: 1.2; color: var(--text); }
     .unit { margin-left: var(--s-1); font-size: var(--fs-sm); font-weight: 400; letter-spacing: 0; color: var(--muted); }
     .chg { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: var(--s-0) calc(var(--s-1) + var(--s-0)); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 500; line-height: 1.3; font-variant-numeric: tabular-nums; }
     .chg.green { background: var(--green-50); color: var(--green); } .chg.rose { background: var(--rose-50); color: var(--rose); }
     .chg.slate { background: var(--slate-50); color: var(--slate); } .chg.gold { background: var(--gold-50); color: var(--gold-800); }
-    .notes { display: flex; flex-direction: column; height: 2.7em; font-size: var(--fs-xs); line-height: 1.35; min-width: 0; }
+    .notes { display: flex; flex-direction: column; height: var(--kpi-notes, 2.7em); font-size: var(--fs-xs); line-height: 1.35; min-width: 0; }
     /* Each part is a link of its own, tall enough to press. */
-    .notes.free { height: auto; min-height: 2.7em; }
+    .notes.free { height: auto; min-height: var(--kpi-notes, 2.7em); }
     .parts { display: flex; flex-wrap: wrap; gap: 0 var(--s-3); } .part { display: inline-flex; align-items: center; min-height: var(--s-6); color: var(--muted); } a.part { color: var(--brand-700); font-weight: 500; text-decoration: underline; }
     .sub { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
     .sub.one { -webkit-line-clamp: 1; }

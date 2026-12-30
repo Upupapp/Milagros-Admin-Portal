@@ -635,10 +635,10 @@ export function upkeepShown(rows: UpkeepRow[], barangay: string, show: string, t
       aside="Soonest first" [emptyText]="emptyText()" (retry)="reader().retry()">
       <span head class="show"><label>Show
         <select (change)="setShow($any($event.target).value)">
-          <option value="" [selected]="show() === ''">Everything ({{ count('') }})</option>
-          <option value="late" [selected]="show() === 'late'">Overdue or due today ({{ count('late') }})</option>
-          <option value="soon" [selected]="show() === 'soon'">Due in the next 30 days ({{ count('soon') }})</option>
-          @for (k of reader().kinds(); track k.key) { <option [value]="k.key" [selected]="show() === k.key">{{ k.label }} ({{ count(k.key) }})</option> }
+          <option value="" [selected]="show() === ''">Everything{{ tally('') }}</option>
+          <option value="late" [selected]="show() === 'late'">Overdue or due today{{ tally('late') }}</option>
+          <option value="soon" [selected]="show() === 'soon'">Due in the next 30 days{{ tally('soon') }}</option>
+          @for (k of reader().kinds(); track k.key) { <option [value]="k.key" [selected]="show() === k.key">{{ k.label }}{{ tally(k.key) }}</option> }
         </select></label></span>
       @if (paged().rows.length) {
         <div class="scroll-x fit" tabindex="0" role="region" aria-label="Upkeep list; scroll sideways for every column"><table class="as-cards up">
@@ -696,12 +696,16 @@ export class SakunaUpkeepList {
   }
   protected readonly shown = computed(() => upkeepShown(this.reader().rows(), this.barangay(), this.show(), this.reader().today()));
   protected readonly paged = computed(() => pageOf(this.shown(), this.page()));
-  protected readonly filteredOut = computed(() => !this.shown().length && !!this.reader().rows().length);
+  protected readonly filteredOut = computed(
+    () => !this.shown().length && !!this.reader().rows().length && !this.reader().unread(this.show()),
+  );
   protected readonly notes = computed(() => this.reader().notes());
   protected readonly emptyText = computed(() =>
-    this.reader().loading().length || this.reader().failed()
-      ? 'Nothing is due in the lists read so far.'
-      : 'Nothing is due in the lists under Show.',
+    this.reader().unread(this.show())
+      ? 'This list is not read yet.'
+      : this.reader().loading().length || this.reader().failed()
+        ? 'Nothing is due in the lists read so far.'
+        : 'Nothing is due in the lists under Show.',
   );
   protected readonly state = computed<BlockState>(() => {
     const r = this.reader(),
@@ -711,8 +715,8 @@ export class SakunaUpkeepList {
     if (kinds.every((k) => r.states()[k.key]?.state === 'error')) return 'error';
     return this.shown().length ? 'ok' : 'empty';
   });
-  protected count(show: string): number {
-    return upkeepShown(this.reader().rows(), this.barangay(), show, this.reader().today()).length;
+  protected tally(show: string): string {
+    return this.reader().tally(show, upkeepShown(this.reader().rows(), this.barangay(), show, this.reader().today()).length);
   }
   protected word(r: UpkeepRow): string {
     return KIND[r.kind].word;

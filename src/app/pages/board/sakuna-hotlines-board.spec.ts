@@ -16,7 +16,15 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 describe('Test matrix E6.1 (24 Dec 2026, FI-55): the Hotlines list narrowed to a disaster', () => {
   let api: ReturnType<typeof fakeBackend>;
+  /** The list that the app shows cannot be read. */
+  let appListDown = false;
+  let nationalDown = false;
+  let national: { name: string; number: string; kind: string }[] = [];
+  const national911 = [{ name: 'National emergency hotline', number: '911', kind: 'emergency' }];
   beforeEach(() => {
+    appListDown = false;
+    nationalDown = false;
+    national = [];
     sessionStorage.clear();
     localStorage.clear();
     api = fakeBackend();
@@ -94,12 +102,15 @@ describe('Test matrix E6.1 (24 Dec 2026, FI-55): the Hotlines list narrowed to a
           server_time: iso(now),
         },
       };
+    if (c.path === '/coordination-contacts' && appListDown)
+      return { status: 503, body: { error: { code: 'SERVICE_UNAVAILABLE', message: 'x' } } };
     if (c.path === '/coordination-contacts')
       return {
         status: 200,
         body: { availability: 'available', next_cursor: null, server_time: iso(now), valid_until: iso(now + 30_000), items: [] },
       };
-    if (c.path === '/hotlines') return { status: 200, body: { items: [], notice: 'x' } };
+    if (c.path === '/hotlines' && nationalDown) return { status: 503, body: { error: { code: 'SERVICE_UNAVAILABLE', message: 'x' } } };
+    if (c.path === '/hotlines') return { status: 200, body: { items: national, notice: 'x' } };
     return undefined;
   };
 
@@ -123,6 +134,37 @@ describe('Test matrix E6.1 (24 Dec 2026, FI-55): the Hotlines list narrowed to a
     };
     return { body, settle, text, names, select, pick };
   }
+
+  it('30 Dec 2026: the tab counts the contacts of the app only once they were read', async () => {
+    appListDown = true;
+    national = national911;
+    const t = await open('/sakuna/hotlines');
+    const tab = () =>
+      Array.from(t.body.querySelectorAll('app-board-tabs a, app-board-tabs button')).find((a) => a.textContent!.includes('Hotlines'))!;
+    await t.settle(() => t.names().length === 2 && t.text().includes('Directory unavailable'));
+    expect(tab().textContent).not.toMatch(/\d/);
+  });
+
+  it('30 Dec 2026: says when the national number couldn’t be read, counts nothing then, and reads it again on a press', async () => {
+    nationalDown = true;
+    national = national911;
+    const t = await open('/sakuna/hotlines');
+    const tab = () =>
+      Array.from(t.body.querySelectorAll('app-board-tabs a, app-board-tabs button')).find((a) => a.textContent!.includes('Hotlines'))!;
+    await t.settle(
+      () => t.names().length === 2 && t.text().includes('It couldn’t be read just now. The app still has its own 911 button.'),
+    );
+    expect(tab().textContent).not.toMatch(/\d/);
+    // The page goes on being usable: the contacts and the printed list are there.
+    expect(Array.from(t.body.querySelectorAll('button')).some((b) => b.textContent!.trim() === 'Print list')).toBe(true);
+    nationalDown = false;
+    Array.from(t.body.querySelectorAll('button'))
+      .find((b) => b.textContent!.trim() === 'Try again')!
+      .click();
+    await t.settle(() => /1/.test(tab().textContent!));
+    expect(t.text()).toContain('National emergency hotline');
+    expect(t.text()).not.toContain('Reading it again');
+  });
 
   it('lists the disasters with how many contacts each has, narrows the list, and says how to mark a contact', async () => {
     const t = await open('/sakuna/hotlines');

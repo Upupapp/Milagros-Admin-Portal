@@ -132,7 +132,7 @@
       @if (caseCursor()) {
         <button (click)="more('cases')" [disabled]="busy()">Load more cases</button>
       }
-      @if (!cases().length) {
+      @if (casesRead() && !cases().length) {
         <p>No cases on this first page.</p>
       }
       @if (current(); as r) {

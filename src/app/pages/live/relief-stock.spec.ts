@@ -165,6 +165,19 @@ describe('normal stock command safety', () => {
     expect(api.receive).toHaveBeenCalledTimes(1);
   });
 
+  it('batches that could not be read are not "no batch here yet" (30 Dec 2026)', async () => {
+    const { page, api } = await setup();
+    expect(page.lotsRead()).toBe(true);
+    api.inventory.mockRejectedValueOnce(new ApiError(503, 'SERVICE_UNAVAILABLE', 'Down.'));
+    await page.pickItem('item');
+    expect(page.lots()).toEqual([]);
+    expect(page.lotsRead()).toBe(false);
+    expect(page.error()).not.toBe('');
+    await page.readBatchesAgain();
+    expect(page.lotsRead()).toBe(true);
+    expect(page.lots()).toHaveLength(1);
+    expect(page.error()).toBe('');
+  });
   it('stock typed and not recorded asks before it is left; once recorded, nothing does (25 Dec 2026)', async () => {
     const { page, fixture } = await setup(),
       el = fixture.nativeElement as HTMLElement,

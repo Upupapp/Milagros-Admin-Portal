@@ -38,9 +38,14 @@ const ALERTS: { status: StockStatus; one: string; many: string }[] = [
   { status: 'low', one: 'item is low', many: 'items are low' },
 ];
 const day = (d: Date) => manilaDay(d);
-/** The first two items by name, and how many more: "Rice pack, Hygiene kit and 2 more". An item in two warehouses is named once. */
+/**
+ * The first two items by name, and how many more: "Rice pack, Hygiene kit and 2 more". There is a row for each item in
+ * each warehouse, so an item in two of them says so: "1 item is low · Rice pack in 2 warehouses" (30 Dec 2026).
+ */
 function itemNames(rows: ItemRow[]): string {
-  const names = [...new Set(rows.map((r) => r.item.name))],
+  const at = new Map<string, number>();
+  for (const r of rows) at.set(r.item.name, (at.get(r.item.name) ?? 0) + 1);
+  const names = [...at].map(([name, n]) => (n > 1 ? name + ' in ' + n + ' warehouses' : name)),
     left = names.length - 2;
   return left > 0 ? names.slice(0, 2).join(', ') + ' and ' + left + ' more' : names.join(' and ');
 }
@@ -96,10 +101,13 @@ const stepAt = (i: { history?: { kind: string; recorded_at: string }[] } | null 
             <li [class.third]="$index < inThrees()"><span [class]="'tag ' + a.tone">{{ a.n }}</span><span class="aw"><span class="at">{{ a.text }}</span>@if (a.more) { <small>{{ a.more }}</small> }</span>
               <a class="btn small" [class.primary]="$first" [routerLink]="a.link" [queryParams]="a.query" [attr.aria-label]="a.go + ': ' + a.text">{{ a.go }}</a></li>
           }</ul>
-        } @else if (busy() || family() === null) {
+        } @else if (checking()) {
           <p class="loadline" role="status">Checking requests and stock…</p>
-        } @else {
+        } @else if (!unread()) {
           <app-list-state empty="Nothing needs you now." icon="tick" />
+        }
+        @if (unread(); as why) {
+          <p class="unread" role="status"><span>{{ why }}</span>@if (!error()) { <button type="button" class="btn small" (click)="load()">Try again</button> }</p>
         }
       </section>
       </div>
@@ -227,7 +235,7 @@ const stepAt = (i: { history?: { kind: string; recorded_at: string }[] } | null 
       .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .kpis.five { grid-template-columns: repeat(6, minmax(0, 1fr)); } .kpis.five > * { grid-column: span 2; } .kpis.five > :nth-child(n + 4) { grid-column: span 3; }
     }
-    @media (max-width: 700px) { .kpis, .kpis.five { grid-template-columns: minmax(0, 1fr); } .kpis.five > *, .kpis.five > :nth-child(n + 4) { grid-column: auto; } }
+    @media (max-width: 700px) { .kpis, .kpis.five { --kpi-notes: auto; grid-template-columns: minmax(0, 1fr); } .kpis.five > *, .kpis.five > :nth-child(n + 4) { grid-column: auto; } }
     .brow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px); gap: var(--s-4); align-items: stretch; }
     @media (max-width: 1100px) { .brow { grid-template-columns: minmax(0, 1fr); } }
     .brow.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -276,6 +284,7 @@ const stepAt = (i: { history?: { kind: string; recorded_at: string }[] } | null 
     .bv { font-size: var(--fs-sm); color: var(--ink); white-space: nowrap; } .bv small { color: var(--muted); font-size: var(--fs-xs); }
     @media (max-width: 640px) { .bars li { grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1) var(--s-3); } .bars .bar, .bars .bv, .bars .bv.nc { grid-column: 1 / -1; } }
     .loadline { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+    .unread { margin: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); }
     .bfoot { margin: auto 0 0; padding-top: var(--s-2); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-xs); }
     a.bfoot { color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; } a.bfoot:hover { text-decoration: underline; }
     .kb { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
@@ -363,6 +372,8 @@ export class ReliefBoard {
   protected readonly noWarehouse = computed(() => !!this.inv()?.unassigned);
   protected readonly fromMine = computed(() => (this.ownOnly() ? 'from your warehouses ' : ''));
   protected readonly noStock = computed(() => {
+    // The line above the tabs says why, with its Try again (30 Dec 2026: "No stock yet." stood here meanwhile).
+    if (this.stockFailed()) return 'The stock couldn’t be read, so nothing is listed here.';
     const c = this.inv();
     if (!c) return 'Stock recording is not available yet.';
     if (this.noWarehouse()) return 'You aren’t assigned to a warehouse yet, so no stock shows here. Ask the Super Admin.';
@@ -515,6 +526,37 @@ export class ReliefBoard {
   protected readonly status = (l: StockLot) => STOCK_STATUS[stockStatus(l, this.serverClock.near())];
   protected readonly uncounted = (l: StockLot) => stockStatus(l) === 'uncounted';
   private readonly round = inject(CurrentRound);
+  /** The stock could not be read: no line about it then means nothing. */
+  private readonly stockFailed = signal(false);
+  /** The server said whether this person reviews requests, or could not be asked: until then a refused list is not a failed one. */
+  private readonly reviewerKnown = signal(false);
+  protected readonly checking = computed(() => {
+    const f = this.family(),
+      r = this.ready();
+    return (
+      this.busy() ||
+      !f ||
+      !r ||
+      ((f.state === 'unknown' || r.state === 'unknown') && !this.reviewerKnown()) ||
+      (this.round.reading() && this.round.rows() === null)
+    );
+  });
+  /**
+   * 30 Dec 2026: with the requests unread this card said "Nothing needs you now.", with a tick. What could not be read is
+   * named, also under the lines that were read. Someone without a review assignment is not told of lists that aren't theirs.
+   */
+  protected readonly unread = computed(() => {
+    if (this.checking()) return '';
+    const f = this.family()?.state;
+    const what = [
+      f === 'unknown' ? 'the requests to review' : '',
+      f !== 'no_assignment' && this.ready()?.state === 'unknown' ? 'the families ready to hand out' : '',
+      this.stockFailed() ? 'the stock' : '',
+      this.round.rows() && !this.round.complete() ? 'the operations that end soon' : '',
+    ].filter(Boolean);
+    const last = what.pop();
+    return last ? 'Couldn’t read ' + (what.length ? what.join(', ') + ' and ' + last : last) + ', so more may need you.' : '';
+  });
   /**
    * Needs attention (redesign brief, 21 Dec 2026): the stock problems by kind, each opening Inventory's table with that
    * Status filter on, across every warehouse (master table, 22 Dec 2026), then the operations that end within a week.
@@ -560,12 +602,13 @@ export class ReliefBoard {
       });
     const rows = this.tally();
     for (const k of ALERTS) {
-      const hit = rows.filter((r) => r.status === k.status);
-      if (hit.length)
+      const hit = rows.filter((r) => r.status === k.status),
+        items = new Set(hit.map((r) => r.item.name)).size;
+      if (items)
         out.push({
           key: k.status,
-          n: String(hit.length),
-          text: hit.length === 1 ? k.one : k.many,
+          n: String(items),
+          text: items === 1 ? k.one : k.many,
           more: itemNames(hit),
           tone: STOCK_STATUS[k.status].tone,
           go: 'See them',
@@ -780,6 +823,8 @@ export class ReliefBoard {
       this.waitList.set({ state: 'unknown' });
     } catch {
       // Each list says for itself whether it could be counted.
+    } finally {
+      if (epoch === this.epoch) this.reviewerKnown.set(true);
     }
   }
   private async countToReview(epoch: number) {
@@ -793,7 +838,12 @@ export class ReliefBoard {
         if (!this.counts(epoch)) return;
         count += r.items.length;
         fresh += r.items.filter((i) => i.intake?.stage === 'requested').length;
-        sent.push(...r.items.map((i) => stepAt(i.intake, 'requested')));
+        // An appeal waits since the family appealed, not since the request it is about.
+        sent.push(
+          ...r.items.map(
+            (i) => (i.intake?.stage === 'appeal_under_review' && stepAt(i.intake, 'appeal_under_review')) || stepAt(i.intake, 'requested'),
+          ),
+        );
         if (!r.next_cursor) {
           this.family.set({ state: 'counted', count: String(count), fresh, reviewing: count - fresh, oldest: oldest(sent) });
           return;
@@ -833,11 +883,13 @@ export class ReliefBoard {
     this.inv.set(null);
     this.lots.set([]);
     this.error.set('');
+    this.stockFailed.set(false);
+    this.reviewerKnown.set(false);
     if (!this.canView()) return;
     void this.loadPeriod();
     void this.countFamily(epoch);
-    // D3 (25 Dec 2026): read for the person in view now, and again once the answer is old.
-    void this.round.load();
+    // D3 (25 Dec 2026): read for the person in view now, and again once the answer is old or a part of it was missing.
+    void this.round.load(!!this.round.rows() && !this.round.complete());
     this.busy.set(true);
     const now = new Date(this.serverClock.near());
     const q: Record<string, string> = { from: day(new Date(now.getTime() - 6 * 86400_000)), to: day(now) };
@@ -849,7 +901,10 @@ export class ReliefBoard {
         },
         (e) => errors.push(describeError(e)),
       ),
-      this.loadStock(epoch).catch((e) => errors.push(describeError(e))),
+      this.loadStock(epoch).catch((e) => {
+        errors.push(describeError(e));
+        if (epoch === this.epoch) this.stockFailed.set(true);
+      }),
     ]);
     if (epoch !== this.epoch) return;
     if (errors.length) this.error.set(errors[0]);

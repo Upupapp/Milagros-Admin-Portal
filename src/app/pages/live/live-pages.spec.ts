@@ -165,6 +165,18 @@ describe('residents from the server (API mode, A2)', () => {
     await settle(() => query('/staff/verification-queue').get('status') === 'Approved' && !text().includes('Sample Resident 20'));
   });
 
+  it('30 Dec 2026: a queue that could not be read is not "0 shown"', async () => {
+    let fail = true;
+    api.on((c) => (fail && c.path.startsWith('/staff/verification-queue') ? envelope(500, 'INTERNAL', 'Boom') : undefined), true);
+    const { settle, text, body, click } = await open('sa', '/residents/verification-queue');
+    await settle(() => text().includes('Try again'));
+    expect(body.querySelector('.count')!.textContent).not.toMatch(/\b0\b/);
+    fail = false;
+    click('Try again');
+    await settle(() => text().includes('Sample Resident 20'));
+    expect(body.querySelector('.count')!.textContent).toContain('shown');
+  });
+
   it('shows To review as compact cards, with the waiting bands and the count in the toolbar above the cards', async () => {
     Object.assign(db.queue[0], { waiting_days: 3, id_scan_file_id: 'f-id' }); // Sample Resident 20, waiting three days, ID photo sent
     const { settle, text, body, click } = await open('sa', '/residents/verification-queue');
@@ -837,6 +849,34 @@ describe('residents from the server (API mode, A2)', () => {
     expect(body.querySelector('app-action-rail .nba a.btn')!.getAttribute('href')).toBe(
       '/residents/household-vulnerability/profile/' + fam.id,
     );
+  });
+
+  it('says which part of a household could not be read, instead of counting the head as not recorded (30 Dec 2026)', async () => {
+    const fam = db.household.families[0];
+    let down = true;
+    api.on(
+      (c) =>
+        down &&
+        c.method === 'GET' &&
+        (c.path === '/staff/families/' + fam.id + '/vulnerability' || c.path === '/staff/residents/' + RESIDENT19)
+          ? { status: 503, body: { error: { code: 'SERVICE_UNAVAILABLE', message: 'Down.' } } }
+          : undefined,
+      true,
+    );
+    const { settle, text, body } = await open('sa', '/residents/household/' + HOUSEHOLD);
+    await settle(() => text().includes('Who needs help couldn’t be read either.'));
+    expect(text()).toContain(
+      'The age, sex and work of the head of household couldn’t be read just now, so they show as not recorded. Who needs help couldn’t be read either.',
+    );
+    down = false;
+    const before = calls('/staff/households/' + HOUSEHOLD).length;
+    Array.from(body.querySelectorAll('p[role="status"]'))
+      .find((p) => p.textContent!.includes('head of household'))!
+      .querySelector('button')!
+      .click();
+    await settle(() => !text().includes('couldn’t be read'));
+    // Only the missing parts are read again: the household itself stays as it was opened.
+    expect(calls('/staff/households/' + HOUSEHOLD).length).toBe(before);
   });
 
   it('leaves out an application kind the person cannot open', async () => {

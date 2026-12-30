@@ -339,6 +339,24 @@ describe('ReliefIntakesPage', () => {
     expect(x.render()).toMatch(/The server can’t be reached\. What you see is from .+ [AP]M\./);
   });
 
+  it('30 Dec 2026: a list that could not be read is not "No requests to review"; its own Try again reads the list', async () => {
+    const x = await setup();
+    const load = vi.spyOn(x.page.list, 'loadQueue').mockResolvedValue(undefined as never);
+    x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+    // Not read yet: nothing is said of what is in it.
+    expect(x.render()).not.toContain('No requests to review');
+    x.page.list.error.set('The server can’t be reached.');
+    expect(x.render()).toContain('The requests couldn’t be read, so some may be waiting.');
+    expect(x.render()).not.toContain('No requests to review');
+    Array.from((x.harness.routeNativeElement as HTMLElement).querySelectorAll('button'))
+      .find((b) => b.textContent!.trim() === 'Try again')!
+      .click();
+    expect(load).toHaveBeenCalledOnce();
+    x.page.list.error.set('');
+    x.page.list.page.set({ items: [], next_cursor: null } as never);
+    expect(x.render()).toContain('No requests to review. New ones from the app show here.');
+  });
+
   it('recovers only its own pending start, not one for another need', async () => {
     const x = await setup({ url: '/sakuna/relief-and-logistics/needs/intake-3' });
     const recover = vi.spyOn(x.page.model, 'recover').mockResolvedValue(undefined as never);
@@ -830,6 +848,13 @@ describe('ReliefIntakesPage', () => {
     x.page.list.page.set({ items: [listRow('i2')], next_cursor: null } as never);
     expect(x.render()).toContain('No other family is ready to hand out.');
     expect(Object.keys(links())).toEqual(['Back to Hand out']);
+    // 30 Dec 2026: a list that was never read, or failed, is not "no other family".
+    x.page.list.page.set(null);
+    (x.page as unknown as { lastPage: { set(v: null): void } }).lastPage.set(null);
+    x.page.list.error.set('The service is not available right now.');
+    const said = x.render();
+    expect(said).toContain('The list couldn’t be read, so others may be waiting.');
+    expect(said).not.toContain('No other family is ready to hand out.');
   });
 
   it('FI-13: opened from the review queue, a finished request offers the next request, and the next QR code', async () => {

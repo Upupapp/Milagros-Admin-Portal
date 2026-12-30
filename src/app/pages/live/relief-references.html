@@ -16,10 +16,10 @@
       <!-- 28 Dec 2026: with few items, each card says how much there is and where, as Inventory's table does. -->
       @let s = stockOf(i.id);
       @if(s){<dl class="rrows"><div><dt>In stock</dt><dd class="big">{{s.total}}</dd></div>@for(p of s.places.slice(0,placesShown);track p.key){<div><dt>@if(canView()){<a class="rlink" [routerLink]="[stockBase,'warehouses',p.id]">{{p.name}}</a>}@else{<span>{{p.name}}</span>}</dt><dd>{{p.amount}}@if(p.status!=='available'){&ngsp;<span class="pill plain {{stockPill[p.status].tone}}" [attr.title]="stockPill[p.status].title">{{stockPill[p.status].label}}</span>}@if(p.held){&ngsp;<small>{{p.held}}</small>}</dd></div>}@if(s.places.length>placesShown){<div><dt>More</dt><dd>@if(canView()){<a class="rlink" [routerLink]="[stockBase,'items',i.id]">{{s.places.length-placesShown}} more on its page</a>}@else{<span>{{s.places.length-placesShown}} more</span>}</dd></div>}</dl>}
-      @else if(s===null){<dl class="rrows"><div><dt>In stock</dt><dd class="later">{{needsAssignment()?'None in your warehouses':'None yet'}}</dd></div></dl>}
+      @else if(s===null){<div class="none"><dl class="rrows"><div><dt>In stock</dt><dd class="later">{{needsAssignment()?'None in your warehouses':'None yet'}}</dd></div></dl>@if(canReceive(i)){<ng-container *ngTemplateOutlet="receive;context:{$implicit:i.id}" />}</div>}
       @else if(stockReading()){<p class="rhint">Reading its stock…</p>}
      }
-     <div class="racts" [class.rfoot]="fewItems()">@if(fewItems()&&canReceive(i)){<a class="btn small" [routerLink]="[stockBase,'stock-receive']" [queryParams]="{item:i.id}"><app-icon name="download" [size]="14" />Receive stock of it</a>}<button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('item',i.id)"><app-icon name="edit" [size]="14" />Edit</button></div></li>}@empty{<li class="rhint">@if(needsAssignment()){No items in the offices of your warehouses yet.}@else{No item yet.@if(!formShown()){ Add one with New item.}}</li>}</ul>}
+     <div class="racts" [class.rfoot]="fewItems()">@if(fewItems()&&canReceive(i)&&stockOf(i.id)!==null){<ng-container *ngTemplateOutlet="receive;context:{$implicit:i.id}" />}<button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('item',i.id)"><app-icon name="edit" [size]="14" />Edit</button></div></li>}@empty{<li class="rhint">@if(needsAssignment()){No items in the offices of your warehouses yet.}@else{No item yet.@if(!formShown()){ Add one with New item.}}</li>}</ul>}
    }
    <!-- Relief plan 5.10 (19 Dec 2026): relief operations are opened and closed on the Operations page only. -->
    <div class="racts"><span class="sp"></span>@if(!formShown()){<button type="button" class="btn small" [disabled]="formLocked()" (click)="startNew()"><app-icon name="plus" [size]="14" />New {{kindLabel[list()].toLowerCase()}}</button>}</div>
@@ -76,6 +76,8 @@
   }
  }
 </section>
+<!-- One Receive stock button for an item's card: in the middle while nothing is in stock, else at the foot. -->
+<ng-template #receive let-id><a class="btn small" [routerLink]="[stockBase,'stock-receive']" [queryParams]="{item:id}"><app-icon name="download" [size]="14" />Receive stock of it</a></ng-template>
 <ng-template #details let-r>
  <p><b>{{r.record.name}}</b> · {{r.record.active?'Active':'Inactive'}} · {{officeLabel(r.record.office_id)}}</p>
  @switch(r.kind){
