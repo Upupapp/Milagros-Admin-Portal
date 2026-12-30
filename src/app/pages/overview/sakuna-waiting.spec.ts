@@ -1029,6 +1029,49 @@ describe('FI-29 the overview’s Waiting for me part', () => {
     expect(el.querySelector('.parts')!.classList.contains('chiprow')).toBe(true);
   });
 
+  it('30 Dec 2026: someone who checks only the list of dead, injured and missing sees how many under Approvals, not “Not in your access”', async () => {
+    const a = apis(),
+      none = { dead: 0, injured: 0, missing: 0, list_number: null, waiting: 0, to_check: 0, to_correct: 0, to_approve: false };
+    a.disasters.list.mockResolvedValue({
+      items: [
+        { disaster: { id: 'd1', name: 'Sample Typhoon' }, figures: { casualties: { ...none, waiting: 2, to_check: 2 } } },
+        { disaster: { id: 'd2', name: 'Sample Flood' }, figures: { casualties: { ...none, waiting: 1, to_approve: true } } },
+      ],
+    });
+    const doctor: Person = {
+      ...ADMIN,
+      superAdmin: false,
+      tabs: { sakuna: { subs: ['reports-and-executive'], items: { 'Reports & executive': ['View', 'Check dead and injured'] } } },
+    };
+    const no = () => Promise.reject(new ApiError(403, 'NO_ACCESS', 'Not in your access'));
+    TestBed.configureTestingModule({
+      providers: [
+        ...providers(a, doctor),
+        { provide: SakunaOverviewApi, useValue: { incidents: no, centres: no, advisories: no, summary: no } },
+      ],
+    });
+    const f = TestBed.createComponent(SakunaOverview);
+    const el = f.nativeElement as HTMLElement;
+    const part = () =>
+      Array.from(el.querySelectorAll<HTMLButtonElement>('.parts button')).find((b) => b.textContent?.trim() === 'Waiting for me');
+    await until(
+      () => !!part() && !el.querySelector('[aria-busy="true"]'),
+      () => f.detectChanges(),
+    );
+    part()!.click();
+    await until(
+      () => el.querySelectorAll('app-sakuna-waiting tbody tr').length === 2,
+      () => f.detectChanges(),
+    );
+    const tile = (label: string) =>
+      Array.from(el.querySelectorAll('.tile')).find((t) => t.querySelector('.lab')?.textContent?.trim() === label)!;
+    expect(tile('Approvals').querySelector('.val')?.textContent?.trim()).toBe('2');
+    // The note fits its card; the tooltip names every list that is counted.
+    expect(tile('Approvals').querySelector('.sub')?.textContent?.trim()).toBe('Advisories, centers, damage and more');
+    expect(tile('Approvals').querySelector('.sub')?.getAttribute('title')).toContain('dead, injured and missing');
+    expect(tile('Incidents').textContent).toContain('Not in your access');
+  });
+
   it('Look check P2 (25 Dec 2026): a figure that is only a minimum says so in a line that fits its card', async () => {
     const a = apis();
     a.intakes.queue.mockRejectedValue(new ApiError(500, 'SERVER_ERROR', 'x'));

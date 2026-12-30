@@ -830,6 +830,12 @@ label.field > .req-mark {
     transform: translateY(calc((var(--ctl) + var(--s-2) + var(--s-1)) / 2));
   }
 }
+/* On a phone the green top keeps no room for a button that isn't there; a third of it stood empty under the title (30 Dec 2026). */
+@media (max-width: 600px) {
+  .banner.board.steady .bact:not(:has(> :not(app-scope-note:empty))) {
+    display: none;
+  }
+}
 .viewrow > .vfields {
   display: flex;
   flex-wrap: nowrap;

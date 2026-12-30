@@ -97,12 +97,12 @@ export interface SectionCard {
             <span class="hd"><span class="ico" aria-hidden="true"><app-icon [name]="c.icon" [size]="15" /></span><b class="t">{{ c.title }}</b>@for (x of c.chips ?? []; track x) { <span class="pill plain tone-slate">{{ x }}</span> }<span class="go" aria-hidden="true"><app-icon name="chevron" [size]="14" /></span></span>
             <span class="body">
               <span class="fig">@if (c.value) { <b class="v">{{ c.value }}</b> } @else if (c.say) { <span class="say">{{ c.say }}</span> }@if (c.sub) { <span class="sub">{{ c.sub }}</span> }</span>
-              @if (c.mini; as m) {
+              @if (drawn(c.mini); as m) {
                 <span class="mini">
                   @switch (m.kind) {
                     @case ('columns') { <app-mini-columns [values]="m.values" [highlight]="m.highlight ?? 'peak'" [tone]="m.tone ?? 'var(--brand-300)'" [highlightTone]="m.highlightTone ?? 'var(--brand-700)'" [max]="m.max ?? null" /> }
-                    @case ('progress') { <app-progress-bar [share]="m.share" [tone]="m.tone" /> }
-                    @case ('segments') { <app-segment-bar [segments]="m.parts" [decorative]="true" width="110px" /> }
+                    @case ('progress') { <app-progress-bar [share]="m.share" [tone]="m.tone" width="100%" /> }
+                    @case ('segments') { <app-segment-bar [segments]="m.parts" [decorative]="true" width="100%" /> }
                     @case ('ring') { <app-ring-gauge [share]="m.share" [tone]="m.tone ?? 'var(--brand)'" /> }
                     @case ('spark') { <app-sparkline [points]="m.points" [tone]="m.tone" /> }
                   }
@@ -123,7 +123,7 @@ export interface SectionCard {
     .cards { display: flex; flex-wrap: wrap; gap: var(--s-3); }
     /* Owner, 23 Nov 2026: the section cards are white like the key-figure cards (styles.css): a brand line along the
        top edge, the lifted shadow, the icon on a solid brand tile, dark words and a brand-green "Open …" link. */
-    .card-s { flex: 1 1 max(14rem, calc((100% - (var(--per) - 1) * var(--s-3)) / var(--per) - 1px)); min-width: 0; display: flex; flex-direction: column; gap: calc(var(--s-2) + var(--s-0)); padding: calc(var(--s-3) + var(--s-0)) var(--s-4); border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--white); color: var(--ink); text-decoration: none; box-shadow: inset 0 3px 0 var(--brand), var(--shadow); transition: transform .18s ease, border-color .18s ease; }
+    .card-s { container: card / inline-size; flex: 1 1 max(12.75rem, calc((100% - (var(--per) - 1) * var(--s-3)) / var(--per) - 1px)); min-width: 0; display: flex; flex-direction: column; gap: calc(var(--s-2) + var(--s-0)); padding: calc(var(--s-3) + var(--s-0)) var(--s-4); border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--white); color: var(--ink); text-decoration: none; box-shadow: inset 0 3px 0 var(--brand), var(--shadow); transition: transform .18s ease, border-color .18s ease; }
     @media (hover: hover) { .card-s:hover { transform: translateY(-2px); border-color: var(--brand-200); } }
     .hd { display: flex; align-items: center; gap: var(--s-2); }
     .ico { flex: none; width: 30px; height: 30px; border-radius: var(--r-sm); background: var(--brand); color: var(--white); display: flex; align-items: center; justify-content: center; }
@@ -131,9 +131,18 @@ export interface SectionCard {
     .go { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--brand-50); color: var(--brand-700); display: flex; align-items: center; justify-content: center; }
     .body { display: flex; align-items: flex-end; justify-content: space-between; gap: calc(var(--s-2) + var(--s-0)); }
     .fig { display: flex; flex-direction: column; min-width: 0; }
-    .v { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.5px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink); }
+    .v { white-space: nowrap; font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.5px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink); }
     .say { font-size: var(--fs-sm); color: var(--text); } .sub { font-size: var(--fs-xs); color: var(--muted); line-height: 1.4; }
-    .mini { flex: none; display: flex; align-items: flex-end; }
+    .mini { flex: none; display: flex; align-items: flex-end; } .mini > app-progress-bar, .mini > app-segment-bar { flex: none; width: 110px; }
+    /* 30 Dec 2026: in a narrow card the words have the whole width, a bar stands under them and a small chart beside the figure; beside the words it left them a thin column. */
+    @container card (max-width: 17rem) {
+      .body { flex-wrap: wrap; gap: var(--s-1) var(--s-2); } .fig { display: contents; } .sub { order: 2; flex: 1 1 100%; } .mini { order: 1; }
+      .mini:has(> app-progress-bar), .mini:has(> app-segment-bar) { order: 3; flex: 1 1 100%; } .mini > app-progress-bar, .mini > app-segment-bar { flex: 1 1 100%; width: 100%; }
+      /* The small columns as tall as the figure, so that it stands level with the figures of the cards beside it. */
+      .mini { --mini-h: var(--s-6); } .card-s .open { font-size: var(--fs-xs); }
+    }
+    /* Where some titles take two lines, each has room for two, so the figures of a row stand level. */
+    @container card (max-width: 14rem) { .cards .t { min-height: 2lh; align-content: center; } }
     .open { margin-top: auto; padding-top: var(--s-2); border-top: 1px solid var(--slate-50); font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); }
     /* The key-figure look (Residents board, owner 24 Nov 2026): Option B's card, its text compressed at the top and the
        chart edge to edge along the bottom; the "Open …" words sit over the chart's bottom right corner. */
@@ -174,6 +183,12 @@ export class SectionCards {
     const n = this.cards().length;
     return n <= 4 ? Math.max(1, n) : n === 5 || n === 6 || n === 9 ? 3 : 4;
   });
+  /** 30 Dec 2026: a small chart with nothing in it (no day has a count, a share of 0) isn't drawn; it looked like a stray line beside the words. */
+  protected drawn(m: Mini | null | undefined): Mini | null {
+    if (!m || (m.kind === 'progress' && !((m.share ?? 0) > 0))) return null;
+    const v = m.kind === 'columns' ? m.values : m.kind === 'spark' ? m.points : m.kind === 'segments' ? m.parts.map((p) => p.value) : null;
+    return v && !v.some((x) => (x ?? 0) > 0) ? null : m;
+  }
   /** `kpi`: the key-figure look with the chart along the bottom (Residents); `mini`: the figure beside a small chart. */
   readonly look = input<'mini' | 'kpi'>('mini');
   /** The visible "Open a section" heading; off when a disclosure's summary already says it (the h2 stays for screen readers). */

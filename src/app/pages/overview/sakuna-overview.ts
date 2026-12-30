@@ -613,7 +613,7 @@ export class SakunaOverview {
   /** The lists are read only when the part is open (a dozen sources, some one read per center or request). */
   readonly waiting = new WaitingReader();
   /** Each figure opens the list below on the rows it counts. */
-  private waitingKpi(key: string, label: string, kinds: WaitingKind[] | null, show: string, sub: string): Kpi {
+  private waitingKpi(key: string, label: string, kinds: WaitingKind[] | null, show: string, sub: string, full = ''): Kpi {
     const st = this.waiting.states(),
       want = (kinds ?? WAITING_KINDS.map((k) => k.key)).filter((k) => (st[k]?.state ?? 'off') !== 'off');
     if (!want.length) return { key, label, state: 'denied' };
@@ -628,25 +628,23 @@ export class SakunaOverview {
       state: short ? 'partial' : 'ok',
       value: formatCount(n),
       sub: listsSub(sub, n, short, since),
+      ...(full ? { subFull: listsSub(full, n, short, since) } : {}),
       link: { path: '/sakuna/overview', query: { ...query, part: 'mine', ...(show ? { show } : {}) } },
     };
   }
   readonly waitingKpis = computed<Kpi[]>(() => [
     this.waitingKpi('mine-all', 'Waiting for me', null, '', 'In the list below'),
     this.waitingKpi('mine-old', 'Waiting over a day', null, 'old', 'Oldest first in the list'),
-    this.waitingKpi(
-      'mine-incidents',
-      'Incidents',
-      ['reports', 'closures', 'handovers'],
-      'incidents',
-      'Reports to check, closures and handovers',
-    ),
+    this.waitingKpi('mine-incidents', 'Incidents', ['reports', 'closures', 'handovers'], 'incidents', 'Reports, closures and handovers'),
+    // 30 Dec 2026: the people lists of a disaster (dead, injured, missing) are in this count too, so someone who checks only
+    // those sees the figure, not "Not in your access". The note is short enough for two lines; the tooltip names them all.
     this.waitingKpi(
       'mine-approvals',
       'Approvals',
-      ['advisories', 'contacts', 'readiness', 'preparedness', 'damage', 'makeup'],
+      ['advisories', 'contacts', 'readiness', 'preparedness', 'damage', 'casualties', 'makeup'],
       'approvals',
-      'Advisories, contacts, readiness, preparedness, damage, make-up packs',
+      'Advisories, centers, damage and more',
+      'Advisories, contacts, center readiness, preparedness, damage, dead, injured and missing, make-up packs',
     ),
   ]);
 

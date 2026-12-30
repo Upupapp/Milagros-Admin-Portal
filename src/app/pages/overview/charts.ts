@@ -349,7 +349,8 @@ export class Sparkline {
       @for (b of bars(); track $index) { @if (b.height > 0) { <rect [attr.x]="b.x" [attr.y]="h - b.height" [attr.width]="b.width" [attr.height]="b.height" rx="2" [style.fill]="b.tone" /> } }
     </svg>
   `,
-  styles: `:host { display: inline-flex; flex: none; } svg { display: block; } .base { stroke: var(--slate-50); stroke-width: 1; }`,
+  /* `--mini-h`: a lower chart where there is less room; its width follows. */
+  styles: `:host { display: inline-flex; flex: none; } svg { display: block; width: auto; height: var(--mini-h, 40px); } .base { stroke: var(--slate-50); stroke-width: 1; }`,
 })
 export class MiniColumns {
   protected readonly h = 40;

@@ -246,19 +246,18 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     .secs > summary .n { min-width: var(--s-6); padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-xs); text-align: center; }
     .secs[open] > summary { border-bottom: 1px solid var(--line); }
     .secs > app-section-cards { display: block; padding: var(--s-4); }
-    .fbar.has-parts { justify-content: flex-start; } .fbar.has-parts .filters { margin-left: auto; }
-    @media (max-width: 1000px) { .fbar.has-parts .filters { margin-left: 0; } }
+    /* 30 Dec 2026 (Ella: a filter row shares the whole width): the filters take what is left beside the parts, or a whole line under them. */
+    .fbar.has-parts { justify-content: flex-start; } .fbar.has-parts .filters { flex: 1 1 21rem; } .fbar.has-parts .fp { flex: 1 1 10rem; } .fbar.has-parts .fp select { flex: 1 1 auto; width: 100%; }
     .kpis { display: grid; gap: var(--s-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
     @media (min-width: 768px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (min-width: 1280px) { .kpis { grid-template-columns: repeat(min(6, var(--cols)), minmax(0, 1fr)); } }
-    /* Four cards (Tulong, owner 30 Nov 2026) are one row on a desktop and two by two below it, never three and one. */
-    @media (min-width: 768px) { .kpis.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (min-width: 1100px) { .kpis.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-    /* 30 Dec 2026 (no dead space): up to 1000 the side menu is folded away, so four fit in one row there too, instead of wide half-empty ones. */
-    @media (min-width: 860px) and (max-width: 1000px) { .kpis.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    /* Four cards (Tulong, owner 30 Nov 2026) are one row, and two by two on a phone, never three and one. 30 Dec 2026 (no
+       dead space): on a tablet or in a narrow window they are one row too, each as wide as on a phone, not two by two and half empty. */
+    @media (min-width: 768px) { .kpis.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
     .blocks { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr); }
     @media (min-width: 1000px) { .blocks { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-    @media (max-width: 480px) { .filters { flex-direction: column; align-items: stretch; } .fp { min-height: var(--ctl-lg); } .fp select { flex: 1; width: 100%; } .datepill { flex: 1 1 100%; } }
+    /* On a phone the filters stand two by two, one left over across the row. */
+    @media (max-width: 480px) { .filters, .fbar.has-parts .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex: 1 1 100%; } .filters > :last-child:nth-child(odd) { grid-column: 1 / -1; } .fp { min-height: var(--ctl-lg); padding-inline: var(--s-2); } .fp > app-icon { display: none; } .fp select { flex: 1; width: 100%; } .datepill { flex: 1 1 100%; } }
   `,
 })
 export class OverviewFrame {

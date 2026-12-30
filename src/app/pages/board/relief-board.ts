@@ -17,7 +17,7 @@ import { BOARD_STYLES } from './board-kit';
 import { KpiCard } from '../kpi-card';
 import { ReliefTabs } from '../live/relief-kit';
 import { ListState } from '../live/live-bits';
-import { dateShort, manilaDay } from '../../core/dates';
+import { dateShort, daysAgo, manilaDay, oldest } from '../../core/dates';
 import { ServerClock } from '../../core/server-clock';
 import { STOCK_STATUS, StockStatus, stockStatus } from '../../core/relief-stock-status';
 import { tallyRows, type ItemRow } from '../../core/relief-stock-tally';
@@ -38,6 +38,15 @@ const ALERTS: { status: StockStatus; one: string; many: string }[] = [
   { status: 'low', one: 'item is low', many: 'items are low' },
 ];
 const day = (d: Date) => manilaDay(d);
+/** The first two items by name, and how many more: "Rice pack, Hygiene kit and 2 more". An item in two warehouses is named once. */
+function itemNames(rows: ItemRow[]): string {
+  const names = [...new Set(rows.map((r) => r.item.name))],
+    left = names.length - 2;
+  return left > 0 ? names.slice(0, 2).join(', ') + ' and ' + left + ' more' : names.join(' and ');
+}
+/** When a request reached this step: its entry in the history ('' when the server doesn't say). */
+const stepAt = (i: { history?: { kind: string; recorded_at: string }[] } | null | undefined, kind: string) =>
+  i?.history?.find((e) => e.kind === kind)?.recorded_at ?? '';
 
 /**
  * FE-01 Sakuna › Relief & logistics board (API builds). Figures come from the Sakuna summary for the last seven days
@@ -67,7 +76,9 @@ const day = (d: Date) => manilaDay(d);
       @if (error()) { <app-list-state [error]="error()" (retry)="load()" /> }
       @if (busy() && !summaryRead()) { <p class="loadline" role="status" aria-live="polite">Loading the relief figures…</p> }
       <!-- Beginner-clear pass (Ella, 22 Dec 2026): "How relief works" as one line of four steps, each opening its tab
-           with its count, then what needs the person now, each with its button. -->
+           with its count, then what needs the person now, each with its button. 30 Dec 2026 (no dead space): with one line
+           or none the two stand side by side; with more, the lines share the whole width. -->
+      <div class="top" [class.one]="alerts().length < 2" [class.two]="alerts().length === 2">
       <nav class="bcard path rise d1" aria-labelledby="rp-h">
         <h2 id="rp-h" class="sr-only">How relief works</h2>
         <span class="ptitle" aria-hidden="true">How relief works</span>
@@ -78,11 +89,11 @@ const day = (d: Date) => manilaDay(d);
           }
         </ol>
       </nav>
-      <section class="bcard rise d1" aria-labelledby="ra-h">
+      <section class="bcard rise d1 now" aria-labelledby="ra-h">
         <div class="bhead"><h2 id="ra-h">Needs you now</h2></div>
         @if (alerts().length) {
           <ul class="alerts">@for (a of alerts(); track a.key) {
-            <li><span [class]="'tag ' + a.tone">{{ a.n }}</span><span class="at">{{ a.text }}</span>
+            <li [class.third]="$index < inThrees()"><span [class]="'tag ' + a.tone">{{ a.n }}</span><span class="aw"><span class="at">{{ a.text }}</span>@if (a.more) { <small>{{ a.more }}</small> }</span>
               <a class="btn small" [class.primary]="$first" [routerLink]="a.link" [queryParams]="a.query" [attr.aria-label]="a.go + ': ' + a.text">{{ a.go }}</a></li>
           }</ul>
         } @else if (busy() || family() === null) {
@@ -91,6 +102,7 @@ const day = (d: Date) => manilaDay(d);
           <app-list-state empty="Nothing needs you now." icon="tick" />
         }
       </section>
+      </div>
       <!-- Relief plan (18 Dec 2026): each figure card has a small breakdown beside it (no empty space), and opens only a
            page that lists what it counts. The figures that need action come first (beginner-clear pass, 22 Dec 2026). -->
       <div class="kpis" [class.five]="showWaiting()">
@@ -129,7 +141,7 @@ const day = (d: Date) => manilaDay(d);
            a card with one row is not a full-width band. -->
       <div class="brow pair">
         <section class="bcard rise d2" aria-labelledby="rb-h" [attr.aria-busy]="pBusy()">
-          <div class="bhead"><h2 id="rb-h">Handed out by barangay</h2>@if (byBrgy(); as rows) { <span class="bnote">{{ brgyLine() }}</span> }</div>
+          <div class="bhead"><h2 id="rb-h">Handed out by barangay</h2>@if (byBrgy()?.length) { <span class="bnote">{{ brgyLine() }}</span> }</div>
           @if (pError()) { <app-list-state [error]="pError()" (retry)="setPeriod(period())" /> }
           @else if (byBrgySrc()?.reasons?.includes('NEEDS_LATEST_SERVER')) { <app-list-state empty="Hand-outs by barangay can’t be shown yet." icon="list" /> }
           @else if (byBrgy(); as rows) {
@@ -175,17 +187,20 @@ const day = (d: Date) => manilaDay(d);
       <section class="bcard rise d3" aria-labelledby="rs-h" [attr.aria-busy]="busy()">
         <div class="bhead"><div class="named"><h2 id="rs-h">Stock on hand</h2></div>@if (lots().length) { <span class="bnote">{{ stockLine() }}</span> }</div>
         @if (lots().length) {
-          <ul class="bars">@for (l of lowFirst().slice(0, 5); track l.lot_id) {
+          <ul class="bars">@for (l of lowFirst().slice(0, stockRows); track l.lot_id) {
             <li><span class="bn"><span class="t">{{ l.item.name }}</span><span class="s">{{ l.warehouse.name }} · <span class="code">{{ batchName(l.lot_code) }}</span></span></span>
               @let st = status(l);
+              <span [class]="'tag ' + st.tone" [attr.title]="st.title">{{ st.label }}</span>
               <!-- Review at 1017 px (22 Dec 2026): a batch not counted yet says so, with no empty bar beside it. -->
               @if (uncounted(l)) {
                 <span class="bv nc">{{ st.title }}</span>
+              } @else if (!freeShare(l)) {
+                <!-- 30 Dec 2026: nor one with nothing free: words, not an empty bar and "0 free of 0 packs". -->
+                <span class="bv nc">{{ noneFree(l) }}</span>
               } @else {
                 <span class="bar"><span [class.low]="l.balance.low_stock" [style.width.%]="freeShare(l)"></span></span>
                 <span class="bv">{{ q(l.balance.available) }} <small>free of {{ q(l.balance.on_hand) }} {{ unitFor(l.balance.on_hand, l.unit.unit_code) }}</small></span>
-              }
-              <span [class]="'tag ' + st.tone" [attr.title]="st.title">{{ st.label }}</span></li>
+              }</li>
           }</ul>
           <a class="bfoot link" [routerLink]="[base, 'inventory']">See all stock ({{ inv()!.warehouses.length }} {{ inv()!.warehouses.length === 1 ? 'warehouse' : 'warehouses' }})</a>
         } @else if (busy()) {
@@ -240,18 +255,26 @@ const day = (d: Date) => manilaDay(d);
     .fl { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); max-width: 100%; min-width: 0; }
     /* the period list never runs past a phone screen (designer, 9 Dec 2026) */
     .filters .vfield { max-width: 100%; min-width: 0; } .filters .vfield select { flex: 1 1 auto; min-width: 0; text-overflow: ellipsis; }
+    /* 30 Dec 2026: on a phone it takes the whole line under the tabs; it stood alone at the right, beside a blank. */
+    @media (max-width: 700px) { .filters { flex: 1 1 100%; margin-left: calc(-1 * var(--s-2)); } .filters .vfield { width: 100%; } }
     .rb td.w, .ri td.w { width: 45%; } .rb .r, .ri .r { font-variant-numeric: tabular-nums; } .rb tbody tr, .ri tbody tr { cursor: default; } .rb b, .ri b { font-weight: 500; color: var(--ink); }
     .rb .bar, .ri .bar { display: block; height: 10px; }
     .bcard > app-list-state { flex: 1; display: grid; }
     .ri td.w { width: 35%; } .ri td.r { white-space: nowrap; } .ri small { color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
-    .bars { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr)); gap: var(--s-3) var(--s-6); }
-    .bars li { display: grid; grid-template-columns: minmax(0, 16rem) minmax(80px, 1fr) auto auto; align-items: center; gap: var(--s-3); }
-    .bars .bv.nc { grid-column: 2 / 4; color: var(--muted); white-space: normal; }
+    /* 30 Dec 2026: one grid for all rows, so names, labels, bars and figures stand in line; two batches in a row on a wide page. */
+    .bars { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 16rem) auto minmax(80px, 1fr) auto; gap: var(--s-3); }
+    .bars li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+    @media (min-width: 1480px) {
+      .bars { grid-template-columns: repeat(2, minmax(0, 16rem) auto minmax(80px, 1fr) auto); }
+      .bars li { grid-column: span 4; align-items: start; } .bars li:nth-child(even) { padding-left: var(--s-4); } .bars .bar { margin-top: var(--s-0); }
+      .bars li:last-child:nth-child(odd) { grid-column: 1 / -1; } .bars li:last-child:nth-child(odd) .bar { grid-column: 3 / 8; } .bars li:last-child:nth-child(odd) .bv.nc { grid-column: 3 / 9; }
+    }
+    .bars .bv.nc { grid-column: 3 / 5; color: var(--muted); white-space: normal; }
     .bn .t { display: block; color: var(--ink); font-size: var(--fs-sm); } .bn .s { display: block; color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; } .bn .code { white-space: nowrap; }
     .bar { height: 14px; border-radius: var(--r-sm); background: var(--slate-50); overflow: hidden; }
     .bar > span { display: block; height: 100%; background: var(--brand); } .bar > span.low { background: var(--gold); }
     .bv { font-size: var(--fs-sm); color: var(--ink); white-space: nowrap; } .bv small { color: var(--muted); font-size: var(--fs-xs); }
-    @media (max-width: 640px) { .bars li { grid-template-columns: minmax(0, 1fr) auto; } .bars .bar, .bars .bv.nc { grid-column: 1 / -1; grid-row: 2; } .bars .tag { justify-self: start; } }
+    @media (max-width: 640px) { .bars li { grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1) var(--s-3); } .bars .bar, .bars .bv, .bars .bv.nc { grid-column: 1 / -1; } }
     .loadline { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
     .bfoot { margin: auto 0 0; padding-top: var(--s-2); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-xs); }
     a.bfoot { color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; } a.bfoot:hover { text-decoration: underline; }
@@ -264,12 +287,29 @@ const day = (d: Date) => manilaDay(d);
     .kr i.d { width: 6px; height: 6px; border-radius: 50%; }
     .kb .g { background: var(--gold); } .kb .gr { background: var(--green); } .kb .s { background: var(--muted); } .kb .b { background: var(--brand); } .kb .p { background: var(--processing); }
     .kr b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
-    .alerts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-    .alerts li + li { border-top: 1px solid var(--line); }
-    .alerts li { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) 0; color: var(--text); font-size: var(--fs-sm); }
+    /* 30 Dec 2026 (no dead space): the lines share the card's width, one, two or three in a row, and every row is full. */
+    .top { display: grid; gap: var(--s-4); }
+    .now { container: now / inline-size; gap: var(--s-2); padding-block: var(--s-3); }
+    .alerts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s-2); }
+    .alerts li { grid-column: span 6; min-width: 0; display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); color: var(--text); font-size: var(--fs-sm); }
+    .alerts .aw { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); } .aw small { color: var(--muted); font-size: var(--fs-xs); }
+    @container now (min-width: 34rem) { .alerts li { grid-column: span 3; } }
+    @container now (min-width: 34rem) and (max-width: 55.99rem) { .alerts li:last-child:nth-child(odd) { grid-column: span 6; } }
+    @container now (min-width: 56rem) { .alerts li.third { grid-column: span 2; } }
+    /* Two lines stand beside the title where the page is wide. */
+    @media (min-width: 1280px) { .two > .now { flex-direction: row; align-items: center; gap: var(--s-4); } .two > .now > .alerts { flex: 1 1 auto; } }
+    /* One line or none: beside "How relief works", as tall as it. The four steps stand two by two until the page is wide. */
+    @media (min-width: 768px) {
+      .top.one { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+      .one > .path { justify-content: center; } .one > .path ol { grid-template-columns: repeat(2, minmax(0, 1fr)); } .one > .path li:nth-child(2)::after { content: none; }
+      .one > .now > :not(.bhead) { flex: 1 1 auto; }
+    }
+    @media (min-width: 1520px) {
+      .top.one { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+      .one > .path ol { grid-template-columns: repeat(4, minmax(0, 1fr)); } .one > .path li:nth-child(2)::after { content: '›'; }
+    }
     .alerts .btn { flex: none; }
     .alerts .tag { min-width: var(--ctl-sm); justify-content: center; font-variant-numeric: tabular-nums; }
-    .alerts .at { flex: 1 1 auto; min-width: 0; }
   `,
 })
 export class ReliefBoard {
@@ -285,7 +325,7 @@ export class ReliefBoard {
    * queue, not the staff-draft count. Without a review assignment none show there, so the board says so and how to fix it.
    */
   protected readonly family = signal<
-    { state: 'counted'; count: string; fresh: number; reviewing: number } | { state: 'no_assignment' | 'unknown' } | null
+    { state: 'counted'; count: string; fresh: number; reviewing: number; oldest: string } | { state: 'no_assignment' | 'unknown' } | null
   >(null);
   protected readonly canAssign = computed(
     () =>
@@ -387,8 +427,10 @@ export class ReliefBoard {
     const n = this.lots().length,
       w = new Set(this.lots().map((l) => l.warehouse.id)).size;
     const where = w === 1 ? '1 warehouse' : w + ' warehouses';
-    return `${Math.min(5, n)} of ${n} ${n === 1 ? 'batch' : 'batches'} in ${where}, most urgent first`;
+    return `${Math.min(this.stockRows, n)} of ${n} ${n === 1 ? 'batch' : 'batches'} in ${where}, most urgent first`;
   });
+  /** An even number, so that two in a row leave no gap at the end. */
+  protected readonly stockRows = 6;
   /** A count for a card, or a dash when it is not known. */
   protected num(v: number | null | undefined) {
     return typeof v === 'number' ? String(v) : '–';
@@ -478,8 +520,19 @@ export class ReliefBoard {
    * Status filter on, across every warehouse (master table, 22 Dec 2026), then the operations that end within a week.
    */
   protected readonly alerts = computed(() => {
-    const out: { key: string; n: string; text: string; tone: string; go: string; link: string[]; query: Record<string, string> | null }[] =
-      [];
+    const out: {
+      key: string;
+      n: string;
+      text: string;
+      /** One fact that helps to choose what comes first: since when, or which items (30 Dec 2026). */
+      more?: string;
+      tone: string;
+      go: string;
+      link: string[];
+      query: Record<string, string> | null;
+    }[] = [];
+    const now = this.serverClock.near(),
+      since = (words: string, at: string) => (daysAgo(at, now) ? words + ' ' + daysAgo(at, now) : '');
     // Beginner-clear pass (Ella, 22 Dec 2026): what a person acts on first, the requests, then the stock.
     const f = this.family(),
       rd = this.ready();
@@ -488,6 +541,7 @@ export class ReliefBoard {
         key: 'review',
         n: f.count,
         text: f.count === '1' ? 'request to review' : 'requests to review',
+        more: since(f.count === '1' ? 'sent' : 'oldest sent', f.oldest),
         tone: 'tone-blue',
         go: 'Review',
         link: [this.base, 'needs'],
@@ -498,6 +552,7 @@ export class ReliefBoard {
         key: 'ready',
         n: rd.count,
         text: rd.count === '1' ? 'family ready to hand out' : 'families ready to hand out',
+        more: since(rd.count === '1' ? 'approved' : 'first approved', rd.oldest),
         tone: 'tone-green',
         go: 'Hand out',
         link: [this.base, 'distribution-lookup'],
@@ -511,14 +566,14 @@ export class ReliefBoard {
           key: k.status,
           n: String(hit.length),
           text: hit.length === 1 ? k.one : k.many,
+          more: itemNames(hit),
           tone: STOCK_STATUS[k.status].tone,
           go: 'See them',
           link: [this.base, 'inventory'],
           query: { status: k.status },
         });
     }
-    const now = this.serverClock.near(),
-      seen = new Set<string>();
+    const seen = new Set<string>();
     for (const r of this.round.rows() ?? []) {
       const ends = Date.parse(r.closes_at),
         days = Math.ceil((ends - now) / 86400_000);
@@ -536,6 +591,11 @@ export class ReliefBoard {
       });
     }
     return out;
+  });
+  /** On a wide page the lines stand in threes, the last two or four of them in pairs, so that no line is alone in its row. */
+  protected readonly inThrees = computed(() => {
+    const n = this.alerts().length;
+    return n - (n % 3 === 1 ? 4 : n % 3 === 2 ? 2 : 0);
   });
   /**
    * How relief works (Ella, 22 Dec 2026): stock in, an open operation, approving requests, handing out; each step opens
@@ -591,7 +651,7 @@ export class ReliefBoard {
   /** Reads the family-request queue, 20 at a time, up to 100. */
   /** Relief plan 5.2: families approved and not collected yet (Requests › Approved): approved, or stock reserved. */
   protected readonly ready = signal<
-    { state: 'counted'; count: string; byBarangay: { label: string; n: number }[] } | { state: 'unknown' } | null
+    { state: 'counted'; count: string; byBarangay: { label: string; n: number }[]; oldest: string } | { state: 'unknown' } | null
   >(null);
   protected readyValue() {
     const r = this.ready();
@@ -680,7 +740,8 @@ export class ReliefBoard {
   }
   private async countReady(epoch: number) {
     try {
-      const by = new Map<string, number>();
+      const by = new Map<string, number>(),
+        approved: string[] = [];
       let count = 0,
         cursor: string | undefined;
       for (let page = 0; page < 5; page++) {
@@ -691,12 +752,13 @@ export class ReliefBoard {
           const s = i.intake?.stage,
             b = s === 'reserved' ? 'Stock held' : notReceivedYet(s) ? 'Left the warehouse' : 'Approved';
           by.set(b, (by.get(b) ?? 0) + 1);
+          approved.push(stepAt(i.intake, 'approved'));
         }
         cursor = r.next_cursor ?? undefined;
         if (!cursor) break;
       }
       const byBarangay = [...by].map(([label, n]) => ({ label, n })).sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
-      this.ready.set({ state: 'counted', count: count + (cursor ? '+' : ''), byBarangay });
+      this.ready.set({ state: 'counted', count: count + (cursor ? '+' : ''), byBarangay, oldest: oldest(approved) });
     } catch {
       if (this.counts(epoch)) this.ready.set({ state: 'unknown' });
     }
@@ -722,6 +784,7 @@ export class ReliefBoard {
   }
   private async countToReview(epoch: number) {
     try {
+      const sent: string[] = [];
       let count = 0,
         fresh = 0,
         cursor: string | undefined;
@@ -730,13 +793,14 @@ export class ReliefBoard {
         if (!this.counts(epoch)) return;
         count += r.items.length;
         fresh += r.items.filter((i) => i.intake?.stage === 'requested').length;
+        sent.push(...r.items.map((i) => stepAt(i.intake, 'requested')));
         if (!r.next_cursor) {
-          this.family.set({ state: 'counted', count: String(count), fresh, reviewing: count - fresh });
+          this.family.set({ state: 'counted', count: String(count), fresh, reviewing: count - fresh, oldest: oldest(sent) });
           return;
         }
         cursor = r.next_cursor;
       }
-      this.family.set({ state: 'counted', count: count + '+', fresh, reviewing: count - fresh });
+      this.family.set({ state: 'counted', count: count + '+', fresh, reviewing: count - fresh, oldest: oldest(sent) });
     } catch {
       if (this.counts(epoch)) this.family.set({ state: 'unknown' });
     }
@@ -912,6 +976,11 @@ export class ReliefBoard {
     }
   }
 
+  /** A batch with nothing free to give: used up, or all of what is there is held. */
+  protected noneFree(l: StockLot): string {
+    const on = l.balance.on_hand;
+    return Number(on) > 0 ? `None free to give: ${plainQty(on)} ${unitFor(on, l.unit.unit_code)} on hand.` : 'Nothing left in this batch.';
+  }
   protected freeShare(l: StockLot) {
     const on = Number(l.balance.on_hand),
       free = Number(l.balance.available);

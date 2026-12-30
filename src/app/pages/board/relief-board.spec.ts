@@ -279,6 +279,73 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
       queue: vi.fn().mockResolvedValue({ items: queueRows(), next_cursor: null }),
     };
   });
+  it('30 Dec 2026: each line of Needs you now says one fact beside it: since when, or which items; one line alone stands beside the four steps', async () => {
+    const ago = (days: number) => new Date(Date.now() - days * 86400_000).toISOString(),
+      request = (stage: string, sent: number, approved?: number) => ({
+        intake: {
+          stage,
+          history: [
+            { kind: 'requested', recorded_at: ago(sent) },
+            ...(approved === undefined ? [] : [{ kind: 'approved', recorded_at: ago(approved) }]),
+          ],
+        },
+      }),
+      queue = (approved: object[]) =>
+        ({
+          context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
+          queue: vi.fn((q: { stage?: string }) =>
+            Promise.resolve({
+              items:
+                q.stage === 'waiting'
+                  ? []
+                  : q.stage === 'approved'
+                    ? approved
+                    : [request('requested', 1), request('under_review', 4), request('requested', 2)],
+              next_cursor: null,
+            }),
+          ),
+        }) as never,
+      low = (id: string) => ({
+        lot_id: id,
+        lot_code: 'SAMPLE-' + id,
+        warehouse: { id: 'w1', name: 'Sample warehouse' },
+        item: { id: 'i-' + id, name: 'Sample item ' + id },
+        unit: { unit_code: 'pack', precision: 0 },
+        expiry_kind: 'not_applicable',
+        expires_on: null,
+        opening: { state: 'declared' },
+        balance: { on_hand: '1', reserved: '0', quarantined: '0', available: '1', low_stock: true },
+      });
+    const read = (el: HTMLElement) =>
+      [...el.querySelectorAll('.alerts li')].map((li) =>
+        [li.querySelector('.tag'), li.querySelector('.at'), li.querySelector('small')].map((x) => x?.textContent?.trim() ?? '').join(' | '),
+      );
+    intake = queue([request('approved', 9, 1), request('reserved', 9, 6)]);
+    const many = await render(undefined, [], ['a', 'b', 'c', 'd'].map(low));
+    await until(
+      () => read(many.el).length === 3,
+      () => many.f.detectChanges(),
+    );
+    expect(read(many.el)).toEqual([
+      '3 | requests to review | oldest sent 4 days ago',
+      '2 | families ready to hand out | first approved 6 days ago',
+      '4 | items are low | Sample item a, Sample item b and 2 more',
+    ]);
+    expect(many.el.querySelector('.top')!.classList).not.toContain('one');
+    TestBed.resetTestingModule();
+    intake = queue([]);
+    const single = await render();
+    await until(
+      () => read(single.el).length === 1,
+      () => single.f.detectChanges(),
+    );
+    expect(read(single.el)).toEqual(['3 | requests to review | oldest sent 4 days ago']);
+    expect(single.el.querySelector('.top')!.classList).toContain('one');
+    intake = {
+      context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
+      queue: vi.fn().mockResolvedValue({ items: queueRows(), next_cursor: null }),
+    };
+  });
   it('live run X6 (25 Dec 2026): each figure shows as its own list is read, without waiting for any other answer', async () => {
     const context = vi.fn(() => new Promise(() => undefined));
     let toReview: (v: object) => void = () => undefined;
@@ -501,7 +568,34 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     expect(uncounted.querySelector('.bar')).toBeNull();
     expect(uncounted.textContent).toContain('Not counted yet.');
     expect(el.querySelector('[aria-labelledby="rs-h"]')!.textContent).not.toContain('Not recorded');
-    expect(rows.filter((li) => li.querySelector('.bar')).length).toBe(4);
+    // 30 Dec 2026: nor does one that is used up: words, not an empty bar and "0 free of 0 packs".
+    const out = rows.find((li) => li.querySelector('.tag')!.textContent!.trim() === 'Out')!;
+    expect(out.querySelector('.bar')).toBeNull();
+    expect(out.textContent).toContain('Nothing left in this batch.');
+    expect(out.textContent).not.toContain('free of');
+    expect(rows.filter((li) => li.querySelector('.bar')).length).toBe(3);
+  });
+  it('says how much is on hand when all of a batch is held and none is free (30 Dec 2026)', async () => {
+    const held = {
+      lot_id: 'held',
+      lot_code: 'SAMPLE-held',
+      warehouse: { id: 'w1', name: 'Sample warehouse' },
+      item: { id: 'i-held', name: 'Sample item' },
+      unit: { unit_code: 'pack', precision: 0 },
+      expiry_kind: 'not_applicable',
+      expires_on: null,
+      opening: { state: 'declared' },
+      balance: { on_hand: '40', reserved: '40', quarantined: '0', available: '0', low_stock: true },
+    };
+    const { el, f } = await render(undefined, [], [held]);
+    await until(
+      () => !!el.querySelector('[aria-labelledby="rs-h"] .bars li'),
+      () => f.detectChanges(),
+    );
+    const row = el.querySelector('[aria-labelledby="rs-h"] .bars li')!;
+    expect(row.querySelector('.bar')).toBeNull();
+    expect(row.querySelector('.bv')!.textContent!.trim()).toBe('None free to give: 40 packs on hand.');
+    expect(row.querySelector('.tag')!.textContent!.trim()).toBe('Out');
   });
   it('counts the newest batch of a warehouse that has had more than 50 (25 Dec 2026)', async () => {
     const lot = (n: number, balance: object = {}) => ({
@@ -519,10 +613,10 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     const { el, f } = await render(undefined, [], lots);
     const block = () => el.querySelector('[aria-labelledby="rs-h"]')!;
     await until(
-      () => block().querySelectorAll('.bars li').length === 5,
+      () => block().querySelectorAll('.bars li').length === 6,
       () => f.detectChanges(),
     );
-    expect(block().textContent).toContain('5 of 51 batches in 1 warehouse, most urgent first');
+    expect(block().textContent).toContain('6 of 51 batches in 1 warehouse, most urgent first');
     expect(block().querySelector('.bars li')!.textContent).toContain('Sample item 51');
     expect([...el.querySelectorAll('.alerts li')].some((li) => li.textContent!.replace(/\s+/g, ' ').includes('item is low'))).toBe(true);
   });

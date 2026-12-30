@@ -25,7 +25,14 @@ const PAGE = 10;
       <div class="rtitle">
         <app-icon name="users" [size]="18" class="ttl" />
         <h2 id="waiting-title">Ready to hand out</h2>
+        <!-- 30 Dec 2026 (no dead space): with nobody in the list the reason and the way on stand beside the title, in one line. -->
+        @if (none()) {
+          <span class="none">No family is ready yet. Approve a request first.</span>
+        }
         <span class="sp"></span>
+        @if (none()) {
+          <a class="btn small" routerLink="/sakuna/relief-and-logistics/needs">Requests</a>
+        }
         <button type="button" class="ibtn" aria-label="Refresh the list" title="Refresh the list" [disabled]="busy()" (click)="load()">
           <app-icon name="rotate" [size]="16" />
         </button>
@@ -43,12 +50,7 @@ const PAGE = 10;
         @if (!failure() && !unassigned()) {
           <p class="rhint" role="status">Reading the approved requests…</p>
         }
-      } @else if (!rows()!.length) {
-        <div class="empty racts">
-          <app-icon name="info" [size]="16" /><span>No family is ready yet. Approve a request first.</span><span class="sp"></span>
-          <a class="btn small" routerLink="/sakuna/relief-and-logistics/needs">Requests</a>
-        </div>
-      } @else {
+      } @else if (!none()) {
         <div class="table-wrap scroll-x fit">
           <table class="as-cards">
             <caption class="sr-only">Approved requests ready to hand out</caption>
@@ -105,8 +107,11 @@ const PAGE = 10;
       td.prog { font-size: var(--fs-sm); }
       td.when { color: var(--muted); }
       td.act { width: 1%; text-align: right; white-space: nowrap; }
-      .empty { font-size: var(--fs-sm); color: var(--text); }
-      .empty app-icon { flex: none; color: var(--muted); }
+      .none { font-size: var(--fs-sm); color: var(--text); }
+      @media (max-width: 700px) {
+        .none { order: 1; flex: 1 1 100%; }
+        .rtitle > a.btn { order: 2; }
+      }
     `,
   ],
 })
@@ -115,6 +120,8 @@ export class ReliefHandoutWaiting {
   readonly rows = signal<Row[] | null>(null);
   /** Requests by operation (22 Dec 2026): the Operation column shows when the server names each request's operation. */
   readonly opOn = computed(() => !!this.rows()?.some((r) => r.operation !== undefined));
+  /** Read, and nobody is in the list. */
+  readonly none = computed(() => this.rows()?.length === 0);
   readonly next = signal<string | null>(null);
   readonly busy = signal(false);
   readonly error = signal('');
