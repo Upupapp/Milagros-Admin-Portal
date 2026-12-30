@@ -254,6 +254,8 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     /* Four cards (Tulong, owner 30 Nov 2026) are one row on a desktop and two by two below it, never three and one. */
     @media (min-width: 768px) { .kpis.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (min-width: 1100px) { .kpis.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    /* 30 Dec 2026 (no dead space): up to 1000 the side menu is folded away, so four fit in one row there too, instead of wide half-empty ones. */
+    @media (min-width: 860px) and (max-width: 1000px) { .kpis.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
     .blocks { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr); }
     @media (min-width: 1000px) { .blocks { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
     @media (max-width: 480px) { .filters { flex-direction: column; align-items: stretch; } .fp { min-height: var(--ctl-lg); } .fp select { flex: 1; width: 100%; } .datepill { flex: 1 1 100%; } }

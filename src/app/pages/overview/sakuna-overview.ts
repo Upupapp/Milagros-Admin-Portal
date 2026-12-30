@@ -138,7 +138,7 @@ const SECTION_ICON: Record<string, string> = {
       <!-- FI-60 (24 Dec 2026): the map card is as tall as the pipeline beside it (cards in a row share one height), its link at its foot. -->
       <app-overview-block heading="Incident map" span="two" subject="Incident locations" [state]="activeState()" [source]="activeSrc()" [error]="inc.error()" (retry)="inc.retry()"
         emptyText="No incidents are active now." [link]="activeLink()">
-        <app-incident-map name="Map of active incidents" [pins]="mapPins()" emptyText="No active incident has a location.">
+        <app-incident-map class="ovmap" shape="tall" name="Map of active incidents" [pins]="mapPins()" emptyText="No active incident has a location.">
           <span>{{ locationLine() }}</span>
         </app-incident-map>
       </app-overview-block>
@@ -161,7 +161,7 @@ const SECTION_ICON: Record<string, string> = {
 
       @if (rows()[1].show) {
       <app-overview-block heading="Incident queue" span="two" subject="Active incidents" [state]="activeState()" [source]="activeSrc()" [error]="inc.error()" (retry)="inc.retry()"
-        aside="Newest first" emptyText="No incidents are active now." [link]="activeLink()">
+        aside="Newest first" emptyText="No incidents are active now." [link]="activeLink()" [bareEmpty]="true">
         @if (queue().length) {
           <div class="scroll-x"><table class="q"><caption class="sr-only">Newest active incidents</caption>
             <thead><tr><th scope="col">Reference</th><th scope="col">Type</th><th scope="col">Barangay</th><th scope="col">Phase</th><th scope="col">Updated</th></tr></thead>
@@ -174,7 +174,7 @@ const SECTION_ICON: Record<string, string> = {
       </app-overview-block>
 
       <app-overview-block heading="Advisories in effect" span="one" subject="Advisories in effect" [state]="advItemsState()" [source]="advItemsSrc()" [error]="adv.error()" [notes]="advNotes()" (retry)="adv.retry()"
-        [emptyText]="noAdvisories()" [link]="advisoriesLink()">
+        [emptyText]="noAdvisories()" [link]="advisoriesLink()" [bareEmpty]="!al()?.in_effect_now && !advNotes().length">
         <ul class="advs">@for (a of advItems(); track a.id) {
           <li>@if (a.link) { <a [routerLink]="a.link"><span class="t">{{ a.title }}</span><span class="s"><span [class]="'pill plain ' + a.tone">{{ a.level }}</span> {{ a.area }}</span></a> }
             @else { <span class="t">{{ a.title }}</span><span class="s"><span [class]="'pill plain ' + a.tone">{{ a.level }}</span> {{ a.area }}</span> }</li>
@@ -193,13 +193,19 @@ const SECTION_ICON: Record<string, string> = {
       </app-overview-block>
 
       <app-overview-block heading="By type and source" span="one" subject="Incident figures" [state]="incState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()" aside="In range">
-        <app-donut-chart name="Incident reports by type" unit="incidents" [parts]="typeParts()" [showPct]="true" [size]="148" />
-        @if (otherLine()) { <p class="muted">{{ otherLine() }}</p> }
-        <h3 class="cap">By source</h3>
-        @if (sourceNote()) { <p class="muted" role="status">{{ sourceNote() }}</p> } @else {
-          <app-segment-bar name="Incident reports by source" [segments]="sourceParts()" [height]="10" />
-          <app-legend [column]="true" [items]="sourceLegend()" />
-        }
+        <div class="tsrc">
+          <div>
+            <app-donut-chart name="Incident reports by type" unit="incidents" [parts]="typeParts()" [showPct]="true" [size]="148" />
+            @if (otherLine()) { <p class="muted">{{ otherLine() }}</p> }
+          </div>
+          <div>
+            <h3 class="cap">By source</h3>
+            @if (sourceNote()) { <p class="muted" role="status">{{ sourceNote() }}</p> } @else {
+              <app-segment-bar name="Incident reports by source" [segments]="sourceParts()" [height]="10" />
+              <app-legend [column]="true" [items]="sourceLegend()" />
+            }
+          </div>
+        </div>
       </app-overview-block>
       } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
 
@@ -274,13 +280,13 @@ const SECTION_ICON: Record<string, string> = {
       } @else if (evRows()[0].note) { <p class="muted rowfold">{{ evRows()[0].note }}</p> }
 
       @if (evRows()[1].show) {
-      <app-overview-block heading="Relief releases by barangay" span="two" subject="Relief release figures" [state]="reliefBrgyState()" [source]="reliefBrgySrc()" [error]="sum.error()" (retry)="sum.retry()"
-        [aside]="reliefBrgyAside()" [emptyText]="ownRelief() ? 'No relief was released from your warehouses in this range.' : 'No relief was released in this range.'" [link]="reliefLink()">
+      <app-overview-block heading="Relief releases by barangay" [span]="reliefBare() ? 'one' : 'two'" subject="Relief release figures" [state]="reliefBrgyState()" [source]="reliefBrgySrc()" [error]="sum.error()" (retry)="sum.retry()"
+        [aside]="reliefBrgyAside()" [emptyText]="ownRelief() ? 'No relief was released from your warehouses in this range.' : 'No relief was released in this range.'" [link]="reliefLink()" [bareEmpty]="true">
         <app-label-bars name="Relief releases by barangay" [rows]="reliefBars()" [height]="8" [spread]="reliefBars().length < 5" />
       </app-overview-block>
 
-      <app-overview-block heading="Operational reports" span="one" subject="Operational reports" [state]="reportsState()" emptyText="None of these reports is in your access.">
-        <ul class="reps">@for (r of opReports(); track r.name) {
+      <app-overview-block heading="Operational reports" [span]="reliefBare() ? 'two' : 'one'" subject="Operational reports" [state]="reportsState()" emptyText="None of these reports is in your access.">
+        <ul class="reps" [class.duo]="reliefBare()">@for (r of opReports(); track r.name) {
           <li><app-icon name="doc" [size]="16" /><span><span class="t">{{ r.name }}</span><span class="s">{{ r.sub }}</span></span><a [routerLink]="r.path" [queryParams]="r.query" [attr.aria-label]="'View ' + r.name">View</a></li>
         }</ul>
       </app-overview-block>
@@ -351,6 +357,11 @@ const SECTION_ICON: Record<string, string> = {
     .occ .held { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--band) 0 3px, var(--white) 3px 6px); }
     .sumrow { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-5); margin: 0; font-size: var(--fs-sm); color: var(--text); }
     .cap { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
+    /* 30 Dec 2026 (no dead space): the map takes the height its card shares with the pipeline beside it; alone in its row (a phone, a tablet) it is this tall. */
+    .ovmap { --map-min: 14rem; }
+    /* 30 Dec 2026 (no dead space): on a tablet this card is as wide as the page, so the types and the sources stand side by side. */
+    .tsrc, .tsrc > div { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    @media (min-width: 640px) and (max-width: 999px) { .tsrc { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; column-gap: var(--s-7); } }
     .big { margin: 0; font-size: var(--fs-sm); color: var(--text); } .big b { font-size: var(--fs-3xl); font-weight: 600; color: var(--ink); margin-right: var(--s-1); }
     .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1); }
     .net { font-size: var(--fs-sm); font-weight: 600; } .net.up { color: var(--green); } .net.down { color: var(--rose); }
@@ -383,6 +394,10 @@ const SECTION_ICON: Record<string, string> = {
     .reps li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-2) 0; border-top: 1px solid var(--slate-50); } .reps li:first-child { border-top: 0; }
     .reps app-icon { color: var(--brand-700); } .reps .nm { display: flex; flex-direction: column; } .reps a { font-size: var(--fs-sm); font-weight: 500; min-height: var(--ctl-sm); display: inline-flex; align-items: center; }
     .reps li > span { display: flex; flex-direction: column; min-width: 0; }
+    /* 30 Dec 2026 (no dead space): beside a relief card with no figures the four reports take the wide place, two by two, as tall as the card. */
+    @media (min-width: 1000px) { .reps.duo { flex: 1 1 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-7); } .reps.duo li:nth-child(2) { border-top: 0; } }
+    /* The same on a tablet, where the card is as wide as the page. */
+    @media (min-width: 640px) and (max-width: 999px) { .reps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-7); } .reps li:nth-child(2) { border-top: 0; } }
   `,
 })
 export class SakunaOverview {
@@ -870,6 +885,13 @@ export class SakunaOverview {
       : { name: 'SitRep', sub: 'On each disaster’s own page', path: base };
   }
   protected readonly reportsState = computed<BlockState>(() => (this.opReports().length ? 'ok' : 'denied'));
+  /**
+   * 30 Dec 2026 (no dead space): a relief card with no figures holds one sentence, so it takes the narrow place and the
+   * reports beside it the wide one. Only for someone who has reports to fill that place.
+   */
+  protected readonly reliefBare = computed(
+    () => this.reportsState() === 'ok' && ['empty', 'denied', 'unavailable'].includes(this.reliefBrgyState()),
+  );
   readonly centreTable = signal(false);
   readonly kpis = computed<Kpi[]>(() => {
     const w = this.ctl.words(),
@@ -1468,11 +1490,17 @@ export class SakunaOverview {
         // Sakuna step 2: the disasters pinned in the sidebar (active and monitoring), from GET /staff/disasters.
         if (!this.pinnedDisasters.known()) return this.disastersUnread() ? { say: 'Could not load' } : {};
         const all = this.pinnedDisasters.items(),
-          active = all.filter((d) => d.state === 'active').length,
-          watching = all.length - active;
+          on = all.filter((d) => d.state === 'active').map((d) => d.name),
+          active = on.length,
+          watching = all.length - active,
+          // 30 Dec 2026: named, so the tile says which ones (two at most, then how many more).
+          names = on.slice(0, 2).join(', ') + (active > 2 ? ' and ' + (active - 2) + ' more' : '');
         return {
           value: formatCount(active),
-          sub: (active === 1 ? 'Active disaster' : 'Active disasters') + (watching ? ' · ' + watching + ' monitoring' : ''),
+          sub:
+            (active === 1 ? 'Active disaster' : 'Active disasters') +
+            (names ? ': ' + names : '') +
+            (watching ? ' · ' + watching + ' monitoring' : ''),
         };
       }
       case 'incident-reports': {

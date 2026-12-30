@@ -542,6 +542,24 @@ describe('DB-13 Sakuna overview', () => {
     expect(block('Incident queue')).toContain('No incidents are active now.');
   });
 
+  it('30 Dec 2026: a card with nothing to show says so in the middle of its box, not above a blank area; an older-app advisory is still named', async () => {
+    const look = (el: HTMLElement, h: string) => {
+      const card = Array.from(el.querySelectorAll('app-overview-block')).find((b) => b.querySelector('h2')?.textContent === h)!;
+      return { middle: card.querySelector('.say.none')?.textContent?.trim() ?? null, above: !!card.querySelector('.say.over') };
+    };
+    const noOlder = { ...ADVISORIES.legacy, data: { ...ADVISORIES.legacy.data, in_effect_now: 0 } };
+    const none = await render({
+      incidents: { ...INCIDENTS, active: { total: 0, with_location: 0, items: [] } },
+      advisories: { ...ADVISORIES, in_effect_items: [], legacy: noOlder },
+    });
+    expect(look(none.el, 'Incident queue')).toEqual({ middle: 'No incidents are active now.', above: false });
+    expect(look(none.el, 'Advisories in effect')).toEqual({ middle: 'No advisories are in effect now.', above: false });
+    TestBed.resetTestingModule();
+    const older = await render({ advisories: { ...ADVISORIES, in_effect_items: [] } });
+    expect(look(older.el, 'Advisories in effect')).toEqual({ middle: null, above: true });
+    expect(older.block('Advisories in effect')).toContain('Plus 1 older-app advisory in effect, counted separately.');
+  });
+
   it('GF-30, GF-33 (v0.9): each card daily series, and report to responding as the third response tile', async () => {
     const pts = (v: (number | null)[]) => v.map((value, i) => ({ date: '2026-11-0' + (5 + i), value }));
     const series = {
@@ -823,10 +841,27 @@ describe('DB-13 Sakuna overview', () => {
     ]);
     // Owner, 1 Dec 2026: Relief distribution has its report page now.
     expect(block('Operational reports')).toContain('Relief distribution Releases by barangay and item View');
+    // 30 Dec 2026 (no dead space): with figures the relief card is the wide one; without, the four reports are, two by two.
+    const widths = (page: HTMLElement) =>
+      ['Relief releases by barangay', 'Operational reports']
+        .map((h) => Array.from(page.querySelectorAll('app-overview-block')).find((b) => b.querySelector('h2')?.textContent === h)!)
+        .map((c) => (c.classList.contains('span-two') ? 'wide' : c.classList.contains('span-one') ? 'narrow' : c.className))
+        .concat(page.querySelector('.reps.duo') ? 'two by two' : 'one below the other');
+    expect(widths(el)).toEqual(['wide', 'narrow', 'one below the other']);
     TestBed.resetTestingModule();
     const { relief_by_barangay: _r, relief_by_item: _i, ...olderRelief } = SUMMARY.relief.data;
     const old = await render({ summary: { ...SUMMARY, relief: ok(olderRelief) } }, {}, [], 'evacuation');
     expect(old.block('Relief releases by barangay')).toContain('this needs the latest server');
+    expect(widths(old.el)).toEqual(['narrow', 'wide', 'two by two']);
+    TestBed.resetTestingModule();
+    const nothing = await render(
+      { summary: { ...SUMMARY, relief: ok({ ...SUMMARY.relief.data, relief_by_barangay: [] }) } },
+      {},
+      [],
+      'evacuation',
+    );
+    expect(nothing.block('Relief releases by barangay')).toContain('No relief was released in this range.');
+    expect(widths(nothing.el)).toEqual(['narrow', 'wide', 'two by two']);
     expect(old.block('Relief and stock')).toContain('Releases in range 4');
   });
 
@@ -967,6 +1002,11 @@ describe('DB-13 Sakuna overview', () => {
     const all = await render({ summary }, {}, [], 'evacuation');
     expect(all.tile('Relief releases')).toContain('Recorded in this range');
     expect(all.block('Relief releases by barangay')).toContain('No relief was released in this range.');
+    const card = Array.from(all.el.querySelectorAll('app-overview-block')).find(
+      (b) => b.querySelector('h2')?.textContent === 'Relief releases by barangay',
+    );
+    expect(card?.querySelector('.say.none')?.textContent?.trim()).toBe('No relief was released in this range.');
+    expect(card?.querySelector('.body')).toBeNull();
   });
 
   it('QA-04 M3: counts the advisories in effect the board lists, and names the older-app ones apart', async () => {
@@ -1136,6 +1176,23 @@ describe('Sakuna review (23 Dec 2026): the open disasters lead the overview', ()
     const links = Array.from(el.querySelectorAll('.opendis a'));
     expect(links.map((a) => words(a))).toEqual(['Active Typhoon Ben Signal no. 2', 'Monitoring Typhoon Ada No signal']);
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/sakuna/disasters/d1', '/sakuna/disasters/d2']);
+  });
+  it('30 Dec 2026: the Disasters tile names the active ones, two at most', async () => {
+    const tile = async (names: string[], watching = 0) => {
+      const items = [
+        ...names.map((n, i) => disaster('a' + i, n, 'active', 'none', '2026-12-22')),
+        ...Array.from({ length: watching }, (_, i) => disaster('m' + i, 'Rain ' + i, 'monitoring', 'none', '2026-12-17')),
+      ];
+      const { el } = await render({}, {}, [
+        { provide: PinnedDisasters, useValue: { ...none(true), items: signal(items), ordered: signal(items) } },
+      ]);
+      const card = Array.from(el.querySelectorAll('app-section-cards a')).find((a) => a.getAttribute('href') === '/sakuna/disasters')!;
+      TestBed.resetTestingModule();
+      return words(card);
+    };
+    expect(await tile(['Typhoon Ben'])).toContain('1 Active disaster: Typhoon Ben Open');
+    expect(await tile(['Typhoon Ben', 'Typhoon Ada'], 1)).toContain('2 Active disasters: Typhoon Ben, Typhoon Ada · 1 monitoring');
+    expect(await tile(['Typhoon Ben', 'Typhoon Ada', 'Flood'])).toContain('3 Active disasters: Typhoon Ben, Typhoon Ada and 1 more');
   });
   it('the SitRep row opens the SitReps of the one open disaster, and the list of disasters when there are more', async () => {
     const ben = disaster('d1', 'Typhoon Ben', 'active', 'signal_2', '2026-12-22'),

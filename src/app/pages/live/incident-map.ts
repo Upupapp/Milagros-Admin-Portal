@@ -162,7 +162,7 @@ export class IncidentMap {
   readonly pins = input<MapPin[]>([]);
   /** The group's accessible name ("Map of active incidents"). */
   readonly name = input('Map of incidents');
-  /** `wide` (the overview and a disaster) or `tall` (beside the Incident reports list: it fills its card's height). */
+  /** `wide` (a disaster) or `tall` (beside the Incident reports list and on the overview: it fills its card's height). */
   readonly shape = input<'wide' | 'tall'>('wide');
   readonly emptyText = input('No incident with a location to show.');
   /** Offer the street map (OpenStreetMap tiles). */
