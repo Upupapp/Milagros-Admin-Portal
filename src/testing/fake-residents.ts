@@ -1,5 +1,5 @@
 import { can, personFromServer, StaffMe } from '../app/core/access';
-import { CLASSES, CLASS_FLAGS } from '../app/core/residents-api';
+import { CLASSES, CLASS_FLAGS, CombinePreview, CombineWrite, HouseholdDetail } from '../app/core/residents-api';
 import type { Call } from './fake-api';
 import { envelope, fakeBackend } from './fake-api';
 import { STAFF_ME } from './staff-me.fixtures';
@@ -34,6 +34,10 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
     duplicates: structuredClone(DUPLICATES),
     // The household page's charts (owner, 7 Dec 2026): the members' applications of the last 12 months.
     applications: structuredClone(HOUSEHOLD_APPLICATIONS),
+    households: structuredClone(HOUSEHOLDS),
+    // Combine two households (2 Jan 2027): a spec puts here what the server answers. Without it the answer is 404, as from
+    // a server that doesn't know this step yet.
+    combine: null as null | { preview: CombinePreview; after: Partial<HouseholdDetail> },
     // v1.1.1: the household and each member carry a version for staff writes.
     household: {
       ...structuredClone(HOUSEHOLD),
@@ -162,10 +166,11 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
         const { expected_version, ...change } = c.body as Record<string, unknown>;
         if (expected_version !== d.version) return conflict;
         if ('name' in change) return envelope(422, 'NAME_LOCKED');
-        // Sakuna step 5: the registry numbers go in snake_case and read back in camelCase.
+        // Sakuna step 5: the registry numbers go in snake_case and read back in camelCase; "4Ps member since" too (2 Jan 2027).
         for (const [snake, camel] of [
           ['rsbsa_no', 'rsbsaNo'],
           ['fishr_no', 'fishrNo'],
+          ['four_ps_since', 'fourPsSince'],
         ] as const)
           if (snake in change) {
             change[camel] = change[snake];
@@ -233,7 +238,7 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
     }
 
     if (c.method === 'GET' && path === '/staff/households') {
-      const rows = HOUSEHOLDS.filter(
+      const rows = db.households.filter(
         (h) =>
           inScope(me, h.barangay) &&
           (!barangay || h.barangay === barangay) &&
@@ -268,6 +273,19 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
         },
       };
     }
+    if ((m = /^\/staff\/households\/([^/]+)\/combine$/.exec(path))) {
+      const h = db.household;
+      if (decodeURIComponent(m[1]) !== h.id || !inScope(me, h.barangay)) return envelope(404, 'NOT_FOUND');
+      if (!may(me, 'Households', 'Edit')) return envelope(403, 'MISSING_ACTION', 'Needs the Edit action on Households');
+      const x = db.combine;
+      if (!x) return envelope(404, 'NOT_FOUND');
+      if (c.method === 'GET') return { status: 200, body: { ...x.preview, head: p.get('head') ?? x.preview.head } };
+      const b = c.body as CombineWrite;
+      if (b.seen !== x.preview.seen) return conflict;
+      db.households = db.households.filter((r) => r.id !== b.other_id);
+      Object.assign(h, x.after, { version: h.version + 1 });
+      return { status: 200, body: h };
+    }
     if ((m = /^\/staff\/households\/([^/]+)(\/members(?:\/([^/]+))?)?$/.exec(path))) {
       const h = db.household;
       if (decodeURIComponent(m[1]) !== h.id || !inScope(me, h.barangay)) return envelope(404, 'NOT_FOUND');
@@ -301,6 +319,7 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
           classes: classesOf([], b),
           rsbsa_no: (b['rsbsa_no'] as string) ?? null,
           fishr_no: (b['fishr_no'] as string) ?? null,
+          four_ps_since: (b['four_ps_since'] as string) ?? null,
           linked_account_id: null,
           version: 1,
         } as (typeof fam.members)[number]);

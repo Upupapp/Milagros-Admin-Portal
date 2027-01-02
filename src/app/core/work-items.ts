@@ -1,6 +1,6 @@
 import type { Work } from './page-data';
 import { PHASE_LABELS } from './status';
-import { textHas } from './text-match';
+import { nameHas, textHas } from './text-match';
 
 /**
  * My work queue › Waiting for action, and the bell (owner, 27 Nov 2026): one shape for a record waiting for an
@@ -276,7 +276,7 @@ export const NO_WORK_FILTER: WorkFilter = { q: '', stage: '', kind: '', days: 0,
 export function filterWork(cards: readonly WorkCard[], f: WorkFilter, isFresh: (c: WorkCard) => boolean, now = Date.now()): WorkCard[] {
   const out = cards.filter(
     (c) =>
-      [c.title, c.who, c.ref, c.barangay].some((v) => textHas(v, f.q)) &&
+      ([c.title, c.ref, c.barangay].some((v) => textHas(v, f.q)) || nameHas(c.who, f.q)) &&
       (!f.stage || lanePhase(c) === f.stage) &&
       (!f.kind || kindOf(c.kind).label === f.kind) &&
       (!f.days || (!!c.since && now - Date.parse(c.since) > f.days * 86_400_000)) &&

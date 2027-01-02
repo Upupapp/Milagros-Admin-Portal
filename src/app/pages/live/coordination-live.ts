@@ -73,7 +73,7 @@ import {
 } from '../../core/coordination-words';
 import { BackLink } from '../back-link';
 import { OfficeAccessApi, readsDirectory } from '../../core/office-access-api';
-import { textHas } from '../../core/text-match';
+import { nameHas, textHas } from '../../core/text-match';
 import { ServerClock } from '../../core/server-clock';
 import { PageFrame } from '../page-frame';
 import { Pager, pageOf } from '../pager';
@@ -1252,7 +1252,9 @@ export class LiveCoordinationPage {
     } catch (e) {
       if (g === this.generation && !from && search.trim() !== this.searched()) {
         const kept = this.whole;
-        this.rows.set(kept?.rows.filter((c) => textHas(c.state.data.name + ' ' + c.state.data.organization, search)) ?? []);
+        this.rows.set(
+          kept?.rows.filter(({ state: { data: d } }) => textHas(d.name + ' ' + d.organization, search) || nameHas(d.name, search)) ?? [],
+        );
         this.next.set(null);
         this.listAt.set(kept?.at ?? '');
         if (kept) this.searched.set(search.trim());

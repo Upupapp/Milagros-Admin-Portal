@@ -133,6 +133,20 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   CLOSURE_PROPOSAL_REQUIRED: 'Propose closing this incident first. Another staff member then reviews the closure.',
   CLOSURE_REVIEW_ATTESTATION:
     'Confirm that you checked the photos and files, or the reason given for having none, before you approve the closure.',
+  // Combining two households (2 Jan 2027). The card itself shows the server's own sentences, which name the families; these
+  // are for anywhere else. HOUSEHOLD_COMBINED has no line here on purpose: the server says who the head is now, on every page.
+  COMBINE_SAME_HOUSEHOLD: 'Choose another household. This is the one you have open.',
+  COMBINE_OTHER_BARANGAY:
+    'The two households are recorded in different barangays. Somebody whose access covers all barangays has to move one family first.',
+  COMBINE_HEAD_UNAVAILABLE: 'The person chosen as the head can’t be the head now. Choose the other head, or settle that account first.',
+  COMBINE_HEAD_LEAVING:
+    'The person chosen as the head has asked to close the account. Choose the other head, or settle that request first.',
+  COMBINE_DUPLICATE: 'One person in these households has two accounts. Settle them in Duplicate accounts first.',
+  COMBINE_INSIDE_CENTER: 'Somebody of the family that joins is inside an evacuation center. Combine the households after they check out.',
+  COMBINE_RELIEF_OPEN: 'One of the two families has an open relief request. Finish or decline it first.',
+  COMBINE_RELIEF_LIST:
+    'One of the two families is on a relief list and did not get its pack yet. Hand out their pack, or ask somebody who approves relief to take them off the list.',
+  COMBINE_UPDATE_WAITING: 'An update of one of these families waits for review. Settle it in Barangay updates first.',
   COMMAND_ENDPOINT_REQUIRED: 'This incident is handled in Command & response. Open it there.',
   COMMAND_EVENT_OUT_OF_SCOPE: 'This incident is part of a disaster you are not assigned to. Ask the Super Admin to assign you to it.',
   COMMAND_LOCAL_HISTORY_LIMIT: "This incident's history is full on this server, so nothing more can be added. Ask the Super Admin.",
@@ -301,8 +315,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   HANDOFF_DEPENDENCY_CHANGED:
     'This handoff changed or was replaced after it was sent. Reload the incident and acknowledge the current handoff.',
   HAS_REQUESTS: "This service already has requests, so it can't be deleted. Archive it instead.",
-  HEADS_HOUSEHOLD:
-    "This person heads a household that has members, so they can't be added to another one. Move or remove that household's members first.",
+  HEADS_HOUSEHOLD: 'This person is the head of a household with other people. Open that household and use Combine with another household.',
   HEAD_CANNOT_BE_MEMBER: "The head of the household is already part of it, so don't add them as a member.",
   IDEMPOTENCY_CONFLICT: 'This was already sent once with different details. Start again from the page.',
   IDENTITY_ALIAS_LIMIT: "The resident's full record history is needed and is not available. Try again shortly.",

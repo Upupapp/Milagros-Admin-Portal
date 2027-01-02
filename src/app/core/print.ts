@@ -9,6 +9,8 @@ import { dateTime } from './dates';
 export interface PrintSheet {
   /** The list's name, as the page's H1 says it. */
   title: string;
+  /** Whose sheet it is, above the title, when it is not a Sakuna one ("Milagros, Masbate · People & services"). */
+  org?: string;
   /** Short lines under the title: a filter, a centre, how many rows. */
   lines?: string[];
   heads: string[];
@@ -57,7 +59,7 @@ export function buildSheet(doc: Document, s: PrintSheet, at = new Date()): HTMLE
   const root = el('section', 'print-sheet');
   root.setAttribute('aria-hidden', 'true');
   const head = el('header', 'ps-head');
-  head.append(el('p', 'ps-org', 'Milagros, Masbate · Sakuna'), el('h1', '', s.title));
+  head.append(el('p', 'ps-org', s.org || 'Milagros, Masbate · Sakuna'), el('h1', '', s.title));
   for (const line of s.lines ?? []) if (line) head.append(el('p', 'ps-line', line));
   if (s.sample) head.append(el('p', 'ps-sample', 'Sample data, not live LGU records'));
   root.append(head);

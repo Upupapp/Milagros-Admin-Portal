@@ -91,7 +91,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
         </div>
         }
         @if (area.note) { <p class="muted">{{ area.note }}</p> }
-        @if (area.opens && mayAct()) { <p class="muted">{{ area.opens }}</p> }
+        @if (area.opens?.(mayDo); as line) { <p class="muted">{{ line }}</p> }
         <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" [what]="area.title.toLowerCase()" [empty]="filtered() ? 'Nothing matches these filters.' : area.empty" (retry)="load()" />
         @if (rows().length) {
           <div class="scroll-x fit"><table class="as-cards" [style.--thumb]="thumbWidth()"><caption class="sr-only">{{ area.title }}</caption>
@@ -136,7 +136,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
             }
           }
           <div class="title"><h2 id="pk-h" tabindex="-1">{{ area.name(x) || 'Untitled' }}</h2>@if (statusOf(x)) { <span [class]="'pill tone-' + tone(x)">{{ statusOf(x) }}</span> }</div>
-          <dl class="kv">
+          <dl class="kv" [class.pairs]="area.key === 'ids'">
             @for (c of factsOf(x); track c.label) { <div><dt>{{ c.label }}</dt><dd>{{ show(c, x) }}@if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }@if (c.link && mayOpen(c.link.tab, c.link.sub)) { <a class="lnk more" [routerLink]="['/', c.link.tab, c.link.sub]">{{ c.link.label }}</a> }</dd></div> }
           </dl>
           @if (area.thread; as t) {
@@ -153,9 +153,9 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
             @if (canEdit(x)) { <button type="button" class="btn" [disabled]="busy()" (click)="startEdit(x)">Edit</button> }
             @else if (editLocked(x); as need) { <button type="button" class="btn off" disabled [attr.title]="'Your access does not include ' + need"><app-icon name="lock" [size]="14" />Edit</button> <p class="muted">Residents already see this {{ area.noun }}, so changing it needs {{ need }}.</p> }
             @for (a of actionsFor(x); track a.label) {
-              <button type="button" class="btn" [class.primary]="!!a.primary?.(x) && allowed(a) && !a.danger" [class.danger]="a.danger && !a.primary?.(x)" [class.off]="!allowed(a)" [disabled]="busy() || !allowed(a)" [attr.title]="allowed(a) ? null : 'Your access does not include ' + a.need" (click)="choose(x, a)">@if (!allowed(a)) { <app-icon name="lock" [size]="14" /> }{{ a.label }}</button>
+              <div class="act" [class.told]="!!a.about"><button type="button" class="btn" [class.primary]="!!a.primary?.(x) && allowed(a) && !a.danger" [class.danger]="a.danger && !a.primary?.(x)" [class.off]="!allowed(a)" [disabled]="busy() || !allowed(a)" [attr.title]="allowed(a) ? null : 'Your access does not include ' + a.need" (click)="choose(x, a)">@if (!allowed(a)) { <app-icon name="lock" [size]="14" /> }{{ a.label }}</button>@if (a.about) { <span>{{ a.about }}</span> }</div>
             }
-            @if (mayAct() && area.missing?.(x); as why) { <p class="muted">{{ why }}</p> }
+            @if (area.missing?.(x, mayDo); as why) { <p class="muted">{{ why }}</p> }
             @for (l of locked(x); track l.need) {
               <app-who-can [tab]="area.tab" [item]="area.item" [action]="l.need" [lead]="'You can look at this, but not press ' + l.labels + '.'" verb="do that" orElse="the Super Admin" />
             }
@@ -262,6 +262,10 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
     `.notice.bad { background: var(--rose-50); color: var(--rose); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .tcount { margin-left: auto; }
+    /* The search takes the room that the status tabs and the count leave. */
+    .toolbar > .search { flex: 1 1 14rem; }
+    /* A button that says what it does is a row of its own; the others stand as they did. */
+    .act { display: contents; } .act.told { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); align-items: center; gap: var(--s-3); flex: 1 0 100%; color: var(--slate); font-size: var(--fs-sm); }
     .side { flex: 1 1 320px; min-width: 0; gap: var(--s-3); }
     .title { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); } .title h2 { min-width: 0; overflow-wrap: anywhere; }
     .side .btn, .side .btn:hover { box-shadow: none; }
@@ -287,6 +291,8 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
     .ebox .efoot > .wrap { flex-direction: row-reverse; justify-content: flex-start; margin-left: auto; }
     @media (max-width: 700px) { .ebox:not(.pbox) .side { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; } .ebox .upload, .ebox .efields, .ebox .eleft { grid-column: 1; grid-row: auto; } }
     .pbox .side { width: auto; max-width: none; padding: var(--s-4); border: 0; box-shadow: none; } .pbox .title { padding-right: calc(var(--ctl) + var(--s-2)); } .pbox .side .preview, .pbox .side .pair { margin-top: calc(var(--ctl) + var(--s-1)); }
+    /* An ID's four short facts: two beside each other, each label above its value, so no half of the box stays empty. */
+    .pbox .kv.pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pbox .kv.pairs > div { display: block; }
     .pbox .does { flex-direction: row; flex-wrap: wrap; } .pbox .does .muted { flex: 1 0 100%; }
     h3 { font-size: var(--fs-sm); font-weight: 600; }
     .hist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); } .hist li { display: flex; flex-direction: column; gap: var(--s-0); }
@@ -915,10 +921,8 @@ export class LiveContentBoard {
   protected allowed(a: Action) {
     return this.may(a.need);
   }
-  /** This person may do every action of the list, so what it says about them is true for them. */
-  protected mayAct() {
-    return !!this.area.actions?.length && this.area.actions.every((a) => this.allowed(a));
-  }
+  /** Which rights this person has, for the list's own help lines: each names only what they can do. */
+  protected readonly mayDo = (action: string) => this.may(action);
   /** Balita posts: hiding or restoring a resident's comment needs Publish (the backend checks it too). */
   protected mayPublish() {
     return this.may('Publish');

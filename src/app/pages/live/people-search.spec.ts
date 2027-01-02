@@ -29,7 +29,7 @@ describe('the search on the residents’ lists', () => {
 
   it.each([
     ['/residents/resident-registry', 'Name or resident number'],
-    ['/residents/households', 'Family, head or resident no.'],
+    ['/residents/households', 'Family, any member or resident no.'],
     ['/residents/verification-queue', 'Name or resident number'],
     ['/residents/duplicate-accounts', 'Pair, name or resident number'],
     ['/residents/household-vulnerability', 'Search families or barangay'],

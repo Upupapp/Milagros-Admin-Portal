@@ -606,6 +606,15 @@ describe('Barangay update decision', () => {
     expect(button(el, 'Approve')).toBeUndefined();
   });
 
+  it('says "Prefer not to say" for a person who chose that, and no sex at all when none is recorded (2 Jan 2027)', async () => {
+    const who = (sex: string | null) => detail({ subject: { ...detail().subject, person: { ...detail().subject.person!, sex } } });
+    const a = await page({ get: vi.fn().mockResolvedValue(who('Prefer not')), decide: vi.fn() });
+    expect(text(a.el)).toContain('born 1 Jan 1950 · Prefer not to say');
+    TestBed.resetTestingModule();
+    const b = await page({ get: vi.fn().mockResolvedValue(who(null)), decide: vi.fn() });
+    expect(text(b.el)).toMatch(/born 1 Jan 1950\s*· Brgy\. Tawad/);
+  });
+
   it('rejects only with a reason', async () => {
     const get = vi.fn().mockResolvedValue(detail());
     const decide = vi

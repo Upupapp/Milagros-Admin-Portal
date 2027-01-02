@@ -45,6 +45,13 @@ describe('printed lists', () => {
     expect(foot.classList.contains('conf')).toBe(true);
   });
 
+  it('is a Sakuna sheet unless it says whose it is (2 Jan 2027: a household’s sheet)', () => {
+    const sheet = { title: 'Santos household', heads: ['Name'], rows: [['Maria']], empty: 'none', by: 'x' };
+    expect(buildSheet(document, sheet, at).querySelector('.ps-org')!.textContent).toBe('Milagros, Masbate · Sakuna');
+    const people = buildSheet(document, { ...sheet, org: 'Milagros, Masbate · People & services' }, at);
+    expect(people.querySelector('.ps-org')!.textContent).toBe('Milagros, Masbate · People & services');
+  });
+
   it('says so when there is no row', () => {
     const el = buildSheet(
       document,

@@ -4,6 +4,8 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
+import { CombineHome, CombinePreview } from '../../core/residents-api';
+import { Toasts } from '../../core/toast';
 import { envelope, fakeBackend } from '../../../testing/fake-api';
 import { fakeResidents } from '../../../testing/fake-residents';
 import { until } from '../../../testing/until';
@@ -648,6 +650,11 @@ describe('residents from the server (API mode, A2)', () => {
     await settle(() => text().includes('Sample Member 19-1'));
     expect(text()).not.toContain('Edit the household');
     expect(text()).not.toContain('Add a member');
+    // Reading is enough to print; combining changes two households, so it needs Edit (2 Jan 2027).
+    expect(Array.from(body.querySelectorAll('.hhead .acts .btn')).map((b) => b.textContent!.trim())).toEqual([
+      'Open the head of household',
+      'Print this household',
+    ]);
     // The history is a page of the Audit log, which this person can't open.
     expect(body.querySelector('a[href*="/access/audit-log"]')).toBeNull();
     // Owner (7 Dec 2026): no helper paragraph under the header.
@@ -674,6 +681,8 @@ describe('residents from the server (API mode, A2)', () => {
       'History',
       'Edit the household',
       'Add a member',
+      'Combine with another household',
+      'Print this household',
     ]);
     // Removed on the owner's word: the head's name in the button, "· head …" and "Channel not recorded".
     expect(text()).not.toContain('Channel not recorded');
@@ -764,22 +773,16 @@ describe('residents from the server (API mode, A2)', () => {
           .querySelectorAll('option'),
       ).map((o) => [o.textContent!.trim(), o.value]);
     expect(choices('Electricity')).toEqual([
-      ['Not recorded', ''],
+      ['Not known', ''],
       ['Grid-connected (electric cooperative)', 'Grid-Connected (Meralco/Coop)'],
       ['Solar', 'Solar'],
       ['Shared / informal connection', 'Shared / Informal Connection'],
       ['None', 'None'],
     ]);
-    expect(choices('Housing').map((c) => c[0])).toEqual(['Not recorded', 'Owned', 'Renting', 'Rent-free with consent', 'Informal settler']);
-    expect(choices('House type').map((c) => c[0])).toEqual([
-      'Not recorded',
-      'Concrete',
-      'Semi-concrete',
-      'Wood',
-      'Mixed / light materials',
-    ]);
+    expect(choices('Housing').map((c) => c[0])).toEqual(['Not known', 'Owned', 'Renting', 'Rent-free with consent', 'Informal settler']);
+    expect(choices('House type').map((c) => c[0])).toEqual(['Not known', 'Concrete', 'Semi-concrete', 'Wood', 'Mixed / light materials']);
     expect(choices('Water').map((c) => c[0])).toEqual([
-      'Not recorded',
+      'Not known',
       'Piped / communal system',
       'Deep well',
       'Shallow well',
@@ -787,7 +790,7 @@ describe('residents from the server (API mode, A2)', () => {
       'Other',
     ]);
     expect(choices('Toilet').map((c) => c[0])).toEqual([
-      'Not recorded',
+      'Not known',
       'Water-sealed (own use)',
       'Water-sealed (shared)',
       'Open pit',
@@ -1056,5 +1059,382 @@ describe('residents from the server (API mode, A2)', () => {
       is_farmer: true,
       expected_version: 2,
     });
+  });
+
+  const change = (select: HTMLSelectElement, value: string) => {
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const memberRow = (body: HTMLElement, name: string) =>
+    Array.from(body.querySelectorAll('.mlist .mrow')).find((r) => r.textContent!.includes(name))!;
+
+  it('a member’s sex has a third choice, and "4Ps member since" is asked while 4Ps is ticked (2 Jan 2027)', async () => {
+    const { settle, text, body, click, harness } = await open('sa', '/residents/household/' + HOUSEHOLD);
+    await settle(() => text().includes('Sample Member 19-1') && text().includes('Edit the household'));
+    const form = () => body.querySelector<HTMLElement>('form.mform')!;
+    const edit = () => {
+      Array.from(memberRow(body, 'Sample Member 19-1').querySelectorAll<HTMLButtonElement>('button'))
+        .find((b) => b.textContent!.trim() === 'Edit')!
+        .click();
+      harness.detectChanges();
+    };
+    const sex = () =>
+      Array.from(form().querySelectorAll('label'))
+        .find((l) => l.textContent!.startsWith('Sex'))!
+        .querySelector('select')!;
+    const choices = () => Array.from(sex().options).map((o) => o.textContent!.trim());
+    const since = (part: 'year' | 'month') => form().querySelector<HTMLSelectElement>(`select[name="four-ps-${part}"]`);
+
+    edit();
+    // Nothing is recorded yet: "Choose" stands there, never "Not recorded".
+    expect(choices()).toEqual(['Choose', 'Male', 'Female', 'Prefer not to say']);
+    change(sex(), 'Prefer not');
+    expect(since('year')).toBeNull();
+    tick(form(), '4Ps beneficiary');
+    harness.detectChanges();
+    expect(text()).toContain('4Ps member since: year (Optional)');
+    expect(since('month')!.disabled).toBe(true);
+    change(since('year')!, '2019');
+    harness.detectChanges();
+    change(since('month')!, '03');
+    harness.detectChanges();
+    click('Save the member');
+    await settle(() => text().includes('Sample Member 19-1 saved.'));
+    const patches = () => api.calls.filter((c) => c.method === 'PATCH' && c.path.includes('/members/')).map((c) => c.body);
+    expect(patches()).toEqual([{ sex: 'Prefer not', is_four_ps_beneficiary: true, four_ps_since: '2019-03', expected_version: 1 }]);
+    await settle(() => memberRow(body, 'Sample Member 19-1').textContent!.includes('4Ps member since'));
+    expect(memberRow(body, 'Sample Member 19-1').querySelector('.ln')!.textContent!.trim()).toBe(
+      'Father · Prefer not to say · 4Ps member since March 2019',
+    );
+    // Never counted as male or female.
+    expect(body.querySelector('app-age-cards')!.textContent).toContain('1 prefers not to say');
+
+    // Once something is recorded, the empty choice is gone. Taking 4Ps away takes the date with it.
+    edit();
+    expect(choices()).toEqual(['Male', 'Female', 'Prefer not to say']);
+    expect([since('year')!.value, since('month')!.value]).toEqual(['2019', '03']);
+    tick(form(), '4Ps beneficiary');
+    harness.detectChanges();
+    expect(since('year')).toBeNull();
+    click('Save the member');
+    await settle(() => patches().length === 2);
+    expect(patches()[1]).toEqual({ is_four_ps_beneficiary: false, four_ps_since: null, expected_version: 2 });
+  });
+
+  it('a member’s civil status reads "Choose" only while nothing is recorded (2 Jan 2027)', async () => {
+    const { settle, text, body, click, harness } = await open('sa', '/residents/household/' + HOUSEHOLD);
+    await settle(() => text().includes('Sample Member 19-1') && text().includes('Edit the household'));
+    const edit = () => {
+      Array.from(memberRow(body, 'Sample Member 19-1').querySelectorAll<HTMLButtonElement>('button'))
+        .find((b) => b.textContent!.trim() === 'Edit')!
+        .click();
+      harness.detectChanges();
+    };
+    const civil = () =>
+      Array.from(body.querySelectorAll('form.mform label'))
+        .find((l) => l.textContent!.startsWith('Civil status'))!
+        .querySelector('select')!;
+    const choices = () => Array.from(civil().options).map((o) => o.textContent!.trim());
+    edit();
+    expect(choices()).toEqual(['Choose', 'Single', 'Married', 'Widowed', 'Separated', 'Divorced']);
+    change(civil(), 'Married');
+    harness.detectChanges();
+    click('Save the member');
+    await settle(() => text().includes('Sample Member 19-1 saved.'));
+    expect(api.calls.find((c) => c.method === 'PATCH' && c.path.includes('/members/'))!.body).toEqual({
+      civil_status: 'Married',
+      expected_version: 1,
+    });
+    edit();
+    expect(choices()).toEqual(['Single', 'Married', 'Widowed', 'Separated', 'Divorced']);
+    expect(civil().value).toBe('Married');
+  });
+
+  it('prints one sheet with the home and everybody listed, also for somebody who may only look (2 Jan 2027)', async () => {
+    Object.assign(db.details[RESIDENT19], { fourPsSince: '2019-03' });
+    Object.assign(db.household.info, { housing_ownership: 'Owned', number_of_rooms: 2 });
+    Object.assign(db.household.families[0].members[0], { sex: 'Prefer not', age: 68, deceased_on: '2026-11-18' });
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    try {
+      const { settle, body, click } = await open('viewer', '/residents/household/' + HOUSEHOLD);
+      // It waits for the head's own record, or the paper would say "Not recorded" for them.
+      const button = () =>
+        Array.from(body.querySelectorAll<HTMLButtonElement>('.hhead .acts button')).find(
+          (b) => b.textContent!.trim() === 'Print this household',
+        );
+      await settle(() => button()?.disabled === false);
+      click('Print this household');
+      expect(print).toHaveBeenCalledOnce();
+      const sheet = body.querySelector('.print-sheet')!;
+      expect(sheet.querySelector('h1')!.textContent).toBe('Sample 19 household');
+      expect(sheet.querySelector('.ps-org')!.textContent).toBe('Milagros, Masbate · People & services');
+      expect(Array.from(sheet.querySelectorAll('.ps-head .ps-line')).map((p) => p.textContent)).toEqual([
+        'Barangay Matanglad · Purok 2 · 1 family · 3 people · updated 4 Oct 2026',
+        'Address: Purok 2, Barangay Matanglad, Milagros, Masbate',
+      ]);
+      const [home, family] = Array.from(sheet.querySelectorAll('.ps-section'));
+      const rows = (part: Element) =>
+        Array.from(part.querySelectorAll('tbody tr')).map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent));
+      // Two facts beside each other, so the paper is used.
+      expect(rows(home)).toContainEqual(['Housing', 'Owned', 'Water', 'Not recorded']);
+      expect(rows(home)).toContainEqual(['Rooms', '2', 'Internet', 'Not recorded']);
+      expect(family.querySelector('h2')!.textContent).toBe('Sample 19 family');
+      expect(Array.from(family.querySelectorAll('th')).map((t) => t.textContent)).toEqual([
+        'Name',
+        'Relationship',
+        'Sex',
+        'Age',
+        'Work',
+        'Sectors',
+      ]);
+      expect(rows(family)).toEqual([
+        ['Sample Resident 19', 'Head', 'Female', '25', 'Student', '4Ps beneficiary since March 2019'],
+        ['Sample Member 19-1 (deceased 18 Nov 2026)', 'Father', 'Prefer not to say', '68', 'Construction Worker', 'Senior citizen'],
+        ['Sample Member 19-2', 'Mother', 'Not recorded', 'Not recorded', 'Sari-Sari Store Vendor', 'None recorded'],
+      ]);
+      expect(sheet.querySelector('.ps-foot')!.textContent).toMatch(/ — confidential$/);
+      window.dispatchEvent(new Event('afterprint'));
+      expect(body.querySelector('.print-sheet')).toBeNull();
+    } finally {
+      print.mockRestore();
+    }
+  });
+
+  // Combine two households into one (testers, 2 Jan 2027). The card has its own tests; these are the page around it.
+  const CRUZ = '5f0f6a3e-1111-4222-8333-0000000000c2';
+  const wasCombined = {
+    household_id: CRUZ,
+    family_name: 'Cruz Family',
+    head_name: 'Maria Cruz',
+    head_account_id: 'acct-maria',
+    at: '2027-01-02T01:00:00.000Z',
+  };
+  /** What the server would say about this household and the Cruz one, with one of the two heads. */
+  function combineAnswer(maria: boolean): CombinePreview {
+    const home = (id: string, family_name: string, account_id: string, name: string, resident_no: string, people: number): CombineHome => ({
+      id,
+      family_name,
+      head: { account_id, name, resident_no, uses_app: true, verified: false, available: true },
+      barangay: 'Matanglad',
+      purok: 'Purok 2',
+      address: null,
+      people,
+    });
+    return {
+      households: [
+        home(HOUSEHOLD, 'Sample 19', RESIDENT19, 'Sample Resident 19', 'MM-RES-2024-9002', 3),
+        home(CRUZ, 'Cruz Family', 'acct-maria', 'Maria Cruz', 'MM-RES-2024-9113', 1),
+      ],
+      head: maria ? 'acct-maria' : RESIDENT19,
+      staying_id: maria ? CRUZ : HOUSEHOLD,
+      staying: [{ id: 's1', name: maria ? 'Maria Cruz' : 'Sample Resident 19', relationship: 'Head', state: null }],
+      joining: [
+        {
+          person: 'head',
+          name: maria ? 'Sample Resident 19' : 'Maria Cruz',
+          age: null,
+          sex: null,
+          relationship_now: null,
+          state: null,
+          already_listed: false,
+          match: null,
+        },
+      ],
+      named_only: [],
+      people_after: 4,
+      blocks: [],
+      warnings: [],
+      seen: 'seen-1',
+    };
+  }
+  /** Types the other family's name in the open card, chooses it and gives the one who joins a relationship. */
+  async function fillIn(p: Awaited<ReturnType<typeof open>>) {
+    const q = p.body.querySelector<HTMLInputElement>('input[name="hcb-q"]')!;
+    type(q, 'cruz');
+    p.harness.detectChanges();
+    p.click('Find');
+    await p.settle(() => !!p.body.querySelector('.cmb-hits button'));
+    p.click('Choose');
+    await p.settle(() => !!p.body.querySelector('.cmb-names select'));
+    change(p.body.querySelector<HTMLSelectElement>('.cmb-names select')!, 'Sibling');
+    p.harness.detectChanges();
+  }
+
+  it('the list’s link opens the card once; after the save the page stays here and says what happened', async () => {
+    const url = '/residents/household/' + HOUSEHOLD;
+    db.households.push({ ...db.households[0], id: CRUZ, family_name: 'Cruz Family', head_name: 'Maria Cruz', members: 1 });
+    db.combine = { preview: combineAnswer(false), after: { counts: { families: 1, residents: 4 }, combined: [wasCombined] } };
+    const p = await open('sa', url + '?combine=1');
+    // The address loses it, so loading the page again doesn't open the card again.
+    await p.settle(() => !!p.body.querySelector('#hcb-h') && p.router.url === url);
+    await fillIn(p);
+    // Something was chosen: another form asks before it takes the place.
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    p.click('Edit the household');
+    expect(ask).toHaveBeenCalledWith('This isn’t saved yet. Leave it and discard what you entered?');
+    ask.mockRestore();
+    expect(p.body.querySelector('#hcb-h')).not.toBeNull();
+
+    p.click('Combine the households');
+    p.click('Combine');
+    const said =
+      'The Cruz household was combined with the Sample 19 household. 4 people are in it now, and Sample Resident 19 is the head.';
+    await p.settle(() => p.text().includes(said));
+    expect(calls(url.replace('/residents/household', '/staff/households') + '/combine').pop()!.body).toEqual({
+      other_id: CRUZ,
+      head_account_id: RESIDENT19,
+      seen: 'seen-1',
+      people: [{ person: 'head', relationship_to_head: 'Sibling' }],
+      remove_named: [],
+    });
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((t) => t.text)
+        .join(' '),
+    ).toContain(said);
+    expect(p.body.querySelector('#hcb-h')).toBeNull();
+    expect(p.router.url).toBe(url);
+    expect(p.body.querySelector('.hhead .sub')!.textContent).toContain('4 people');
+    // The line that stays on the page says the same: it waits until the green one is gone.
+    expect(p.text()).not.toContain('was combined with this one on 2 Jan 2027.');
+  });
+
+  it('when the other household is the one that stays, the page moves over to it', async () => {
+    db.households.push({ ...db.households[0], id: CRUZ, family_name: 'Cruz Family', head_name: 'Maria Cruz', members: 1 });
+    db.combine = {
+      preview: combineAnswer(true),
+      after: {
+        id: CRUZ,
+        head: { account_id: 'acct-maria', resident_no: 'MM-RES-2024-9113', name: 'Maria Cruz' },
+        families: db.household.families.map((f) => ({ ...f, family_name: 'Cruz Family', head_name: 'Maria Cruz' })),
+        counts: { families: 1, residents: 4 },
+      },
+    };
+    const p = await open('sa', '/residents/household/' + HOUSEHOLD);
+    await p.settle(() => p.text().includes('Combine with another household'));
+    p.click('Combine with another household');
+    await fillIn(p);
+    p.click('Combine the households');
+    p.click('Combine');
+    await p.settle(() => p.router.url === '/residents/household/' + CRUZ && calls('/staff/households/' + CRUZ).length > 0);
+    await p.settle(() => p.text().includes('The Sample 19 household was combined with the Cruz household.'));
+    expect(p.body.querySelector('h1')!.textContent!.trim()).toBe('Cruz Family household');
+    expect(p.body.querySelector('#hcb-h')).toBeNull();
+  });
+
+  it('after a lost answer, leaving asks with its own words, also when there was nothing to choose', async () => {
+    db.households.push({ ...db.households[0], id: CRUZ, family_name: 'Cruz Family', head_name: 'Maria Cruz', members: 1 });
+    const preview = combineAnswer(false);
+    // Maria is listed here already, so nobody has to be given a relationship.
+    db.combine = { preview: { ...preview, joining: [{ ...preview.joining[0], already_listed: true }] }, after: {} };
+    api.on((c) => (c.method === 'POST' && c.path.endsWith('/combine') ? envelope(503, 'UNAVAILABLE') : undefined), true);
+    const p = await open('sa', '/residents/household/' + HOUSEHOLD);
+    await p.settle(() => p.text().includes('Combine with another household'));
+    p.click('Combine with another household');
+    type(p.body.querySelector<HTMLInputElement>('input[name="hcb-q"]')!, 'cruz');
+    p.harness.detectChanges();
+    p.click('Find');
+    await p.settle(() => !!p.body.querySelector('.cmb-hits button'));
+    p.click('Choose');
+    await p.settle(() => p.text().includes('Maria Cruz is already listed here.'));
+    p.click('Combine the households');
+    p.click('Combine');
+    await p.settle(() => p.text().includes('We don’t know if the households were combined. Press Combine again'));
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      p.click('Cancel');
+      expect(ask.mock.calls).toEqual([['We don’t know if the households were combined. Leave anyway? Open the household again to check.']]);
+      expect(p.body.querySelector('#hcb-h')).not.toBeNull();
+      // Left all the same: the household is read again, because it may have been combined.
+      ask.mockReturnValue(true);
+      const read = () => calls('/staff/households/' + HOUSEHOLD).filter((c) => c.method === 'GET').length;
+      const before = read();
+      p.click('Cancel');
+      await p.settle(() => read() > before);
+      expect(p.body.querySelector('#hcb-h')).toBeNull();
+    } finally {
+      ask.mockRestore();
+    }
+  });
+
+  it('a change refused because the household was combined meanwhile links to it, and keeps what was typed', async () => {
+    const message = 'The Sample 19 household was already combined with the Cruz household. Open that household to make the change there.';
+    let refuse = true;
+    api.on(
+      (c) =>
+        refuse && c.method === 'PATCH' && c.path.includes('/members/')
+          ? envelope(409, 'HOUSEHOLD_COMBINED', message, { details: { household_id: CRUZ } })
+          : undefined,
+      true,
+    );
+    const { settle, text, body, click, harness } = await open('sa', '/residents/household/' + HOUSEHOLD);
+    await settle(() => text().includes('Sample Member 19-1') && text().includes('Edit the household'));
+    Array.from(memberRow(body, 'Sample Member 19-1').querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === 'Edit')!
+      .click();
+    harness.detectChanges();
+    const work = () => field(body.querySelector<HTMLElement>('form.mform')!, 'Occupation')!;
+    type(work(), 'Fisherman');
+    harness.detectChanges();
+    click('Save the member');
+    await settle(() => text().includes(message));
+    const link = () => body.querySelector('p.note[role=alert] a');
+    expect([link()!.textContent, link()!.getAttribute('href')]).toEqual(['Open that household', '/residents/household/' + CRUZ]);
+    expect(work().value).toBe('Fisherman');
+    // The link belongs to that refusal only.
+    refuse = false;
+    click('Save the member');
+    await settle(() => text().includes('Sample Member 19-1 saved.'));
+    expect(link()).toBeNull();
+  });
+
+  it('when the open household was combined by somebody else, "Choose another household" moves the page to the one that stays', async () => {
+    const url = '/residents/household/' + HOUSEHOLD;
+    db.households.push({ ...db.households[0], id: CRUZ, family_name: 'Cruz Family', head_name: 'Maria Cruz', members: 1 });
+    const p = await open('sa', url);
+    await p.settle(() => p.text().includes('Combine with another household'));
+    const message = 'The Sample 19 household was already combined with the Cruz household. Maria Cruz is the head.';
+    const now = {
+      ...structuredClone(db.household),
+      id: CRUZ,
+      head: { account_id: 'acct-maria', resident_no: 'MM-RES-2024-9113', name: 'Maria Cruz' },
+      combined: [
+        {
+          household_id: HOUSEHOLD,
+          family_name: 'Sample 19',
+          head_name: 'Sample Resident 19',
+          head_account_id: RESIDENT19,
+          at: '2027-01-02T01:00:00.000Z',
+        },
+      ],
+    };
+    api.on(
+      (c) =>
+        c.path === '/staff/households/' + HOUSEHOLD + '/combine'
+          ? envelope(409, 'HOUSEHOLD_COMBINED', message, { details: { household_id: CRUZ } })
+          : c.method === 'GET' && ['/staff/households/' + HOUSEHOLD, '/staff/households/' + CRUZ].includes(c.path)
+            ? { status: 200, body: now }
+            : undefined,
+      true,
+    );
+    p.click('Combine with another household');
+    type(p.body.querySelector<HTMLInputElement>('input[name="hcb-q"]')!, 'cruz');
+    p.harness.detectChanges();
+    p.click('Find');
+    await p.settle(() => !!p.body.querySelector('.cmb-hits button'));
+    p.click('Choose');
+    await p.settle(() => p.text().includes(message));
+    p.click('Choose another household');
+    await p.settle(() => p.router.url === '/residents/household/' + CRUZ && !p.body.querySelector('#hcb-h'));
+    expect(p.text()).toContain('The Sample 19 household (Sample Resident 19) was combined with this one on 2 Jan 2027.');
+  });
+
+  it('an old link to a household that was combined opens the one that stays, under its own address', async () => {
+    Object.assign(db.household, { combined: [wasCombined] });
+    api.on((c) => (c.path === '/staff/households/' + CRUZ ? { status: 200, body: db.household } : undefined), true);
+    const { settle, text, router } = await open('sa', '/residents/household/' + CRUZ);
+    await settle(() => router.url === '/residents/household/' + HOUSEHOLD && text().includes('Sample Member 19-1'));
+    expect(text()).toContain('The Cruz household (Maria Cruz) was combined with this one on 2 Jan 2027.');
   });
 });

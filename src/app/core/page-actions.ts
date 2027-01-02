@@ -121,8 +121,8 @@ const PAGES: Readonly<Record<string, Readonly<Record<string, PageLine>>>> = {
     'resident-ids': {
       item: 'Milagros Resident ID',
       does: [
-        ['Issue', 'Issue an ID, also again after a loss or a suspension'],
-        ['Suspend', 'Stop an ID, so a scan shows it as not valid'],
+        ['Issue', 'Issue an ID, also again after a loss'],
+        ['Suspend', 'Stop an ID, so a scan shows it as not valid, or put it back in use'],
       ],
     },
     'qr-scan-log': { what: 'Check an ID by its QR, and see earlier checks' },

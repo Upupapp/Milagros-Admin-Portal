@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient } from './api-client';
-import { fmtDate, manilaDay } from './dates';
+import { MONTHS_LONG, fmtDate, manilaDay } from './dates';
 
 /**
  * Residents, verification, households and duplicates from the backend (API mode, phase A2).
@@ -35,6 +35,8 @@ export interface ResidentRow {
   /** Sakuna step 5 (Kim, 19 Nov 2026): the Farmer's RSBSA number (DA) and the Fisherfolk's FishR number (BFAR); absent on older replies. */
   rsbsaNo?: string | null;
   fishrNo?: string | null;
+  /** 4Ps member since (2 Jan 2027): "2019" or "2019-03", or null; absent on older replies. Shown with {@link fourPsText}. */
+  fourPsSince?: string | null;
   /** Sakuna step 7 (Kim, 20 Nov 2026): set by an approved barangay update (death, move out); absent on older replies. */
   deceasedOn?: string | null;
   movedOutOn?: string | null;
@@ -73,10 +75,19 @@ export interface ResidentDetail extends ResidentRow {
   duplicate_id?: string | null;
 }
 
+/** The facts of a Resident ID that the resident's own page shows (`GET /staff/resident-ids/:id`, which also takes its number). */
+export interface ResidentIdCard {
+  id: string;
+  number: string;
+  account_id: string;
+  status: 'Active' | 'Suspended' | 'Expired';
+  valid_until: string;
+}
+
 /** Fields "Correct details" may change. The name is locked; moving barangay is a transfer. */
 export interface ResidentPatch {
   birthdate?: string | null;
-  sex?: 'Male' | 'Female' | null;
+  sex?: 'Male' | 'Female' | 'Prefer not' | null;
   civilStatus?: string | null;
   mobile?: string | null;
   email?: string | null;
@@ -88,10 +99,13 @@ export interface ResidentPatch {
   /** Sakuna step 5: optional registry numbers, up to 40 characters; null clears them. */
   rsbsa_no?: string | null;
   fishr_no?: string | null;
+  /** 4Ps member since: "2019" or "2019-03"; null clears it, and the server clears it when the 4Ps mark is taken away. */
+  four_ps_since?: string | null;
   expected_version: number;
 }
 
-export const SEX = ['Male', 'Female'];
+/** The choices for Sex as stored; show each with `optionLabel` ("Prefer not" reads "Prefer not to say"). */
+export const SEX = ['Male', 'Female', 'Prefer not'];
 export const CIVIL_STATUS = ['Single', 'Married', 'Widowed', 'Separated', 'Divorced'];
 export const EDUCATION = [
   'No Formal Education',
@@ -133,6 +147,31 @@ export const REGISTRY_NUMBERS = [
 export function registryNo(value: string | null | undefined, sectorTicked: boolean): string | null {
   const v = (value ?? '').trim();
   return sectorTicked && v ? v : null;
+}
+
+/** 4Ps member since (testers, 2 Jan 2027): the sector it belongs to, its words, and the year the program started. */
+export const FOUR_PS_SECTOR = '4Ps Beneficiary';
+export const FOUR_PS_LABEL = '4Ps member since';
+export const FOUR_PS_FIRST_YEAR = 2008;
+/** The months of a year as they are sent ("03") and shown ("March"). */
+export const MONTHS: readonly { value: string; label: string }[] = MONTHS_LONG.map((label, i) => ({
+  value: String(i + 1).padStart(2, '0'),
+  label,
+}));
+/** The years to choose from, this year first, back to 2008. `day` is today in Milagros ("2027-01-02", `ServerClock.today()`). */
+export function FOUR_PS_YEARS(day: string = manilaDay()): string[] {
+  const last = Number(day.slice(0, 4));
+  return Array.from({ length: Math.max(0, last - FOUR_PS_FIRST_YEAR + 1) }, (_, i) => String(last - i));
+}
+/** "2019-03" reads "March 2019" and "2019" reads "2019"; '' when there is none. */
+export function fourPsText(value: string | null | undefined): string {
+  const m = /^(\d{4})(?:-(0[1-9]|1[0-2]))?$/.exec((value ?? '').trim());
+  if (!m) return '';
+  return m[2] ? MONTHS_LONG[Number(m[2]) - 1] + ' ' + m[1] : m[1];
+}
+/** The value as sent: empty → null, and null while 4Ps Beneficiary is not ticked. */
+export function fourPsSince(value: string | null | undefined, sectorTicked: boolean): string | null {
+  return registryNo(value, sectorTicked);
 }
 
 export interface Submission {
@@ -236,6 +275,10 @@ export interface HouseholdRow {
   resident_no: string;
   members: number;
   updated_at: string;
+  /** To tell two families with one name apart (2 Jan 2027); absent on older replies. */
+  purok?: string | null;
+  /** With a search: the member whose name or number matched, when it isn't the head. Absent on older replies. */
+  found_member?: string | null;
 }
 
 export interface HouseholdMember {
@@ -249,11 +292,15 @@ export interface HouseholdMember {
   civil_status?: string | null;
   educational_attainment?: string | null;
   linked_account_id: string | null;
+  /** Whether that account signs in to the app: staff also make records for people who never used it. Absent on older replies. */
+  uses_app?: boolean;
   /** The member's sectors, by the labels in {@link CLASSES}. */
   classes?: string[];
   /** Sakuna step 5: optional RSBSA (Farmer) and FishR (Fisherfolk) numbers. */
   rsbsa_no?: string | null;
   fishr_no?: string | null;
+  /** 4Ps member since: "2019" or "2019-03", or null; absent on older replies. Shown with {@link fourPsText}. */
+  four_ps_since?: string | null;
   /** v0.7: how a staff-entered person registered; null = not recorded (and for members with their own account). */
   registration_channel?: 'walk_in' | 'outreach' | null;
   /** v1.1.1: send it back as `expected_version` on a member write. */
@@ -303,6 +350,8 @@ export interface MemberWrite {
   /** Sakuna step 5: optional registry numbers, up to 40 characters; null clears them. */
   rsbsa_no?: string | null;
   fishr_no?: string | null;
+  /** 4Ps member since: "2019" or "2019-03"; null clears it. */
+  four_ps_since?: string | null;
   /** Q-53 (a person without an account): how they registered with staff. Older records read "Not recorded"; staff may correct it. */
   registration_channel?: 'walk_in' | 'outreach';
   /** Account id or resident number; null unlinks (edit only). */
@@ -321,7 +370,7 @@ export interface HouseholdDetail {
   barangay: string;
   address: string;
   purok: string;
-  head: { account_id: string; resident_no: string; name: string } | null;
+  head: { account_id: string; resident_no: string; name: string; uses_app?: boolean } | null;
   info: Record<string, string | number | boolean | null>;
   families: { id: string; family_name: string; head_name: string; members: HouseholdMember[] }[];
   other_families: { id: string; family_name: string; head_name: string; members: HouseholdMember[] }[];
@@ -329,6 +378,77 @@ export interface HouseholdDetail {
   updated_at: string;
   /** v1.1.1: send it back as `expected_version` on a household write or a member add. */
   version?: number;
+  /** The households that were combined into this one (2 Jan 2027); absent on older replies. */
+  combined?: CombinedHousehold[];
+}
+
+/** A household that no longer stands in the lists, because its people were put into the one that is open. */
+export interface CombinedHousehold {
+  household_id: string;
+  family_name: string;
+  head_name: string;
+  head_account_id: string;
+  at: string | null;
+}
+
+/** One of the two households on the "Combine two households" card. */
+export interface CombineHome {
+  id: string;
+  family_name: string;
+  head: { account_id: string; name: string; resident_no: string; uses_app: boolean; verified: boolean; available: boolean };
+  barangay: string;
+  purok: string | null;
+  address: string | null;
+  people: number;
+}
+/** Somebody of the household that closes. `person` is the member's id, or 'head' for the head of that household. */
+export interface CombineJoining {
+  person: string;
+  name: string;
+  age: number | null;
+  sex: string | null;
+  relationship_now: string | null;
+  state: 'deceased' | 'moved_out' | null;
+  /** The head who joins is already listed as a member of the household that stays. */
+  already_listed: boolean;
+  /** Listed in both households: 'same' is certain and counted once, 'maybe' has to be answered by staff. */
+  match: { id: string; name: string; kind: 'same' | 'maybe' } | null;
+}
+/** A family that one of the two households lists by name only. */
+export interface CombineNamed {
+  family_id: string;
+  family_name: string;
+  head_name: string;
+  people: number;
+  looks_like_joining: boolean;
+}
+export interface CombineNote {
+  code: string;
+  message: string;
+}
+/** What combining two households would do (GET /staff/households/{id}/combine). It changes nothing. */
+export interface CombinePreview {
+  households: CombineHome[];
+  /** The account of the head: the one asked for, else the server's proposal. */
+  head: string;
+  staying_id: string;
+  staying: { id: string; name: string; relationship: string; state: 'deceased' | 'moved_out' | null }[];
+  joining: CombineJoining[];
+  named_only: CombineNamed[];
+  people_after: number;
+  /** Everything that stops it, each with what has to happen first. */
+  blocks: CombineNote[];
+  warnings: CombineNote[];
+  /** Goes back with the save, so a change made in between is noticed. */
+  seen: string;
+}
+export interface CombineWrite {
+  other_id: string;
+  head_account_id: string;
+  seen: string;
+  /** `same_as`: the id of the person it is, or null for "No, two people"; left out when nothing was asked. */
+  people: { person: string; relationship_to_head?: string; same_as?: string | null }[];
+  remove_named: string[];
 }
 
 /** One of the household members' Dokyu requests or Tulong applications (GET /staff/households/{id}/applications). */
@@ -421,6 +541,10 @@ export class ResidentsApi {
   resident(id: string) {
     return this.api.get<ResidentDetail>('/staff/residents/' + this.id(id));
   }
+  /** The resident's ID card in Digital ID, by its number (the resident number). Needs Resident IDs; 404 when none was issued. */
+  residentId(number: string) {
+    return this.api.get<ResidentIdCard>('/staff/resident-ids/' + this.id(number));
+  }
   /** v1.1.1: the reply is the record plus its history (ResidentSaveResult). */
   correct(id: string, patch: ResidentPatch) {
     return this.api.patch<ResidentDetail>('/staff/residents/' + this.id(id), patch);
@@ -470,6 +594,14 @@ export class ResidentsApi {
     return this.api.delete<HouseholdDetail>('/staff/households/' + this.id(id) + '/members/' + this.id(memberId), {
       query: { expected_version: version },
     });
+  }
+  /** What combining this household with another one would do, with `head` as the head of both. It changes nothing. */
+  combinePreview(id: string, other: string, head?: string) {
+    return this.api.get<CombinePreview>('/staff/households/' + this.id(id) + '/combine', { query: { with: other, head } });
+  }
+  /** Combines two households. It answers with the one that stays, which can be the other one. */
+  combine(id: string, body: CombineWrite) {
+    return this.api.post<HouseholdDetail>('/staff/households/' + this.id(id) + '/combine', body);
   }
 
   duplicates(q: Query, signal?: AbortSignal) {
@@ -531,6 +663,8 @@ const KEY_WORDS: Readonly<Record<string, string>> = {
   fishr_no: 'FishR number',
   is_farmer: 'Farmer',
   is_fisherfolk: 'Fisherfolk',
+  is_four_ps_beneficiary: '4Ps',
+  four_ps_since: FOUR_PS_LABEL,
 };
 /**
  * Readable history line. v1.1.1 writes household changes with raw keys in `what`
@@ -549,6 +683,7 @@ export function historyLabel(h: { what?: string; field?: unknown; old?: unknown;
     const keys = h.new && typeof h.new === 'object' ? Object.keys(h.new).filter((k) => k !== 'id') : [];
     return keys.length ? `Household member changed: ${keys.map(words).join(', ')}` : 'Household member changed';
   }
+  if (field === 'household.combined') return 'Household combined with another one';
   if (field.startsWith('household.')) return `Household ${words(field.slice(10))} changed`;
   return h.what ?? (typeof h['action'] === 'string' ? (h['action'] as string) : 'Change');
 }

@@ -23,6 +23,7 @@ import { PageFrame } from '../page-frame';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
+import { notStatedLine } from '../../core/display-text';
 import { exportFileName } from '../../core/file-names';
 import { WhoCanNote } from './who-can';
 
@@ -116,6 +117,7 @@ const refused = (start: string, e: ApiError) =>
         } @else if (summary(); as s) {
           @if (s.people) {
             <app-age-cards [cols]="4" [cards]="ageCards()" [total]="ageTotal()" />
+            @if (stated(); as n) { <p class="stated">{{ n }}</p> }
           }
           @if (s.people && (s.rooms.length || s.withheld_families)) {
             <ul class="rooms" aria-label="People by room">
@@ -178,6 +180,7 @@ const refused = (start: string, e: ApiError) =>
     .shead h2 { margin: 0; }
     .shead small { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); }
     .xls { width: var(--ctl-sm); height: var(--ctl-sm); border-radius: var(--r-sm); background: var(--brand-50); color: var(--brand-700); display: grid; place-items: center; font-size: var(--fs-2xs); font-weight: 600; }
+    .stated { margin: 0; font-size: var(--fs-sm); color: var(--text); }
     .rooms { list-style: none; margin: 0; padding: 0; }
     .rooms { display: flex; flex-wrap: wrap; gap: var(--s-2); } .rooms li { padding: var(--s-1) var(--s-3); border-radius: var(--r-pill); background: var(--paper); color: var(--text); font-size: var(--fs-sm); }
     /* 29 Dec 2026: in one row over the card; one under the other in the middle they left both sides of it blank. */
@@ -279,7 +282,7 @@ export class FamilyProfiling {
       female: sum('female'),
     };
   });
-  /** People the template's bands cannot hold: no date of birth or no recorded sex. */
+  /** People the template's bands cannot hold: no date of birth, or neither male nor female on record. */
   readonly unbanded = computed(() => {
     const n = this.summary()?.distribution.not_classified;
     return n ? n.unknown_birthdate + n.unknown_sex : 0;
@@ -288,8 +291,15 @@ export class FamilyProfiling {
     const n = this.summary()?.distribution.not_classified;
     if (!n) return '';
     if (!n.unknown_sex) return 'No date of birth on record';
-    if (!n.unknown_birthdate) return 'No sex on record';
-    return n.unknown_birthdate + ' with no date of birth, ' + n.unknown_sex + ' with no sex on record';
+    if (!n.unknown_birthdate) return 'Sex not stated';
+    return n.unknown_birthdate + ' with no date of birth, ' + n.unknown_sex + ' with sex not stated';
+  });
+  /** Who the "not stated" ones are: not recorded yet, or they prefer not to say (2 Jan 2027). Never counted as male or female. */
+  readonly stated = computed(() => {
+    const n = this.summary()?.distribution.not_classified;
+    if (!n) return '';
+    const prefer = Math.min(n.prefer_not_to_say ?? 0, n.unknown_sex);
+    return notStatedLine(n.unknown_sex - prefer, prefer);
   });
   readonly gaps = computed(() =>
     Object.entries(this.summary()?.data_gaps ?? {})

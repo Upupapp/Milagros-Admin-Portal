@@ -102,11 +102,13 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
               }
             </fieldset>
           } @else if (cfg(); as c) { <p class="muted">{{ c.description }}</p> }
+          @if (cfg()?.note; as n) { <p class="muted">{{ n }}</p> }
           @if (cfg(); as c) {
-            <!-- A tester overlooked the small button (28 Dec 2026): the template has its own line, before the file. -->
+            <!-- A tester overlooked the small button (28 Dec 2026): the template has its own line, before the file. Since
+                 2 Jan 2027 its button is solid green too. -->
             <div class="tpl">
               <span class="tplw"><b>No file yet? Start with the template.</b><span class="muted">{{ c.kind === 'evacuees' ? 'The LGU’s Pre-Disaster Profile form, empty, as an Excel file.' : 'Excel file with the columns, two example rows and instructions.' }} Your own file works too: you match its columns next.</span></span>
-              <button type="button" class="btn" [disabled]="busy()" (click)="downloadTemplate()"><app-icon name="download" [size]="16" />Download the template</button>
+              <button type="button" class="btn primary" [disabled]="busy()" (click)="downloadTemplate()"><app-icon name="download" [size]="16" />Download the template</button>
             </div>
             @if (c.needsDisaster) {
               <p class="muted" id="iw-where">The list is added to the disaster you choose, and shows on that disaster’s Evacuee lists tab. Importing it does not start a disaster record.</p>
@@ -274,10 +276,9 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
     .steps li.on { color: var(--ink); font-weight: 500; } .steps li.on .n { background: var(--brand); color: var(--white); } .steps li.done .n { background: var(--brand-50); color: var(--brand-700); }
     /* The kinds of file share the card's width, not a list down its left edge (25 Dec 2026). */
     .kinds { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--s-2) var(--s-4); }
-    .tpl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); padding: var(--s-3) var(--s-4); border: 1px solid var(--brand-200); border-radius: var(--r-md); background: var(--brand-wash); }
+    .tpl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); margin-block: var(--s-2); padding: var(--s-3) var(--s-4); border: 1px solid var(--brand-200); border-radius: var(--r-md); background: var(--brand-wash); }
     .tplw { flex: 1 1 20rem; display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; } .tplw b { font-weight: 500; color: var(--ink); }
-    .tpl .btn { border-color: var(--brand-200); color: var(--brand-700); }
-    .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
+    .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2) var(--s-3); margin-top: var(--s-2); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .map { display: flex; flex-direction: column; gap: var(--s-2); }
     .mrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 16rem); gap: var(--s-2); align-items: center; padding-bottom: var(--s-2); border-bottom: 1px solid var(--line); }

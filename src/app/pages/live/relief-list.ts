@@ -20,6 +20,7 @@ import {
   ReliefListsApi,
 } from '../../core/relief-lists-api';
 import { qtyUnit } from '../../core/relief-qty';
+import { nameHas } from '../../core/text-match';
 import { Toasts } from '../../core/toast';
 import { typedWork } from '../../core/typed-work';
 import { Icon } from '../../core/ui';
@@ -490,12 +491,8 @@ export class ReliefListPage {
   });
   protected readonly mayGiveNow = computed(() => !!this.counter()?.can_get_now);
   protected readonly shown = computed(() => {
-    const words = this.find().trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (words.length)
-      return this.of('all').filter((f) => {
-        const text = `${f.name ?? ''} ${f.head} ${f.barangay}`.toLowerCase();
-        return words.every((w) => text.includes(w));
-      });
+    const q = this.find();
+    if (q.trim()) return this.of('all').filter((f) => nameHas(`${f.name ?? ''} ${f.head} ${f.barangay}`, q));
     return this.of(this.data()?.list.status === 'approved' ? this.show() : 'all');
   });
   protected readonly paged = computed(() => this.shown().slice(0, this.limit()));

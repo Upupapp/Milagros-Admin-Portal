@@ -224,6 +224,29 @@ describe('Resident registry split page', () => {
     expect(t.panel()!.textContent).not.toContain('Review the verification');
   });
 
+  it('2 Jan 2027: finds who prefers not to say apart from who is not recorded yet, and shows it in full', async () => {
+    const t = setup(fullStaff);
+    t.people.mockResolvedValue({
+      items: [row({ sex: 'Prefer not' })],
+      total: 1,
+      counts: { residents: 1, members: 0 },
+      as_of: '2027-01-02',
+    });
+    await t.settle(() => t.fact('Sex · age') === 'Prefer not to say · 52');
+    const sex = Array.from(t.el.querySelectorAll('app-filter-panel label.fl')).find((l) => l.querySelector('span')!.textContent === 'Sex')!;
+    const box = sex.querySelector('select')!;
+    expect(Array.from(box.options).map((o) => o.textContent)).toEqual([
+      'Any sex',
+      'Male',
+      'Female',
+      'Prefer not to say',
+      'Sex not recorded',
+    ]);
+    box.value = 'Prefer not';
+    box.dispatchEvent(new Event('change'));
+    await t.settle(() => t.people.mock.calls.some(([q]) => (q as { sex?: string }).sex === 'Prefer not'));
+  });
+
   it('Review the verification finds the open verification by the resident number and opens it', async () => {
     const t = setup(fullStaff);
     await t.settle(() => !!t.button('Review the verification ›'));

@@ -5,6 +5,7 @@ import { AccessService, canOpenSub } from '../../core/access';
 import { keepInAddress } from '../../core/address-filters';
 import { ApiError, noSuchRecord } from '../../core/api-client';
 import { CasualtyListKept, DisastersApi, EvacueeRecord, EvacueeTotals } from '../../core/disasters-api';
+import { optionLabel } from '../../core/display-text';
 import { canImportSakuna } from '../../core/imports-api';
 import { keepSearch } from '../../core/list-search';
 import { tabByKey } from '../../core/nav';
@@ -85,7 +86,7 @@ const notesOf = (r: EvacueeRecord) =>
               <tbody>@for (r of list.items(); track r.id) {
                 <tr [class.head]="r.is_head">
                   <td>{{ nameOf(r) }} @if (r.is_head) { <span class="tag tone-blue">Head</span> }</td>
-                  <td data-label="Relationship">{{ r.relationship ?? 'Not recorded' }}</td><td data-label="Date of birth">{{ r.birthdate ? day(r.birthdate) : 'Not recorded' }}</td><td data-label="Sex">{{ r.sex ?? 'Not recorded' }}</td><td data-label="Center">{{ centreName(r.centre) }}</td>
+                  <td data-label="Relationship">{{ r.relationship ?? 'Not recorded' }}</td><td data-label="Date of birth">{{ r.birthdate ? day(r.birthdate) : 'Not recorded' }}</td><td data-label="Sex">{{ opt(r.sex) || 'Not recorded' }}</td><td data-label="Center">{{ centreName(r.centre) }}</td>
                   <td data-label="Notes">@for (n of notesOf(r); track n) { <span class="tag tone-slate">{{ n }}</span> } @empty { – }</td>
                   <td data-label="In the registry">{{ r.person_link ? 'Yes' : '–' }}</td>
                 </tr>
@@ -127,6 +128,7 @@ export class DisasterEvacueeListsPage {
   protected readonly sectorFigs = SECTOR_FIGS;
   protected readonly shown = shown;
   protected readonly day = day;
+  protected readonly opt = optionLabel;
   protected readonly centreName = centreName;
   protected readonly notesOf = notesOf;
   /** "Juan P. Dela Cruz Jr." from the parts on the list; the name as imported when it has none. */

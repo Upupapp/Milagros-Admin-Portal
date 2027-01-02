@@ -9,9 +9,11 @@ import { tabByKey } from '../core/nav';
 import { PageData } from '../core/page-data';
 import { pageFor } from '../core/pages';
 import { DUPLICATE_PAIRS, OPTIONS, ResidentStore, ageOf, parseBirthdate, secondOf } from '../core/resident-store';
+import { FOUR_PS_LABEL, FOUR_PS_SECTOR, SEX, fourPsSince, fourPsText } from '../core/residents-api';
 import { Icon, initials } from '../core/ui';
 import { statusText, toneOf } from '../core/status';
 import { NotHere } from './not-here';
+import { FourPsSince } from '../shared/four-ps-since';
 import { Toasts } from '../core/toast';
 
 type View = 'profile' | 'verification' | 'household' | 'requests' | 'id' | 'history';
@@ -21,7 +23,7 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
 @Component({
   selector: 'app-resident-page',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere],
+  imports: [RouterLink, Icon, NotHere, FourPsSince],
   template: `
     @if (rec(); as r) {
       <section class="banner rise">
@@ -50,7 +52,7 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
               <p class="note">The name is locked, as in the app. A change of name needs the resident to register again with their ID.</p>
               <div class="grid">
                 <label class="field">Date of birth<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [value]="draft().birthdate" (input)="set('birthdate', $any($event.target).value)" placeholder="8 Jun 1990" /></label>
-                <label class="field">Sex<select (change)="set('sex', $any($event.target).value)">@for (o of options.sex; track o) { <option [selected]="o === draft().sex">{{ o }}</option> }</select></label>
+                <label class="field">Sex<select (change)="set('sex', $any($event.target).value)">@for (o of sexes; track o) { <option [value]="o" [selected]="o === draft().sex">{{ opt(o) }}</option> }</select></label>
                 <label class="field">Civil status<select (change)="set('civilStatus', $any($event.target).value)">@for (o of options.civilStatus; track o) { <option [selected]="o === draft().civilStatus">{{ o }}</option> }</select></label>
                 <label class="field">Mobile number<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [value]="draft().mobile" (input)="set('mobile', $any($event.target).value)" placeholder="09XX XXX XXXX" /></label>
                 <label class="field">Email address<input type="text" [value]="draft().email" (input)="set('email', $any($event.target).value)" /></label>
@@ -67,10 +69,11 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
                 @for (c of options.classes; track c) { <label class="tick"><input type="checkbox" [checked]="draft().classes.includes(c)" (change)="toggleClass(c)" /> {{ opt(c) }}</label> }
               </fieldset>
               <!-- Sakuna step 5 (Kim, 19 Nov 2026): a Farmer's RSBSA number and a Fisherfolk's FishR number, while that sector is ticked. -->
-              @if (draft().classes.includes('Farmer') || draft().classes.includes('Fisherfolk')) {
+              @if (draft().classes.includes('Farmer') || draft().classes.includes('Fisherfolk') || draft().classes.includes(fourPs)) {
                 <div class="grid">
                   @if (draft().classes.includes('Farmer')) { <label class="field">RSBSA number (Optional)<input type="text" name="rsbsaNo" maxlength="40" autocomplete="off" [value]="draft().rsbsaNo" (input)="set('rsbsaNo', $any($event.target).value)" /></label> }
                   @if (draft().classes.includes('Fisherfolk')) { <label class="field">FishR number (Optional)<input type="text" name="fishrNo" maxlength="40" autocomplete="off" [value]="draft().fishrNo" (input)="set('fishrNo', $any($event.target).value)" /></label> }
+                  @if (draft().classes.includes(fourPs)) { <app-four-ps-since [value]="draft().fourPsSince" (change)="set('fourPsSince', $event ?? '')" /> }
                 </div>
               }
               @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
@@ -78,7 +81,7 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
             } @else {
               <dl class="facts">
                 <div><dt>Date of birth</dt><dd>{{ r.birthdate }} · {{ r.age }} years old</dd></div>
-                <div><dt>Sex · Civil status</dt><dd>{{ r.sex }} · {{ r.civilStatus }}</dd></div>
+                <div><dt>Sex · Civil status</dt><dd>{{ opt(r.sex) }} · {{ r.civilStatus }}</dd></div>
                 <div><dt>Mobile number</dt><dd>{{ r.mobile }}</dd></div>
                 <div><dt>Email address</dt><dd>{{ r.email }}</dd></div>
                 <div><dt>Address</dt><dd>{{ r.address }}</dd></div>
@@ -87,6 +90,7 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
                 <div><dt>Classifications</dt><dd>{{ r.classes.length ? opts(r.classes) : 'None selected' }}</dd></div>
                 @if (r.rsbsaNo) { <div><dt>RSBSA number</dt><dd>{{ r.rsbsaNo }}</dd></div> }
                 @if (r.fishrNo) { <div><dt>FishR number</dt><dd>{{ r.fishrNo }}</dd></div> }
+                @if (since(r.fourPsSince); as s) { <div><dt>{{ sinceLabel }}</dt><dd>{{ s }}</dd></div> }
                 <div><dt>Emergency contact</dt><dd>{{ r.emergency.name }} · {{ r.emergency.relationship }} · {{ r.emergency.phone }}</dd></div>
               </dl>
               @if (saved()) { <p class="did-note" role="status">{{ saved() }}</p> }
@@ -212,6 +216,10 @@ export class ResidentPage {
   protected readonly statusText = statusText;
   /** An option value as shown, in sentence case (the value kept stays as it is). */
   protected readonly opt = optionLabel;
+  protected readonly sexes = SEX;
+  protected readonly fourPs = FOUR_PS_SECTOR;
+  protected readonly since = fourPsText;
+  protected readonly sinceLabel = FOUR_PS_LABEL;
   protected readonly opts = (list: string[]) => list.map(optionLabel).join(', ');
   private readonly access = inject(AccessService);
   private readonly toasts = inject(Toasts);
@@ -246,6 +254,7 @@ export class ResidentPage {
     classes: [] as string[],
     rsbsaNo: '',
     fishrNo: '',
+    fourPsSince: '',
   });
 
   protected readonly rec = computed(() => this.store.forResidents().find((r) => r.id === this.id()) ?? null);
@@ -322,6 +331,7 @@ export class ResidentPage {
       classes: [...r.classes],
       rsbsaNo: r.rsbsaNo,
       fishrNo: r.fishrNo,
+      fourPsSince: r.fourPsSince,
     });
     this.error.set('');
     this.saved.set('');
@@ -329,7 +339,18 @@ export class ResidentPage {
   }
   protected set(
     key:
-      'barangay' | 'birthdate' | 'sex' | 'civilStatus' | 'mobile' | 'email' | 'purok' | 'occupation' | 'education' | 'rsbsaNo' | 'fishrNo',
+      | 'barangay'
+      | 'birthdate'
+      | 'sex'
+      | 'civilStatus'
+      | 'mobile'
+      | 'email'
+      | 'purok'
+      | 'occupation'
+      | 'education'
+      | 'rsbsaNo'
+      | 'fishrNo'
+      | 'fourPsSince',
     value: string,
   ) {
     this.draft.update((d) => ({ ...d, [key]: value }));
@@ -357,6 +378,7 @@ export class ResidentPage {
     // A registry number is kept only while its sector is ticked.
     const rsbsaNo = d.classes.includes('Farmer') ? d.rsbsaNo.trim() : '';
     const fishrNo = d.classes.includes('Fisherfolk') ? d.fishrNo.trim() : '';
+    const since = fourPsSince(d.fourPsSince, d.classes.includes(FOUR_PS_SECTOR)) ?? '';
     this.store.edit(
       this.rec()!,
       {
@@ -368,6 +390,7 @@ export class ResidentPage {
         email: d.email.trim(),
         rsbsaNo,
         fishrNo,
+        fourPsSince: since,
       },
       this.access.actor(),
     );

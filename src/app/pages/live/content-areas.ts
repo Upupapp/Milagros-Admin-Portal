@@ -4,6 +4,7 @@ import { ImageSpec } from '../../core/content-image';
 import { LGU_SOURCE } from './balita-data';
 import { fmtDate, manilaDay } from '../../core/dates';
 import { num } from '../../core/money';
+import { anyOf } from '../../core/who-can';
 
 /**
  * The A4 content pages (API mode) as data: what each list shows, what the editor asks, and which actions it offers,
@@ -55,6 +56,8 @@ export interface Action {
   need: string;
   when: (x: ContentItem) => boolean;
   done: string | ((x: ContentItem) => string);
+  /** What pressing it does, in one line beside the button (testers, 2 Jan 2027: Reissue was hard to find). */
+  about?: string;
   /** Shown in a dialog first ('' for a record that needs no question). Destructive ones get the solid danger button. */
   confirm?: string | ((x: ContentItem) => string);
   danger?: boolean;
@@ -115,10 +118,10 @@ export interface Area {
   allMade?: { title: string; body: string };
   /** Shown above the list (the server's own note, e.g. "fixed reference data"). */
   note?: string;
-  /** Shown above the list to those who may do one of the actions: which ones open with a record. */
-  opens?: string;
-  /** Under the buttons of an open record: why one that people look for isn't there now. */
-  missing?: (x: ContentItem) => string;
+  /** Shown above the list: what this person can do once a record is open ('' for nothing). `may` says which rights they have. */
+  opens?: (may: (action: string) => boolean) => string;
+  /** Under the buttons of an open record: why one that this person looks for isn't there now. */
+  missing?: (x: ContentItem, may: (action: string) => boolean) => string;
   /** Barangay-scoped on the server: a barangay filter is offered within the person's scope. */
   scoped?: boolean;
   search?: boolean;
@@ -327,6 +330,7 @@ const REISSUE = {
   label: 'Reissue',
   need: 'Issue',
   done: 'A new card was issued. The old card no longer scans as valid.',
+  about: 'The resident gets a new card, and the old one stops scanning as valid.',
   confirm: 'Reissue this ID? The resident gets a new card and the old one stops scanning as valid.',
   body: (_x: ContentItem, v: Record<string, unknown>) => ({ years: Number(v['years'] || 3), reason: s(v['reason']).trim() }),
 };
@@ -1087,8 +1091,12 @@ export const AREAS: Record<string, Area> = {
     title: 'Resident IDs',
     noun: 'Resident ID',
     // Tester, 28 Dec 2026: Reissue was hard to find. It opens with an ID, and a suspended ID has none until it is reinstated.
-    opens: 'Click an ID to suspend, reinstate or reissue it.',
-    missing: (x) => (x.status === 'Suspended' ? 'To reissue this ID, reinstate it first.' : ''),
+    // Since 2 Jan 2027 everybody who may do one of the three is told, and only what they may do.
+    opens: (may) => {
+      const does = [...(may('Suspend') ? ['suspend', 'reinstate'] : []), ...(may('Issue') ? ['reissue'] : [])];
+      return does.length ? `Click an ID to ${anyOf(does)} it.` : '';
+    },
+    missing: (x, may) => (x.status === 'Suspended' && may('Issue') ? 'To reissue this ID, reinstate it first.' : ''),
     openInBox: true,
     hasOne: true,
     scoped: true,
@@ -1127,6 +1135,7 @@ export const AREAS: Record<string, Area> = {
         danger: true,
         when: (x) => x.status === 'Active',
         done: 'The ID is suspended. Scans show it as not valid.',
+        about: 'Scans of the card show it as not valid until it is reinstated.',
         confirm: 'Suspend this ID? Scans of the card show it as not valid until it is reinstated.',
         // The server refuses a reason shorter than 10 characters.
         ask: [{ key: 'reason', label: 'Why is it suspended?', type: 'textarea', required: true, min: 10, max: 500 }],
@@ -1135,9 +1144,11 @@ export const AREAS: Record<string, Area> = {
       {
         verb: 'reinstate',
         label: 'Reinstate',
-        need: 'Issue',
+        // The server asks the same right for both ways (`residentid/service.ts`).
+        need: 'Suspend',
         when: (x) => x.status === 'Suspended',
         done: 'The ID is valid again.',
+        about: 'Scans of the card show it as valid again.',
         confirm: 'Reinstate this ID? Scans show it as valid again.',
       },
       { ...REISSUE, when: (x) => x.status !== 'Suspended' && x.status !== 'Expired', ask: reissueAsks(REISSUE_WHY) },

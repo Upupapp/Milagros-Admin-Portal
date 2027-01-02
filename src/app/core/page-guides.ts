@@ -368,7 +368,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'Find a household',
       target: 'app-live-households .lhead',
-      body: 'Search by family name, head of household or resident number, and pick a barangay.',
+      body: 'Search by family name, by anybody who lives there or by resident number, and pick a barangay.',
     },
     {
       title: 'The list',
@@ -378,12 +378,12 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'The selected household',
       target: 'app-live-households section.panel',
-      body: 'Its home, members, sectors and applications. Edit the household or add a member when your access allows; open the full household page to see everything.',
+      body: 'Its home and members. When your access allows, add a member, edit the household, or combine it with another household. The full household page shows everything and has a sheet to print.',
     },
     {
       title: 'Export the list',
       target: 'app-live-households app-page-frame .banner > .wrap',
-      body: 'Export CSV or Export PDF saves the households as listed. You only see them when your access allows.',
+      body: 'Export CSV or Export PDF saves the households as listed, with the names of the people in each one. You only see the buttons when your access allows.',
     },
   ],
 

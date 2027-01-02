@@ -361,7 +361,7 @@ export function fakeContent(api: ReturnType<typeof fakeBackend>) {
         x.status = String(b['to']);
         (x['history'] as unknown[]).push({ what: String(b['to']) + (b['remarks'] ? ': ' + b['remarks'] : ''), by: p.name, at: T0 });
       } else if (spec.col === 'ids') {
-        const no = need(verb === 'suspend' ? 'Suspend' : 'Issue');
+        const no = need(verb === 'reissue' ? 'Issue' : 'Suspend'); // as the server: Suspend also puts an ID back
         if (no) return no;
         if (verb === 'suspend')
           Object.assign(x, { status: 'Suspended', suspended_reason: b['reason'], suspended_at: T0, suspended_by: p.name });

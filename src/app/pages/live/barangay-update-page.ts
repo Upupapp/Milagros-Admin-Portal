@@ -22,6 +22,7 @@ import { ConfirmDialog } from './live-bits';
 import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
 import { barangayName } from '../../core/barangays';
+import { optionLabel } from '../../core/display-text';
 import { toneOf } from '../../core/status';
 import { BackLink } from '../back-link';
 import { WhoCanNote } from './who-can';
@@ -68,7 +69,7 @@ import { WhoCanNote } from './who-can';
             <div><dt>Barangay</dt><dd>{{ x.barangay }}</dd></div>
             <div><dt>Date</dt><dd>{{ date(x.event_on) }}</dd></div>
             <div><dt>Sent by</dt><dd>{{ x.submitted_by_name }} · {{ date(x.submitted_at) }}</dd></div>
-            @if (x.child) { <div class="w"><dt>Child</dt><dd>{{ x.child.full_name }} · {{ x.child.sex }} · {{ x.child.relationship_to_head }}</dd></div> }
+            @if (x.child) { <div class="w"><dt>Child</dt><dd>{{ x.child.full_name }} · {{ opt(x.child.sex) }} · {{ x.child.relationship_to_head }}</dd></div> }
             @if (x.moved_to) { <div><dt>Moved to</dt><dd>{{ x.moved_to }}</dd></div> }
             @if (x.arrival; as a) {
               <div class="w"><dt>Arrival</dt><dd>{{ a.head_name }} · {{ a.people }} {{ a.people === 1 ? 'person' : 'people' }} · from {{ a.came_from }}@if (a.purok) { · Purok {{ a.purok }} }</dd></div>
@@ -86,7 +87,7 @@ import { WhoCanNote } from './who-can';
         <section class="stack" [class.card]="!panel()" style="gap: var(--s-2)" aria-labelledby="bu-rec">
           <h2 id="bu-rec" [attr.aria-level]="panel() ? 3 : null">In the registry</h2>
           @if (x.subject.person; as p) {
-            <p>{{ p.name }}@if (p.family_name) { · {{ p.family_name }} family }@if (p.birthdate) { · born {{ date(p.birthdate) }} }@if (p.sex) { · {{ p.sex }} } · Brgy. {{ p.barangay }}</p>
+            <p>{{ p.name }}@if (p.family_name) { · {{ p.family_name }} family }@if (p.birthdate) { · born {{ date(p.birthdate) }} }@if (p.sex) { · {{ opt(p.sex) }} } · Brgy. {{ p.barangay }}</p>
             @if (p.deceased_on) { <p class="note warn">Recorded as deceased on {{ date(p.deceased_on) }}.</p> }
             @else if (p.moved_out_on) { <p class="note warn">Recorded as moved out on {{ date(p.moved_out_on) + (p.moved_to ? ', to ' + p.moved_to : '') }}.</p> }
           } @else if (x.subject.family; as f) {
@@ -307,5 +308,6 @@ export class LiveBarangayUpdatePage {
   protected subject = subjectOf;
   protected tone = toneOf;
   protected date = fmtDate;
+  protected readonly opt = optionLabel;
   protected size = fileSize;
 }

@@ -77,7 +77,7 @@ describe('Registry reports (Esperanza)', () => {
       '0 Under 6 0–5 years No one',
       '9 Adults 31–59 years 5 male 4 female',
       '1 Seniors 60 and over 0 male 1 female',
-      '2 No age No birth date 2 no sex',
+      '2 No age No birth date 2 not stated',
     ]);
     expect(words(el.querySelector('.who')!)).toBe('12residents inthe registry Male 5Female 5');
     expect(el.querySelector('.paper table')).toBeNull();
@@ -85,6 +85,46 @@ describe('Registry reports (Esperanza)', () => {
     await settle(f);
     expect(el.querySelector('.ages')).toBeNull();
     expect(el.querySelector('.paper table')!.textContent).toContain('0-9');
+  });
+
+  it('2 Jan 2027: "Not stated" holds the not recorded ones and the ones who prefer not to say, also in an older server’s words', async () => {
+    const report = (column: string, note: string) => ({
+      title: 'POPULATION SUMMARY',
+      office: null,
+      subOffice: null,
+      period: 'As of today',
+      summary: [],
+      signatures: [],
+      sections: [
+        {
+          title: 'Residents by age and sex',
+          columns: ['Age group', 'Male', 'Female', column, 'Total'],
+          rows: [['31-59', 5, 4, 7, 16]],
+          total: ['Total', 5, 4, 7, 16],
+          ...(note ? { note } : {}),
+        },
+        {
+          title: 'Residents by barangay',
+          columns: ['Barangay', 'Male', 'Female', column, 'Total', 'Households'],
+          rows: [['Tawad', 5, 4, 7, 16, 3]],
+          total: ['Total', 5, 4, 7, 16, 3],
+          ...(note ? { note } : {}),
+        },
+      ],
+    });
+    const line = 'Not stated: 5 not recorded yet, 2 prefer not to say.';
+    const population = vi.fn().mockResolvedValueOnce(report('Not stated', line)).mockResolvedValueOnce(report('Sex not recorded', ''));
+    const f = setup(RegistryReports, exporter, { population } as unknown as Partial<RegistryApi>);
+    const el = f.nativeElement as HTMLElement;
+    const words = (x: Element) => x.textContent!.replace(/\s+/g, ' ').trim();
+    const heads = () => Array.from(el.querySelectorAll('.paper th')).map(words);
+    for (const notes of [[line, line], []]) {
+      button(el, 'Preview').click();
+      await settle(f);
+      expect(Array.from(el.querySelectorAll('.ages li')).map(words)).toEqual(['16 Adults 31–59 years 5 male 4 female 7 not stated']);
+      expect(heads()).toEqual(['Barangay', 'Male', 'Female', 'Not stated', 'Total', 'Households']);
+      expect(Array.from(el.querySelectorAll('.nt')).map(words)).toEqual(notes);
+    }
   });
 
   it('a download of one report leaves the buttons of the other alone (tester, 28 Dec 2026)', async () => {

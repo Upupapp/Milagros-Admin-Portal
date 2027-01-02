@@ -22,6 +22,7 @@ import {
 import { Clock } from '../../core/clock';
 import { dayTime, fmtDate, shownFrom } from '../../core/dates';
 import { Disaster, DisastersApi } from '../../core/disasters-api';
+import { optionLabel } from '../../core/display-text';
 import { noAnswer } from '../../core/lost-answer';
 import { num } from '../../core/money';
 import { tabByKey } from '../../core/nav';
@@ -405,7 +406,9 @@ export class DisasterCasualtiesPage {
   }
   protected about(r: Casualty) {
     const p = r.person;
-    return [p?.age === null || p?.age === undefined ? '' : p.age + ' years old', p?.sex ?? '', r.barangay].filter(Boolean).join(' · ');
+    return [p?.age === null || p?.age === undefined ? '' : p.age + ' years old', optionLabel(p?.sex), r.barangay]
+      .filter(Boolean)
+      .join(' · ');
   }
   protected statusWord(r: Casualty) {
     return r.status === 'checked' ? (r.kind === 'missing' ? 'Certified' : 'Checked') : r.status === 'returned' ? 'To correct' : 'To check';

@@ -130,6 +130,39 @@ describe('a resident', () => {
     t.click(t.button('History'));
     expect(text(t.q('.line')[0])).toContain('Details corrected: classifications, RSBSA number');
   });
+
+  it('takes "Prefer not to say", and since when somebody is a 4Ps member while 4Ps is ticked (2 Jan 2027)', async () => {
+    const t = await start();
+    await t.go('/residents/resident/MM-RES-2024-9002');
+    t.click(t.button('Correct details'));
+    const sex = t
+      .q<HTMLLabelElement>('label.field')
+      .find((l) => text(l).startsWith('Sex'))!
+      .querySelector('select')!;
+    expect(Array.from(sex.options).map((o) => o.textContent!.trim())).toEqual(['Male', 'Female', 'Prefer not to say']);
+    t.pick(sex, 'Prefer not');
+    const four = () =>
+      t
+        .q<HTMLLabelElement>('label.tick')
+        .find((l) => text(l) === '4Ps beneficiary')!
+        .querySelector('input')!;
+    if (!four().checked) {
+      expect(t.q('select[name=four-ps-year]').length).toBe(0);
+      t.click(four());
+    }
+    t.pick(t.q('select[name=four-ps-year]')[0], '2019');
+    t.pick(t.q('select[name=four-ps-month]')[0], '03');
+    t.click(t.button('Save the correction'));
+    expect(text(t.q('.facts')[0])).toContain('Prefer not to say ·');
+    expect(text(t.q('.facts')[0])).toContain('4Ps member sinceMarch 2019');
+    // The tick taken away takes the date with it.
+    t.click(t.button('Correct details'));
+    t.click(four());
+    expect(t.q('select[name=four-ps-year]').length).toBe(0);
+    t.click(t.button('Save the correction'));
+    expect(text(t.q('.facts')[0])).not.toContain('4Ps member since');
+    expect(t.residents.byName('Sample Resident 19')!.fourPsSince).toBe('');
+  });
 });
 
 describe('verifying a resident', () => {

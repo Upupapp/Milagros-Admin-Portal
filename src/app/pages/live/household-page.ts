@@ -10,9 +10,10 @@ import {
   input,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { NgTemplateOutlet } from '@angular/common';
 import { AccessService, can, canOpenSub } from '../../core/access';
@@ -21,6 +22,8 @@ import {
   CIVIL_STATUS,
   CLASSES,
   CLASS_FLAGS,
+  FOUR_PS_LABEL,
+  FOUR_PS_SECTOR,
   HOUSEHOLD_OPTIONS,
   HouseholdApplications,
   HouseholdDetail,
@@ -31,6 +34,8 @@ import {
   ResidentDetail,
   ResidentsApi,
   SEX,
+  fourPsSince,
+  fourPsText,
   registryNo,
 } from '../../core/residents-api';
 import { ConfirmDialog } from './live-bits';
@@ -40,7 +45,7 @@ import { NotHere } from '../not-here';
 import { SPLIT_STYLES } from './split-styles';
 import { Toasts } from '../../core/toast';
 import { noAnswer } from '../../core/lost-answer';
-import { revealAlert } from '../reveal-alert';
+import { revealAlert, revealPart } from '../reveal-alert';
 import { fmtDate } from '../../core/dates';
 import { optionLabel } from '../../core/display-text';
 import { peso } from '../../core/money';
@@ -56,18 +61,22 @@ import {
   legendOf,
   living,
   ageCardsOf,
+  householdSheet,
   sectorChips,
   sectorCounts,
   statusParts,
   workOf,
 } from './household-view';
+import { type CombineDone, HouseholdCombine, homeName } from './household-combine';
 import { FamilyHead, type CountTile } from '../family-head';
 import { MemberAvatar, MemberRow, NeedLegend, type NeedMark } from '../member-card';
 import { ActionRail, type RailAction } from '../action-rail';
 import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerability-api';
-import { textHas } from '../../core/text-match';
+import { nameHas } from '../../core/text-match';
 import { BackLink } from '../back-link';
 import { WhoCanNote } from './who-can';
+import { printSheet } from '../../core/print';
+import { FourPsSince } from '../../shared/four-ps-since';
 
 /** The person may not see it, or there is no such record: not the same as a read that failed. */
 const refused = (e: unknown) => e instanceof ApiError && (e.status === 403 || e.status === 404);
@@ -107,6 +116,8 @@ const stillNeeded = (list: string[]) =>
     NeedLegend,
     ActionRail,
     WhoCanNote,
+    HouseholdCombine,
+    FourPsSince,
   ],
   styles: [
     SPLIT_STYLES,
@@ -114,7 +125,9 @@ const stillNeeded = (list: string[]) =>
     :host { display: block; min-width: 0; }
     .hchip { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--ctl); height: var(--ctl); border-radius: var(--r-md); background: var(--brand); color: var(--white); }
     .ptitle { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-    .panel-head .link { margin-left: auto; color: var(--brand-700); font-size: var(--fs-xs); font-weight: 500; }
+    .panel-head .link { color: var(--brand-700); font-size: var(--fs-xs); font-weight: 500; }
+    /* The two links move to the next line together. */
+    .plinks { display: inline-flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); margin-left: auto; }
     .fam { display: flex; flex-direction: column; gap: var(--s-2); } .fam h3 { margin: 0; font-size: var(--fs-sm); font-weight: 600; }
     .dot { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--ctl-sm); height: var(--ctl-sm); margin-right: var(--s-2); border-radius: var(--r-pill); background: var(--paper); color: var(--slate); font-size: var(--fs-3xs); font-weight: 600; vertical-align: middle; }
     .dot.head { background: var(--brand); color: var(--white); }
@@ -130,6 +143,7 @@ const stillNeeded = (list: string[]) =>
     .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
     .note.warn { background: var(--gold-50); color: var(--gold-800); } .upd { margin-left: var(--s-1); font-size: var(--fs-xs); vertical-align: middle; }
     .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); }
+    .note > .there { margin-left: var(--s-2); font-size: inherit; }
     /* The page (owner-approved redesign, 7 Dec 2026). */
     .link { color: var(--brand-700); font-size: var(--fs-xs); font-weight: 500; text-decoration: none; }
     button.link { display: inline-flex; align-items: center; min-height: var(--ctl-sm); padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; }
@@ -170,7 +184,7 @@ const stillNeeded = (list: string[]) =>
     /* Proposal A (owner, 10 Dec 2026): the head card with the members' photos, then the members and needs beside the actions. */
     .hcard { display: grid; grid-template-columns: fit-content(calc(var(--ctl-xl) * 10)) minmax(calc(var(--ctl-xl) * 4), 1fr) auto; gap: var(--s-4); align-items: center; }
     /* The counts fill the space between the head and the photos, each with a short breakdown beside its figure (owner, 11 Dec 2026). */
-    .counts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); container-type: inline-size; }
+    .counts { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-rows: 1fr; grid-template-columns: repeat(2, minmax(0, 1fr)); align-self: stretch; gap: var(--s-2); container-type: inline-size; }
     .counts li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-width: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); }
     .counts .kv { display: flex; flex-direction: column; min-width: 0; }
     .counts .ks { display: flex; flex-direction: column; text-align: right; white-space: nowrap; }
@@ -207,9 +221,23 @@ const stillNeeded = (list: string[]) =>
     .apnone { display: flex; flex: 1; align-items: center; justify-content: center; gap: var(--s-2); }
     .main { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); flex-basis: 100%; }
-    /* 31 Dec 2026: four buttons stand two and two; three and one left Add a member alone on its line. */
-    @media (min-width: 901px) { .hhead .acts:has(> :nth-child(4)) { max-width: 24rem; } }
+    /* 31 Dec 2026, and since 2 Jan 2027 up to six of them: the buttons stand in even rows, so none is left alone on its line.
+       With an odd number the last one takes the whole row. */
+    .hhead .acts:has(> :nth-child(4)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
+    .hhead .acts:has(> :nth-child(4)) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .hhead .acts .btn { justify-content: center; padding-block: var(--s-1); text-align: center; line-height: 1.3; }
+    @media (min-width: 901px) { .hhead .acts:has(> :nth-child(4)) { max-width: 30rem; } }
+    @media (min-width: 701px) and (max-width: 900px) {
+      .hhead .acts:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .hhead .acts:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .hhead .acts:has(> :nth-child(5)) > :last-child:nth-child(odd) { grid-column: span 2; }
+    }
+    @media (max-width: 700px) {
+      .hhead .acts:has(> :nth-child(2)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .hhead .acts:has(> :nth-child(2)) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+    }
     .hhead .wide { flex-basis: 100%; margin: 0; }
+    .hnotes { display: flex; flex-direction: column; gap: var(--s-2); grid-column: 1 / -1; order: 2; } .hnotes p { margin: 0; } .hnotes:not(:has(> *)) { display: none; }
     .members { display: flex; flex-direction: column; gap: var(--s-2); }
     .mtools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .mfind { height: var(--ctl-sm); padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); font: inherit; font-size: var(--fs-xs); }
@@ -226,7 +254,7 @@ const stillNeeded = (list: string[]) =>
     .mfoot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); font-size: var(--fs-xs); }
     @media (max-width: 1100px) { .top { grid-template-columns: minmax(0, 1fr); } }
     /* 29 Dec 2026: up to three pictures stay beside the counts; more take a line of their own and share its whole width. */
-    @media (max-width: 1280px) { .hcard:not(.fewpics) { grid-template-columns: fit-content(calc(var(--ctl-xl) * 10)) minmax(calc(var(--ctl-xl) * 4), 1fr); } .hcard:not(.fewpics) .pbanner { grid-column: 1 / -1; max-width: none; } .hcard:not(.fewpics) .pt { flex: 1 0 var(--ptw); } }
+    @media (max-width: 1440px) { .hcard:not(.fewpics) { grid-template-columns: fit-content(calc(var(--ctl-xl) * 10)) minmax(calc(var(--ctl-xl) * 4), 1fr); } .hcard:not(.fewpics) .pbanner { grid-column: 1 / -1; max-width: none; } .hcard:not(.fewpics) .pt { flex: 1 0 var(--ptw); } }
     /* On a tablet three parts side by side are too narrow: the counts take a line of their own under the head and the pictures. */
     @media (min-width: 901px) and (max-width: 1100px) { .hcard.fewpics { grid-template-columns: minmax(0, 1fr) auto; } .hcard.fewpics > .counts { order: 1; grid-column: 1 / -1; } .hcard.fewpics > .counts:not(.three) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
     @media (max-width: 900px) { .hcard, .hcard:not(.fewpics) { grid-template-columns: minmax(0, 1fr); } .pbanner { max-width: none; } .hcard .pt { flex: 1 0 var(--ptw); } }
@@ -274,11 +302,11 @@ const stillNeeded = (list: string[]) =>
           @if (canEdit() && d.families.length) { <button type="button" class="btn small primary" [disabled]="busy()" (click)="addMember()">Add a member</button> }
           @if (canEdit()) { <button type="button" class="btn small" [disabled]="busy()" (click)="editHome()">Edit the household</button> }
           @if (d.head && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', d.head.account_id]">Open the head of household</a> }
-          <a class="link" [routerLink]="['/residents/household', d.id]">Open the full household page</a>
+          <span class="plinks"><a class="link" [routerLink]="['/residents/household', d.id]">Open the full household page</a>@if (canEdit() && d.families.length) { <a class="link" [routerLink]="['/residents/household', d.id]" [queryParams]="{ combine: 1 }">Combine with another household</a> }</span>
         </div>
         @if (!canEdit()) { <ng-container [ngTemplateOutlet]="readOnly" /> }
         @if (saved()) { <p class="did-note" role="status">{{ saved() }}</p> }
-        @if (failed()) { <p class="note" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert" data-reveal tabindex="-1">{{ failed() }}</p> }
+        @if (failed()) { <p class="note" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert" data-reveal tabindex="-1">{{ failed() }}@if (goneTo()) { <a class="link there" [routerLink]="['/residents/household', goneTo()]">Open that household</a> }</p> }
         @if (missingParts()) { <p class="note" role="status">{{ missingParts() }} <button type="button" class="btn small" (click)="readParts()">Try again</button></p> }
       </div>
       <div class="detail panel-body">
@@ -293,7 +321,7 @@ const stillNeeded = (list: string[]) =>
                 <tbody>@for (m of rows; track m.id) {
                   <tr><td data-label="Member" style="font-weight: 500"><span class="dot" [class.head]="m.relationship_to_head === 'Head'" aria-hidden="true">{{ initials(m.full_name) }}</span>{{ m.full_name }}@if (updated().has(m.id + ':new')) { <span class="pill tone-gold upd">Updated</span> }@if (m.deceased_on) { <span class="pill tone-slate upd">Deceased · {{ date(m.deceased_on) }}</span> } @else if (m.moved_out_on) { <span class="pill tone-slate upd">Moved out · {{ date(m.moved_out_on) }}{{ m.moved_to ? ' · to ' + m.moved_to : '' }}</span> }</td><td data-label="Relationship">{{ optionLabel(m.relationship_to_head) }}</td>@if (hasAges()) { <td data-label="Age">{{ ageOf(m) ?? 'Not recorded' }}</td> }<td data-label="Occupation">{{ m.occupation || 'Not recorded' }}</td>
                     <td class="act" data-label="">@if (m.linked_account_id && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', m.linked_account_id]">Open account</a> }
-                      @if (canEdit() && m.relationship_to_head !== 'Head' && m.version) { <button type="button" class="btn small" (click)="editMember(m)">Edit</button> <button type="button" class="btn small danger" (click)="removing.set(m)">Remove</button> }</td></tr>
+                      @if (canEdit() && m.relationship_to_head !== 'Head' && m.version) { <button type="button" class="btn small" (click)="editMember(m)">Edit</button> <button type="button" class="btn small danger" (click)="askRemove(m)">Remove</button> }</td></tr>
                 }</tbody>
               </table></div>
             } @else { <p class="muted">No members listed besides the head.</p> }
@@ -319,11 +347,10 @@ const stillNeeded = (list: string[]) =>
               @if (canHistory()) { <a class="btn small" routerLink="/access/audit-log/history" [queryParams]="{ entity: 'household', id: d.id }">History</a> }
               @if (canEdit()) { <button type="button" class="btn small" [disabled]="busy()" (click)="editHome()">Edit the household</button> }
               @if (canEdit() && d.families.length) { <button type="button" class="btn small primary" [disabled]="busy()" (click)="addMember()">Add a member</button> }
+              @if (canEdit() && d.families.length) { <button type="button" class="btn small" [disabled]="busy() || editing() === 'combine'" (click)="combine()">Combine with another household</button> }
+              <button type="button" class="btn small" [disabled]="headReading()" (click)="print()"><app-icon name="print" [size]="16" />Print this household</button>
             </div>
             @if (!canEdit()) { <div class="wide"><ng-container [ngTemplateOutlet]="readOnly" /></div> }
-            @if (saved()) { <p class="did-note wide" role="status">{{ saved() }}</p> }
-            @if (failed()) { <p class="note wide" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert" data-reveal tabindex="-1">{{ failed() }}</p> }
-            @if (missingParts()) { <p class="note wide" role="status">{{ missingParts() }} <button type="button" class="btn small" (click)="readParts()">Try again</button></p> }
           </app-family-head>
           <ul class="counts" [class.three]="counts().length === 3" aria-label="Counts">
             @for (t of counts(); track t.label) { <li [class.alert]="t.alert && t.n !== 0"><span class="kv"><b>{{ t.n + ' ' }}</b><span>{{ t.label }}</span></span>@if (t.side) {
@@ -334,7 +361,7 @@ const stillNeeded = (list: string[]) =>
           </ul>
           @let pics = portraits();
           @let addSlot = canEdit() && d.families.length > 0;
-          @let slide = pics.length + (addSlot ? 1 : 0) > 5;
+          @let slide = stripRuns() ?? pics.length + (addSlot ? 1 : 0) > 5;
           <section class="pbanner" aria-label="Members' photos">
             <div class="pb-h">
               <span class="muted">{{ pics.length }} {{ pics.length === 1 ? 'member' : 'members' }}{{ slide ? ' · scroll sideways' : '' }}</span>
@@ -360,8 +387,15 @@ const stillNeeded = (list: string[]) =>
               }
             </ul>
           </section>
+          <!-- 2 Jan 2027: what was saved, or went wrong, stands under the whole card; beside the figures it left half of the card blank. -->
+          <div class="hnotes">
+            @if (saved()) { <p class="did-note" role="status">{{ saved() }}</p> } @else { @for (line of combinedLines(); track $index) { <p class="muted">{{ line }}</p> } }
+            @if (failed()) { <p class="note" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert" data-reveal tabindex="-1">{{ failed() }}@if (goneTo()) { <a class="link there" [routerLink]="['/residents/household', goneTo()]">Open that household</a> }</p> }
+            @if (missingParts()) { <p class="note" role="status">{{ missingParts() }} <button type="button" class="btn small" (click)="readParts()">Try again</button></p> }
+          </div>
         </div>
         @if (editing() === 'home') { <ng-container [ngTemplateOutlet]="homeForm" /> }
+        @if (editing() === 'combine') { <app-household-combine [home]="d" (done)="combined($event)" (closed)="closeCombine($event)" /> }
         <div class="top">
           <div class="main">
             @let total = allRows().length;
@@ -387,9 +421,9 @@ const stillNeeded = (list: string[]) =>
                     <ul class="mlist" [attr.aria-label]="f.family_name + ' family'">
                       @for (m of rows; track m.id) {
                         <li class="mrow">
-                          <app-member-row [name]="m.full_name" [meta]="lineOf(m)" [note]="m.occupation ?? ''" [flags]="flagsOf(m)" [needCol]="needCol()" [needs]="first ? needsOf(m) : null" [accountId]="m.linked_account_id" [head]="m.relationship_to_head === 'Head'" [link]="m.linked_account_id && canRegistry() ? ['/residents/resident', m.linked_account_id] : null">
+                          <app-member-row [name]="m.full_name" [meta]="lineOf(m)" [note]="m.occupation ?? ''" [flags]="flagsOf(m)" [needCol]="needCol()" [needs]="first ? needsOf(m) : null" [usesApp]="m.uses_app" [accountId]="m.linked_account_id" [head]="m.relationship_to_head === 'Head'" [link]="m.linked_account_id && canRegistry() ? ['/residents/resident', m.linked_account_id] : null">
                             <span pills class="pl">@if (updated().has(m.id + ':new') || changedMember(m)) { <span class="pill tone-gold upd">Updated</span> }@if (m.deceased_on) { <span class="pill tone-slate upd">Deceased · {{ date(m.deceased_on) }}</span> } @else if (m.moved_out_on) { <span class="pill tone-slate upd">Moved out · {{ date(m.moved_out_on) }}{{ m.moved_to ? ' · to ' + m.moved_to : '' }}</span> }</span>
-                            @if (canEdit() && m.relationship_to_head !== 'Head' && m.version) { <button type="button" class="btn small" (click)="editMember(m)">Edit</button><button type="button" class="btn small danger" (click)="removing.set(m)">Remove</button> }
+                            @if (canEdit() && m.relationship_to_head !== 'Head' && m.version) { <button type="button" class="btn small" (click)="editMember(m)">Edit</button><button type="button" class="btn small danger" (click)="askRemove(m)">Remove</button> }
                           </app-member-row>
                         </li>
                       }
@@ -502,10 +536,10 @@ const stillNeeded = (list: string[]) =>
           <label class="field">Purok or sitio<input [value]="home()['sitio_purok']" (input)="setHome('sitio_purok', $any($event.target).value)" /></label>
           <label class="field wide">Address<input [value]="home()['complete_address']" (input)="setHome('complete_address', $any($event.target).value)" /></label>
           @for (o of optionFields; track o[0]) {
-            <label class="field">{{ o[1] }}<select (change)="setHome(o[0], $any($event.target).value)"><option value="">Not recorded</option>@for (x of options[o[0]]; track x) { <option [value]="x" [selected]="home()[o[0]] === x">{{ optionLabel(x) }}</option> }</select></label>
+            <label class="field">{{ o[1] }}<select (change)="setHome(o[0], $any($event.target).value)"><option value="">Not known</option>@for (x of options[o[0]]; track x) { <option [value]="x" [selected]="home()[o[0]] === x">{{ optionLabel(x) }}</option> }</select></label>
           }
           <label class="field">Rooms<input type="number" min="0" max="100" [value]="home()['number_of_rooms']" (input)="setHome('number_of_rooms', $any($event.target).value)" /></label>
-          <label class="field">Internet<select (change)="setHome('has_internet_access', $any($event.target).value)"><option value="">Not recorded</option><option value="yes" [selected]="home()['has_internet_access'] === 'yes'">Yes</option><option value="no" [selected]="home()['has_internet_access'] === 'no'">No</option></select></label>
+          <label class="field">Internet<select (change)="setHome('has_internet_access', $any($event.target).value)"><option value="">Not known</option><option value="yes" [selected]="home()['has_internet_access'] === 'yes'">Yes</option><option value="no" [selected]="home()['has_internet_access'] === 'no'">No</option></select></label>
           <label class="field">Monthly income<input [value]="home()['monthly_income']" (input)="setHome('monthly_income', $any($event.target).value)" placeholder="₱10,000 – ₱20,000" /></label>
         </div>
         <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !home()['family_name'].trim()">{{ busy() ? 'Saving…' : 'Save the household' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
@@ -517,7 +551,7 @@ const stillNeeded = (list: string[]) =>
       <form class="stack mform" style="gap: var(--s-2)" [attr.aria-label]="editing() === 'add' ? 'Add a member' : 'Edit ' + member()?.full_name" (submit)="saveMember($event)">
         <h3 id="mf-h">{{ editing() === 'add' ? 'Add a member' : 'Edit ' + member()?.full_name }}</h3>
         <!-- A tester's question (28 Dec 2026): two households of one import that belong together. -->
-        @if (editing() === 'add') { <p class="muted">Joining two households into one? Link the head of the other one here, by resident number. If others are listed there, remove them there and add them here first.</p> }
+        @if (editing() === 'add') { <p class="muted">Two households that belong together? Use Combine with another household instead.</p> }
         <div class="grid">
           @if (editing() === 'add') {
             <label class="field">Resident number to link (Optional)<input [value]="mf().link" (input)="setM('link', $any($event.target).value)" placeholder="MM-RES-2024-9102" /></label>
@@ -531,9 +565,9 @@ const stillNeeded = (list: string[]) =>
             }
           }
           <label class="field">Relationship to the head<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" (change)="setM('relationship_to_head', $any($event.target).value)"><option value="">Choose one</option>@for (x of relationships; track x) { <option [value]="x" [selected]="mf().relationship_to_head === x">{{ optionLabel(x) }}</option> }</select></label>
-          <label class="field">Sex<select (change)="setM('sex', $any($event.target).value)"><option value="">{{ editing() === 'add' ? 'Choose' : 'Not recorded' }}</option>@for (x of sexes; track x) { <option [value]="x" [selected]="mf().sex === x">{{ x }}</option> }</select></label>
+          <label class="field">Sex<select (change)="setM('sex', $any($event.target).value)">@if (!member()?.sex) { <option value="" [selected]="!mf().sex">Choose</option> }@for (x of sexes; track x) { <option [value]="x" [selected]="mf().sex === x">{{ optionLabel(x) }}</option> }</select></label>
           <label class="field">Date of birth<input type="date" [value]="mf().birthdate" (input)="setM('birthdate', $any($event.target).value)" /></label>
-          <label class="field">Civil status<select (change)="setM('civil_status', $any($event.target).value)"><option value="">{{ editing() === 'add' ? 'Choose' : 'Not recorded' }}</option>@for (x of civil; track x) { <option [value]="x" [selected]="mf().civil_status === x">{{ optionLabel(x) }}</option> }</select></label>
+          <label class="field">Civil status<select (change)="setM('civil_status', $any($event.target).value)">@if (!member()?.civil_status) { <option value="" [selected]="!mf().civil_status">Choose</option> }@for (x of civil; track x) { <option [value]="x" [selected]="mf().civil_status === x">{{ optionLabel(x) }}</option> }</select></label>
           <label class="field">Occupation<input [value]="mf().occupation" (input)="setM('occupation', $any($event.target).value)" /></label>
           @if (editing() === 'member') {
             @if (member()?.linked_account_id) {
@@ -551,8 +585,8 @@ const stillNeeded = (list: string[]) =>
         <fieldset class="stack" style="gap: var(--s-1); border: 0; padding: 0; margin: 0"><legend class="muted">Sectors</legend>
           <div class="wrap" style="gap: var(--s-1) var(--s-3)">@for (c of classes; track c) { <label class="tick"><input type="checkbox" [checked]="mf().classes.includes(c)" (change)="toggleClass(c)" /> {{ optionLabel(c) }}</label> }</div>
           <!-- Sakuna step 5 (Kim, 19 Nov 2026): a Farmer's RSBSA number and a Fisherfolk's FishR number, while that sector is ticked. -->
-          @if (shownNumbers().length) {
-            <div class="grid">@for (n of shownNumbers(); track n.key) { <label class="field">{{ n.label }} (Optional)<input [name]="'m-' + n.key" maxlength="40" autocomplete="off" [value]="mf()[n.key]" (input)="setM(n.key, $any($event.target).value)" /></label> }</div>
+          @if (shownNumbers().length || mf().classes.includes(fourPs)) {
+            <div class="grid">@if (mf().classes.includes(fourPs)) { <app-four-ps-since [value]="mf().four_ps_since" (change)="setM('four_ps_since', $event ?? '')" /> }@for (n of shownNumbers(); track n.key) { <label class="field">{{ n.label }} (Optional)<input [name]="'m-' + n.key" maxlength="40" autocomplete="off" [value]="mf()[n.key]" (input)="setM(n.key, $any($event.target).value)" /></label> }</div>
           }
         </fieldset>
         <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !memberReady()">{{ busy() ? 'Saving…' : editing() === 'add' ? 'Add the member' : 'Save the member' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
@@ -571,6 +605,7 @@ const stillNeeded = (list: string[]) =>
 })
 export class LiveHouseholdPage {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   /** Links to a resident's page only for someone who may open the registry (the server's rule for that page). */
@@ -624,13 +659,23 @@ export class LiveHouseholdPage {
     });
     // Leaving the page is like choosing another household: what a save answers after that is said in a toast.
     inject(DestroyRef).onDestroy(() => (this.shownId = ''));
+    // A lost answer comes by itself, not by a press, but from then on there is something to lose: leaving asks.
+    effect(() => {
+      if (this.card()?.unsure()) untracked(() => this.typed.touch());
+    });
   }
 
   protected readonly canEdit = computed(() => can(this.access.current(), 'residents', 'Households', 'Edit'));
-  protected readonly editing = signal<'' | 'home' | 'member' | 'add'>('');
+  protected readonly editing = signal<'' | 'home' | 'member' | 'add' | 'combine'>('');
+  /** The card "Combine two households into one", while it is open. */
+  private readonly card = viewChild(HouseholdCombine);
+  /** The list's link asks for that card (?combine=1). */
+  private openCombine = this.route.snapshot?.queryParamMap?.get('combine') === '1';
   protected readonly busy = signal(false);
   protected readonly saved = signal('');
   protected readonly failed = signal('');
+  /** The last failure was "already combined with another one": the household that has these people now, for a link beside it. */
+  protected readonly goneTo = signal('');
   /** The last failure was a version conflict: shown as a warning, with the values the other person changed tagged. */
   protected readonly conflict = signal(false);
   /** `info:<field>`, `<memberId>:<field>` or `<memberId>:new` for what changed in the reload after a conflict. */
@@ -650,6 +695,7 @@ export class LiveHouseholdPage {
   protected readonly relationships = RELATIONSHIPS;
   protected readonly optionLabel = optionLabel;
   protected readonly sexes = SEX;
+  protected readonly fourPs = FOUR_PS_SECTOR;
   protected readonly civil = CIVIL_STATUS;
   protected readonly classes = CLASSES;
 
@@ -657,13 +703,17 @@ export class LiveHouseholdPage {
   private openedAs = '';
   private formNow() {
     const mode = this.editing();
+    if (mode === 'combine') return this.card()?.work() ?? '';
     return mode ? JSON.stringify(mode === 'home' ? this.home() : this.mf()) : '';
   }
   /** Back, a link, another form or another household asks before a changed form goes. */
   readonly typed = typedWork({
     read: () => ({ form: this.formNow() === this.openedAs ? '' : this.formNow() }),
-    ask: 'This isn’t saved yet. Leave it and discard what you entered?',
-    saved: () => !this.editing() || this.busy(),
+    ask: () =>
+      this.card()?.unsure()
+        ? 'We don’t know if the households were combined. Leave anyway? Open the household again to check.'
+        : 'This isn’t saved yet. Leave it and discard what you entered?',
+    saved: () => !this.editing() || this.busy() || !!this.card()?.busy(),
   });
   /** Why the member's Save button is grey. */
   protected memberNeeds() {
@@ -731,6 +781,11 @@ export class LiveHouseholdPage {
     this.member.set(null);
     this.start('add');
   }
+  /** A removal ends what else is open on the page, such as the choices for combining: asked first, as for every other button. */
+  protected askRemove(m: HouseholdMember) {
+    if (!this.typed.leave()) return;
+    this.removing.set(m);
+  }
   protected editMember(m: HouseholdMember) {
     if (!this.typed.leave()) return;
     this.member.set(m);
@@ -739,6 +794,7 @@ export class LiveHouseholdPage {
       classes: [...(m.classes ?? [])],
       rsbsa_no: m.rsbsa_no ?? '',
       fishr_no: m.fishr_no ?? '',
+      four_ps_since: m.four_ps_since ?? '',
       full_name: m.full_name,
       relationship_to_head: m.relationship_to_head,
       sex: m.sex ?? '',
@@ -769,6 +825,8 @@ export class LiveHouseholdPage {
       const v = registryNo(f[n.key], f.classes.includes(n.sector));
       if (was ? v !== (was[n.key] ?? null) : v !== null) out[n.key] = v;
     }
+    const since = fourPsSince(f.four_ps_since, f.classes.includes(FOUR_PS_SECTOR));
+    if (was ? since !== (was.four_ps_since ?? null) : since !== null) out.four_ps_since = since;
     return out;
   }
   protected memberReady() {
@@ -821,7 +879,33 @@ export class LiveHouseholdPage {
     );
   }
 
-  private start(mode: 'home' | 'member' | 'add') {
+  /** "Combine with another household": its own card (household-combine.ts), on the full page only. */
+  protected combine() {
+    if (!this.typed.leave()) return;
+    this.start('combine');
+  }
+  /** Cancelled, or nothing more can be done there. `again`: the household may have changed, so it is read once more. */
+  protected closeCombine(again: boolean) {
+    if (!this.typed.leave()) return;
+    this.editing.set('');
+    this.failed.set('');
+    if (again) void this.load();
+  }
+  /** Combined. Everything is read again, and when the other household is the one that stays, the page moves over to it. */
+  protected combined(x: CombineDone) {
+    const moved = x.home.id !== this.h()?.id;
+    if (moved) this.switchTo(x.home.id);
+    this.editing.set('');
+    this.h.set(x.home);
+    this.saved.set(x.said);
+    this.toasts.success(x.said);
+    // The new address reads the household by itself.
+    if (moved) void this.router.navigate(['/residents/household', x.home.id], { replaceUrl: true });
+    else void this.load();
+    afterNextRender(() => document.getElementById('hh-h')?.scrollIntoView?.({ block: 'nearest' }), { injector: this.injector });
+  }
+
+  private start(mode: 'home' | 'member' | 'add' | 'combine') {
     this.saved.set('');
     this.failed.set('');
     this.conflict.set(false);
@@ -829,7 +913,10 @@ export class LiveHouseholdPage {
     this.editing.set(mode);
     this.openedAs = this.formNow();
     // The form opens where the person may not be looking (in the list's panel under the members): bring it into view.
-    afterNextRender(() => document.getElementById(mode === 'home' ? 'he-h' : 'mf-h')?.scrollIntoView?.({ block: 'nearest' }), {
+    if (mode === 'combine') return revealPart(this.host, this.injector, '#hcb-h');
+    // The form itself, not its title: on a phone the title alone came to the lower edge, and the first box stayed below it.
+    const heading = mode === 'home' ? 'he-h' : 'mf-h';
+    afterNextRender(() => document.getElementById(heading)?.closest('form')?.scrollIntoView?.({ block: 'nearest' }), {
       injector: this.injector,
     });
   }
@@ -853,6 +940,7 @@ export class LiveHouseholdPage {
       whose = (this.h()?.families[0]?.family_name || this.h()?.head?.name || 'This') + ' household';
     this.busy.set(true);
     this.failed.set('');
+    this.goneTo.set('');
     this.conflict.set(false);
     this.updated.set(new Set());
     this.saved.set('');
@@ -881,7 +969,12 @@ export class LiveHouseholdPage {
           (what === 'member' ? 'Someone else changed ' + name : 'Someone else changed this household') +
             ' while you had it open. It has been reloaded with their changes; check it and make your change again.',
         );
-      } else this.failed.set(householdError(e));
+      } else {
+        this.failed.set(householdError(e));
+        // "Open that household to make the change there.": the form stays open, so what was typed can be copied.
+        if (e instanceof ApiError && e.code === 'HOUSEHOLD_COMBINED')
+          this.goneTo.set((e.details as { household_id?: string } | null | undefined)?.household_id ?? '');
+      }
       // It is said at the top, and the form or the member's row is often far below it.
       revealAlert(this.host, this.injector);
     } finally {
@@ -893,6 +986,8 @@ export class LiveHouseholdPage {
   protected readonly headRecord = signal<ResidentDetail | null>(null);
   /** 30 Dec 2026: parts of the page that could not be read just now; without a word the head counted as "Not recorded". */
   private readonly headUnread = signal(false);
+  /** The head's own record is on its way: nothing is printed yet, or the paper would say "Not recorded" for them. */
+  protected readonly headReading = signal(false);
   private readonly supportUnread = signal(false);
   protected readonly missingParts = computed(() => {
     const head = this.headUnread(),
@@ -928,7 +1023,9 @@ export class LiveHouseholdPage {
         occupation: r?.occupation ?? null,
         educational_attainment: r?.education ?? null,
         classes: r?.classes ?? [],
+        four_ps_since: r?.fourPsSince ?? null,
         linked_account_id: head.account_id,
+        uses_app: head.uses_app,
         deceased_on: r?.deceasedOn ?? null,
         moved_out_on: r?.movedOutOn ?? null,
         moved_to: r?.movedTo ?? null,
@@ -970,8 +1067,9 @@ export class LiveHouseholdPage {
     // QA (10 Dec 2026): a head added by staff or imported from a file has a record but no sign-in, so is not "on the app".
     const headSource = this.headRecord()?.source;
     const headOff = headSource === 'Barangay Encoder' || headSource === 'Imported';
+    // The same fact as the mark in each row; an older server doesn't send it (2 Jan 2027).
     const linked = all.filter(
-      (m) => !!m.linked_account_id && !(headOff && m.relationship_to_head === 'Head' && m.id.startsWith('head-')),
+      (m) => m.uses_app ?? (!!m.linked_account_id && !(headOff && m.relationship_to_head === 'Head' && m.id.startsWith('head-'))),
     ).length;
     return {
       total: all.length,
@@ -996,10 +1094,50 @@ export class LiveHouseholdPage {
       .filter(Boolean)
       .join(' · ');
   });
-  /** "Head · 71 · Female": what is recorded of relationship, age and sex. */
+  /** "Head · 71 · Female · 4Ps member since March 2019": what is recorded of relationship, age, sex and 4Ps. */
   protected lineOf(m: HouseholdMember) {
-    const age = ageOf(m);
-    return [optionLabel(m.relationship_to_head), age === null ? '' : String(age), m.sex ?? ''].filter(Boolean).join(' · ');
+    const age = ageOf(m),
+      since = fourPsText(m.four_ps_since);
+    return [
+      optionLabel(m.relationship_to_head),
+      age === null ? '' : String(age),
+      optionLabel(m.sex),
+      since ? FOUR_PS_LABEL + ' ' + since : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+  /** "The Cruz household (Maria Cruz) was combined with this one on 2 Jan 2027.", under the household's name. */
+  protected readonly combinedLines = computed(() =>
+    (this.h()?.combined ?? []).map(
+      (c) =>
+        `The ${homeName(c.family_name, c.head_name)} household (${c.head_name}) was combined with this one${c.at ? ' on ' + fmtDate(c.at) : ''}.`,
+    ),
+  );
+  /** One clean sheet with the household, its home and everybody in it (testers, 2 Jan 2027). Built from what the page shows. */
+  protected print() {
+    const d = this.h();
+    if (!d) return;
+    const head = d.head,
+      address = d.address?.trim(),
+      listed = !!head && this.allRows().some((m) => m.id === 'head-' + head.account_id);
+    printSheet(
+      householdSheet({
+        name: d.families[0]?.family_name || d.head?.name || '',
+        lines: [
+          this.subline(),
+          address ? 'Address: ' + address : 'No address is recorded',
+          !listed || this.headRecord()
+            ? ''
+            : this.headUnread()
+              ? 'The age, sex, work and sectors of the head of household couldn’t be read when this was printed. Print it again later.'
+              : 'The age, sex, work and sectors of the head of household are not on this sheet: they stand in the Resident registry, which the person who printed it can’t open.',
+        ],
+        info: d.info,
+        families: d.families.concat(d.other_families).map((f) => ({ name: f.family_name, rows: this.rowsOf(f) })),
+        by: this.access.current().role,
+      }),
+    );
   }
   /** After a conflict reload: something of this member changed. */
   protected changedMember(m: HouseholdMember) {
@@ -1032,13 +1170,17 @@ export class LiveHouseholdPage {
     this.error.set('');
     this.missing.set('');
     try {
-      const d = await this.api.household(this.id());
+      const asked = this.id(),
+        d = await this.api.household(asked);
       if (mine !== this.loads) return;
+      // It became part of another household while the card was open: what was chosen there belongs to neither now.
+      if (this.editing() === 'combine' && this.h() && this.h()!.id !== d.id) this.editing.set('');
       this.headRecord.set(null);
       this.h.set(d);
       if (!this.panel()) {
         void this.loadApps();
         void this.loadSupport(d, mine);
+        this.arrived(d, asked);
       }
       void this.loadHead(d, mine);
     } catch (e) {
@@ -1048,8 +1190,31 @@ export class LiveHouseholdPage {
       else this.error.set(describeError(e));
     }
   }
+  /**
+   * An old link to a household that was combined into this one: the server answers with the household that stays, so the
+   * address is corrected (the line under the name says what happened). The list's link "Combine with another household"
+   * opens the card, once.
+   */
+  private arrived(d: HouseholdDetail, asked: string) {
+    const start = this.openCombine;
+    this.openCombine = false;
+    if (asked !== d.id && d.combined?.some((c) => c.household_id === asked || c.head_account_id === asked)) {
+      this.shownId = d.id;
+      void this.router.navigate(['/residents/household', d.id], { replaceUrl: true });
+    } else if (start) {
+      // Without it in the address, a page that is loaded again after the save doesn't start over.
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { combine: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+      if (this.canEdit() && d.families.length) this.start('combine');
+    }
+  }
   /** The head's own record, when the person may open residents. A refusal is not a failed read: they may not see it. */
   private async loadHead(d: HouseholdDetail, mine: number) {
+    this.headReading.set(!!d.head && this.canRegistry());
     if (!d.head || !this.canRegistry()) return this.headUnread.set(false);
     try {
       const r = await this.api.resident(d.head.account_id);
@@ -1058,6 +1223,8 @@ export class LiveHouseholdPage {
       this.headUnread.set(false);
     } catch (e) {
       if (mine === this.loads) this.headUnread.set(!refused(e));
+    } finally {
+      if (mine === this.loads) this.headReading.set(false);
     }
   }
   /** The first family's vulnerability record, when the person may read it; without it the cards have no need row. */
@@ -1231,6 +1398,17 @@ export class LiveHouseholdPage {
     const age = ageOf(m);
     return [optionLabel(m.relationship_to_head), age === null ? '' : String(age)].filter(Boolean).join(' · ');
   }
+  private readonly strip = viewChild<ElementRef<HTMLElement>>('strip');
+  /** Whether the photos really run past their row; null where that can't be measured (then their number decides). */
+  protected readonly stripRuns = signal<boolean | null>(null);
+  private readonly watchStrip = effect((onCleanup) => {
+    const el = this.strip()?.nativeElement;
+    this.portraits();
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const seen = new ResizeObserver(() => this.stripRuns.set(el.scrollWidth > el.clientWidth + 1));
+    seen.observe(el);
+    onCleanup(() => seen.disconnect());
+  });
   protected slideStrip(el: HTMLElement, dir: number) {
     el.scrollBy?.({ left: dir * el.clientWidth * 0.8, behavior: 'smooth' });
   }
@@ -1250,7 +1428,7 @@ export class LiveHouseholdPage {
     const q = this.mfind();
     const show = this.mshow();
     return this.rowsOf(f).filter((m) => {
-      if (!textHas(m.full_name, q)) return false;
+      if (!nameHas(m.full_name, q)) return false;
       const age = ageOf(m);
       if (show === 'need') return first && !!this.needsOf(m)?.some((n) => n.status === 'required');
       if (show === 'senior') return age !== null && age >= 60;
@@ -1279,7 +1457,7 @@ export class LiveHouseholdPage {
   /** "Follow up" with several applications: the timeline card lists them all. */
   protected showApplications() {
     this.listing.set(true);
-    afterNextRender(() => document.getElementById('tl-h')?.scrollIntoView?.({ block: 'start' }), { injector: this.injector });
+    afterNextRender(() => document.getElementById('apl-h')?.scrollIntoView?.({ block: 'start' }), { injector: this.injector });
   }
   /** Initials from the name's words, so "Sample Member 41-1" reads SM. */
   protected avatar = avatar;
@@ -1325,7 +1503,7 @@ function changedKeys(before: HouseholdDetail | null, after: HouseholdDetail | nu
       out.add(m.id + ':new');
       continue;
     }
-    for (const k of ['relationship_to_head', 'birthdate', 'occupation', 'full_name', 'sex', 'civil_status'] as const)
+    for (const k of ['relationship_to_head', 'birthdate', 'occupation', 'full_name', 'sex', 'civil_status', 'four_ps_since'] as const)
       if ((o[k] ?? null) !== (m[k] ?? null)) out.add(m.id + ':' + k);
   }
   return out;
@@ -1346,6 +1524,8 @@ interface MemberForm {
   classes: string[];
   rsbsa_no: string;
   fishr_no: string;
+  /** "2019", "2019-03" or '', kept while 4Ps beneficiary is ticked. */
+  four_ps_since: string;
 }
 const blankMember = (): MemberForm => ({
   full_name: '',
@@ -1360,6 +1540,7 @@ const blankMember = (): MemberForm => ({
   classes: [],
   rsbsa_no: '',
   fishr_no: '',
+  four_ps_since: '',
 });
 
 const HOUSEHOLD_COPY: Record<string, string> = {
@@ -1367,8 +1548,7 @@ const HOUSEHOLD_COPY: Record<string, string> = {
   MEMBER_LIMIT: 'A family can list up to 30 members.',
   HEAD_CANNOT_BE_MEMBER: 'The head of the household is not listed as a member of it.',
   ALREADY_LINKED: 'That resident is already a member of a household. Remove them there first.',
-  HEADS_HOUSEHOLD:
-    'That resident heads a household with other members. Open that household, remove its members there and add them here first. Then link the head.',
+  HEADS_HOUSEHOLD: 'This person is the head of a household with other people. Open that household and use Combine with another household.',
   NOT_FOUND: 'That resident or member was not found. Check the resident number.',
 };
 /** What a person reads for a failed household write. */
@@ -1378,4 +1558,4 @@ function householdError(e: unknown): string {
   return describeError(e, MEMBER_LABELS);
 }
 /** A refused registry number is named by its label. */
-const MEMBER_LABELS: FieldLabels = { '/rsbsa_no': 'RSBSA number', '/fishr_no': 'FishR number' };
+const MEMBER_LABELS: FieldLabels = { '/rsbsa_no': 'RSBSA number', '/fishr_no': 'FishR number', '/four_ps_since': FOUR_PS_LABEL };

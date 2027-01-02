@@ -60,6 +60,25 @@ describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
     expect(registry.addResident).not.toHaveBeenCalled();
   });
 
+  it('Sex has a third choice, shown in full, and stays required (2 Jan 2027)', async () => {
+    const { f, page, registry, residents, el } = open();
+    page.addOther();
+    f.detectChanges();
+    // The head's box and the one of the other person: a bound name is no attribute on the page, so they are found by their label.
+    const boxes = [...el.querySelectorAll('label')].filter((l) => l.textContent!.startsWith('Sex')).map((l) => l.querySelector('select')!);
+    expect(boxes).toHaveLength(2);
+    for (const box of boxes) {
+      expect([...box.options].map((o) => o.textContent)).toEqual(['Choose', 'Male', 'Female', 'Prefer not to say']);
+      expect([...box.options].at(-1)!.value).toBe('Prefer not');
+      expect(box.getAttribute('aria-required')).toBe('true');
+    }
+    page.setHead({ first: 'Juan', born: '1980-01-02', sex: 'Prefer not' });
+    page.setOther(0, { first: 'Ana', born: '2000-01-02', sex: 'Prefer not', relation: 'Child' });
+    await page.save();
+    expect(registry.addResident.mock.calls[0][0]).toMatchObject({ sex: 'Prefer not' });
+    expect(residents.addMember.mock.calls[0][1]).toMatchObject({ sex: 'Prefer not' });
+  });
+
   it('S6 (25 Dec 2026): opens on the head’s first name, and Escape closes it when nothing was typed', () => {
     const { page, el } = open();
     expect(document.activeElement).toBe(el.querySelector('fieldset label input'));

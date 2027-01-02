@@ -227,6 +227,38 @@ describe('Sakuna v2 §5 Evacuee family profiling', () => {
     );
   });
 
+  it('keeps those who prefer not to say with the ones not recorded yet, says how many of each, and adds nobody to female (2 Jan 2027)', async () => {
+    const open = async (not_classified: ProfilingSummary['distribution']['not_classified']) => {
+      TestBed.resetTestingModule();
+      const f = setup({
+        centres,
+        summary: vi.fn().mockResolvedValue(SUMMARY({ distribution: { ...SUMMARY().distribution, not_classified } })),
+      });
+      await until(
+        () => !!f.nativeElement.querySelector('input[type=radio]'),
+        () => f.detectChanges(),
+      );
+      (f.nativeElement.querySelector('input[type=radio]') as HTMLInputElement).dispatchEvent(new Event('change'));
+      await until(
+        () => !!f.componentInstance.summary(),
+        () => f.detectChanges(),
+      );
+      return words(f.nativeElement);
+    };
+    const t = await open({ unknown_birthdate: 1, unknown_sex: 3, prefer_not_to_say: 1 });
+    expect(t).toContain('Male 2 Female 2');
+    expect(t).toContain('4 Not in a group 1 with no date of birth, 3 with sex not stated');
+    // The line names its own figure: Missing details also counts who has no date of birth either, so its number for Sex can be higher.
+    expect(t).toContain('Of the 3 whose sex is not stated: 2 not recorded yet, 1 prefers not to say.');
+    // Only one of the two: the part with nobody in it is left out.
+    const only = (unknown_sex: number, prefer_not_to_say: number) => open({ unknown_birthdate: 0, unknown_sex, prefer_not_to_say });
+    expect(await only(1, 1)).toContain('The 1 whose sex is not stated: prefers not to say.');
+    expect(await only(2, 2)).toContain('The 2 whose sex is not stated: prefer not to say.');
+    expect(await only(2, 0)).toContain('The 2 whose sex is not stated: not recorded yet.');
+    // Everyone is male or female: nothing to explain.
+    expect(await open({ unknown_birthdate: 1, unknown_sex: 0 })).not.toContain('whose sex is not stated');
+  });
+
   it('a partial file needs an explicit yes, and is asked for with accept_partial', async () => {
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     const exp = vi.fn().mockResolvedValue({

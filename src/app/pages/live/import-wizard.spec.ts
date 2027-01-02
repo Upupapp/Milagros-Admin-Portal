@@ -211,6 +211,20 @@ describe('Import wizard (historical imports)', () => {
     vi.restoreAllMocks();
   });
 
+  // Testers, 2 Jan 2027: the template button was overlooked, and nobody knew how two households are put together later.
+  it('offers the template with a solid button, and says how a household is made when residents are imported', async () => {
+    const { f, el } = await setup(['residents']);
+    expect(button(el, 'Download the template')!.classList).toContain('primary');
+    expect(text(el)).toContain(
+      'People with the same household number go into one household. To combine two households later, open one of them and use Combine with another household.',
+    );
+    await pickFile(f, el);
+    expect(button(el, 'Download the template')!.classList).toContain('primary');
+    TestBed.resetTestingModule();
+    const other = await setup(['tulong_history']);
+    expect(text(other.el)).not.toContain('household number');
+  });
+
   it('reads the file, prefills the columns, maps values, checks, imports in batches, then shows the summary and undoes it', async () => {
     const { f, el, api } = await setup(['tulong_history']);
     expect(text(el)).toContain('Choose the file');

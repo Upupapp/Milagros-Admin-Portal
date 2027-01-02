@@ -105,6 +105,8 @@ export interface ResidentAnalytics extends AnalyticsHead {
     barangays?: number;
     hidden_barangays?: number;
     age_by_sex: SuppressedTable;
+    /** 2 Jan 2027: who the "Not stated" column is, in the server's words; null when there is nobody, absent on older replies. */
+    not_stated?: string | null;
   }>;
   not_available: NotAvailable[];
 }

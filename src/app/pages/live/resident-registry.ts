@@ -4,6 +4,7 @@ import { AccessService, can, canOpenSub, canOpenTab } from '../../core/access';
 import { readOverviewQuery } from '../../core/list-filters';
 import { keepSearch } from '../../core/list-search';
 import { describeError } from '../../core/api-client';
+import { optionLabel } from '../../core/display-text';
 import { canImportResidents } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
 import { RemoteList } from '../../core/remote-list';
@@ -90,7 +91,7 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
           </select></label>
         <label class="fl"><span>Sex</span>
           <select [value]="sex()" (change)="sex.set($any($event.target).value)">
-            <option value="">Any sex</option><option value="Male">Male</option><option value="Female">Female</option><option value="not_recorded">Sex not recorded</option>
+            <option value="">Any sex</option><option value="Male">Male</option><option value="Female">Female</option><option value="Prefer not">Prefer not to say</option><option value="not_recorded">Sex not recorded</option>
           </select></label>
         <label class="fl"><span>Age</span>
           <select [value]="age()" (change)="age.set($any($event.target).value)">
@@ -581,7 +582,7 @@ export class LiveResidentRegistry {
   protected peso = peso;
   protected tone = (s: string) => toneOf(s);
   protected sexAge(p: RegistryPerson) {
-    return (p.sex ?? 'Sex not recorded') + ' · ' + (p.age === null ? 'age not recorded' : p.age);
+    return (optionLabel(p.sex) || 'Sex not recorded') + ' · ' + (p.age === null ? 'age not recorded' : p.age);
   }
   protected lifeWords(p: RegistryPerson) {
     return LIFE[p.life] ?? p.life;

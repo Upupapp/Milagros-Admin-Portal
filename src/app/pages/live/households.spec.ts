@@ -113,6 +113,12 @@ describe('Households as a split page', () => {
     expect(actions).toEqual(['Add a member', 'Edit the household', 'Open the head of household']);
     expect(s.el.querySelector('.panel-head a.btn')!.getAttribute('href')).toBe('/residents/resident/acct-h2');
     expect(s.el.querySelector('.panel-head a.link')!.getAttribute('href')).toBe('/residents/household/h2');
+    // 2 Jan 2027: combining two households needs room for the names, so this link opens the full page with that card.
+    const links = Array.from(s.el.querySelectorAll('.panel-head a.link')).map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
+    expect(links).toEqual([
+      ['Open the full household page', '/residents/household/h2'],
+      ['Combine with another household', '/residents/household/h2?combine=1'],
+    ]);
     const member = s.el.querySelector('.panel tbody tr:last-child')!;
     expect(member.textContent).toContain('Sample Child Manalo');
     expect(Array.from(member.querySelectorAll('button')).map((b) => b.textContent!.trim())).toEqual(['Edit', 'Remove']);
@@ -140,6 +146,41 @@ describe('Households as a split page', () => {
     ask.mockReturnValue(true);
     s.cards()[1].click();
     await s.settle(() => s.panelText().includes('Manalo household'));
+    ask.mockRestore();
+  });
+
+  it('names the member whose name was typed, as the card shows only the head (2 Jan 2027)', async () => {
+    const s = setup(person(['View']));
+    s.api.households.mockResolvedValue({
+      items: [{ ...ROWS[0], found_member: 'Sample Member Villanueva' }, ROWS[1]],
+      total: 2,
+      next_cursor: null,
+    });
+    await s.settle(() => s.cards().length === 2 && s.cards()[0].textContent!.includes('lives here'));
+    expect(s.cards()[0].textContent).toContain('Sample Member Villanueva lives here');
+    expect(s.cards()[1].textContent).not.toContain('lives here');
+  });
+
+  it('Remove asks first when a form is half filled, and keeps what was typed on No (2 Jan 2027)', async () => {
+    const s = setup(person(['View', 'Edit']));
+    await s.settle(() => s.panelText().includes('Villanueva household') && !!s.el.querySelector('.panel-head button.primary:enabled'));
+    s.el.querySelector<HTMLButtonElement>('.panel-head button.primary')!.click();
+    s.fixture.detectChanges();
+    const name = s.el.querySelector<HTMLInputElement>('.panel form.mform input:not([placeholder])')!;
+    name.value = 'Sample New Member';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    s.fixture.detectChanges();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const remove = () =>
+      Array.from(s.el.querySelectorAll<HTMLButtonElement>('.panel button')).find((b) => b.textContent!.trim() === 'Remove')!;
+    remove().click();
+    s.fixture.detectChanges();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(s.el.querySelector<HTMLInputElement>('.panel form.mform input:not([placeholder])')!.value).toBe('Sample New Member');
+    expect(s.el.querySelector('[role="alertdialog"]')).toBeNull();
+    ask.mockReturnValue(true);
+    remove().click();
+    await s.settle(() => !!s.el.querySelector('[role="alertdialog"]'));
     ask.mockRestore();
   });
 
@@ -200,7 +241,8 @@ describe('Households as a split page', () => {
     const seen: string[] = [];
     const was = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = function (this: Element) {
-      seen.push(this.id);
+      // The whole form is brought into view, not only its title: on a phone the title alone came to the lower edge.
+      seen.push(this.querySelector('#mf-h') ? 'mf-h' : this.id);
     };
     try {
       const s = setup(person(['View', 'Edit']));
@@ -212,7 +254,20 @@ describe('Households as a split page', () => {
     }
   });
 
-  it('on a phone each member is a card: the shared card table, every value with its label, the buttons in the card (live check, 26 Dec 2026)', async () => {
+  it('a save refused because the household was combined meanwhile links to where these people are now (2 Jan 2027)', async () => {
+    const s = setup(person(['View', 'Edit']));
+    const message = 'The Villanueva household was already combined with the Reyes household. Open that household to make the change there.';
+    s.api.addMember.mockRejectedValueOnce(new ApiError(409, 'HOUSEHOLD_COMBINED', message, { household_id: 'h9', family_id: 'f9' }));
+    await s.settle(() => s.panelText().includes('Villanueva household') && !!s.el.querySelector('.panel-head button.primary:enabled'));
+    addMember(s);
+    await s.settle(() => s.panelText().includes(message));
+    const link = s.el.querySelector('.panel .note[role="alert"] a')!;
+    expect([link.textContent, link.getAttribute('href')]).toEqual(['Open that household', '/residents/household/h9']);
+    // The form stays, so what was typed can be copied.
+    expect(s.el.querySelector('.panel form.mform')).not.toBeNull();
+  });
+
+  it('on a phone each member is a card:the shared card table, every value with its label, the buttons in the card (live check, 26 Dec 2026)', async () => {
     const s = setup(person(['View', 'Edit'], ['households', 'resident-registry']));
     await s.settle(() => s.panelText().includes('Villanueva household'));
     const table = s.el.querySelector('.panel .mem table')!;
@@ -251,5 +306,7 @@ describe('Households as a split page', () => {
     expect(s.el.querySelector('.banner .btn')).toBeNull();
     // The full household page is under the same sub function, so its link stays.
     expect(s.el.querySelector('.panel-head a.link')!.getAttribute('href')).toBe('/residents/household/h1');
+    // Combining changes two households, so it needs Edit.
+    expect(s.el.querySelectorAll('.panel-head a.link')).toHaveLength(1);
   });
 });

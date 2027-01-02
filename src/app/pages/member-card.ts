@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, afterNextRender, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, afterNextRender, effect, inject, input, signal, untracked, computed } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MemberPhotos } from '../core/member-photos';
 import { Icon, initials } from '../core/ui';
@@ -196,7 +196,7 @@ export class MemberCard {
       @for (f of flags(); track f) { <span class="pill plain tone-brand-soft">{{ f }}</span> }
       @empty { <span class="none">No flags</span> }
     </span>
-    <span class="app" [class.on]="!!accountId()">{{ accountId() ? 'On app' : 'No app' }}</span>
+    <span class="app" [class.on]="onApp()">{{ onApp() ? 'On app' : 'No app' }}</span>
     <span class="foot"><ng-content /></span>
   `,
   styles: `
@@ -238,6 +238,9 @@ export class MemberRow {
   /** Null: this member is not in the family's vulnerability record. */
   readonly needs = input<NeedMark[] | null>(null);
   readonly accountId = input<string | null>(null);
+  /** Whether the person signs in to the app. Without an answer the account decides, as before 2 Jan 2027. */
+  readonly usesApp = input<boolean | undefined>(undefined);
+  protected readonly onApp = computed(() => this.usesApp() ?? !!this.accountId());
   readonly head = input(false);
   readonly link = input<unknown[] | null>(null);
   protected readonly icon = NEED_ICON;

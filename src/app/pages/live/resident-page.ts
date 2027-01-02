@@ -25,13 +25,18 @@ import {
   CIVIL_STATUS,
   CLASSES,
   EDUCATION,
+  FOUR_PS_LABEL,
+  FOUR_PS_SECTOR,
   QueueRow,
   REGISTRY_NUMBERS,
   Submission,
   ResidentDetail,
+  ResidentIdCard,
   ResidentPatch,
   ResidentsApi,
   SEX,
+  fourPsSince,
+  fourPsText,
   historyLabel,
   mobileSourceLabel,
   phMobile,
@@ -41,6 +46,7 @@ import {
   verificationLabel,
 } from '../../core/residents-api';
 import { Icon, initials } from '../../core/ui';
+import { FourPsSince } from '../../shared/four-ps-since';
 import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
 import { InfoTip } from '../info-tip';
@@ -53,15 +59,24 @@ import { BackLink } from '../back-link';
 import { WhoCanNote } from './who-can';
 
 type Mode = 'view' | 'correct' | 'mobile' | 'unmobile' | 'transfer' | 'revoke';
+/** The latest verification, with every attempt for History. */
+type Latest = { submission: QueueRow; attempts: Submission[] };
+/** The server's own "there is none" (404) or "not for this person" (403). Any other failure: nobody knows whether there is one. */
+const noneHere = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 403);
 /** FE-30: the mobile number form names its one field when the server refuses it. */
 const MOBILE_LABELS: FieldLabels = { '/mobile': 'Mobile number' };
 /** FE-31: Remove number names its reason field when the server refuses it. */
 const REMOVE_LABELS: FieldLabels = { '/reason': 'Reason for removing the number' };
 /** Correct details names a refused registry number by its label. */
-const CORRECT_LABELS: FieldLabels = { '/rsbsa_no': 'RSBSA number', '/fishr_no': 'FishR number' };
+const CORRECT_LABELS: FieldLabels = { '/rsbsa_no': 'RSBSA number', '/fishr_no': 'FishR number', '/four_ps_since': FOUR_PS_LABEL };
 /** How a sent key reads in "Saved. Changed: …"; the record keeps the registry numbers in camelCase. */
-const SAVED_WORDS: Record<string, string> = { classes: 'sectors', rsbsa_no: 'RSBSA number', fishr_no: 'FishR number' };
-const RECORD_KEY: Record<string, string> = { rsbsa_no: 'rsbsaNo', fishr_no: 'fishrNo' };
+const SAVED_WORDS: Record<string, string> = {
+  classes: 'sectors',
+  rsbsa_no: 'RSBSA number',
+  fishr_no: 'FishR number',
+  four_ps_since: FOUR_PS_LABEL,
+};
+const RECORD_KEY: Record<string, string> = { rsbsa_no: 'rsbsaNo', fishr_no: 'fishrNo', four_ps_since: 'fourPsSince' };
 /** The parts of the mobile app's Resident profile (its section titles) that the profile's percentage is made of. */
 const PROFILE_PARTS: Record<string, string> = {
   personal: 'Personal information',
@@ -82,13 +97,13 @@ const KINDS = {
   sectors: { label: 'Sectors', color: 'var(--gold-600)' },
   verification: { label: 'Verification', color: 'var(--processing)' },
 } as const;
-const SECTOR_FIELDS = ['classes', 'is_farmer', 'is_fisherfolk', 'rsbsa_no', 'fishr_no'];
+const SECTOR_FIELDS = ['classes', 'is_farmer', 'is_fisherfolk', 'rsbsa_no', 'fishr_no', 'four_ps_since'];
 function kindOf(h: Change): keyof typeof KINDS {
   if (h['kind'] === 'verification') return 'verification';
   const field = typeof h['field'] === 'string' ? (h['field'] as string) : '',
     what = (h.what ?? '').toLowerCase();
   if (field.startsWith('household.') || field.startsWith('family_member.') || what.startsWith('household')) return 'household';
-  if (SECTOR_FIELDS.includes(field) || /sector|rsbsa|fishr/.test(what)) return 'sectors';
+  if (SECTOR_FIELDS.includes(field) || /sector|rsbsa|fishr|4ps/.test(what)) return 'sectors';
   return 'personal';
 }
 
@@ -163,6 +178,7 @@ function verificationChanges(attempts: Submission[]): Change[] {
     RingGauge,
     Pager,
     WhoCanNote,
+    FourPsSince,
   ],
   template: `
     @if (missing()) {
@@ -205,6 +221,18 @@ function verificationChanges(attempts: Submission[]): Change[] {
             }
           </div>
           <span class="meta">{{ p.residentNo }} · Brgy. {{ p.barangay }} · joined {{ date(p.joined) }} · {{ sourceWords(p.source) }}</span>
+          <!-- Testers, 2 Jan 2027: the ID of this resident, for whoever may open Resident IDs in Digital ID. -->
+          @if (residentId(); as x) {
+            <div class="meta rid">
+              <span>Resident ID {{ x.number }}</span>
+              <span [class]="'pill tone-' + idTone()">{{ x.status }}</span>
+              <span>{{ idUntil(x) }}</span>
+              <a class="link" routerLink="/digital-id/resident-ids" [queryParams]="{ open: x.id }">Open the Resident ID</a>
+            </div>
+          }
+          @if (unread(); as what) {
+            <div class="meta rid" role="status"><span>The {{ what }} couldn’t be read.</span><button type="button" class="btn small" [disabled]="rereading()" (click)="readAgain()">{{ rereading() ? 'Reading…' : 'Try again' }}</button></div>
+          }
         </ng-template>
 
         <ng-template #acts>
@@ -250,21 +278,22 @@ function verificationChanges(attempts: Submission[]): Change[] {
             <form class="card stack" style="gap: var(--s-3)" (submit)="saveCorrect($event)" aria-labelledby="c-h">
               <h2 id="c-h">Correct details</h2>
               <p class="muted">The name is locked: a resident changes it with a new verification. To move barangay, use Move to another barangay.</p>
-              <div class="grid">
+              <div class="grid fill">
                 <label class="field">Date of birth<input type="date" name="birthdate" [value]="f().birthdate ?? ''" (input)="set('birthdate', $any($event.target).value || null)" /></label>
-                <label class="field">Sex<select name="sex" (change)="set('sex', $any($event.target).value || null)"><option value="">Not recorded</option>@for (o of sexes; track o) { <option [value]="o" [selected]="f().sex === o">{{ o }}</option> }</select></label>
-                <label class="field">Civil status<select name="civilStatus" (change)="set('civilStatus', $any($event.target).value || null)"><option value="">Not recorded</option>@for (o of civil; track o) { <option [value]="o" [selected]="f().civilStatus === o">{{ o }}</option> }</select></label>
+                <label class="field">Sex<select name="sex" (change)="set('sex', $any($event.target).value || null)">@if (!sexes.includes(p.sex ?? '')) { <option value="">Choose</option> } @for (o of sexes; track o) { <option [value]="o" [selected]="f().sex === o">{{ opt(o) }}</option> }</select></label>
+                <label class="field">Civil status<select name="civilStatus" (change)="set('civilStatus', $any($event.target).value || null)">@if (!p.civilStatus) { <option value="">Choose</option> } @else if (!civil.includes(p.civilStatus)) { <option [value]="p.civilStatus">{{ opt(p.civilStatus) }}</option> } @for (o of civil; track o) { <option [value]="o" [selected]="f().civilStatus === o">{{ o }}</option> }</select></label>
                 <label class="field">Email (contact)<input type="email" name="email" [value]="f().email ?? ''" (input)="set('email', $any($event.target).value || null)" /></label>
                 <label class="field">Occupation<input name="occupation" [value]="f().occupation ?? ''" (input)="set('occupation', $any($event.target).value || null)" /></label>
-                <label class="field">Education<select name="education" (change)="set('education', $any($event.target).value || null)"><option value="">Not recorded</option>@for (o of education; track o) { <option [value]="o" [selected]="f().education === o">{{ opt(o) }}</option> }</select></label>
+                <label class="field">Education<select name="education" (change)="set('education', $any($event.target).value || null)">@if (!p.education) { <option value="">Choose</option> } @else if (!education.includes(p.education)) { <option [value]="p.education">{{ opt(p.education) }}</option> } @for (o of education; track o) { <option [value]="o" [selected]="f().education === o">{{ opt(o) }}</option> }</select></label>
                 <label class="field">Sitio / Purok<input name="purok" [value]="f().purok ?? ''" (input)="set('purok', $any($event.target).value || null)" /></label>
+                <label class="field">Address<input name="address" [value]="f().address ?? ''" (input)="set('address', $any($event.target).value || null)" /></label>
               </div>
-              <label class="field">Address<input name="address" [value]="f().address ?? ''" (input)="set('address', $any($event.target).value || null)" /></label>
               <fieldset name="classes" class="stack" style="gap: var(--s-1); border: 0; padding: 0; margin: 0"><legend class="muted">Sectors</legend>
                 <div class="wrap" style="gap: var(--s-1) var(--s-3)">@for (c of classes; track c) { <label class="tick"><input type="checkbox" [checked]="(f().classes ?? []).includes(c)" (change)="toggleClass(c)" /> {{ opt(c) }}</label> }</div>
                 <!-- Sakuna step 5 (Kim, 19 Nov 2026): a Farmer's RSBSA number and a Fisherfolk's FishR number, while that sector is ticked. -->
-                @if (shownNumbers().length) {
-                  <div class="grid">@for (n of shownNumbers(); track n.key) { <label class="field">{{ n.label }} (Optional)<input [name]="n.key" maxlength="40" autocomplete="off" [value]="f()[n.key] ?? ''" (input)="set(n.key, $any($event.target).value)" /></label> }</div>
+                <!-- 2 Jan 2027: and since when a 4Ps beneficiary is a member, a year or a month of it. -->
+                @if (shownNumbers().length || fourPsOn()) {
+                  <div class="grid">@if (fourPsOn()) { <app-four-ps-since [value]="f().four_ps_since" (change)="set('four_ps_since', $event)" /> } @for (n of shownNumbers(); track n.key) { <label class="field">{{ n.label }} (Optional)<input [name]="n.key" maxlength="40" autocomplete="off" [value]="f()[n.key] ?? ''" (input)="set(n.key, $any($event.target).value)" /></label> }</div>
                 }
               </fieldset>
               @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
@@ -326,7 +355,7 @@ function verificationChanges(attempts: Submission[]): Change[] {
           @if (staffAdded()) {
             <dl class="card strip" aria-label="At a glance">
               <div><dt>Age</dt><dd [class.none]="p.age === null">{{ p.age ?? 'Not recorded' }}</dd></div>
-              <div><dt>Sex</dt><dd [class.none]="!p.sex">{{ p.sex || 'Not recorded' }}</dd></div>
+              <div><dt>Sex</dt><dd [class.none]="!p.sex">{{ opt(p.sex) || 'Not recorded' }}</dd></div>
               <div><dt>Civil status</dt><dd [class.none]="!p.civilStatus">{{ p.civilStatus || 'Not recorded' }}</dd></div>
               <div><dt>Work</dt><dd [class.none]="!p.occupation">{{ p.occupation || 'Not recorded' }}</dd></div>
               <div><dt>Profile complete</dt><dd class="pc">{{ p.completeness }}%<span class="track" aria-hidden="true"><span [style.width.%]="p.completeness"></span></span></dd></div>
@@ -415,10 +444,11 @@ function verificationChanges(attempts: Submission[]): Change[] {
                   <h2 id="ab-h">About</h2>
                   <dl class="facts three">
                     <div><dt>Date of birth</dt><dd>{{ date(p.birthdate) || 'Not recorded' }}@if (p.age !== null) { ({{ p.age }}) }</dd></div>
-                    <div><dt>Sex</dt><dd>{{ p.sex || 'Not recorded' }}</dd></div>
+                    <div><dt>Sex</dt><dd>{{ opt(p.sex) || 'Not recorded' }}</dd></div>
                     <div><dt>Civil status</dt><dd>{{ p.civilStatus || 'Not recorded' }}</dd></div>
                     <div><dt>Occupation</dt><dd>{{ p.occupation || 'Not recorded' }}</dd></div>
                     <div><dt>Education</dt><dd>{{ opt(p.education) || 'Not recorded' }}</dd></div>
+                    @if (since(p.fourPsSince); as m) { <div><dt>{{ sinceLabel }}</dt><dd>{{ m }}</dd></div> }
                     @if (p.rsbsaNo) { <div><dt>RSBSA number</dt><dd>{{ p.rsbsaNo }}</dd></div> }
                     @if (p.fishrNo) { <div><dt>FishR number</dt><dd>{{ p.fishrNo }}</dd></div> }
                     @if (p.emergency?.name) { <div><dt>Emergency contact</dt><dd>{{ p.emergency!.name }} ({{ opt(p.emergency!.relationship) }}) {{ p.emergency!.phone }}</dd></div> }
@@ -464,7 +494,10 @@ function verificationChanges(attempts: Submission[]): Change[] {
     .tabrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); } .detail .tabrow .tabs { align-self: center; }
     .who { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); }
     .nm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-    .meta { font-size: var(--fs-sm); color: var(--muted); }
+    .meta { font-size: var(--fs-sm); color: var(--muted); text-wrap: pretty; }
+    /* Correct details: every line of boxes is full, whatever the width. */
+    .detail .grid.fill { display: flex; flex-wrap: wrap; } .detail .grid.fill > .field { flex: 1 1 13rem; min-width: 0; }
+    .rid { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin-top: var(--s-1); }
     .rhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); }
     .rav { width: calc(var(--ctl-xl) + var(--s-6)); height: calc(var(--ctl-xl) + var(--s-6)); font-size: var(--fs-xl); font-weight: 600; }
     .whead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
@@ -484,7 +517,7 @@ function verificationChanges(attempts: Submission[]): Change[] {
     .go::after { content: '\\203A'; margin-left: var(--s-1); }
     .go:hover { text-decoration: underline; }
     .none { color: var(--muted); }
-    .hist { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--s-2) var(--s-5); align-items: start; }
+    .hist { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: var(--s-2) var(--s-5); align-items: start; }
 
     /* Resident record B: overview cards. */
     .ov { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); align-items: stretch; }
@@ -571,6 +604,21 @@ export class LiveResidentPage {
   protected readonly verification = signal<QueueRow | null>(null);
   /** Every verification attempt of this resident, for History; empty for someone who cannot open the queue. */
   protected readonly attempts = signal<Submission[]>([]);
+  /** This resident's ID in Digital ID; null while it isn't known, when none was issued, or when this person may not open Resident IDs. */
+  protected readonly residentId = signal<ResidentIdCard | null>(null);
+  protected readonly idTone = computed(() => toneOf(this.residentId()?.status ?? ''));
+  /** A suspended card names no date: a scan refuses it, and "valid until 2029" beside it was taken for valid. */
+  protected idUntil(x: ResidentIdCard) {
+    if (x.status === 'Suspended') return 'not valid until it is reinstated';
+    return (x.status === 'Expired' ? 'expired on ' : 'valid until ') + fmtDate(x.valid_until);
+  }
+  /** Read beside the record and lost on the way: the page says so, or it reads as if there was none. */
+  private readonly unreadId = signal(false);
+  private readonly unreadVerification = signal(false);
+  protected readonly unread = computed(() =>
+    [this.unreadVerification() ? 'verification' : '', this.unreadId() ? 'Resident ID' : ''].filter(Boolean).join(' and the '),
+  );
+  protected readonly rereading = signal(false);
   protected readonly error = signal('');
   protected readonly missing = signal('');
   protected readonly mode = signal<Mode>('view');
@@ -600,6 +648,10 @@ export class LiveResidentPage {
   protected readonly classes = CLASSES;
   /** The registry number fields whose sector is ticked in Correct details. */
   protected readonly shownNumbers = computed(() => REGISTRY_NUMBERS.filter((n) => (this.f().classes ?? []).includes(n.sector)));
+  /** 4Ps is ticked in Correct details: since when the family is a member may be filled in. */
+  protected readonly fourPsOn = computed(() => (this.f().classes ?? []).includes(FOUR_PS_SECTOR));
+  protected readonly since = fourPsText;
+  protected readonly sinceLabel = FOUR_PS_LABEL;
   protected readonly barangays = BARANGAYS.map((b) => b.name);
 
   private readonly me = computed(() => this.access.current());
@@ -734,6 +786,7 @@ export class LiveResidentPage {
       tone,
     });
     const home = [row('Sectors', this.opts(p.classes), 'classes'), row('Housing ownership', p.household?.housingOwnership?.trim(), null)];
+    if (fourPsText(p.fourPsSince)) home.push(row(FOUR_PS_LABEL, fourPsText(p.fourPsSince), null));
     if (p.rsbsaNo) home.push(row('RSBSA number', p.rsbsaNo, null));
     if (p.fishrNo) home.push(row('FishR number', p.fishrNo, null));
     if (p.emergency?.name)
@@ -814,6 +867,9 @@ export class LiveResidentPage {
       this.r.set(null);
       this.verification.set(null);
       this.attempts.set([]);
+      this.residentId.set(null);
+      this.unreadId.set(false);
+      this.unreadVerification.set(false);
       // A refresh keeps the tab and the Requests count: the record stays on screen and its requests card is not read again.
       this.tab.set('overview');
       this.requestCount.set(null);
@@ -843,12 +899,13 @@ export class LiveResidentPage {
         const v = await this.latestVerification(r);
         if (!current()) return;
         this.r.set(r);
-        this.verification.set(v?.submission ?? null);
-        this.attempts.set(v?.attempts ?? []);
+        this.showVerification(v);
       } else {
         this.r.set(r);
         void this.findVerification(r, current);
       }
+      // After Move or Revoke too: revoking suspends the ID.
+      void this.findResidentId(r, current);
     } catch (e) {
       if (!current()) return;
       if (e instanceof ApiError && (e.status === 404 || e.status === 403))
@@ -866,20 +923,59 @@ export class LiveResidentPage {
     this.verification.set(null);
     this.attempts.set([]);
     const v = await this.latestVerification(r);
-    if (v && current() && this.r()?.id === r.id) {
-      this.verification.set(v.submission);
-      this.attempts.set(v.attempts);
+    if (current() && this.r()?.id === r.id) this.showVerification(v);
+  }
+  private showVerification(v: Latest | 'unread' | null) {
+    const got = v === 'unread' ? null : v;
+    this.verification.set(got?.submission ?? null);
+    this.attempts.set(got?.attempts ?? []);
+    this.unreadVerification.set(v === 'unread');
+  }
+  /** Try again: only what couldn't be read, and only while the same record is on screen. */
+  protected async readAgain() {
+    const r = this.r(),
+      read = this.readSequence,
+      current = () => !this.destroyed && read === this.readSequence;
+    if (!r || this.rereading()) return;
+    this.rereading.set(true);
+    try {
+      await Promise.all([
+        this.unreadVerification() ? this.findVerification(r, current) : null,
+        this.unreadId() ? this.findResidentId(r, current) : null,
+      ]);
+    } finally {
+      this.rereading.set(false);
     }
   }
-  /** The latest verification and every attempt of the resident (the verification's `history`). */
-  private async latestVerification(r: ResidentDetail): Promise<{ submission: QueueRow; attempts: Submission[] } | null> {
+  /**
+   * The resident's ID card, read only by somebody who may open it under Resident IDs, and only for a resident who can have
+   * one: it is issued with the verification, and a revoke suspends it. Only "there is none" leaves the line out. After a
+   * read that failed the card shown before isn't kept: a revoke may just have suspended it.
+   */
+  private async findResidentId(r: ResidentDetail, current: () => boolean) {
+    const has = r.status === 'Verified' || r.latest_verification_status === 'Revoked',
+      may = canOpenSub(this.me(), 'digital-id', 'resident-ids') && can(this.me(), 'digital-id', 'Milagros Resident ID', 'View');
+    let card: ResidentIdCard | null = null,
+      unread = false;
+    if (has && may)
+      try {
+        card = await this.api.residentId(r.residentNo);
+      } catch (e) {
+        unread = !noneHere(e);
+      }
+    if (!current() || this.r()?.id !== r.id) return;
+    this.residentId.set(card?.account_id === r.id ? card : null);
+    this.unreadId.set(unread);
+  }
+  /** The latest verification and every attempt of the resident (its `history`); null when there is none this person may open. */
+  private async latestVerification(r: ResidentDetail): Promise<Latest | 'unread' | null> {
     if (!r.latest_verification_id || !canOpenSub(this.me(), 'residents', 'verification-queue')) return null;
     try {
       const d = await this.api.verification(r.latest_verification_id);
       return { submission: d.submission, attempts: Array.isArray(d.history) ? d.history : [] };
-    } catch {
-      // The link is a convenience; the queue page still lists it.
-      return null;
+    } catch (e) {
+      // Without it the link to it and its steps in History are missing: the page says so and offers to read it again.
+      return noneHere(e) ? null : 'unread';
     }
   }
 
@@ -908,6 +1004,7 @@ export class LiveResidentPage {
       classes: [...p.classes],
       rsbsa_no: p.rsbsaNo ?? null,
       fishr_no: p.fishrNo ?? null,
+      four_ps_since: p.fourPsSince ?? null,
     });
     this.mode.set(mode);
     this.openedAs = this.formNow();
@@ -947,6 +1044,7 @@ export class LiveResidentPage {
     const out: Form = {};
     const form = { ...this.f() };
     for (const n of REGISTRY_NUMBERS) form[n.key] = registryNo(form[n.key], (form.classes ?? []).includes(n.sector));
+    form.four_ps_since = fourPsSince(form.four_ps_since, (form.classes ?? []).includes(FOUR_PS_SECTOR));
     for (const [k, v] of Object.entries(form) as [keyof Form, unknown][]) {
       const before = (p as unknown as Record<string, unknown>)[RECORD_KEY[k] ?? k];
       if (JSON.stringify(before ?? null) !== JSON.stringify(v ?? null)) (out as Record<string, unknown>)[k] = v;

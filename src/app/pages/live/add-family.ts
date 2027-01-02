@@ -5,6 +5,7 @@ import { ApiError, describeError } from '../../core/api-client';
 import { noAnswer } from '../../core/lost-answer';
 import { BARANGAYS, barangayShort } from '../../core/barangays';
 import { Clock } from '../../core/clock';
+import { optionLabel } from '../../core/display-text';
 import { RegistryApi } from '../../core/registry-api';
 import { RELATIONSHIPS, ResidentsApi, SEX, ageFrom } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
@@ -80,7 +81,7 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
           <label class="field">First name<span class="req-mark" aria-hidden="true">*</span><input name="af-first" data-dialog-start aria-required="true" maxlength="80" autocomplete="off" [ngModel]="head().first" (ngModelChange)="setHead({ first: $event })" /></label>
           <label class="field">Last name<span class="req-mark" aria-hidden="true">*</span><input name="af-last" aria-required="true" maxlength="80" autocomplete="off" [ngModel]="head().last" (ngModelChange)="setHead({ last: $event })" /></label>
           <label class="field">Date of birth@if (!head().unknownBorn) {<span class="req-mark" aria-hidden="true">*</span>}<input name="af-born" type="date" [attr.aria-required]="head().unknownBorn ? null : true" [max]="today()" [disabled]="!!head().unknownBorn" [ngModel]="head().born" (ngModelChange)="setHead({ born: $event })" /></label>
-          <label class="field">Sex<span class="req-mark" aria-hidden="true">*</span><select name="af-sex" aria-required="true" [ngModel]="head().sex" (ngModelChange)="setHead({ sex: $event })"><option value="">Choose</option>@for (x of sexes; track x) { <option [value]="x">{{ x }}</option> }</select></label>
+          <label class="field">Sex<span class="req-mark" aria-hidden="true">*</span><select name="af-sex" aria-required="true" [ngModel]="head().sex" (ngModelChange)="setHead({ sex: $event })"><option value="">Choose</option>@for (x of sexes; track x) { <option [value]="x">{{ optionLabel(x) }}</option> }</select></label>
           <label class="nk"><input type="checkbox" name="af-nk" [ngModel]="!!head().unknownBorn" (ngModelChange)="setHead({ unknownBorn: $event, born: '' })" />Date of birth not known</label>
         </div>
         <!-- DR-40 (24 Dec 2026): the purok they came from, kept on their household as Add resident keeps it; DROMIC asks
@@ -100,7 +101,7 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
             <label class="field">First name<span class="req-mark" aria-hidden="true">*</span><input [name]="'af-o-first-' + i" aria-required="true" maxlength="80" autocomplete="off" [disabled]="i < added()" [ngModel]="o.first" (ngModelChange)="setOther(i, { first: $event })" /></label>
             <label class="field">Last name<span class="req-mark" aria-hidden="true">*</span><input [name]="'af-o-last-' + i" aria-required="true" maxlength="80" autocomplete="off" [disabled]="i < added()" [ngModel]="o.last" (ngModelChange)="setOther(i, { last: $event })" /></label>
             <label class="field">Date of birth@if (!o.unknownBorn) {<span class="req-mark" aria-hidden="true">*</span>}<input [name]="'af-o-born-' + i" type="date" [attr.aria-required]="o.unknownBorn ? null : true" [max]="today()" [disabled]="i < added() || !!o.unknownBorn" [ngModel]="o.born" (ngModelChange)="setOther(i, { born: $event })" /></label>
-            <label class="field">Sex<span class="req-mark" aria-hidden="true">*</span><select [name]="'af-o-sex-' + i" aria-required="true" [disabled]="i < added()" [ngModel]="o.sex" (ngModelChange)="setOther(i, { sex: $event })"><option value="">Choose</option>@for (x of sexes; track x) { <option [value]="x">{{ x }}</option> }</select></label>
+            <label class="field">Sex<span class="req-mark" aria-hidden="true">*</span><select [name]="'af-o-sex-' + i" aria-required="true" [disabled]="i < added()" [ngModel]="o.sex" (ngModelChange)="setOther(i, { sex: $event })"><option value="">Choose</option>@for (x of sexes; track x) { <option [value]="x">{{ optionLabel(x) }}</option> }</select></label>
             <label class="field">To the head<span class="req-mark" aria-hidden="true">*</span><select [name]="'af-o-rel-' + i" aria-required="true" [disabled]="i < added()" [ngModel]="o.relation" (ngModelChange)="setOther(i, { relation: $event })"><option value="">Choose</option>@for (r of relations; track r) { <option>{{ r }}</option> }</select></label>
             <button type="button" class="x" [disabled]="i < added()" [attr.aria-label]="'Remove person ' + (i + 1)" (click)="remove(i)"><app-icon name="x" [size]="16" /></button>
             <label class="nk"><input type="checkbox" [name]="'af-o-nk-' + i" [disabled]="i < added()" [ngModel]="!!o.unknownBorn" (ngModelChange)="setOther(i, { unknownBorn: $event, born: '' })" />Date of birth not known</label>
@@ -118,7 +119,7 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
   `,
   styles: `
     .scrim { position: fixed; inset: 0; z-index: 40; background: var(--brand-veil); }
-    .dlg { position: fixed; z-index: 41; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(48rem, calc(100vw - var(--s-6))); max-height: calc(100vh - var(--s-7)); overflow: auto; display: flex; flex-direction: column; gap: var(--s-5); padding: var(--s-6); border-radius: var(--r-xl); background: var(--white); box-shadow: var(--shadow); }
+    .dlg { position: fixed; z-index: 41; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(54rem, calc(100vw - var(--s-6))); max-height: calc(100vh - var(--s-7)); overflow: auto; display: flex; flex-direction: column; gap: var(--s-5); padding: var(--s-6); border-radius: var(--r-xl); background: var(--white); box-shadow: var(--shadow); }
     .top { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s-3); }
     h2 { margin: 0; font-size: var(--fs-xl); font-weight: 600; color: var(--ink); }
     .fine { margin: var(--s-1) 0 0; font-size: var(--fs-sm); color: var(--muted); }
@@ -133,8 +134,9 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
     .field input:disabled { background: var(--slate-50); color: var(--muted); }
     .g2 { display: grid; gap: var(--s-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .g2p { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .g3 { display: grid; gap: var(--s-3); grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(9rem, 11rem) minmax(6.5rem, 8rem); }
-    .g4 { display: grid; gap: var(--s-2); align-items: end; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(8.5rem, 10rem) minmax(6.5rem, 7.5rem) minmax(7rem, 9rem) auto; }
+    .g3 { display: grid; gap: var(--s-3); grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(9rem, 11rem) minmax(9.5rem, 10rem); }
+    /* The sex column holds "Prefer not to say" (2 Jan 2027). */
+    .g4 { display: grid; gap: var(--s-2); align-items: end; grid-template-columns: repeat(2, minmax(0, 1fr)) 9rem 9.5rem 8rem auto; }
     .nk { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); cursor: pointer; }
     .nk input { margin: 0; width: 1rem; height: 1rem; accent-color: var(--brand); }
     @media (pointer: coarse) { .nk { min-height: var(--ctl-sm); } }
@@ -143,6 +145,7 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
     .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--s-2); }
     .foot .fine { margin: 0; }
     .grow { flex: 1 1 12rem; }
+    @media (max-width: 920px) { .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 700px) { .g2, .g3, .g4 { grid-template-columns: minmax(0, 1fr); } }
   `,
 })
@@ -162,6 +165,8 @@ export class AddFamily {
   protected readonly today = this.clock.today;
   protected readonly relations = RELATIONSHIPS;
   protected readonly sexes = SEX;
+  /** "Prefer not" is shown as "Prefer not to say". */
+  protected readonly optionLabel = optionLabel;
   protected readonly short = barangayShort;
   protected readonly barangays = (() => {
     const scope = this.access.current().scope,

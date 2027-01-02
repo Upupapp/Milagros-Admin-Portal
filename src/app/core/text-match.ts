@@ -2,7 +2,8 @@
  * Word search shared by the Sakuna staff guide and Help & FAQ (owner, 18 Dec 2026): a word typed matches the start of a
  * word in the text, so "id" finds "ID" but not "provide"; with several words, every one must be there.
  *
- * A list's own search box uses `textHas` instead: any part of a name or a reference number matches.
+ * A list's own search box uses `textHas` instead: any part of a title, a code or an address matches, typed as it stands
+ * there. A person is looked for with `nameHas`: every word typed, in any order.
  */
 
 /** Lower-case words of a text, accents dropped, for search. */
@@ -28,6 +29,18 @@ export const textHas = (text: string | null | undefined, query: string) => {
 
 /** The words typed in a search box. */
 export const queryWords = (query: string) => searchWords(query).split(' ').filter(Boolean);
+
+/**
+ * Whether a search box finds a person (2 Jan 2027, the same rule as the server's): every word typed is in the name, in any
+ * order, so "Keith Rosero", "Rosero Keith" and "Rosero, Keith" all find Keith Santiago Rosero. Give it the name alone,
+ * never text with a code or an address in it: one short word would be found in there by chance.
+ */
+export const nameHas = (name: string | null | undefined, query: string) => {
+  if (textHas(name, query)) return true;
+  const words = queryWords(query),
+    hay = searchWords(name ?? '');
+  return words.length > 0 && words.every((w) => hay.includes(w));
+};
 
 /** Whether every word typed starts a word of the text. */
 export const holdsAll = (text: string, q: string[]) => {

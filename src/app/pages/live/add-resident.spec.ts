@@ -315,6 +315,74 @@ describe('Add resident (four-step stepper)', () => {
     expect(field(f, 'RSBSA no.')).toBeNull();
   });
 
+  it('offers Male, Female and Prefer not to say, and sends the third one as the app stores it (2 Jan 2027)', async () => {
+    const addResident = vi.fn().mockResolvedValue({ id: 'acc-new', resident_no: 'MM-RES-2026-0103' });
+    const f = setup(editor, { addResident });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    expect(Array.from(field(f, 'Sex')!.querySelectorAll('option')).map((o) => o.textContent!.trim())).toEqual([
+      'Choose',
+      'Male',
+      'Female',
+      'Prefer not to say',
+    ]);
+    await fillStepOne(f);
+    press(f, 'Back');
+    type(f, 'Sex', 'Prefer not');
+    press(f, 'Next: Address and contact');
+    await onStep(f, 'Address and contact');
+    expect(text(f)).toMatch(/\d+ years old · Prefer not to say · Single/);
+    type(f, 'Barangay', 'Tawad');
+    press(f, 'Next: Sectors and work');
+    await onStep(f, 'Sectors and work');
+    press(f, 'Next: Check and add');
+    await onStep(f, 'Check and add');
+    expect(el(f).querySelector('.rv')!.textContent).toContain('Prefer not to say');
+    press(f, 'Add to the registry');
+    await until(() => addResident.mock.calls.length > 0);
+    expect(addResident.mock.calls[0][0].sex).toBe('Prefer not');
+  });
+
+  it('asks since when only with 4Ps ticked: the month waits for a year, and nothing is sent after the tick is taken away', async () => {
+    const addResident = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ id: 'acc-new', resident_no: '' });
+    const f = setup(editor, { addResident });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await fillStepOne(f);
+    type(f, 'Barangay', 'Tawad');
+    press(f, 'Next: Sectors and work');
+    await onStep(f, 'Sectors and work');
+    expect(field(f, '4Ps member since')).toBeNull();
+    tile(f, '4Ps beneficiary').querySelector('input')!.click();
+    f.detectChanges();
+    expect(field(f, 'Month (Optional)')!.disabled).toBe(true);
+    type(f, '4Ps member since', '2019');
+    expect(field(f, 'Month (Optional)')!.disabled).toBe(false);
+    type(f, 'Month (Optional)', '03');
+    press(f, 'Next: Check and add');
+    await onStep(f, 'Check and add');
+    const rows = () =>
+      Array.from(el(f).querySelectorAll('.rv dl > div')).map(
+        (d) => d.querySelector('dt')!.textContent!.trim() + ': ' + d.querySelector('dd')!.textContent!.trim(),
+      );
+    expect(rows()).toContain('4Ps member since: March 2019');
+    press(f, 'Add to the registry');
+    await until(
+      () => !!el(f).querySelector('[role=alert]'),
+      () => f.detectChanges(),
+    );
+    expect(addResident.mock.calls[0][0].four_ps_since).toBe('2019-03');
+
+    press(f, 'Back');
+    await onStep(f, 'Sectors and work');
+    tile(f, '4Ps beneficiary').querySelector('input')!.click();
+    f.detectChanges();
+    press(f, 'Next: Check and add');
+    await onStep(f, 'Check and add');
+    expect(rows().some((r) => r.startsWith('4Ps member since'))).toBe(false);
+    press(f, 'Add to the registry');
+    await until(() => addResident.mock.calls.length > 1);
+    expect('four_ps_since' in addResident.mock.calls[1][0]).toBe(false);
+  });
+
   it('warns of a possible match when leaving step 2, and lets the person go on', async () => {
     const people = vi
       .fn()

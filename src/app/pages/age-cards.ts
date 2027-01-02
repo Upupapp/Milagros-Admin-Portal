@@ -15,7 +15,7 @@ export interface AgeCard {
   /** The same for each sex; left out where the figures do not split by sex. */
   male?: string;
   female?: string;
-  /** More about the group, such as "2 no sex". */
+  /** More about the group, such as "2 not stated". */
   extra?: string[];
   /** People no group holds (no birth date): the yellow card, once there is anyone. */
   out?: boolean;
@@ -94,7 +94,8 @@ const exact = (v: string | undefined) => (v !== undefined && /^[\d,]+$/.test(v) 
     .g { grid-column: 1 / -1; margin-top: var(--s-1); font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
     .g small { display: block; font-size: var(--fs-xs); font-weight: 400; line-height: 1.5; color: var(--muted); }
     .mf { grid-column: 1 / -1; margin-top: var(--s-2); display: flex; flex-wrap: wrap; gap: var(--s-1); }
-    .mf > span { padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); color: var(--muted); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
+    /* Long words ("1 prefers not to say", 2 Jan 2027) take a second line: held on one, they ran over the figure beside them. */
+    .mf > span { padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
     .mf > .m { background: var(--brand-100); color: var(--brand-700); } .mf > .f { background: color-mix(in srgb, var(--purple) 16%, var(--white)); color: var(--purple-700); }
     .ages .none { border-style: dashed; border-color: var(--line); background: var(--white); } .none .n, .none .g { color: var(--muted); font-weight: 500; } .none .fig { opacity: 0.4; }
     .ages .out { border-color: var(--gold-300); background: var(--gold-50); } .out .n, .out .g, .out .g small, .out .fig { color: var(--gold-800); } .out .mf > span { background: var(--white); color: var(--gold-800); }
@@ -102,7 +103,7 @@ const exact = (v: string | undefined) => (v !== undefined && /^[\d,]+$/.test(v) 
     .ages.odd li:last-child { grid-column: 1 / -1; }
     @container (min-width: 42rem) {
       .ages { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); } .ages.odd li:last-child { grid-column: auto; }
-      .ages.row li { padding-inline: var(--s-2); } .ages.row .mf { flex-direction: column; align-items: flex-start; } .ages.row .mf > span { white-space: normal; }
+      .ages.row li { padding-inline: var(--s-2); } .ages.row .mf { flex-direction: column; align-items: flex-start; }
     }
     :host(.compact) .ages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     :host(.compact) .ages li { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: center; align-items: center; column-gap: var(--s-2); padding: var(--s-2) var(--s-3); }

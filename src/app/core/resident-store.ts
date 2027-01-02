@@ -63,6 +63,8 @@ export interface ResidentRecord {
   /** Sakuna step 5 (Kim, 19 Nov 2026): optional RSBSA (Farmer, DA) and FishR (Fisherfolk, BFAR) numbers; '' when none. Samples carry none. */
   rsbsaNo: string;
   fishrNo: string;
+  /** 4Ps member since (2 Jan 2027): "2019" or "2019-03", while "4Ps Beneficiary" is ticked; '' when none. Samples carry none. */
+  fourPsSince: string;
   joined: string;
   requests: number;
   completeness: number;
@@ -124,6 +126,7 @@ type Edits = Partial<
     | 'classes'
     | 'rsbsaNo'
     | 'fishrNo'
+    | 'fourPsSince'
   >
 >;
 /** `settled` records how a duplicate pair was decided; it is the decision itself, not something read off a reason. */
@@ -525,6 +528,7 @@ export class ResidentStore {
       ],
       rsbsaNo: patch.edits?.rsbsaNo ?? '',
       fishrNo: patch.edits?.fishrNo ?? '',
+      fourPsSince: patch.edits?.fourPsSince ?? '',
       joined: s.joined ?? 'Oct 2026',
       requests: s.requests ?? 0,
       completeness: verified ? 90 + (hash(n, 14) % 11) : 35 + (hash(n, 14) % 45),
@@ -690,6 +694,7 @@ export class ResidentStore {
       classes: 'classifications',
       rsbsaNo: 'RSBSA number',
       fishrNo: 'FishR number',
+      fourPsSince: '4Ps member since',
     };
     this.patch(r.name, (p) => ({ ...p, edits: { ...p.edits, ...only } }), {
       what: 'Details corrected: ' + changed.map((k) => words[k] ?? k).join(', '),

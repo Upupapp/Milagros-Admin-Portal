@@ -371,7 +371,10 @@ describe('Historical imports: entry points, guard and labels', () => {
 
 describe('what to know before a file is imported (CI-6, 25 Dec 2026)', () => {
   it('says how to keep two families, and two people with one name, apart', () => {
-    expect(IMPORT_KINDS.residents.description).toContain('If barangays reuse the same numbers, import one barangay at a time.');
+    expect(IMPORT_KINDS.residents.description).toContain('If barangays reuse the same household numbers, import one barangay at a time.');
+    // Testers, 2 Jan 2027: what the number does, and how two households become one later.
+    expect(IMPORT_KINDS.residents.note).toContain('People with the same household number go into one household.');
+    expect(IMPORT_KINDS.residents.note).toContain('use Combine with another household');
     expect(IMPORT_KINDS.evacuees.description).toContain('Fill in each person’s date of birth');
   });
 });

@@ -93,6 +93,8 @@ export interface NewResident {
   classes: string[];
   rsbsa_no?: string | null;
   fishr_no?: string | null;
+  /** 4Ps member since: "2019" or "2019-03"; only while 4Ps Beneficiary is among the classes. */
+  four_ps_since?: string | null;
 }
 
 /** One of a resident's Dokyu requests or Tulong applications (past imported records too). */

@@ -43,7 +43,7 @@ export interface CountTile {
     .who { display: flex; flex-direction: column; gap: var(--s-1); flex: 1000 1 260px; min-width: 0; }
     .tl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     h1, h2 { margin: 0; font-size: var(--fs-2xl); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
-    .sub { font-size: var(--fs-md); color: var(--muted); }
+    .sub { font-size: var(--fs-md); color: var(--muted); text-wrap: pretty; }
     .sub2 { font-size: var(--fs-sm); color: var(--muted); }
     .counts { flex: 1 1 auto; list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .counts li { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; min-width: calc(var(--ctl-xl) * 1.6); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); }

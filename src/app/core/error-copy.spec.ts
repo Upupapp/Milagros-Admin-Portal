@@ -110,6 +110,17 @@ describe('plain wording for server errors (owner, 20 Dec 2026)', () => {
     expect(RECEIVING_CENTRES_WHERE).toContain('Admin users › your name › Offices › Evacuees');
   });
 
+  it('sends staff to Combine with another household, and leaves "already combined" to the server, which names the head (2 Jan 2027)', () => {
+    const say = (code: string) => describeError(new ApiError(409, code, 'The Cruz household was already combined.'));
+    expect(say('HEADS_HOUSEHOLD')).toContain('Open that household and use Combine with another household.');
+    expect(say('HOUSEHOLD_COMBINED')).toBe('The Cruz household was already combined.');
+    // Each of the reasons that stop it says what has to happen first.
+    expect(say('COMBINE_RELIEF_LIST')).toContain('ask somebody who approves relief to take them off the list.');
+    expect(say('COMBINE_HEAD_LEAVING')).toContain('Choose the other head, or settle that request first.');
+    expect(say('COMBINE_INSIDE_CENTER')).toContain('after they check out');
+    expect(say('COMBINE_UPDATE_WAITING')).toContain('Settle it in Barangay updates first.');
+  });
+
   it('says an ended disaster in the damage words when the refusal names it, and keeps the event line otherwise (I31)', () => {
     const ended = (details?: unknown) => describeError(new ApiError(409, 'EVENT_ENDED', 'This event has ended', details));
     expect(ended({ event_id: '00000000-0000-4000-8000-000000000001' })).toBe(DISASTER_ENDED);

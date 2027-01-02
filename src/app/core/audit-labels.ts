@@ -242,6 +242,8 @@ const EXACT: Readonly<Record<string, string>> = {
   'household.member_add': 'Added a household member',
   'household.member_update': 'Changed a household member',
   'household.member_remove': 'Removed a household member',
+  'household.combine': 'Combined two households',
+  'household.combine_view': 'Looked at two households before combining them',
   'household.applications_read': 'Opened the requests of a household',
   'vulnerability.update': 'Changed a family’s vulnerability record',
   'vulnerability.read': 'Opened a family’s vulnerability record',
@@ -605,7 +607,14 @@ const EXACT: Readonly<Record<string, string>> = {
 };
 
 /** The other actions that only look something up. The rest is decided by the end of the action's name. */
-const LOOKS = new Set(['resident.search', 'resident.privacy_search', 'relief_qr.resolve', 'resident_id.scan', 'view_as.start']);
+const LOOKS = new Set([
+  'resident.search',
+  'resident.privacy_search',
+  'relief_qr.resolve',
+  'resident_id.scan',
+  'view_as.start',
+  'household.combine_view',
+]);
 /** Ends like a look, but changes the record. */
 const NOT_LOOKS = new Set(['relief_decision.waiting_list']);
 

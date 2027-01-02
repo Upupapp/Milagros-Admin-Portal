@@ -9,9 +9,20 @@ import { fmtDate } from '../../core/dates';
 import { personName, personNameFull } from '../../core/names';
 import { tabByKey } from '../../core/nav';
 import { RegistryApi, canAddResident, type RegistryPerson } from '../../core/registry-api';
-import { CIVIL_STATUS, CLASSES, EDUCATION, SEX, ageFrom } from '../../core/residents-api';
+import {
+  CIVIL_STATUS,
+  CLASSES,
+  EDUCATION,
+  FOUR_PS_LABEL,
+  FOUR_PS_SECTOR,
+  SEX,
+  ageFrom,
+  fourPsSince,
+  fourPsText,
+} from '../../core/residents-api';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
+import { FourPsSince } from '../../shared/four-ps-since';
 import { PageFrame } from '../page-frame';
 
 /** The four steps, in order (owner-approved design, Dec 2026). */
@@ -39,6 +50,7 @@ export const ADD_RESIDENT_LABELS: FieldLabels = {
   '/classes/*': 'Sectors',
   '/rsbsa_no': 'RSBSA no. (DA)',
   '/fishr_no': 'FishR no. (BFAR)',
+  '/four_ps_since': FOUR_PS_LABEL,
 };
 
 /** A name as the server compares it: letters only, no accents, lower case ("Dela Cruz" and "dela cruz" agree). */
@@ -67,6 +79,8 @@ type Form = {
   education: string;
   rsbsa: string;
   fishr: string;
+  /** "2019" or "2019-03"; '' when not given. */
+  fourPs: string;
 };
 
 /**
@@ -80,7 +94,7 @@ type Form = {
 @Component({
   selector: 'app-add-resident',
   host: { class: 'detail' },
-  imports: [PageFrame, RouterLink, Icon],
+  imports: [PageFrame, RouterLink, Icon, FourPsSince],
   template: `
     <app-page-frame [tab]="tab" active="resident-registry" title="Add resident" desc="One resident entered by staff." [live]="true">
       <a inBanner class="btn light" routerLink="/residents/resident-registry">Back to the registry</a>
@@ -126,7 +140,7 @@ type Form = {
               </div>
               <div class="g g3">
                 <label class="field">Date of birth<span class="req-mark" aria-hidden="true">*</span><input required aria-required="true" type="date" [max]="today()" [attr.aria-invalid]="bad('birthdate')" [value]="f().birthdate" (input)="set('birthdate', $any($event.target).value)" /></label>
-                <label class="field">Sex (Optional)<select (change)="set('sex', $any($event.target).value)"><option value="">Choose</option>@for (s of sexes; track s) { <option [value]="s" [selected]="f().sex === s">{{ s }}</option> }</select></label>
+                <label class="field">Sex (Optional)<select (change)="set('sex', $any($event.target).value)"><option value="">Choose</option>@for (s of sexes; track s) { <option [value]="s" [selected]="f().sex === s">{{ opt(s) }}</option> }</select></label>
                 <label class="field">Civil status (Optional)<select (change)="set('civilStatus', $any($event.target).value)"><option value="">Choose</option>@for (s of civil; track s) { <option [value]="s" [selected]="f().civilStatus === s">{{ s }}</option> }</select></label>
               </div>
             }
@@ -156,7 +170,8 @@ type Form = {
                   }
                 }
               </fieldset>
-              <div class="g g3">
+              <div class="g work" [class.g2]="workBoxes() === 2 || workBoxes() === 4" [class.g3]="workBoxes() === 3 || workBoxes() > 4" [class.five]="workBoxes() === 5">
+                @if (picked().includes(fourPs)) { <app-four-ps-since [value]="f().fourPs" (change)="set('fourPs', $event ?? '')" /> }
                 @if (picked().includes(farmer)) { <label class="field">RSBSA no. (DA)<input maxlength="40" autocomplete="off" [value]="f().rsbsa" (input)="set('rsbsa', $any($event.target).value)" placeholder="Optional" /></label> }
                 @if (picked().includes(fisherfolk)) { <label class="field">FishR no. (BFAR)<input maxlength="40" autocomplete="off" [value]="f().fishr" (input)="set('fishr', $any($event.target).value)" placeholder="Optional" /></label> }
                 <label class="field">Occupation (Optional)<input maxlength="100" autocomplete="off" [value]="f().occupation" (input)="set('occupation', $any($event.target).value)" /></label>
@@ -289,6 +304,10 @@ type Form = {
       .g4, .g3, .g21 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .g3 > label:last-of-type:nth-of-type(odd) { grid-column: 1 / -1; }
     }
+    /* Step 3 has two to six boxes, by the sectors ticked: two and four stand two by two, and with five the last one takes the room that is left. */
+    @media (min-width: 481px) { .work.five > label:last-of-type { grid-column: span 2; } }
+    app-four-ps-since { font-weight: 500; }
+    app-four-ps-since ::ng-deep :is(select, .fps-line) { font-weight: 400; }
     @media (max-width: 720px) { .g4, .g3, .g2, .g21 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 480px) { .g4, .g3, .g2, .g21 { grid-template-columns: minmax(0, 1fr); } }
     .field { font-weight: 500; color: var(--slate); }
@@ -300,6 +319,9 @@ type Form = {
     .note.row .btn { margin-left: auto; background: var(--white); }
     .lead { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
     .tiles { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--s-2); }
+    /* Seven sectors: four and three on a wide page, else two by two with the last one taking the line. */
+    @media (min-width: 721px) { .tiles { grid-template-columns: repeat(12, minmax(0, 1fr)); } .tile { grid-column: span 3; } .tile:nth-of-type(n + 5) { grid-column: span 4; } }
+    @media (min-width: 481px) and (max-width: 720px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tile:last-of-type:nth-of-type(odd) { grid-column: 1 / -1; } }
     .tile { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-lg); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md);
       background: var(--white); color: var(--ink); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
     .tile:hover { border-color: var(--brand-200); }
@@ -393,6 +415,7 @@ export class AddResident {
   protected readonly senior = SENIOR;
   protected readonly farmer = FARMER;
   protected readonly fisherfolk = FISHERFOLK;
+  protected readonly fourPs = FOUR_PS_SECTOR;
   protected readonly today = inject(Clock).today;
   protected readonly barangays = (() => {
     const scope = this.access.current().scope;
@@ -420,10 +443,16 @@ export class AddResident {
     education: '',
     rsbsa: '',
     fishr: '',
+    fourPs: '',
   };
   protected readonly f = signal<Form>({ ...this.blank });
   /** The sectors ticked by hand. Senior Citizen is never here: it follows the date of birth. */
   protected readonly picked = signal<string[]>([]);
+  /** How many boxes stand under the sectors: occupation and education, two for 4Ps, one each for a farmer and a fisherman. */
+  protected readonly workBoxes = computed(() => {
+    const p = this.picked();
+    return 2 + (p.includes(FOUR_PS_SECTOR) ? 2 : 0) + (p.includes(FARMER) ? 1 : 0) + (p.includes(FISHERFOLK) ? 1 : 0);
+  });
   protected readonly step = signal(0);
   /** The furthest step the person has reached, so they can come back to it from the stepper. */
   private readonly reached = signal(0);
@@ -452,7 +481,12 @@ export class AddResident {
   protected readonly facts = computed(() => {
     const v = this.f(),
       a = this.age();
-    return [a === null ? '' : a === 1 ? '1 year old' : a + ' years old', v.sex, v.civilStatus, v.barangay ? barangayName(v.barangay) : '']
+    return [
+      a === null ? '' : a === 1 ? '1 year old' : a + ' years old',
+      optionLabel(v.sex),
+      v.civilStatus,
+      v.barangay ? barangayName(v.barangay) : '',
+    ]
       .filter(Boolean)
       .join(' · ');
   });
@@ -479,6 +513,7 @@ export class AddResident {
       row('Occupation', v.occupation.trim()),
       row('Education', optionLabel(v.education)),
     ];
+    if (sectors.includes(FOUR_PS_SECTOR)) third.push(row(FOUR_PS_LABEL, fourPsText(v.fourPs)));
     if (sectors.includes(FARMER)) third.push(row('RSBSA no. (DA)', v.rsbsa.trim()));
     if (sectors.includes(FISHERFOLK)) third.push(row('FishR no. (BFAR)', v.fishr.trim()));
     return [
@@ -487,7 +522,7 @@ export class AddResident {
         rows: [
           row('Full name', personNameFull(v)),
           row('Born', fmtDate(v.birthdate)),
-          row('Sex', v.sex),
+          row('Sex', optionLabel(v.sex)),
           row('Civil status', v.civilStatus),
         ],
       },
@@ -505,7 +540,7 @@ export class AddResident {
   protected readonly person = computed(() => {
     const v = this.f(),
       a = this.age();
-    return [a === null ? '' : a === 1 ? '1 year old' : a + ' years old', v.sex, v.civilStatus].filter(Boolean).join(' · ');
+    return [a === null ? '' : a === 1 ? '1 year old' : a + ' years old', optionLabel(v.sex), v.civilStatus].filter(Boolean).join(' · ');
   });
   /** How much of the record is filled in, and the fields left empty (all optional by step 4). */
   protected readonly filled = computed(() => {
@@ -524,9 +559,11 @@ export class AddResident {
       'occupation',
       'education',
     ];
+    if (sectors.includes(FOUR_PS_SECTOR)) keys.push('fourPs');
     if (sectors.includes(FARMER)) keys.push('rsbsa');
     if (sectors.includes(FISHERFOLK)) keys.push('fishr');
-    const label = (k: keyof Form) => ADD_RESIDENT_LABELS['/' + (k === 'rsbsa' ? 'rsbsa_no' : k === 'fishr' ? 'fishr_no' : k)];
+    const sent: Partial<Record<keyof Form, string>> = { rsbsa: 'rsbsa_no', fishr: 'fishr_no', fourPs: 'four_ps_since' };
+    const label = (k: keyof Form) => ADD_RESIDENT_LABELS['/' + (sent[k] ?? k)];
     const empty = keys.filter((k) => !v[k].trim()).map(label);
     return { done: keys.length - empty.length, total: keys.length, empty };
   });
@@ -698,6 +735,8 @@ export class AddResident {
         classes,
         rsbsa_no: classes.includes(FARMER) ? t(v.rsbsa) : null,
         fishr_no: classes.includes(FISHERFOLK) ? t(v.fishr) : null,
+        // Sent only when there is one, so a server that doesn't know the field yet still takes the record.
+        ...(fourPsSince(v.fourPs, classes.includes(FOUR_PS_SECTOR)) ? { four_ps_since: fourPsSince(v.fourPs, true) } : {}),
       });
       this.saved = true;
       // The toast stays across the move to the new record's page.

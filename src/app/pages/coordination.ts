@@ -27,7 +27,7 @@ import {
 } from '../core/directory-review';
 import { exactDateTime, ManilaPipe } from '../core/dates';
 import { Toasts } from '../core/toast';
-import { textHas } from '../core/text-match';
+import { nameHas, textHas } from '../core/text-match';
 
 const emptyRule = (): OperationRule => ({
   domain: 'incident',
@@ -103,7 +103,7 @@ export class CoordinationPage {
       .filter(
         (c) =>
           (this.group() === 'All' || c.data.group === this.group()) &&
-          textHas(`${c.data.name} ${c.data.organization} ${c.data.barangay}`, this.search()),
+          (textHas(`${c.data.name} ${c.data.organization} ${c.data.barangay}`, this.search()) || nameHas(c.data.name, this.search())),
       ),
   );
   readonly visibleContacts = computed(() => this.contacts().slice(this.page() * 8, this.page() * 8 + 8));

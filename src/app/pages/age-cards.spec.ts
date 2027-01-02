@@ -61,4 +61,12 @@ describe('AgeCards', () => {
     expect(Array.from(el.querySelectorAll('.mf .sr-only')).map(words)).toEqual(['1 male', '2 female']);
     expect(words(el.querySelector('.safe'))).toBe('Too few people.');
   });
+  it('lets long words take a second line: held on one, they ran over the figure beside them (2 Jan 2027)', () => {
+    const el = render({ cards: [{ ...CARDS[4], extra: ['1 prefers not to say'] }], compact: true });
+    const pill = el.querySelector('.mf > span')!;
+    expect(words(pill)).toBe('1 prefers not to say');
+    // The styles are really read here, or the next line could never fail.
+    expect(getComputedStyle(pill.parentElement!).display).toBe('flex');
+    expect(getComputedStyle(pill).whiteSpace).not.toBe('nowrap');
+  });
 });

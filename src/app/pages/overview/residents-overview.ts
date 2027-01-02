@@ -16,6 +16,7 @@ import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
 import { OverviewFrame } from './overview-frame';
 import { fmtDate } from '../../core/dates';
+import { NOT_STATED, optionLabel } from '../../core/display-text';
 import { ALL_RESIDENTS, SECTOR_FILTER, SECTOR_KEYS, SectorMemory, sectorLabel } from '../../core/sectors';
 
 const AGE_BANDS: Record<string, string> = {
@@ -33,6 +34,8 @@ const AGE_WORDS: Record<string, [name: string, ages: string, tall: number]> = {
   '60+': ['Seniors', '60 and over', 28],
   'Not recorded': ['No age', 'No birth date', 0],
 };
+/** The columns for people without "Male" or "Female": one since 2 Jan 2027, two from an older server. */
+const NO_SEX = [NOT_STATED, 'Prefer not', 'Prefer not to say', 'Not recorded'];
 const CHANNEL_WORDS: Record<string, string> = { app: 'App', walk_in: 'Walk-in', outreach: 'Outreach', not_recorded: 'Not recorded' };
 const SUPPRESSION =
   "Counts are protected barangay by barangay so no one can be singled out; a figure that can't be shown exactly appears as a range, such as 12–20.";
@@ -143,6 +146,7 @@ const SUPPRESSION =
       <ng-template #ages>
       <app-overview-block class="own" style="order: 5" heading="Who is on the app" span="full" subject="Age and sex figures" [state]="demoState()" [source]="demo()" [error]="r.error()" (retry)="r.retry()" [info]="table() && !table()!.hidden_table ? suppression : ''">
         @if (ageCards().length) { <app-age-cards name="Registered residents by age and sex" [cards]="ageCards()" [total]="ageTotal()" [safe]="table()?.hidden_table ? 'Too few residents to show their ages safely.' : ''" /> }
+        @if (statedLine(); as n) { <p class="line" id="ro-not-stated">{{ n }}</p> }
         @if (table() && !table()!.hidden_table) {
           <details><summary><span class="muted">Ages as of today</span><span class="link">Show as a table</span></summary>
           @if (table(); as t) {
@@ -449,19 +453,18 @@ export class ResidentsOverview {
     const t = this.table();
     if (!t) return [];
     return t.columns.map(
-      (c, j) =>
-        !(
-          ['Prefer not', 'Prefer not to say', 'Not recorded'].includes(c) &&
-          t.rows.every((_, i) => t.cells[i][j].display === '0') &&
-          t.column_totals[j].display === '0'
-        ),
+      (c, j) => !(NO_SEX.includes(c) && t.rows.every((_, i) => t.cells[i][j].display === '0') && t.column_totals[j].display === '0'),
     );
   });
   protected readonly droppedLine = computed(() => {
     const t = this.table();
     const gone = (t?.columns ?? []).filter((_, j) => !this.keep()[j]).map((c) => this.colWord(c));
-    return gone.length ? 'No one is recorded as ' + gone.join(' or ') + '.' : '';
+    if (!gone.length) return '';
+    const all = t!.columns.filter((c) => NO_SEX.includes(c)).length;
+    return gone.length === all ? 'Everyone is recorded as male or female.' : 'No one is recorded as ' + gone.join(' or ') + '.';
   });
+  /** Who stands in the "Not stated" column (2 Jan 2027), in the server's words: it protects these numbers as it does the table. */
+  protected readonly statedLine = computed(() => (this.table()?.hidden_table ? '' : (figuresOf(this.demo())?.not_stated ?? '')));
   /** v0.7: the table is suppressed per barangay and summed from the published barangay tables; a range like "12–20" is what they allow. */
   protected readonly unitLine = computed(() => {
     const d = figuresOf(this.demo());
@@ -473,7 +476,7 @@ export class ResidentsOverview {
     );
   });
   protected colWord(c: string) {
-    return c === 'Prefer not' ? 'Prefer not to say' : c;
+    return c === 'Prefer not' ? optionLabel(c) : c;
   }
   protected band(r: string) {
     return r === '60+' ? '60 and over' : r.replace('-', '–');
@@ -556,7 +559,7 @@ export class ResidentsOverview {
       const extra = (t.columns ?? [])
         .map((word, j) => ({ word, j }))
         .filter(({ j }) => c && j !== fi && j !== mi && !['0', 'hidden'].includes(c[j].display))
-        .map(({ word, j }) => c![j].display + ' ' + (word === 'Not recorded' ? 'no sex' : word.toLowerCase()));
+        .map(({ word, j }) => c![j].display + ' ' + (word === 'Not recorded' ? 'no sex' : this.colWord(word).toLowerCase()));
       return {
         key: row,
         name,

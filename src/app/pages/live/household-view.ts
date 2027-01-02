@@ -1,7 +1,16 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MONTHS, fmtDate, manilaDay } from '../../core/dates';
-import { EDUCATION, HOUSEHOLD_OPTIONS, HouseholdApplication, HouseholdMember, ageFrom } from '../../core/residents-api';
+import type { PrintSheet } from '../../core/print';
+import {
+  EDUCATION,
+  FOUR_PS_SECTOR,
+  HOUSEHOLD_OPTIONS,
+  HouseholdApplication,
+  HouseholdMember,
+  ageFrom,
+  fourPsText,
+} from '../../core/residents-api';
 import type { AgeCard, AgeTotal } from '../age-cards';
 import type { LegendItem, Part, Segment } from '../overview/charts';
 import { statusText } from '../../core/status';
@@ -35,12 +44,14 @@ export function ageCardsOf(people: HouseholdMember[]) {
   const card = (key: string, list: HouseholdMember[]) => {
     const male = of(list, 'Male'),
       female = of(list, 'Female'),
-      noSex = list.length - male - female;
+      quiet = of(list, 'Prefer not'),
+      noSex = list.length - male - female - quiet;
     return {
       key,
       n: String(list.length),
       ...(male + female ? { male: String(male), female: String(female) } : {}),
-      extra: noSex ? [noSex + ' no sex'] : [],
+      // Two different things: nobody has asked yet, and the person was asked and prefers not to say (2 Jan 2027).
+      extra: [...(noSex ? [noSex + ' no sex'] : []), ...(quiet ? [quiet + (quiet === 1 ? ' prefers' : ' prefer') + ' not to say'] : [])],
     };
   };
   const cards: AgeCard[] = BANDS.map(([name, ages, tall, lo, hi]) => ({
@@ -183,6 +194,72 @@ export function homeTiles(info: Record<string, string | number | boolean | null>
     const full = key in HOUSEHOLD_OPTIONS ? optionLabel(stored) : stored;
     return { key, label, icon, full, short: stored ? (SHORT[stored] ?? full) : 'Not recorded' };
   });
+}
+
+/** Two facts on each line of the paper, read down the left side first, so the home takes half the height. */
+const inPairs = (rows: string[][]): string[][] => {
+  const half = Math.ceil(rows.length / 2);
+  return rows.slice(0, half).map((r, i) => [...r, ...(rows[half + i] ?? ['', ''])]);
+};
+
+/**
+ * "Print this household" (testers, 2 Jan 2027): one sheet with the home's details and everybody listed, each family in a
+ * table of its own. It says what the page says; who died or moved out stays on it, with the day beside the name.
+ */
+export function householdSheet(s: {
+  name: string;
+  lines: string[];
+  info: Record<string, string | number | boolean | null>;
+  families: { name: string; rows: HouseholdMember[] }[];
+  /** The role of whoever prints it. */
+  by: string;
+}): PrintSheet {
+  const none = 'Not recorded';
+  const nameOf = (m: HouseholdMember) =>
+    m.full_name +
+    (m.deceased_on
+      ? ' (deceased ' + fmtDate(m.deceased_on) + ')'
+      : m.moved_out_on
+        ? ' (moved out ' + fmtDate(m.moved_out_on) + (m.moved_to ? ' to ' + m.moved_to : '') + ')'
+        : '');
+  const sectors = (m: HouseholdMember) => {
+    const since = fourPsText(m.four_ps_since);
+    return sectorsOf(m)
+      .map((c) => optionLabel(c) + (c === FOUR_PS_SECTOR && since ? ' since ' + since : ''))
+      .join(', ');
+  };
+  return {
+    title: s.name + ' household',
+    org: 'Milagros, Masbate · People & services',
+    lines: s.lines,
+    by: s.by,
+    confidential: true,
+    heads: [],
+    rows: [],
+    empty: '',
+    sections: [
+      {
+        title: 'Home',
+        heads: ['Detail', 'What is recorded', 'Detail', 'What is recorded'],
+        rows: inPairs(homeTiles(s.info).map((t) => [t.label, t.full || none])),
+        empty: 'No home details are recorded.',
+      },
+      ...s.families.map((f) => ({
+        title: f.name + ' family',
+        lines: [f.rows.length + (f.rows.length === 1 ? ' person' : ' people') + ' listed'],
+        heads: ['Name', 'Relationship', 'Sex', 'Age', 'Work', 'Sectors'],
+        rows: f.rows.map((m) => [
+          nameOf(m),
+          optionLabel(m.relationship_to_head),
+          optionLabel(m.sex) || none,
+          ageOf(m) ?? none,
+          m.occupation?.trim() || none,
+          sectors(m) || 'None recorded',
+        ]),
+        empty: 'Nobody is listed in this family.',
+      })),
+    ],
+  };
 }
 
 /** The status order on the Applications donut (the app's labels), and a colour for each from the tokens. */

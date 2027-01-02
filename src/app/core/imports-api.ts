@@ -14,7 +14,8 @@ export interface ImportField {
   key: string;
   label: string;
   required: boolean;
-  kind: 'text' | 'date' | 'number' | 'enum';
+  /** `month`: a year, or a month and a year ("2019", "Mar 2019"), as "4Ps member since" takes it. */
+  kind: 'text' | 'date' | 'month' | 'number' | 'enum';
   options?: string[];
   /** How to show an option that is a stored key (storm_surge → Storm surge). */ option_labels?: Record<string, string>;
   hint: string;

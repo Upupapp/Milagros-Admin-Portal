@@ -31,7 +31,7 @@ import {
   type OfficeState,
 } from '../../core/office-needs';
 import { isRefused } from '../../core/refused-read';
-import { textHas } from '../../core/text-match';
+import { nameHas, textHas } from '../../core/text-match';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES } from '../board/board-kit';
 import { TABLE_STYLES, TableFoot, TableSearch } from '../board/table-tools';
@@ -441,7 +441,7 @@ export class OfficesOverviewPage {
     const all = this.scoped().filter(
       (p) =>
         (q && show === 'open' ? !office || p.cells.some((c) => c.ids.includes(office)) : isShown(p, show, office)) &&
-        textHas(p.who.name + ' ' + p.who.role, q),
+        nameHas(p.who.name + ' ' + p.who.role, q),
     );
     return this.byName() ? all : all.sort((a, b) => Number(this.needs(b)) - Number(this.needs(a)));
   });

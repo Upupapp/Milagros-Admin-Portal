@@ -13,6 +13,7 @@ import { Fitted, ImageCropper } from '../../core/content-image';
 import { Toasts } from '../../core/toast';
 import { envelope, fakeBackend } from '../../../testing/fake-api';
 import { fakeContent } from '../../../testing/fake-content';
+import { STAFF_ME } from '../../../testing/staff-me.fixtures';
 import { until } from '../../../testing/until';
 
 /** Stands in for the browser crop step (no real picture is decoded or drawn in specs). */
@@ -902,6 +903,9 @@ describe('A4 content pages from the server (API mode)', () => {
     click('Active · 2');
     await settle(() => text().includes('MM-RES-2024-9301'));
     click('MM-RES-2024-9301');
+    // Testers, 2 Jan 2027: Reissue was hard to find, so each button says beside it what it does.
+    expect(text()).toContain('Scans of the card show it as not valid until it is reinstated.');
+    expect(text()).toContain('The resident gets a new card, and the old one stops scanning as valid.');
     click('Suspend');
     expect(text()).toContain('Still needed: your answer to “Why is it suspended?” (at least 10 characters).');
     expect(find('Suspend', '[role=alertdialog] button')!.hasAttribute('disabled')).toBe(true);
@@ -942,6 +946,49 @@ describe('A4 content pages from the server (API mode)', () => {
       expected_version: 2,
     });
     expect(text()).toContain('Reinstate');
+  });
+
+  // Testers, 2 Jan 2027: staff with one of the two rights saw no line at all, and Reinstate asked for the wrong right.
+  it('the help lines name only what this person may do, and Reinstate goes with Suspend, as on the server', async () => {
+    const saved = structuredClone(STAFF_ME.viewer);
+    const may = (...actions: string[]) => {
+      STAFF_ME.viewer.person.tabs['digital-id'].items['Milagros Resident ID'] = ['View', ...actions];
+    };
+    const off = (b: HTMLElement | undefined) => (b as HTMLButtonElement).disabled;
+    try {
+      fc.touch('ids', 'r1', { status: 'Suspended', suspended_reason: 'Lost by the holder.' });
+      may('Suspend');
+      const stops = await open('viewer', '/digital-id/resident-ids');
+      await stops.settle(() => stops.text().includes('MM-RES-2024-9101'));
+      expect(stops.text()).toContain('Click an ID to suspend or reinstate it.');
+      stops.click('MM-RES-2024-9101');
+      expect(stops.text()).not.toContain('To reissue this ID, reinstate it first.');
+      expect(off(stops.find('Reinstate'))).toBe(false);
+      stops.click('Reinstate');
+      stops.click('Reinstate', '[role=alertdialog] button');
+      await stops.settle(() => stops.text().includes('The ID is valid again.'));
+      TestBed.inject(AccessService).signOut();
+      TestBed.resetTestingModule();
+
+      fc.touch('ids', 'r1', { status: 'Suspended', suspended_reason: 'Lost by the holder.' });
+      may('Issue');
+      const issues = await open('viewer', '/digital-id/resident-ids');
+      await issues.settle(() => issues.text().includes('MM-RES-2024-9101'));
+      expect(issues.text()).toContain('Click an ID to reissue it.');
+      issues.click('MM-RES-2024-9101');
+      expect(issues.text()).toContain('To reissue this ID, reinstate it first.');
+      expect(off(issues.find('Reinstate'))).toBe(true);
+      TestBed.inject(AccessService).signOut();
+      TestBed.resetTestingModule();
+
+      may();
+      const looks = await open('viewer', '/digital-id/resident-ids');
+      await looks.settle(() => looks.text().includes('MM-RES-2024-9101'));
+      looks.click('MM-RES-2024-9101');
+      expect(looks.text()).not.toMatch(/Click an ID to|To reissue this ID/);
+    } finally {
+      STAFF_ME.viewer = saved;
+    }
   });
 
   it('guards hotline edits by version (v1.1.3)', async () => {

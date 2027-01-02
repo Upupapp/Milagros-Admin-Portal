@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can } from '../core/access';
+import { optionLabel } from '../core/display-text';
 import { ResidentStore, VERIFY_REJECTIONS } from '../core/resident-store';
 import { Icon } from '../core/ui';
 import { NotHere } from './not-here';
@@ -47,7 +48,7 @@ const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decis
               <dl class="facts">
                 <div><dt>Full name</dt><dd>{{ r.name }}</dd></div>
                 <div><dt>Date of birth</dt><dd>{{ r.birthdate }} · {{ r.age }} years old</dd></div>
-                <div><dt>Sex</dt><dd>{{ r.sex }}</dd></div>
+                <div><dt>Sex</dt><dd>{{ opt(r.sex) }}</dd></div>
                 <div><dt>Mobile</dt><dd>{{ r.mobile }}</dd></div>
                 <div><dt>Email</dt><dd>{{ r.email }}</dd></div>
                 <div><dt>Address / Barangay</dt><dd>{{ r.address }}</dd></div>
@@ -126,6 +127,7 @@ export class VerifyReview {
   private readonly router = inject(Router);
   private readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
   protected readonly names = STEPS;
+  protected readonly opt = optionLabel;
   protected readonly reasons = VERIFY_REJECTIONS;
   protected readonly step = signal(0);
   protected readonly ticks = signal([false, false, false, false, false, false]);

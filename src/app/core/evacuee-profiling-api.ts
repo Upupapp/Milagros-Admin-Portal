@@ -29,7 +29,13 @@ export interface ProfilingSummary {
   distribution: Record<
     'infant_0_6m' | 'toddler_7m_2y' | 'preschool_3_5' | 'school_6_12' | 'teen_13_17' | 'adult_18_59' | 'senior_60_plus',
     MF
-  > & { not_classified: { unknown_birthdate: number; unknown_sex: number } };
+  > & {
+    /**
+     * People no age group holds. `unknown_sex` counts everyone without "Male" or "Female"; `prefer_not_to_say` is how many
+     * of them prefer not to say (2 Jan 2027, absent on older replies).
+     */
+    not_classified: { unknown_birthdate: number; unknown_sex: number; prefer_not_to_say?: number };
+  };
   template_differences: { code: string; people: number }[];
   data_gaps: Record<string, number>;
   export: { allowed: boolean; needs_partial_confirmation: boolean; reasons: string[] };
@@ -60,7 +66,7 @@ export const GAP_TEXT: Record<string, string> = {
   missing_birthdate: 'Date of birth',
   invalid_or_future_birthdate: 'Date of birth (not a valid date)',
   missing_sex: 'Sex',
-  flags_without_sex: 'Vulnerability (no sex recorded)',
+  flags_without_sex: 'Vulnerability (sex not stated)',
   missing_place_of_birth: 'Place of birth',
 };
 

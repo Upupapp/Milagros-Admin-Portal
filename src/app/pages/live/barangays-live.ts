@@ -12,7 +12,7 @@ import { tabByKey } from '../../core/nav';
 import { plural } from '../../core/overview';
 import { phoneHas } from '../../core/phone';
 import { toneOf } from '../../core/status';
-import { textHas } from '../../core/text-match';
+import { nameHas, textHas } from '../../core/text-match';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES } from '../board/board-kit';
 import { TABLE_STYLES, TableFoot, TableSearch } from '../board/table-tools';
@@ -329,6 +329,7 @@ export class LiveBarangays {
       .filter(
         (b) =>
           textHas([b.name, b.alt_name, b.hall?.captain, b.hall?.contact].filter(Boolean).join(' · '), this.find()) ||
+          nameHas(b.hall?.captain, this.find()) ||
           phoneHas(b.hall?.contact, this.find()),
       )
       .sort((a, b) => order[this.sort()](a, b) || byName(a, b));

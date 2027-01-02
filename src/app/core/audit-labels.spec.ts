@@ -158,6 +158,7 @@ service: service.window_close
 privacy_request: privacy_request.erase
 system_setting: settings.retention.stop
 role: role.reset
+household: household.combine
 `;
 /** The actions that only look something up. */
 const LOOKS = `
@@ -176,7 +177,7 @@ relief_distribution_reference: relief_qr.resolve
 id_scan: id_scan.list resident_id.scan
 family_vulnerability: vulnerability.history_read vulnerability.read
 resident: resident.list resident.privacy_search resident.read resident.registry_list resident.requests_read resident.search
-household: household.applications_read household.list household.read
+household: household.applications_read household.combine_view household.list household.read
 barangay_update: barangay_update.families_list barangay_update.list barangay_update.people_list barangay_update.proof_read
   barangay_update.read
 import: import.rows_read
@@ -272,6 +273,10 @@ describe('Audit log: every action of the server in words (L1, L2, L7)', () => {
     expect(says('evacuee_profiling.export', 'evacuation_centre')).toBe('Downloaded the evacuee list of a center');
     expect(says('sitrep.schedule', 'system_setting')).toBe('Changed how often SitReps are due');
     expect(says('relief_coverage.approve', 'relief_operation')).toBe('Decided to give relief to a family');
+    // 2 Jan 2027: two households become one, and the look before it.
+    expect(says('household.combine', 'household')).toBe('Combined two households');
+    expect(says('household.combine_view', 'household')).toBe('Looked at two households before combining them');
+    expect(isView('household.combine')).toBe(false);
   });
   it('says how a check, a closing or a decision ended', () => {
     const checked = (decision: string) => says('command.verify', 'command_incident', { phase: 'received' }, { triage: { decision } });

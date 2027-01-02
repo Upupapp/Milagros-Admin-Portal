@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
+import { ApiError } from '../../core/api-client';
 import { API_CONFIG } from '../../core/api-config';
 import { ResidentDetail, ResidentsApi } from '../../core/residents-api';
 import { RESIDENT_DETAILS } from '../../../testing/residents.fixtures';
@@ -38,6 +39,8 @@ function setup(status: string, person: Person = verifier) {
     resident: vi.fn().mockResolvedValue(r),
     verification: vi.fn().mockResolvedValue({ submission: { id: 'v1', attempt: 1, status, info_request: null, can_review: false } }),
     revoke: vi.fn().mockResolvedValue({}),
+    correct: vi.fn().mockResolvedValue({}),
+    residentId: vi.fn().mockResolvedValue(null),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -319,6 +322,270 @@ it('keeps the open-pair note and its link apart', async () => {
   expect(note()!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
     'This account is in an open pair in Duplicate accounts. Open Duplicate accounts to settle it, or to see who can.',
   );
+});
+
+/** Testers, 2 Jan 2027: the resident's own page says how their Resident ID stands, and opens it for whoever may open Resident IDs. */
+describe('the Resident ID of the resident', () => {
+  const first = Object.values(RESIDENT_DETAILS)[0];
+  const opener: Person = {
+    ...verifier,
+    tabs: { ...verifier.tabs, 'digital-id': { subs: ['resident-ids'], items: { 'Milagros Resident ID': ['View'] } } },
+  };
+  const verified = (o: Partial<ResidentDetail> = {}) =>
+    ({
+      ...first,
+      name: 'Synthetic citizen',
+      status: 'Verified',
+      queue: 'Approved',
+      blocked: false,
+      latest_verification_id: null,
+      ...o,
+    }) as ResidentDetail;
+  const card = (o: Record<string, unknown> = {}) => ({
+    id: 'card-1',
+    number: first.residentNo,
+    account_id: first.id,
+    status: 'Active',
+    valid_until: '2029-01-02',
+    ...o,
+  });
+  const line = (s: ReturnType<typeof setup>) => {
+    s.pill();
+    return Array.from(s.el.querySelector('.rid')?.children ?? []).map((x) => x.textContent!.trim());
+  };
+
+  it('shows its number, how it stands and until when, with a link that opens that ID', async () => {
+    const s = setup('Approved', opener);
+    s.api.resident.mockResolvedValue(verified());
+    s.api.residentId.mockResolvedValue(card());
+    await until(() => line(s).length > 0);
+    expect(line(s)).toEqual(['Resident ID ' + first.residentNo, 'Active', 'valid until 2 Jan 2029', 'Open the Resident ID']);
+    expect(s.el.querySelector('.rid a')!.getAttribute('href')).toBe('/digital-id/resident-ids?open=card-1');
+    expect(s.api.residentId).toHaveBeenCalledWith(first.residentNo);
+    // The badge beside the name is still the resident's own.
+    expect(s.pill()).toBe('Verified');
+  });
+
+  it('a suspended ID says it is not valid, without a date, and one that ran out says since when', async () => {
+    const s = setup('Revoked', opener);
+    s.api.resident.mockResolvedValue(verified({ status: 'Rejected', queue: 'Rejected', latest_verification_status: 'Revoked' }));
+    s.api.residentId.mockResolvedValue(card({ status: 'Suspended' }));
+    await until(() => line(s).length > 0);
+    expect(line(s).slice(1, 3)).toEqual(['Suspended', 'not valid until it is reinstated']);
+    TestBed.resetTestingModule();
+
+    const old = setup('Approved', opener);
+    old.api.resident.mockResolvedValue(verified());
+    old.api.residentId.mockResolvedValue(card({ status: 'Expired', valid_until: '2026-12-01' }));
+    await until(() => line(old).length > 0);
+    expect(line(old).slice(1, 3)).toEqual(['Expired', 'expired on 1 Dec 2026']);
+  });
+
+  it('says nothing when there is no ID, when this person may not see it, and when the answer is somebody else’s', async () => {
+    for (const answer of ['none', 'refused', 'other'] as const) {
+      const s = setup('Approved', opener);
+      s.api.resident.mockResolvedValue(verified());
+      if (answer === 'other') s.api.residentId.mockResolvedValue(card({ account_id: 'somebody-else' }));
+      else s.api.residentId.mockRejectedValue(new ApiError(answer === 'none' ? 404 : 403, 'SYNTHETIC', ''));
+      await until(() => s.pill() === 'Verified' && s.api.residentId.mock.calls.length > 0);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(line(s), answer).toEqual([]);
+      // The list of their requests reads the (missing) server itself: that line is not about the ID.
+      expect([...s.el.querySelectorAll('[role=alert]')].filter((x) => !x.closest('app-resident-requests'))).toEqual([]);
+      TestBed.resetTestingModule();
+    }
+  });
+
+  const press = (s: ReturnType<typeof setup>, label: string) => {
+    s.pill();
+    Array.from(s.el.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === label)!
+      .click();
+    s.pill();
+  };
+
+  it('an ID that couldn’t be read is said, with Try again; only “there is none” takes the line away', async () => {
+    const unread = ['The Resident ID couldn’t be read.', 'Try again'];
+    const s = setup('Approved', opener);
+    s.api.resident.mockResolvedValue(verified());
+    s.api.residentId.mockRejectedValueOnce(new ApiError(0, 'NETWORK', ''));
+    await until(() => line(s).length > 0);
+    expect(line(s)).toEqual(unread);
+    s.api.residentId.mockResolvedValue(card());
+    press(s, 'Try again');
+    await until(() => line(s)[1] === 'Active');
+    expect(s.api.residentId).toHaveBeenCalledTimes(2);
+
+    // Read again after a revoke, and lost: the card from before would still say Active.
+    s.api.residentId.mockRejectedValue(new ApiError(500, 'INTERNAL', ''));
+    press(s, 'Revoke verification');
+    const reason = s.el.querySelector('form textarea') as HTMLTextAreaElement;
+    reason.value = 'Synthetic reason for revoking';
+    reason.dispatchEvent(new Event('input'));
+    s.pill();
+    (s.el.querySelector('form button[type="submit"]') as HTMLButtonElement).click();
+    await until(() => line(s)[0] === unread[0]);
+    expect(line(s)).toEqual(unread);
+
+    s.api.residentId.mockRejectedValue(new ApiError(404, 'NOT_FOUND', ''));
+    press(s, 'Try again');
+    await until(() => line(s).length === 0);
+  });
+
+  it('a verification that couldn’t be read is said too, in one line with the ID, and one press reads both', async () => {
+    const s = setup('Approved', opener);
+    s.api.resident.mockResolvedValue(verified({ latest_verification_id: 'v1' }));
+    s.api.verification.mockRejectedValueOnce(new ApiError(0, 'NETWORK', ''));
+    s.api.residentId.mockRejectedValueOnce(new ApiError(0, 'NETWORK', ''));
+    await until(() => line(s)[0] === 'The verification and the Resident ID couldn’t be read.');
+    expect(s.el.querySelectorAll('.rid')).toHaveLength(1);
+    const link = () => Array.from(s.el.querySelectorAll('.acts a')).map((a) => a.textContent!.trim());
+    expect(link()).toEqual([]);
+    s.api.residentId.mockResolvedValue(card());
+    press(s, 'Try again');
+    await until(() => line(s)[1] === 'Active' && link().length > 0);
+    expect(link()).toEqual(['Open the verification']);
+    expect(s.el.textContent).not.toContain('couldn’t be read');
+  });
+
+  it('asks for it only for somebody who may open Resident IDs, and only when the resident was verified', async () => {
+    const without = setup('Approved');
+    without.api.resident.mockResolvedValue(verified());
+    await until(() => without.pill() === 'Verified');
+    expect(without.api.residentId).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
+
+    const noView = setup('Approved', { ...opener, tabs: { ...opener.tabs, 'digital-id': { subs: ['resident-ids'], items: {} } } });
+    noView.api.resident.mockResolvedValue(verified());
+    await until(() => noView.pill() === 'Verified');
+    expect(noView.api.residentId).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
+
+    const waiting = setup('Pending Review', opener);
+    waiting.api.resident.mockResolvedValue(verified({ status: 'Unverified', queue: 'Pending Review' }));
+    await until(() => waiting.pill() === 'Pending Review');
+    expect(waiting.api.residentId).not.toHaveBeenCalled();
+  });
+});
+
+describe('Correct details: Prefer not to say, and 4Ps member since (2 Jan 2027)', () => {
+  const editor: Person = {
+    ...verifier,
+    tabs: { residents: { subs: ['resident-registry'], items: { 'Resident registry': ['View', 'Edit'] } } },
+  };
+  const first = Object.values(RESIDENT_DETAILS)[0];
+  const detail = (o: Partial<ResidentDetail>) =>
+    ({
+      ...first,
+      name: 'Synthetic citizen',
+      source: 'Mobile App',
+      blocked: false,
+      latest_verification_id: null,
+      version: 3,
+      ...o,
+    }) as ResidentDetail;
+  const button = (s: ReturnType<typeof setup>, label: string) => {
+    s.pill();
+    return Array.from(s.el.querySelectorAll('button')).find((b) => b.textContent?.trim() === label) as HTMLButtonElement;
+  };
+  const fact = (s: ReturnType<typeof setup>, name: string) => {
+    s.pill();
+    return Array.from(s.el.querySelectorAll('dl.facts dt'))
+      .find((x) => x.textContent!.trim() === name)
+      ?.nextElementSibling?.textContent!.trim();
+  };
+  const choose = (s: ReturnType<typeof setup>, name: string, value: string) => {
+    const box = s.el.querySelector<HTMLSelectElement>(`select[name=${name}]`)!;
+    box.value = value;
+    box.dispatchEvent(new Event('change'));
+    s.pill();
+  };
+
+  it('offers Choose only while nothing is recorded, and shows the third choice in full', async () => {
+    const s = setup('Approved', editor);
+    s.api.resident.mockResolvedValue(detail({ sex: null }));
+    await until(() => !!button(s, 'Correct details'));
+    expect(fact(s, 'Sex')).toBe('Not recorded');
+    button(s, 'Correct details').click();
+    s.pill();
+    const options = () => Array.from(s.el.querySelectorAll('select[name=sex] option')).map((o) => o.textContent!.trim());
+    expect(options()).toEqual(['Choose', 'Male', 'Female', 'Prefer not to say']);
+    choose(s, 'sex', 'Prefer not');
+    s.api.correct.mockResolvedValue({ sex: 'Prefer not', version: 4 });
+    button(s, 'Save corrections').click();
+    await until(() => fact(s, 'Sex') === 'Prefer not to say');
+    expect(s.api.correct).toHaveBeenCalledWith(first.id, { sex: 'Prefer not', expected_version: 3 });
+
+    button(s, 'Correct details').click();
+    s.pill();
+    expect(options()).toEqual(['Male', 'Female', 'Prefer not to say']);
+    expect(s.el.querySelector<HTMLSelectElement>('select[name=sex]')!.value).toBe('Prefer not');
+  });
+
+  it('Civil status and Education offer Choose only while nothing is recorded, and keep a recorded word the list doesn’t have', async () => {
+    const s = setup('Approved', editor);
+    s.api.resident.mockResolvedValue(detail({ civilStatus: 'Married', education: null }));
+    await until(() => !!button(s, 'Correct details'));
+    button(s, 'Correct details').click();
+    s.pill();
+    const options = (of: ReturnType<typeof setup>, name: string) =>
+      Array.from(of.el.querySelectorAll(`select[name=${name}] option`)).map((o) => o.textContent!.trim());
+    const value = (of: ReturnType<typeof setup>, name: string) => of.el.querySelector<HTMLSelectElement>(`select[name=${name}]`)!.value;
+    expect(options(s, 'civilStatus')).toEqual(['Single', 'Married', 'Widowed', 'Separated', 'Divorced']);
+    expect(value(s, 'civilStatus')).toBe('Married');
+    expect(options(s, 'education')[0]).toBe('Choose');
+    expect(options(s, 'education')).not.toContain('Not recorded');
+    choose(s, 'education', 'College');
+    s.api.correct.mockResolvedValue({ education: 'College', version: 4 });
+    button(s, 'Save corrections').click();
+    await until(() => fact(s, 'Education') === 'College');
+    expect(s.api.correct).toHaveBeenCalledWith(first.id, { education: 'College', expected_version: 3 });
+    button(s, 'Correct details').click();
+    s.pill();
+    expect(options(s, 'education')).not.toContain('Choose');
+    expect(value(s, 'education')).toBe('College');
+    TestBed.resetTestingModule();
+
+    const other = setup('Approved', editor);
+    other.api.resident.mockResolvedValue(detail({ civilStatus: 'Live-in' }));
+    await until(() => !!button(other, 'Correct details'));
+    button(other, 'Correct details').click();
+    other.pill();
+    expect(options(other, 'civilStatus')[0]).toBe('Live-in');
+    expect(value(other, 'civilStatus')).toBe('Live-in');
+  });
+
+  it('shows since when, sends a year without its month, and clears it with the 4Ps mark', async () => {
+    const s = setup('Approved', editor);
+    s.api.resident.mockResolvedValue(detail({ classes: ['4Ps Beneficiary'], fourPsSince: '2019-03' }));
+    await until(() => fact(s, '4Ps member since') === 'March 2019');
+    button(s, 'Correct details').click();
+    s.pill();
+    expect(s.el.querySelector<HTMLSelectElement>('select[name=four-ps-year]')!.value).toBe('2019');
+    expect(s.el.querySelector<HTMLSelectElement>('select[name=four-ps-month]')!.value).toBe('03');
+    choose(s, 'four-ps-year', '2020');
+    choose(s, 'four-ps-month', '');
+    s.api.correct.mockResolvedValue({ fourPsSince: '2020', version: 4 });
+    button(s, 'Save corrections').click();
+    await until(() => fact(s, '4Ps member since') === '2020');
+    expect(s.api.correct).toHaveBeenLastCalledWith(first.id, { four_ps_since: '2020', expected_version: 3 });
+    expect(s.el.textContent).toContain('Saved. Changed: 4Ps member since.');
+
+    button(s, 'Correct details').click();
+    s.pill();
+    Array.from(s.el.querySelectorAll<HTMLLabelElement>('label.tick'))
+      .find((l) => l.textContent!.trim() === '4Ps beneficiary')!
+      .querySelector('input')!
+      .click();
+    s.pill();
+    expect(s.el.querySelector('select[name=four-ps-year]')).toBeNull();
+    s.api.correct.mockResolvedValue({ classes: [], fourPsSince: null, version: 5 });
+    button(s, 'Save corrections').click();
+    await until(() => s.api.correct.mock.calls.length === 2 && !!button(s, 'Correct details'));
+    expect(s.api.correct).toHaveBeenLastCalledWith(first.id, { classes: [], four_ps_since: null, expected_version: 4 });
+    expect(fact(s, '4Ps member since')).toBeUndefined();
+  });
 });
 
 /**

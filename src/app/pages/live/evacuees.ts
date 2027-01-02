@@ -16,7 +16,7 @@ import { checkInStart } from '../../core/check-in-access';
 import { keepInAddress } from '../../core/address-filters';
 import { keepSearch } from '../../core/list-search';
 import { BarangayIds } from '../../core/incident-register-api';
-import { textHas } from '../../core/text-match';
+import { nameHas } from '../../core/text-match';
 import { ApiError, FieldLabels, describeError, isStaleWrite, noSuchRecord } from '../../core/api-client';
 import { askSaved } from '../../core/check-save';
 import { plural } from '../../core/overview';
@@ -504,7 +504,8 @@ export class LiveEvacuees {
     // Edge matrix K5 (24 Dec 2026): accents and case don't matter ("nino" finds "Niño"), as on Check in a family.
     const q = this.query();
     if (!q.trim()) return this.narrowed();
-    return this.narrowed().filter((c) => textHas(c.display.family_name, q) || c.display.members.some((m) => textHas(m.name, q)));
+    // Every word typed in one name, in any order: "Keith Rosero" finds Keith Santiago Rosero (2 Jan 2027).
+    return this.narrowed().filter((c) => nameHas(c.display.family_name, q) || c.display.members.some((m) => nameHas(m.name, q)));
   });
   /** The registry's selected row (the first shown until one is picked). */
   readonly pickedId = signal('');

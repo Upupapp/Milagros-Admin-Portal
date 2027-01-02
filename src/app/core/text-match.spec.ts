@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { textHas } from './text-match';
+import { nameHas, textHas } from './text-match';
 
 /** Edge matrix K2 (25 Dec 2026): what a list's search box finds. */
 describe('textHas', () => {
@@ -25,5 +25,26 @@ describe('textHas', () => {
     expect(textHas(undefined, 'tawad')).toBe(false);
     expect(textHas('Tawad', '—')).toBe(false);
     expect(textHas('Tawad — Purok 2', '—')).toBe(true);
+  });
+});
+
+/** The testers' note of 2 Jan 2027: "Keith Rosero" did not find Keith Santiago Rosero. */
+describe('nameHas', () => {
+  const name = 'Keith Santiago Rosero Jr';
+  it('finds every word typed, in any order, with or without the middle name and the comma', () => {
+    for (const q of ['Keith Rosero', 'Rosero Keith', 'Rosero, Keith', 'keith santiago rosero', 'ros kei', 'Rosero Jr.', ' rosero  keith '])
+      expect(nameHas(name, q), q).toBe(true);
+  });
+  it('needs every word typed', () => {
+    for (const q of ['Keith Cruz', 'Rosero, Maria', 'Keith Rosero Sr']) expect(nameHas(name, q), q).toBe(false);
+  });
+  it('takes no notice of accents and capitals', () => {
+    for (const q of ['pena nino', 'PEÑA, NIÑO', 'Niño Peña']) expect(nameHas('Niño Santos Peña', q), q).toBe(true);
+  });
+  it('an empty box finds everybody; a box with only signs does not', () => {
+    expect(nameHas(name, '  ')).toBe(true);
+    expect(nameHas(null, '')).toBe(true);
+    for (const q of [',', '.', ' , ', '—']) expect(nameHas(name, q), q).toBe(false);
+    expect(nameHas(undefined, 'Keith')).toBe(false);
   });
 });

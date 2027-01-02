@@ -271,6 +271,61 @@ describe('DB-31 Residents overview', () => {
     expect(t).not.toMatch(/\b8\b/);
   });
 
+  it('2 Jan 2027: who prefers not to say stands with the ones not recorded, as "Not stated", and the line says who they are', async () => {
+    const table = {
+      ...RESIDENTS.demographics.data.age_by_sex,
+      columns: ['Male', 'Female', 'Not stated'],
+      cells: [
+        [cell(12), cell(20), cell(7)],
+        [cell(30), cell(10), cell(0)],
+      ],
+      row_totals: [cell(39), cell(40)],
+      column_totals: [cell(42), cell(30), cell(7)],
+      total: 79,
+    };
+    const line = 'Not stated: 5 not recorded yet, 2 prefer not to say.';
+    let x = await render(ResidentsOverview, {
+      ...RESIDENTS,
+      demographics: ok({ ...RESIDENTS.demographics.data, age_by_sex: table, not_stated: line }),
+    });
+    expect(x.block('Who is on the app')).toContain('Age Male Female Not stated All 18–29 12 20 7 39');
+    expect(x.block('Who is on the app')).toContain('12 male 20 female 7 not stated');
+    expect(words(x.el.querySelector('#ro-not-stated')!)).toBe(line);
+    TestBed.resetTestingModule();
+
+    // With nobody in it the column goes, and a sentence says why.
+    const none = {
+      ...table,
+      cells: table.cells.map((c) => [c[0], c[1], cell(0)]),
+      column_totals: [cell(42), cell(30), cell(0)],
+      total: 72,
+    };
+    x = await render(ResidentsOverview, {
+      ...RESIDENTS,
+      demographics: ok({ ...RESIDENTS.demographics.data, age_by_sex: none, not_stated: null }),
+    });
+    expect(x.block('Who is on the app')).not.toContain('Not stated');
+    expect(x.block('Who is on the app')).toContain('Everyone is recorded as male or female.');
+    expect(x.el.querySelector('#ro-not-stated')).toBeNull();
+    TestBed.resetTestingModule();
+
+    // An older server still sends the two apart.
+    x = await render(ResidentsOverview, {
+      ...RESIDENTS,
+      demographics: ok({
+        ...RESIDENTS.demographics.data,
+        age_by_sex: {
+          ...table,
+          columns: ['Male', 'Female', 'Prefer not', 'Not recorded'],
+          cells: table.cells.map((c) => [c[0], c[1], cell(2), cell(5)]),
+          column_totals: [cell(42), cell(30), cell(4), cell(10)],
+        },
+      }),
+    });
+    expect(x.block('Who is on the app')).toContain('Age Male Female Prefer not to say Not recorded All');
+    expect(x.block('Who is on the app')).toContain('2 prefer not to say 5 no sex');
+  });
+
   it('follows the board’s block order, and the banner says only what the page is for', async () => {
     const { el, block } = await render(ResidentsOverview, RESIDENTS);
     // Kim's Residents board order: the registrations line and the funnel lead; the queue sits beside the barangay counts.

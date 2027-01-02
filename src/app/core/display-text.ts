@@ -93,6 +93,8 @@ const KEEP = new Set(['PWD', '4Ps', 'RSBSA', 'FishR', 'DA', 'BFAR', 'Masbate', '
  */
 const SHOWN_AS: Readonly<Record<string, string>> = {
   'Grid-Connected (Meralco/Coop)': 'Grid-connected (electric cooperative)',
+  // The third choice for Sex (2 Jan 2027): stored as the app sends it, always shown in full.
+  'Prefer not': 'Prefer not to say',
 };
 
 /**
@@ -108,4 +110,19 @@ export function optionLabel(value: string | null | undefined): string {
     first = false;
     return keep ? w : w.toLowerCase();
   });
+}
+
+/** The column for everyone who is not counted as male or female (2 Jan 2027): nothing recorded yet, or they prefer not to say. */
+export const NOT_STATED = 'Not stated';
+/**
+ * Who is behind a "sex not stated" figure: "Of the 3 whose sex is not stated: 2 not recorded yet, 1 prefers not to say.";
+ * '' when there is nobody. It names its own figure: another one on the page can count more people (Missing details also
+ * counts those without a date of birth).
+ */
+export function notStatedLine(notRecorded: number, preferNotToSay: number): string {
+  const n = (x: number) => x.toLocaleString('en-PH'),
+    prefer = preferNotToSay === 1 ? 'prefers not to say' : 'prefer not to say',
+    all = n(notRecorded + preferNotToSay) + ' whose sex is not stated: ';
+  if (notRecorded > 0 && preferNotToSay > 0) return `Of the ${all}${n(notRecorded)} not recorded yet, ${n(preferNotToSay)} ${prefer}.`;
+  return notRecorded > 0 ? `The ${all}not recorded yet.` : preferNotToSay > 0 ? `The ${all}${prefer}.` : '';
 }

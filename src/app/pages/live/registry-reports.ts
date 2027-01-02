@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { BARANGAYS } from '../../core/barangays';
+import { NOT_STATED } from '../../core/display-text';
 import { tabByKey } from '../../core/nav';
 import { RegistryApi, canExportRegistry, type CoveragePreview, type PopulationPreview } from '../../core/registry-api';
 import { Icon } from '../../core/ui';
@@ -23,8 +24,10 @@ const AGE_CARDS: Record<string, [name: string, ages: string, tall: number]> = {
   '60 and over': ['Seniors', '60 and over', 28],
   'Age not recorded': ['No age', 'No birth date', 0],
 };
+/** An older server's word for the column that reads "Not stated" since 2 Jan 2027. */
+const OLD_NOT_STATED = 'Sex not recorded';
 /** The age table's columns as the server sends them; any other table stays a table. */
-const AGE_COLUMNS = 'Age group|Male|Female|Sex not recorded|Total';
+const AGE_COLUMNS = [NOT_STATED, OLD_NOT_STATED].map((c) => `Age group|Male|Female|${c}|Total`);
 
 /**
  * Residents › Resident registry › Reports (API mode): Esperanza's registry reports, tailored to Milagros (Kim, 24 Nov
@@ -63,7 +66,7 @@ const AGE_COLUMNS = 'Age group|Male|Female|Sex not recorded|Total';
           @for (s of r.sections; track s.title) {
             <h4>{{ s.title }}</h4>
             @if (agesOf(s); as a) { <app-age-cards [name]="s.title" [cards]="a.cards" [total]="a.total" /> } @else {
-            <div class="scroll-x"><table><thead><tr>@for (c of s.columns; track c) { <th>{{ c }}</th> }</tr></thead><tbody>
+            <div class="scroll-x"><table><thead><tr>@for (c of s.columns; track c) { <th>{{ heading(c) }}</th> }</tr></thead><tbody>
               @for (row of s.rows; track $index) { <tr>@for (v of row; track $index) { <td [class.num]="isNum(v)">{{ fmt(v) }}</td> }</tr> }
               @if (s.total) { <tr class="tot">@for (v of s.total; track $index) { <td [class.num]="isNum(v)">{{ fmt(v) }}</td> }</tr> }
             </tbody></table></div>
@@ -150,14 +153,14 @@ export class RegistryReports {
    * for the other tables, and for an age group this page does not know.
    */
   protected agesOf(s: PopulationPreview['sections'][number]): { cards: AgeCard[]; total: AgeTotal } | null {
-    if (s.columns.join('|') !== AGE_COLUMNS || !s.total || s.rows.some((r) => !AGE_CARDS[String(r[0])])) return null;
+    if (!AGE_COLUMNS.includes(s.columns.join('|')) || !s.total || s.rows.some((r) => !AGE_CARDS[String(r[0])])) return null;
     const words = (v: string | number) => num(Number(v));
     const [, male, female, , all] = s.total;
     return {
-      cards: s.rows.map(([label, m, f, noSex, n]) => {
+      cards: s.rows.map(([label, m, f, rest, n]) => {
         const [name, ages, tall] = AGE_CARDS[String(label)];
         const out = label === 'Age not recorded';
-        // Where no one's sex is recorded, two zeros would say nothing.
+        // Where no one is stated as male or female, two zeros would say nothing. Who the others are stands in the note below.
         const sexes = Number(m) + Number(f) ? { male: words(m), female: words(f) } : {};
         return {
           key: String(label),
@@ -168,7 +171,7 @@ export class RegistryReports {
           senior: label === '60 and over',
           n: words(n),
           ...sexes,
-          extra: Number(noSex) ? [words(noSex) + ' no sex'] : [],
+          extra: Number(rest) ? [words(rest) + ' ' + NOT_STATED.toLowerCase()] : [],
         };
       }),
       total: {
@@ -233,6 +236,7 @@ export class RegistryReports {
       busy.set('');
     }
   }
+  protected heading = (c: string) => (c === OLD_NOT_STATED ? NOT_STATED : c);
   protected isNum = (v: unknown) => typeof v === 'number';
   protected fmt = (v: unknown) => (typeof v === 'number' ? num(v) : String(v));
 }

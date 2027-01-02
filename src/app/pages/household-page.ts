@@ -58,7 +58,7 @@ const CHIP: Record<string, string> = {
               <section aria-labelledby="hm-h">
                 <h2 id="hm-h" class="sr-only">People living in the household</h2>
                 <ul class="mlist">
-                  <li><app-member-card [name]="r.name" [meta]="line('Head', r.age, r.sex)" [flags]="headFlags()" [head]="true" [link]="canRegistry() ? ['/residents/resident', r.id] : null" /></li>
+                  <li><app-member-card [name]="r.name" [meta]="line('Head', r.age, opt(r.sex))" [flags]="headFlags()" [head]="true" [link]="canRegistry() ? ['/residents/resident', r.id] : null" /></li>
                   @for (m of r.household.members; track m.name) {
                     <li><app-member-card [name]="m.name" [meta]="line(opt(m.relationship), m.age, m.sex)" [note]="m.hasAccount ? 'Has an app account' : 'No app account'" [flags]="ageFlags(m.age)" /></li>
                   }

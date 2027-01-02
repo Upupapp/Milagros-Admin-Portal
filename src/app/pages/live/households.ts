@@ -47,7 +47,7 @@ const LIMIT = 20;
           <label class="search">
             <span class="sr-only">Search households</span>
             <app-icon name="search" [size]="14" />
-            <input type="search" [value]="searchText()" (input)="type($any($event.target).value)" placeholder="Family, head or resident no." />
+            <input type="search" [value]="searchText()" (input)="type($any($event.target).value)" placeholder="Family, any member or resident no." />
           </label>
           <app-barangay-pick />
           @if (sector()) { <app-sector-clear [sector]="sector()" (cleared)="clearSector()" /> }
@@ -65,6 +65,7 @@ const LIMIT = 20;
                   </span>
                   <small>Head {{ h.head_name }} · Brgy. {{ h.barangay }}</small>
                 </span>
+                @if (h.found_member) { <small>{{ h.found_member }} lives here</small> }
               </button>
             </li>
           }

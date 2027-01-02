@@ -32,6 +32,13 @@ const FIELDS: Readonly<Record<string, string>> = {
   is_fisherfolk: 'Fisherfolk',
   rsbsa_no: 'RSBSA no.',
   fishr_no: 'FishR no.',
+  four_ps_since: '4Ps member since',
+  // Two households combined into one (2 Jan 2027).
+  closed_household_id: 'Household that left the list',
+  head_account_id: 'Head of household',
+  moved_member_ids: 'People who moved over',
+  removed_member_ids: 'People who were listed twice',
+  removed_family_ids: 'Families listed by name only',
   classes: 'Sectors',
   has_internet_access: 'Internet at home',
   electricity_source: 'Electricity',

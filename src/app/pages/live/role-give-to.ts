@@ -6,7 +6,7 @@ import { RoleBehind } from '../../core/role-behind';
 import type { GiveTo } from '../../core/role-give';
 import { accessLost, barangayChange, lostWords, people, someNames } from '../../core/role-rules';
 import type { RoleRecord } from '../../core/roles-api';
-import { textHas } from '../../core/text-match';
+import { nameHas } from '../../core/text-match';
 import { TableSearch } from '../board/table-tools';
 import { RoleGives } from './role-gives';
 
@@ -170,7 +170,7 @@ export class RoleGiveTo {
   private readonly matches = computed(() => {
     const q = this.find().trim();
     return this.staff().filter(
-      (u) => !this.chosen().includes(u.person_id) && (q ? textHas([u.name, u.email, u.role].join(' '), q) : !this.cannot(u)),
+      (u) => !this.chosen().includes(u.person_id) && (q ? nameHas([u.name, u.email, u.role].join(' '), q) : !this.cannot(u)),
     );
   });
   /** The chosen ones stay on top, whatever is searched next. */

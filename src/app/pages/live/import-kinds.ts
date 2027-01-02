@@ -20,6 +20,8 @@ export interface ImportKindConfig {
   kind: ImportKind;
   title: string;
   description: string;
+  /** One more line under the description, once this kind is chosen (testers, 2 Jan 2027: how a household is made). */
+  note?: string;
   /** Asks for the disaster first (sent as `context.event_id` on check and start). */
   needsDisaster?: boolean;
   /** Rows with the same value in this field are sent in the same batch (a household's rows). */
@@ -34,7 +36,8 @@ export const IMPORT_KINDS: Record<ImportKind, ImportKindConfig> = {
     title: 'Residents',
     groupBy: 'household_no',
     description:
-      'People already on a barangay or office list. One row per person; rows with the same household number become one household. If barangays reuse the same numbers, import one barangay at a time.',
+      'People already on a barangay or office list. One row per person. If barangays reuse the same household numbers, import one barangay at a time.',
+    note: 'People with the same household number go into one household. To combine two households later, open one of them and use Combine with another household.',
     records: {
       label: 'See imported residents in the registry',
       link: '/residents/resident-registry',
