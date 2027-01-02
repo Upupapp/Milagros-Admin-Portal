@@ -8,6 +8,7 @@ import { BarangayIds } from '../../core/incident-register-api';
 import { QueueFigures, ServiceAnalyticsApi, releaseBuckets, waitDays } from '../../core/service-analytics-api';
 import { ServiceTargets } from '../live/service-targets';
 import { until } from '../../../testing/until';
+import { dateShort } from '../../core/dates';
 import { DokyuOverview } from './dokyu-overview';
 import { TulongOverview } from './tulong-overview';
 
@@ -398,7 +399,7 @@ describe('GF-30, GF-32 Dokyu board series (v0.9 §6)', () => {
     expect(tile('Open requests')).toContain('↑ 8 Up 8 since 7 days ago');
     // QA5-09: the sparkline's label carries its figures.
     expect(open.querySelector('app-kpi-chart svg')?.getAttribute('aria-label')).toBe(
-      'Open requests, day by day: 12 on 5 Nov to 18 on 7 Nov, highest 18',
+      `Open requests, day by day: 12 on ${dateShort('2026-11-05')} to 18 on ${dateShort('2026-11-07')}, highest 18`,
     );
     const mtr = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes('Ready for pickup'))!;
     expect(mtr.querySelector('app-kpi-chart .line')).toBeNull(); // no series sent: the empty dashed line
@@ -443,7 +444,7 @@ describe('QA5-02 Tulong waiting for release', () => {
     });
     const t = Array.from(el.querySelectorAll('.tile')).find((x) => x.textContent?.includes('Waiting for release'))!;
     expect(t.querySelector('app-kpi-chart svg')?.getAttribute('aria-label')).toBe(
-      'Waiting for release, day by day: 5 on 10 Nov to 6 on 11 Nov, highest 6',
+      `Waiting for release, day by day: 5 on ${dateShort('2026-11-10')} to 6 on ${dateShort('2026-11-11')}, highest 6`,
     );
     expect(tile('Waiting for release')).toContain('↑ 2 Up 2 since 7 days ago');
     // T-s3: the Releases section card draws the same series, in rose.
@@ -542,7 +543,7 @@ describe('DB-23 Tulong overview', () => {
     expect(href('People served')).toBeNull();
     // The filed line is the queue's own daily counts.
     const filed = cards[0].querySelector('app-kpi-chart svg')?.getAttribute('aria-label');
-    expect(filed).toBe('Applications filed, day by day: 10 on 9 Nov to 15 on 10 Nov, highest 15');
+    expect(filed).toBe(`Applications filed, day by day: 10 on ${dateShort('2026-11-09')} to 15 on ${dateShort('2026-11-10')}, highest 15`);
   });
 
   it('without Payouts, Releases opens what waits for release and Cash released opens the released applications (T29)', async () => {

@@ -8,6 +8,7 @@ import { ApiError } from '../../core/api-client';
 import { BarangayIds } from '../../core/incident-register-api';
 import { SakunaOverviewApi, openReportsLine } from '../../core/sakuna-analytics-api';
 import { until } from '../../../testing/until';
+import { dateShort } from '../../core/dates';
 import { SakunaOverview } from './sakuna-overview';
 import { PinnedDisasters } from '../../core/disasters-api';
 
@@ -657,7 +658,7 @@ describe('DB-13 Sakuna overview', () => {
     const tile = (l: string) => Array.from(r.el.querySelectorAll('.tile')).find((t) => t.textContent?.includes(l))!;
     // The card is 4 command + 3 older app = 7; the line is the two series added (3, 5, 7), and the change 7 against 2.
     expect(tile('Active incidents').querySelector('app-kpi-chart svg')?.getAttribute('aria-label')).toBe(
-      'Active incidents, day by day: 3 on 5 Nov to 7 on 7 Nov, highest 7',
+      `Active incidents, day by day: 3 on ${dateShort('2026-11-05')} to 7 on ${dateShort('2026-11-07')}, highest 7`,
     );
     expect(r.tile('Active incidents')).toContain('↑ 5 Up 5 since 7 days ago');
     TestBed.resetTestingModule();
